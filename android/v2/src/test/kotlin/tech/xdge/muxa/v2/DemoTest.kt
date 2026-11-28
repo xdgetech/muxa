@@ -46,7 +46,8 @@ class DemoTest {
             val c = open()
             val report = c.host()
             val tasks = report.groups.filter { it.usageKind == UsageKind.TASK }
-            assertEquals(listOf("t1", "t2", "t7"), tasks.map { it.terminal })
+            // t5 is the Personal Workspace's Task.
+            assertEquals(listOf("t1", "t2", "t7", "t5"), tasks.map { it.terminal })
             assertEquals(null, tasks[0].idleSinceMs)
             assertEquals(2 * 86_400_000L, report.sampledMs - tasks[2].idleSinceMs!!)
             val kinds = report.groups.map { it.usageKind }.toSet()
@@ -357,6 +358,43 @@ class DemoTest {
             } catch (e: V2Error.Refused) {
                 assertEquals("not-found", e.code)
             }
+            c.close()
+        }
+    }
+
+    @Test
+    fun openedStampsTheTaskAndTellsTheWatcher() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val seeded = c.terminals().filter { it.isTaskAgent && !it.belongsToBot }
+            assertTrue("every seeded Task has a state time", seeded.all { it.stateSinceMs != null })
+            assertEquals("distinct times show an order", seeded.size, seeded.map { it.stateSinceMs }.toSet().size)
+            assertEquals(PAUSED_AT_MS, c.pausedTasks().single().terminal.stateSinceMs)
+            c.watch()
+            val before = System.currentTimeMillis()
+            c.opened("t1")
+            var changed: V2Event.Changed? = null
+            while (changed == null) changed = c.events.receive() as? V2Event.Changed
+            assertEquals("t1", changed.terminal.id)
+            assertTrue((changed.terminal.openedMs ?: 0) >= before)
+            c.opened("t9")
+            assertTrue((c.nextPaused().single().terminal.openedMs ?: 0) >= before)
+            try {
+                c.opened("nope")
+                fail("an unknown Task is refused")
+            } catch (e: V2Error.Refused) {
+                assertEquals("not-found", e.code)
+            }
+            c.close()
+        }
+    }
+
+    @Test
+    fun aPausedTaskCarriesItsPauseTimeAsItsStateTime() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val record = c.pauseTask("t1")
+            assertEquals(record.pausedAt * 1000, record.terminal.stateSinceMs)
             c.close()
         }
     }
@@ -910,3 +948,6 @@ class DemoTest {
         throw AssertionError("not refused")
     }
 }
+
+/** The demo's paused Task `t9` was paused at 1_764_000_000 s. */
+private const val PAUSED_AT_MS = 1_764_000_000_000L

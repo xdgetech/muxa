@@ -1,6 +1,7 @@
 package tech.xdge.muxa.app.next
 
 import tech.xdge.muxa.v2.Paused
+import tech.xdge.muxa.v2.TaskOrder
 import tech.xdge.muxa.v2.Terminal
 
 /**
@@ -14,8 +15,17 @@ data class TerminalGroups(val tasks: List<Terminal>, val others: List<Terminal>,
     /** Paused is muxa's state of the Task, not one its agent reports. */
     fun stateOf(t: Terminal): TaskState = if (t.id in paused) TaskState.PAUSED else t.state
 
-    /** The Tasks by Workspace, in the order they come; null for Tasks without one. */
-    val byWorkspace: Map<String?, List<Terminal>> get() = tasks.groupBy { it.workspace }
+    fun needsYou(t: Terminal): Boolean = stateOf(t) == TaskState.NEEDS_YOU
+
+    /** The Tasks as Needs you, Recent and the rest at [nowMs] (ADR 0106). */
+    fun parts(nowMs: Long): TaskOrder.Parts = TaskOrder.parts(tasks, nowMs, ::needsYou)
+
+    /**
+     * The Tasks by Workspace, the newest state change first; null for Tasks without one. A Task
+     * that needs the user is listed once, on top, so it is left out here; its Workspace stays.
+     */
+    val byWorkspace: Map<String?, List<Terminal>>
+        get() = tasks.groupBy { it.workspace }.mapValues { (_, list) -> TaskOrder.newestFirst(list.filterNot(::needsYou)) }
 
     companion object {
         fun of(terminals: List<Terminal>, paused: List<Paused> = emptyList()): TerminalGroups {

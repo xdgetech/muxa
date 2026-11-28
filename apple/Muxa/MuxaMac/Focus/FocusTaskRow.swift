@@ -13,6 +13,8 @@ struct FocusTaskRow: View {
         case needsYou
         /// With the working place under the title.
         case task
+        /// With the Workspace and the working place under the title (ADR 0106).
+        case recent
         /// One line under a Workspace's "No repo": the header says the place.
         case loose
         /// One line: Routine runs, shells and terminals muxa did not start.
@@ -89,7 +91,8 @@ struct FocusTaskRow: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("terminal.\(terminal.id)")
+        // A Recent row's Task is in its repo too (ADR 0106).
+        .accessibilityIdentifier("\(style == .recent ? "recent" : "terminal").\(terminal.id)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -104,8 +107,12 @@ struct FocusTaskRow: View {
 
     /// The working place, and the loop's attempts while one runs.
     private var detail: String? {
-        guard style == .task || style == .loose else { return nil }
-        let place = style == .task ? terminal.placeText : nil
+        guard style == .task || style == .loose || style == .recent else { return nil }
+        let place = switch style {
+        case .task: terminal.placeText
+        case .recent: terminal.pathText
+        default: String?.none
+        }
         let parts = [place, loop.map(LoopText.badge)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

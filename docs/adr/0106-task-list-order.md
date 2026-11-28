@@ -1,6 +1,6 @@
 # 0106: Task lists show Needs you, then Recent, then the newest change
 
-Status: proposed (2026-11-29).
+Status: accepted (2026-11-29).
 
 ## Context
 

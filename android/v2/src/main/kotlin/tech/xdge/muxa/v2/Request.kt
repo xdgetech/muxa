@@ -64,6 +64,9 @@ sealed interface V2Request {
     data class ResumeTask(val terminal: String) : V2Request
     data object PausedTasks : V2Request
 
+    /** The user opened the Task [terminal] on this device; every device's Recent shows it (ADR 0106). */
+    data class Opened(val terminal: String) : V2Request
+
     /** Closes the Task of a Review item. Refused with `would-lose-work` unless [worktree] is [WorktreeChoice.FORCE]. */
     data class InboxApprove(val item: String, val worktree: WorktreeChoice? = null) : V2Request
 
@@ -164,6 +167,7 @@ sealed interface V2Request {
             is PauseTask -> { type("pause-task"); put("terminal", r.terminal) }
             is ResumeTask -> { type("resume-task"); put("terminal", r.terminal) }
             PausedTasks -> type("paused-tasks")
+            is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }
             is InboxRequestChanges -> { type("inbox-request-changes"); put("item", r.item); put("comment", r.comment) }
             is InboxRetry -> { type("inbox-retry"); put("item", r.item) }

@@ -72,6 +72,7 @@ fun NextRoot(model: NextModel) {
             bots.open(t)
             section = Section.BOTS
         } else {
+            model.opened(t.id)
             terminal = t.id
             section = Section.TASKS
         }

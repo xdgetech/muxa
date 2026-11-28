@@ -2,19 +2,21 @@ import MuxaV2
 import SwiftUI
 
 extension NextModel {
-    /// The live and paused Tasks by Workspace, in name order; Tasks without
-    /// one last. A Bot's talks are on its page instead (ADR 0086).
-    var tasksByWorkspace: [(name: String, tasks: [Terminal])] {
-        let groups = Dictionary(grouping: focusTasks) { $0.workspace ?? "" }
+    /// Tasks by Workspace, in name order; Tasks without one last. Inside a
+    /// Workspace, the newest state change first (ADR 0106). A Bot's talks are
+    /// on its page instead (ADR 0086).
+    func tasksByWorkspace(_ tasks: [Terminal]) -> [(name: String, tasks: [Terminal])] {
+        let groups = Dictionary(grouping: TaskOrder.newestFirst(tasks)) { $0.workspace ?? "" }
         return groups.keys.sorted { a, b in a.isEmpty ? false : b.isEmpty ? true : a < b }
             .map { (name: $0.isEmpty ? "Other Tasks" : $0, tasks: groups[$0] ?? []) }
     }
 
-    /// The Tasks by what their agents report, in the mocks' order; paused last.
-    var tasksByState: [(state: TaskState, tasks: [Terminal])] {
+    /// Tasks by what their agents report, in the mocks' order; paused last.
+    /// The order inside each state is kept.
+    func tasksByState(_ tasks: [Terminal]) -> [(state: TaskState, tasks: [Terminal])] {
         TaskState.allCases.compactMap { state in
-            let tasks = focusTasks.filter { taskState($0) == state }
-            return tasks.isEmpty ? nil : (state: state, tasks: tasks)
+            let list = tasks.filter { taskState($0) == state }
+            return list.isEmpty ? nil : (state: state, tasks: list)
         }
     }
 }
@@ -36,7 +38,16 @@ struct PhoneTasks: View {
                     }
                     .padding(.horizontal, 6)
                     .padding(.bottom, 4)
-                    ForEach(model.tasksByWorkspace, id: \.name) { group in
+                    let order = model.focusOrder
+                    if !order.needsYou.isEmpty {
+                        TaskCard(name: TaskState.needsYou.title, tasks: order.needsYou)
+                    }
+                    if !order.recent.isEmpty {
+                        // Its rows are in their Workspace too, so they get their own identifiers.
+                        TaskCard(name: "Recent", tasks: order.recent, idPrefix: "recent")
+                    }
+                    // A Recent Task stays in its Workspace too, so each card shows all its work.
+                    ForEach(model.tasksByWorkspace(order.recent + order.rest), id: \.name) { group in
                         WorkspaceCard(name: group.name, tasks: group.tasks, workspace: group.tasks.first?.workspace)
                     }
                     if !model.focusOthers.isEmpty {
@@ -97,6 +108,31 @@ private struct WorkspaceCard: View {
     }
 }
 
+/// Needs you or Recent (ADR 0106): each row names its Workspace.
+private struct TaskCard: View {
+    @Environment(NextNavigation.self) private var nav
+    let name: String
+    let tasks: [Terminal]
+    var idPrefix = "terminal"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            ForEach(tasks) { t in
+                Divider().overlay(Palette.divider)
+                TaskRow(terminal: t, showsWorkspace: true, idPrefix: idPrefix) { nav.open(t) }
+            }
+        }
+        .card(border: true)
+    }
+}
+
 /// Live terminals that are not Tasks, in one card that starts closed.
 private struct OtherTerminalsCard: View {
     @Environment(NextNavigation.self) private var nav
@@ -138,6 +174,9 @@ private struct OtherTerminalsCard: View {
 private struct TaskRow: View {
     @Environment(NextModel.self) private var model
     let terminal: Terminal
+    /// Outside a Workspace card the row says the Workspace too.
+    var showsWorkspace = false
+    var idPrefix = "terminal"
     var open: () -> Void
 
     var body: some View {
@@ -147,7 +186,7 @@ private struct TaskRow: View {
                 StateDot(color: state.color)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(terminal.title).foregroundStyle(Palette.text).lineLimit(1)
-                    if let place = terminal.placeText {
+                    if let place = showsWorkspace ? terminal.pathText : terminal.placeText {
                         Text(place).font(.system(size: 12)).foregroundStyle(Palette.textTertiary)
                     }
                 }
@@ -168,7 +207,7 @@ private struct TaskRow: View {
         .opacity(state == .paused ? 0.6 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityValue(state == .paused ? "paused" : "")
-        .accessibilityIdentifier("terminal.\(terminal.id)")
+        .accessibilityIdentifier("\(idPrefix).\(terminal.id)")
         .pauseMenu(terminal)
     }
 }

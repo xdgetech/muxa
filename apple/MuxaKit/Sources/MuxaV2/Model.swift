@@ -495,6 +495,10 @@ public struct Terminal: Codable, Equatable, Sendable, Identifiable {
     public var labels: [String: String]
     public var cols: UInt16
     public var rows: UInt16
+    /// When `status` last changed, in Unix ms (ADR 0106). A paused Task's: when it paused.
+    public var stateSinceMs: Int64? = nil
+    /// When the user last opened it, on any device, in Unix ms.
+    public var openedMs: Int64? = nil
 
     /// The worktree of a Task's agent.
     public var taskDir: String? { labels["muxa.dir"] }

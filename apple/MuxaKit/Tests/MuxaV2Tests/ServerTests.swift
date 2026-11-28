@@ -313,6 +313,26 @@ struct ServerTests {
     }
 
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func anOpenedTaskComesBackWithItsTimes() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        try await c.watch()
+        var events = c.events.makeAsyncIterator()
+        let (agent, _) = try await c.startTask(workspace: "w", title: "order")
+        try await c.opened(agent.id)
+        let seen = await Self.next(&events) { event in
+            if case .changed(let t) = event { t.id != agent.id || t.openedMs == nil } else { true }
+        }
+        guard case .changed(let opened) = seen else { Issue.record("no changed event"); return }
+        #expect(try await c.terminals().first { $0.id == agent.id }?.openedMs == opened.openedMs)
+        let paused = try await c.pauseTask(agent.id)
+        #expect(paused.terminal.stateSinceMs == paused.pausedAt * 1000)
+        #expect(paused.terminal.openedMs == opened.openedMs)
+        await #expect(throws: V2Error.self) { try await c.opened("nope") }
+        await c.close()
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func aResumeContinuesWithoutAPaint() async throws {
         let server = try Server()
         let first = try await server.connect()

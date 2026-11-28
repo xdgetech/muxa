@@ -64,10 +64,9 @@ struct FocusView: View {
         .onAppear(perform: openFirstTask)
     }
 
-    /// Focus always shows a Task when there is one: the first that needs the
-    /// user, else the first live one.
+    /// Focus always shows a Task when there is one: the sidebar's first.
     private func openFirstTask() {
-        guard selected == nil, let first = (model.focusNeedsYou + model.focusTasks).first else { return }
+        guard selected == nil, let first = model.sidebarOrder.first else { return }
         selected = first.id
     }
 

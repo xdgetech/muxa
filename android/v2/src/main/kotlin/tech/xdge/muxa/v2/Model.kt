@@ -300,6 +300,10 @@ data class Terminal(
     val labels: Map<String, String> = emptyMap(),
     val cols: Int,
     val rows: Int,
+    /** When [status] last changed, Unix ms; null with no status. A paused Task's record carries its pause time. */
+    @SerialName("state_since_ms") val stateSinceMs: Long? = null,
+    /** When a client last said the user opened this Task, Unix ms (ADR 0106). */
+    @SerialName("opened_ms") val openedMs: Long? = null,
 ) {
     val taskDir: String? get() = labels["muxa.dir"]
     val branch: String? get() = labels["muxa.branch"]

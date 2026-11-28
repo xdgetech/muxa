@@ -33,6 +33,10 @@ struct NextRoot: View {
         }
         .background(Palette.ground)
         .preferredColorScheme(ThemeStore.shared.colorScheme)
+        // Every layout opens a Task through `nav.terminal`: Recent follows it (ADR 0106).
+        .onChange(of: nav.terminal) { _, id in
+            if let id { model.opened(id) }
+        }
     }
 
     /// `⌘⇧H` and `⌘⇧F`, as on the desktop (ADR 0070). The Mac has them in its Go menu.

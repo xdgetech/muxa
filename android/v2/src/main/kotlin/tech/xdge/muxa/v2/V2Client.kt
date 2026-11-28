@@ -205,6 +205,11 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     suspend fun pausedTasks(within: Duration): List<Paused>? =
         requestWithin(V2Request.PausedTasks, within)?.let { field("paused", it) }
 
+    /** Tells the host the user opened the Task [terminal]; a `changed` or `paused` notification follows (ADR 0106). */
+    suspend fun opened(terminal: String) {
+        request(V2Request.Opened(terminal))
+    }
+
     /** Asks for `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` events. */
     suspend fun watch() {
         request(V2Request.Watch)

@@ -56,8 +56,8 @@ import tech.xdge.muxa.v2.Terminal
  */
 enum class TaskState(val title: String, val color: Color) {
     NEEDS_YOU("Needs you", StateColors.needsYou),
-    WORKING("Working", StateColors.working),
     DONE("Done", StateColors.done),
+    WORKING("Working", StateColors.working),
     IDLE("Idle", StateColors.idle),
     UNKNOWN("No state", Palette.borderStrong),
     PAUSED("Paused", Palette.textTertiary),
@@ -85,26 +85,42 @@ val Terminal.place: String?
         }
     }
 
+/** Where a Task is, for a row outside its Workspace's card: "xdge · muxa · branch". */
+private val Terminal.wherePlace: String? get() = listOfNotNull(workspace, place).joinToString(" · ").ifEmpty { null }
+
 /** The path over a Task's title in Focus, as the design's "xdge · muxa branch". */
 fun Terminal.path(): String = listOfNotNull(workspace, place, status?.app).joinToString(" · ").ifEmpty { "Terminal" }
 
 /**
- * The phone's Workspaces tab: each Workspace's Tasks in a card, with New Task,
- * then the other live terminals in a card that [othersOpen] opens.
+ * The phone's Workspaces tab: Needs you and Recent cards, then each Workspace's Tasks in a card,
+ * with New Task, then the other live terminals in a card that [othersOpen] opens. A Recent Task
+ * also stays in its Workspace's card, so each card shows all the work there (ADR 0106).
  */
 @Composable
 fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (String) -> Unit, newTask: (TaskSeed) -> Unit) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
+    val parts = groups.parts(rememberNow(model))
     val byWorkspace = groups.byWorkspace
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        // A Recent row is also in its Workspace's card, so it gets its own tag.
+        val top = listOf(Triple(TaskState.NEEDS_YOU.title, parts.needsYou, ROW_TAG), Triple(RECENT, parts.recent, RECENT_TAG))
+        for ((title, list, tag) in top.filter { it.second.isNotEmpty() }) {
+            item(key = "top-$title") {
+                Card(title, "${list.size}") {
+                    for (t in list) {
+                        WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), model.rowMenu(t, groups) {}, t.wherePlace, tag) { select(t.id) }
+                    }
+                }
+            }
+        }
         items(byWorkspace.keys.toList(), key = { "ws-$it" }) { ws ->
             val tasks = byWorkspace.getValue(ws)
             Card(ws ?: "Tasks", "${tasks.size} ${if (tasks.size == 1) "Task" else "Tasks"}") {
-                for (t in tasks) WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), model.rowMenu(t, groups) {}) { select(t.id) }
+                for (t in tasks) WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), model.rowMenu(t, groups) {}, t.place) { select(t.id) }
                 CardRow(Modifier.testTag("workspace.newtask.${ws.orEmpty()}"), { newTask(TaskSeed(workspace = ws)) }) {
                     Text("+ New Task", color = Palette.accent, fontSize = 14.sp)
                 }
@@ -114,7 +130,7 @@ fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (
             item(key = "terminals") {
                 var open by othersOpen
                 Card(OTHERS, "${groups.others.size}", open = open, toggle = { open = !open }) {
-                    if (open) for (t in groups.others) WorkspaceRow(t, null, t.state, null) { select(t.id) }
+                    if (open) for (t in groups.others) WorkspaceRow(t, null, t.state, null, t.place) { select(t.id) }
                 }
             }
         }
@@ -159,22 +175,30 @@ private fun CardRow(modifier: Modifier, onClick: () -> Unit, onLongClick: (() ->
 }
 
 @Composable
-private fun WorkspaceRow(t: Terminal, loop: LoopInfo?, state: TaskState, menu: RowMenu?, onClick: () -> Unit) {
+private fun WorkspaceRow(
+    t: Terminal,
+    loop: LoopInfo?,
+    state: TaskState,
+    menu: RowMenu?,
+    detail: String?,
+    tag: String = ROW_TAG,
+    onClick: () -> Unit,
+) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
-        CardRow(Modifier.testTag("terminal.${t.id}").pausedState(state), onClick, menu?.let { { menuOpen = true } }) {
+        CardRow(Modifier.testTag("$tag.${t.id}").pausedState(state), onClick, menu?.let { { menuOpen = true } }) {
             Dot(state.color)
             Column(
                 Modifier.weight(1f).padding(vertical = 6.dp).alpha(state.alpha),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                t.bot?.let { TalkChip(it, Modifier.testTag("terminal.${t.id}.bot")) }
-                t.place?.let { Text(it, fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                t.bot?.let { TalkChip(it, Modifier.testTag("$tag.${t.id}.bot")) }
+                detail?.let { Text(it, fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 loop?.let { LoopBadge(it) }
             }
             if (state != TaskState.UNKNOWN) {
-                Text(state.title.lowercase(), Modifier.testTag("terminal.${t.id}.state"), fontSize = 12.5.sp, color = state.color)
+                Text(state.title.lowercase(), Modifier.testTag("$tag.${t.id}.state"), fontSize = 12.5.sp, color = state.color)
             }
             Icon(Icons.chevron, null, Modifier.size(16.dp), tint = Palette.textTertiary)
         }
@@ -182,25 +206,34 @@ private fun WorkspaceRow(t: Terminal, loop: LoopInfo?, state: TaskState, menu: R
     }
 }
 
-/** The tablet's Tasks: grouped by state, Needs you first and Paused last, then the other live terminals, which [othersOpen] opens. */
+/**
+ * The tablet's Tasks: Needs you, then Recent, then the rest grouped by state with Paused last,
+ * each newest change first (ADR 0106); then the other live terminals, which [othersOpen] opens.
+ * A Recent Task leaves its state group, and its row shows the state.
+ */
 @Composable
 fun StateList(model: NextModel, othersOpen: MutableState<Boolean>, selected: String?, select: (String) -> Unit) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
-    val byState = TaskState.entries.associateWith { s -> groups.tasks.filter { groups.stateOf(it) == s } }.filterValues { it.isNotEmpty() }
+    val parts = groups.parts(rememberNow(model))
+    val byState = TaskState.entries.filter { it != TaskState.NEEDS_YOU }
+        .map { s -> StateSection(s.title, s.headerColor, parts.rest.filter { groups.stateOf(it) == s }) }
+    val sections = listOf(
+        StateSection(TaskState.NEEDS_YOU.title, TaskState.NEEDS_YOU.color, parts.needsYou),
+        StateSection(RECENT, Palette.textSecondary, parts.recent, showsState = true),
+    ) + byState
     var open by othersOpen
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        for ((state, list) in byState) {
-            item(key = "state-$state") {
-                SectionHeader(state.title, if (state == TaskState.UNKNOWN) Palette.textTertiary else state.color, list.size)
-            }
-            items(list, key = { it.id }) { t ->
+        for (section in sections.filter { it.tasks.isNotEmpty() }) {
+            item(key = "state-${section.title}") { SectionHeader(section.title, section.color, section.tasks.size) }
+            items(section.tasks, key = { it.id }) { t ->
+                val state = groups.stateOf(t)
                 // A Task resumed while it is shown stays shown under its new agent.
                 val menu = model.rowMenu(t, groups) { if (t.id == selected) select(it.id) }
-                StateRow(t, model.loops[t.id], state, menu, t.id == selected) { select(t.id) }
+                StateRow(t, model.loops[t.id], state, menu, t.id == selected, section.showsState) { select(t.id) }
             }
         }
         if (groups.others.isNotEmpty()) {
@@ -213,11 +246,20 @@ fun StateList(model: NextModel, othersOpen: MutableState<Boolean>, selected: Str
                     Chevron(open)
                 }
             }
-            if (open) items(groups.others, key = { it.id }) { t -> StateRow(t, null, t.state, null, t.id == selected) { select(t.id) } }
+            if (open) items(groups.others, key = { it.id }) { t -> StateRow(t, null, t.state, null, t.id == selected, false) { select(t.id) } }
         }
         if (groups.isEmpty) item { Text("No Tasks yet. Start one with +.", Modifier.padding(8.dp), color = Palette.textSecondary) }
     }
 }
+
+/** One titled group of the tablet's list. [showsState] puts each row's state on it, as Recent mixes states. */
+private data class StateSection(val title: String, val color: Color, val tasks: List<Terminal>, val showsState: Boolean = false)
+
+private val TaskState.headerColor: Color get() = if (this == TaskState.UNKNOWN) Palette.textTertiary else color
+
+/** The time Recent is measured from, taken again whenever the Tasks change; no timer runs. */
+@Composable
+private fun rememberNow(model: NextModel): Long = remember(model.terminals, model.paused) { System.currentTimeMillis() }
 
 /** The header of the Other terminals section: it opens and closes the section. */
 private fun Modifier.toggler(open: Boolean, toggle: () -> Unit): Modifier =
@@ -231,7 +273,15 @@ private fun Chevron(open: Boolean) {
 }
 
 @Composable
-private fun StateRow(t: Terminal, loop: LoopInfo?, state: TaskState, menu: RowMenu?, picked: Boolean, onClick: () -> Unit) {
+private fun StateRow(
+    t: Terminal,
+    loop: LoopInfo?,
+    state: TaskState,
+    menu: RowMenu?,
+    picked: Boolean,
+    showsState: Boolean,
+    onClick: () -> Unit,
+) {
     var menuOpen by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -253,6 +303,9 @@ private fun StateRow(t: Terminal, loop: LoopInfo?, state: TaskState, menu: RowMe
                 Text(t.title, fontSize = 14.sp, lineHeight = 19.sp, color = Palette.text)
                 t.bot?.let { TalkChip(it, Modifier.testTag("terminal.${t.id}.bot")) }
                 loop?.let { LoopBadge(it) }
+            }
+            if (showsState && state != TaskState.UNKNOWN) {
+                Text(state.title, Modifier.testTag("terminal.${t.id}.state"), fontSize = 12.sp, color = state.color)
             }
         }
         menu?.let { TaskRowMenu(it, menuOpen) { menuOpen = false } }
@@ -285,4 +338,7 @@ private fun LoopBadge(loop: LoopInfo) {
 }
 
 private const val OTHERS = "Other terminals"
+private const val RECENT = "Recent"
+private const val ROW_TAG = "terminal"
+private const val RECENT_TAG = "recent"
 private const val OTHERS_TAG = "terminals.other"

@@ -68,6 +68,11 @@ fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Un
     val paused = if (terminal == null) model.paused.firstOrNull { it.terminal.id == selected } else null
     // Here, not in the list: the phone's list leaves the screen while a terminal is open.
     val othersOpen = rememberSaveable { mutableStateOf(false) }
+    // A pick in a list is the user opening the Task; a resume that keeps it shown is not.
+    val pick: (String) -> Unit = { id ->
+        model.opened(id)
+        select(id)
+    }
     if (phone) {
         if (paused != null) {
             BackHandler { select(null) }
@@ -77,7 +82,7 @@ fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Un
                 LargeTitle("Workspaces") {
                     BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round = true)
                 }
-                Box(Modifier.weight(1f)) { WorkspaceList(model, othersOpen, select, nav.newTask) }
+                Box(Modifier.weight(1f)) { WorkspaceList(model, othersOpen, pick, nav.newTask) }
             }
         } else {
             BackHandler { select(null) }
@@ -85,7 +90,7 @@ fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Un
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            Sidebar(model, nav) { StateList(model, othersOpen, selected, select) }
+            Sidebar(model, nav) { StateList(model, othersOpen, selected, pick) }
             if (paused != null) {
                 key(paused.terminal.id) { PausedView(model, paused, Modifier.weight(1f).fillMaxHeight(), select, null) }
             } else if (terminal == null) {

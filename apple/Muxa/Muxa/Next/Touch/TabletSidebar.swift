@@ -125,7 +125,12 @@ struct TabletSidebar: View {
     private var tasks: some View {
         ScrollView {
             VStack(spacing: 16) {
-                ForEach(model.tasksByState, id: \.state) { group in
+                let order = model.focusOrder
+                if !order.needsYou.isEmpty {
+                    taskGroup(TaskState.needsYou.title, color: TaskState.needsYou.color, order.needsYou)
+                }
+                if !order.recent.isEmpty { recentGroup(order.recent) }
+                ForEach(model.tasksByState(order.rest), id: \.state) { group in
                     taskGroup(group.state.title, color: group.state.color, group.tasks)
                 }
                 if !model.focusOthers.isEmpty { others }
@@ -144,6 +149,19 @@ struct TabletSidebar: View {
             GroupHeader(title: title, color: color, count: list.count).padding(.bottom, 4)
             ForEach(list) { t in
                 SidebarTaskRow(terminal: t, color: color, picked: nav.terminal == t.id) { nav.terminal = t.id }
+            }
+        }
+    }
+
+    /// The Tasks the user opened lately (ADR 0106); each row says its state.
+    private func recentGroup(_ list: [Terminal]) -> some View {
+        VStack(spacing: 4) {
+            GroupHeader(title: "Recent", count: list.count).padding(.bottom, 4)
+            ForEach(list) { t in
+                let state = model.taskState(t)
+                SidebarTaskRow(terminal: t, color: state.color, picked: nav.terminal == t.id, stateLabel: state.title) {
+                    nav.terminal = t.id
+                }
             }
         }
     }
@@ -217,6 +235,8 @@ private struct SidebarTaskRow: View {
     let terminal: Terminal
     let color: Color
     let picked: Bool
+    /// Recent's rows name the state their group does not.
+    var stateLabel: String?
     var open: () -> Void
 
     var body: some View {
@@ -228,6 +248,9 @@ private struct SidebarTaskRow: View {
                     Text(terminal.title).font(.system(size: 14)).foregroundStyle(Palette.text).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+                if let stateLabel {
+                    Text(stateLabel).font(.system(size: 12)).foregroundStyle(color).padding(.top, 1)
+                }
             }
             .padding(10)
             .frame(minHeight: minTouch)

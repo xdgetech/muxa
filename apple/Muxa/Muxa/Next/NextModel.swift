@@ -403,6 +403,32 @@ final class NextModel {
         return wouldLoseWork
     }
 
+    // MARK: Task order
+
+    /// The user opened a Task: Recent shows it at once, and the host tells
+    /// every other device (ADR 0106). An older host refuses the request; the
+    /// local time still orders this device's Recent.
+    func opened(_ id: String) {
+        let now = TaskOrder.nowMs()
+        if let at = terminals.firstIndex(where: { $0.id == id }) {
+            guard terminals[at].isTaskAgent else { return }
+            terminals[at].openedMs = now
+        } else if let at = paused.firstIndex(where: { $0.id == id }) {
+            paused[at].terminal.openedMs = now
+        } else {
+            return
+        }
+        guard let c = client else { return }
+        Task {
+            do {
+                try await c.opened(id)
+            } catch {
+                // Not an error to show: only the other devices miss this open.
+                return
+            }
+        }
+    }
+
     // MARK: Paused Tasks
 
     /// Pauses the Task of the agent `terminal` (ADR 0104). The record is kept

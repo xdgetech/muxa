@@ -49,6 +49,8 @@ public enum V2Request: Sendable {
     /// Runs the paused Task `terminal` again, in its places.
     case resumeTask(terminal: String)
     case pausedTasks
+    /// The user opened this Task on this device (ADR 0106).
+    case opened(terminal: String)
     case routines
     case runRoutine(workspace: String, name: String)
     case readerList(terminal: String, kind: ReaderKind, html: Bool = false)
@@ -128,6 +130,7 @@ public enum V2Request: Sendable {
         case let .pauseTask(terminal): set("pause-task", ["terminal": terminal])
         case let .resumeTask(terminal): set("resume-task", ["terminal": terminal])
         case .pausedTasks: set("paused-tasks", [:])
+        case let .opened(terminal): set("opened", ["terminal": terminal])
         case .routines: set("routines", [:])
         case let .runRoutine(workspace, name): set("run-routine", ["workspace": workspace, "name": name])
         case let .readerList(terminal, kind, html):

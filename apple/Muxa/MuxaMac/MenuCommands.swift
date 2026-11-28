@@ -75,11 +75,11 @@ struct GoMenuItems: View {
         Divider()
         Button("Next Task That Needs You") { openNext(in: model.needsYou) }
             .shortcut(.nextNeedsYou)
-        Button("Next Task") { openNext(in: model.needsYou + model.liveTasks) }
+        Button("Next Task") { openNext(in: model.sidebarOrder) }
             .shortcut(.nextTask)
         Button("Previous Task That Needs You") { openNext(in: model.needsYou, step: -1) }
             .shortcut(.previousNeedsYou)
-        Button("Previous Task") { openNext(in: model.needsYou + model.liveTasks, step: -1) }
+        Button("Previous Task") { openNext(in: model.sidebarOrder, step: -1) }
             .shortcut(.previousTask)
         Divider()
         Button(nav.showInbox ? "Hide Inbox Panel" : "Show Inbox Panel") { when(nav.focus) { nav.showInbox.toggle() } }

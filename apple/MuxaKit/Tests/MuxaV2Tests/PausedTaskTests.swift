@@ -38,6 +38,20 @@ struct PausedTaskTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func theDemoRecordsAnOpenedTask() async throws {
+        let c = try await open()
+        try await c.watch()
+        var events = c.events.makeAsyncIterator()
+        try await c.opened("t1")
+        guard case .changed(let t) = await events.next() else { Issue.record("no changed event"); return }
+        #expect(t.id == "t1" && t.openedMs != nil && t.stateSinceMs != nil)
+        try await c.opened("t10")
+        guard case .paused(let paused) = await events.next() else { Issue.record("no paused event"); return }
+        #expect(paused.first { $0.id == "t10" }?.terminal.openedMs != nil)
+        await #expect(throws: V2Error.self) { try await c.opened("nope") }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func theDemoShipsOnePausedTask() async throws {
         let c = try await open()
         let paused = try await c.pausedTasks()

@@ -39,15 +39,52 @@ class TerminalGroupsTest {
         assertTrue(groups.isEmpty)
     }
 
+    // The live Task works rather than waits: a waiting Task now leaves its Workspace (ADR 0106).
     @Test
-    fun pausedTasksAreListedLastInTheirWorkspaceAsPaused() {
-        val live = task("t1", "app").copy(status = TerminalStatus("blocked"))
+    fun pausedTasksJoinTheirWorkspaceAsPaused() {
+        val live = task("t1", "app").copy(status = TerminalStatus("working"))
         val stopped = Paused(task("t2", "app", live = false), pausedAt = 1)
         val talk = Paused(terminal("t3", live = false, labels = mapOf("muxa.kind" to "task", "muxa.dir" to "/w/t", "muxa.bot" to "b")), 1)
         val groups = TerminalGroups.of(listOf(live), listOf(stopped, talk))
         assertEquals(listOf("t1", "t2"), groups.byWorkspace.getValue("app").map { it.id })
         assertEquals(TaskState.PAUSED, groups.stateOf(stopped.terminal))
-        assertEquals(TaskState.NEEDS_YOU, groups.stateOf(live))
+        assertEquals(TaskState.WORKING, groups.stateOf(live))
+    }
+
+    @Test
+    fun aWorkspaceListsItsNewestChangeFirstAndLeavesOutWhatNeedsYou() {
+        val waits = task("t1", "app").copy(status = TerminalStatus("blocked"), stateSinceMs = 30)
+        val old = task("t2", "app").copy(status = TerminalStatus("done"), stateSinceMs = 10)
+        val new = task("t3", "app").copy(status = TerminalStatus("done"), stateSinceMs = 20)
+        val alone = task("t4", "docs").copy(status = TerminalStatus("waiting"), stateSinceMs = 5)
+        val groups = TerminalGroups.of(listOf(waits, old, new, alone))
+        assertEquals(mapOf("app" to listOf("t3", "t2"), "docs" to emptyList()), groups.byWorkspace.mapValues { (_, v) -> v.map { it.id } })
+        assertEquals(listOf("t1", "t4"), groups.parts(nowMs = 100).needsYou.map { it.id })
+    }
+
+    @Test
+    fun aRecentTaskAlsoStaysInItsWorkspace() {
+        val opened = task("t1", "app").copy(status = TerminalStatus("done"), stateSinceMs = 10, openedMs = 90)
+        val other = task("t2", "app").copy(status = TerminalStatus("done"), stateSinceMs = 20)
+        val groups = TerminalGroups.of(listOf(opened, other))
+        val parts = groups.parts(nowMs = 100)
+        assertEquals(listOf("t1"), parts.recent.map { it.id })
+        assertEquals(listOf("t2"), parts.rest.map { it.id })
+        assertEquals(listOf("t2", "t1"), groups.byWorkspace.getValue("app").map { it.id })
+    }
+
+    @Test
+    fun aPausedTaskIsInTheRestWithItsPauseTime() {
+        val live = task("t1", "app").copy(status = TerminalStatus("done"), stateSinceMs = 1_000)
+        val stopped = Paused(task("t2", "app", live = false).copy(stateSinceMs = 2_000), pausedAt = 2)
+        val parts = TerminalGroups.of(listOf(live), listOf(stopped)).parts(nowMs = 3_000)
+        assertEquals(listOf("t2", "t1"), parts.rest.map { it.id })
+    }
+
+    @Test
+    fun theStatesRunAsOnTheAppleApps() {
+        val order = listOf(TaskState.NEEDS_YOU, TaskState.DONE, TaskState.WORKING, TaskState.IDLE, TaskState.UNKNOWN, TaskState.PAUSED)
+        assertEquals(order, TaskState.entries)
     }
 
     @Test

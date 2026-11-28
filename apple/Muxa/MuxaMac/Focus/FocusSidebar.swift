@@ -10,17 +10,14 @@ struct FocusSidebar: View {
     /// The other terminals start closed: Tasks are what Focus is for.
     @State private var showOthers = false
 
-    /// Needs-you Tasks are listed once, on top, not again in their Workspace.
-    private var grouped: (groups: [WorkspaceGroup], unplaced: [MuxaV2.Terminal]) {
-        WorkspaceGroup.make(model.workspaceList, tasks: model.focusTasks, hidden: Set(model.focusNeedsYou.map(\.id)))
-    }
-
     var body: some View {
-        let grouped = grouped
+        let grouped = model.sidebarTree
+        let recent = model.focusOrder.recent
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if !model.focusNeedsYou.isEmpty { needsYou }
+                    if !recent.isEmpty { self.recent(recent) }
                     FocusWorkspaces(groups: grouped.groups, selected: $selected)
                     if !grouped.unplaced.isEmpty {
                         header { SectionLabel(title: "Tasks") }
@@ -50,6 +47,13 @@ struct FocusSidebar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
         ForEach(model.focusNeedsYou) { row($0, style: .needsYou) }
+    }
+
+    /// The Tasks the user opened lately (ADR 0106). They stay in their repo
+    /// too, so the tree still shows all the work of each place.
+    @ViewBuilder private func recent(_ list: [MuxaV2.Terminal]) -> some View {
+        header { SectionLabel(title: "Recent") }
+        ForEach(list) { row($0, style: .recent) }
     }
 
     @ViewBuilder private var others: some View {
@@ -86,6 +90,25 @@ struct FocusSidebar: View {
         FocusTaskRow(terminal: t, style: style, loop: model.loops[t.id], selected: t.id == selected) {
             selected = t.id
         }
+    }
+}
+
+extension NextModel {
+    /// The Workspace tree, the newest state change first in each repo
+    /// (ADR 0106). Needs-you Tasks are listed once, on top, not again in their
+    /// Workspace.
+    var sidebarTree: (groups: [WorkspaceGroup], unplaced: [MuxaV2.Terminal]) {
+        WorkspaceGroup.make(
+            workspaceList, tasks: TaskOrder.newestFirst(focusTasks), hidden: Set(focusNeedsYou.map(\.id)))
+    }
+
+    /// The sidebar's Tasks top to bottom, each once: Next and Previous Task walk it.
+    var sidebarOrder: [MuxaV2.Terminal] {
+        let tree = sidebarTree
+        let inTree = tree.groups.flatMap { g in g.repos.flatMap(\.tasks) + g.loose } + tree.unplaced
+        let all = focusNeedsYou + focusOrder.recent + inTree
+        var seen = Set<String>()
+        return all.filter { seen.insert($0.id).inserted }
     }
 }
 

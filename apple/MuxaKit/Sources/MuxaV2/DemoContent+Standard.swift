@@ -11,12 +11,15 @@ extension DemoContent {
     /// where `d13` goes (ADR 0084). Approving `d8` needs force: its worktree
     /// holds work. `d9` came from muxa v1. `t10` is a paused Task (ADR 0104).
     public static let standard: DemoContent = {
-        func agent(_ id: String, _ branch: String, _ state: String, app: String = "claude-code") -> Terminal {
+        // State changes a few minutes back, so the Task lists' order shows (ADR 0106).
+        let now = TaskOrder.nowMs()
+        func agent(_ id: String, _ branch: String, _ state: String, app: String = "claude-code",
+                   minutesAgo: Int64) -> Terminal {
             Terminal(
                 id: id, name: branch, live: true, status: TerminalStatus(state: state, app: app),
                 labels: ["muxa.kind": "task", "muxa.role": "agent", "muxa.branch": branch, "muxa.workspace": "app",
                          "muxa.repo": "/demo/app", "muxa.dir": "/demo/app-\(branch)"],
-                cols: 80, rows: 24)
+                cols: 80, rows: 24, stateSinceMs: now - minutesAgo * 60_000)
         }
         func item(_ id: String, _ kind: ItemKind, _ title: String, note: String? = nil, workspace: String? = "app",
                   due: String? = nil, source: String, terminal: String? = nil, routine: RoutineRef? = nil,
@@ -41,8 +44,8 @@ extension DemoContent {
         let everyRoutine = ["dependency-digest", "nightly-backup", "release-notes"]
         return DemoContent(
             terminals: [
-                agent("t1", "fix-login", "working", app: "codex"),
-                agent("t2", "docs-audit", "blocked"),
+                agent("t1", "fix-login", "working", app: "codex", minutesAgo: 12),
+                agent("t2", "docs-audit", "blocked", minutesAgo: 2),
                 Terminal(id: "t3", name: "shell", live: true, status: nil, labels: [:], cols: 80, rows: 24),
                 // A terminal muxa did not start: no name, no labels.
                 Terminal(id: "t4", name: nil, live: true, status: nil, labels: [:], cols: 80, rows: 24),
@@ -205,7 +208,7 @@ extension DemoContent {
                                  "muxa.workspace": "app", "muxa.repo": "/demo/app", "muxa.dir": "/demo/app-api-review",
                                  "muxa.title": "Wait for the API review",
                                  "muxa.places": #"[{"kind":"branch","path":"/demo/app-api-review","branch":"api-review"}]"#],
-                        cols: 80, rows: 24),
+                        cols: 80, rows: 24, stateSinceMs: 1_764_000_000_000),
                     pausedAt: 1_764_000_000),
             ])
     }()

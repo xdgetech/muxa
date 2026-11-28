@@ -329,6 +329,12 @@ public actor V2Client {
         try field("paused", of: await request(.pausedTasks, timeout: timeout))
     }
 
+    /// Tells the host the user opened this Task, so every device's Recent
+    /// group shows it (ADR 0106).
+    public func opened(_ terminal: String) async throws {
+        _ = try await request(.opened(terminal: terminal))
+    }
+
     // MARK: Terminal channels
 
     /// Sends input; it is kept until the server acknowledges it.

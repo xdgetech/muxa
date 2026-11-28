@@ -250,6 +250,8 @@ actor DemoServer {
             resumeTask(id, m["terminal"] as? String ?? "")
         case "paused-tasks":
             reply(id, ["paused": json(paused)])
+        case "opened":
+            opened(id, m["terminal"] as? String ?? "")
         case "upload":
             upload(id, m)
         case "inbox-request-changes":
@@ -489,6 +491,7 @@ actor DemoServer {
         } else if let terminal = failed.terminal, let at = content.terminals.firstIndex(where: { $0.id == terminal }) {
             content.terminals[at].live = true
             content.terminals[at].status = TerminalStatus(state: "working", app: content.terminals[at].status?.app)
+            content.terminals[at].stateSinceMs = TaskOrder.nowMs()
             if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
         } else {
             return refuse()
@@ -622,6 +625,7 @@ actor DemoServer {
         var kept = agent
         kept.live = false
         kept.status = nil
+        kept.stateSinceMs = now * 1000
         let record = Paused(terminal: kept, pausedAt: now,
                             loop: active.map { LoopSpec(check: $0.check, maxAttempts: $0.maxAttempts, timeout: $0.timeout) })
         paused.append(record)
@@ -646,6 +650,7 @@ actor DemoServer {
         t.id = newTerminalID()
         t.live = true
         t.status = TerminalStatus(state: "working", app: "claude-code")
+        t.stateSinceMs = TaskOrder.nowMs()
         content.terminals.append(t)
         content.screens[t.id] = "Resuming \(t.taskTitle ?? t.name ?? "the Task")…\r\n"
         if let spec = record.loop { setLoop(newLoop(t.id, spec.json, previous: loops[record.id])) }
@@ -665,6 +670,22 @@ actor DemoServer {
             if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
         }
         sendPaused()
+    }
+
+    /// Records when the user opened a Task, as the server does (ADR 0106).
+    private func opened(_ id: UInt64, _ terminal: String) {
+        let at = TaskOrder.nowMs()
+        if let i = content.terminals.firstIndex(where: { $0.id == terminal }) {
+            content.terminals[i].openedMs = at
+            reply(id, [:])
+            if watching { send(["type": "changed", "terminal": json(content.terminals[i])]) }
+        } else if let i = paused.firstIndex(where: { $0.id == terminal }) {
+            paused[i].terminal.openedMs = at
+            reply(id, [:])
+            sendPaused()
+        } else {
+            send(["type": "error", "id": id, "code": "not-found", "message": "no terminal \(terminal)"])
+        }
     }
 
     private func sendPaused() {
@@ -793,7 +814,7 @@ actor DemoServer {
         let t = Terminal(
             id: newTerminalID(), name: title, live: true,
             status: TerminalStatus(state: "working", app: "claude-code"),
-            labels: labels, cols: 80, rows: 24)
+            labels: labels, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
         content.terminals.append(t)
         content.screens[t.id] = "Starting the agent for \(title)…\r\n"
         if let loopSpec { setLoop(newLoop(t.id, loopSpec, previous: nil)) }

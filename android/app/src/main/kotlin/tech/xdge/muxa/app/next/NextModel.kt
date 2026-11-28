@@ -448,6 +448,17 @@ class NextModel(
         }
     }
 
+    /**
+     * Tells the host the user opened a Task, so every device's Recent shows it (ADR 0106). Its
+     * `changed` or `paused` notification updates the lists. A host before it refuses the request;
+     * that only leaves Recent empty, so the failure is dropped on purpose.
+     */
+    fun opened(terminal: String) {
+        val c = client ?: return
+        val isTask = terminals.any { it.id == terminal && it.isTask } || paused.any { it.terminal.id == terminal }
+        if (isTask) scope.launch { runCatching { c.opened(terminal) } }
+    }
+
     /** Runs a paused Task's agent again; the new agent, or null with [requestError] set. */
     suspend fun resumePaused(terminal: String): Terminal? {
         var started: Terminal? = null

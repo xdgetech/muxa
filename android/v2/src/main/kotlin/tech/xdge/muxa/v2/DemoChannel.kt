@@ -76,8 +76,8 @@ data class DemoContent(
 ) {
     companion object {
         /**
-         * Two Tasks (one waits on the user), a paused Task (`t9`), a shell, every Inbox kind, a v1 item to resume (`d9`),
-         * and four Routines.
+         * Three Tasks (one waits on the user, `t5` is in Personal), a paused Task (`t9`), a shell, every Inbox kind,
+         * a v1 item to resume (`d9`), and four Routines.
          * Approving `d8` needs force. The Bot `pr-watch` owns the Routine `scan` and made `d10` and `d11`; `d12` holds
          * its settings proposal. The Capture assistant suggests a Workspace, a due date and a Task for `d13`.
          */
@@ -248,6 +248,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "pause-task" -> pauseTask(id, m.str("terminal") ?: "")
             "resume-task" -> resumeTask(id, m.str("terminal") ?: "")
             "paused-tasks" -> reply(id, "paused" to enc(paused.toList()))
+            "opened" -> opened(id, m.str("terminal") ?: "")
             "upload" -> upload(id, m)
             "inbox-request-changes" -> requestChanges(id, item, m.str("comment") ?: "")
             "inbox-retry" -> retry(id, item)
@@ -381,7 +382,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         }
         val t = Terminal(
             newTerminalId(), title, live = true, status = TerminalStatus("working", "claude-code"),
-            labels = labels, cols = 80, rows = 24,
+            labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
         )
         terminals += t
         screens[t.id] = "Starting the agent for $title…\r\n"
@@ -507,8 +508,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val agent = terminals.firstOrNull { it.id == terminal } ?: return send(error(id, "not-found", "no terminal $terminal"))
         if (!agent.isTaskAgent) return send(error(id, "bad-request", "only a Task's agent pauses"))
         val active = loops[terminal]?.takeIf { it.isActive }
+        val at = now()
         val record = Paused(
-            agent.copy(live = false, status = null), now(),
+            agent.copy(live = false, status = null, stateSinceMs = at * 1000), at,
             active?.let { LoopSpec(it.check, it.maxAttempts, it.timeout) },
         )
         paused += record
@@ -523,13 +525,30 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val record = paused.firstOrNull { it.terminal.id == terminal }
             ?: return send(error(id, "not-found", "$terminal is not a paused Task"))
         val old = record.terminal
-        val t = old.copy(id = newTerminalId(), live = true, status = TerminalStatus("working", "claude-code"))
+        val t = old.copy(id = newTerminalId(), live = true, status = TerminalStatus("working", "claude-code"), stateSinceMs = nowMs())
         terminals += t
         screens[t.id] = "Resuming the agent for ${old.taskTitle ?: old.name.orEmpty()}…\r\n"
         reply(id, "terminal" to enc(t), "existing" to JsonPrimitive(false))
         if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
         record.loop?.let { armLoop(t.id, it, loops[old.id]) }
         unpause(old.id, t.id)
+    }
+
+    /** Records when the user opened a Task, live or paused, and tells the watcher (ADR 0106). */
+    private fun opened(id: Long, terminal: String) {
+        val at = terminals.indexOfFirst { it.id == terminal }
+        if (at >= 0) {
+            val t = terminals[at].copy(openedMs = nowMs())
+            terminals[at] = t
+            reply(id)
+            if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
+            return
+        }
+        val p = paused.indexOfFirst { it.terminal.id == terminal }
+        if (p < 0) return send(error(id, "not-found", "no terminal $terminal"))
+        paused[p] = paused[p].let { it.copy(terminal = it.terminal.copy(openedMs = nowMs())) }
+        reply(id)
+        sendPaused()
     }
 
     /** Drops the paused Task [from] and moves its open items to the agent [to]. */
@@ -594,7 +613,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             terminal != null -> {
                 val at = terminals.indexOfFirst { it.id == terminal }
                 if (at < 0) return send(error(id, "bad-request", "the Task's agent is gone"))
-                val t = terminals[at].copy(live = true, status = TerminalStatus("working", terminals[at].status?.app))
+                val t = terminals[at].copy(live = true, status = TerminalStatus("working", terminals[at].status?.app), stateSinceMs = nowMs())
                 terminals[at] = t
                 if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
             }
@@ -746,6 +765,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         const val DAY = 86_400L
         const val MAX_DELETE_DAYS = 3650L
         fun now() = System.currentTimeMillis() / 1000
+        fun nowMs() = System.currentTimeMillis()
     }
 }
 
@@ -761,9 +781,13 @@ internal fun agentLabels(branch: String, repo: String, dir: String) = mapOf(
 )
 
 private fun standardContent(): DemoContent {
-    fun agent(id: String, branch: String, state: String) = Terminal(
+    // Distinct state times, so the lists show their order.
+    val startMs = System.currentTimeMillis()
+    fun minutesAgo(m: Long) = startMs - m * 60_000
+
+    fun agent(id: String, branch: String, state: String, since: Long) = Terminal(
         id, branch, live = true, status = TerminalStatus(state, "claude-code"),
-        labels = agentLabels(branch, "/demo/app", "/demo/app-$branch"), cols = 80, rows = 24,
+        labels = agentLabels(branch, "/demo/app", "/demo/app-$branch"), cols = 80, rows = 24, stateSinceMs = since,
     )
 
     fun item(
@@ -795,8 +819,8 @@ private fun standardContent(): DemoContent {
     val everyRoutine = listOf("dependency-digest", "nightly-backup", "release-notes")
     return DemoContent(
         terminals = listOf(
-            agent("t1", "fix-login", "working"),
-            agent("t2", "docs-audit", "blocked"),
+            agent("t1", "fix-login", "working", minutesAgo(25)),
+            agent("t2", "docs-audit", "blocked", minutesAgo(4)),
             Terminal("t3", "shell", live = true, cols = 80, rows = 24),
             // No name and no labels: a terminal muxa did not start, as the Other terminals show it.
             Terminal("t4", live = true, cols = 80, rows = 24),
@@ -808,15 +832,27 @@ private fun standardContent(): DemoContent {
             // A talk with pr-watch (ADR 0083); d12 is its proposal.
             Terminal(
                 "t7", "Talk to pr-watch", live = true, status = TerminalStatus("done", "claude-code"), cols = 80, rows = 24,
+                stateSinceMs = minutesAgo(90),
                 labels = mapOf(
                     "muxa.kind" to "task", "muxa.role" to "agent", "muxa.workspace" to "app", "muxa.bot" to "pr-watch",
                     "muxa.title" to "Talk to pr-watch", "muxa.dir" to TALK_DIR,
                     "muxa.places" to """[{"kind":"folder","path":"$TALK_DIR"}]""",
                 ),
             ),
+            // A Task of the Personal Workspace, in a folder.
+            Terminal(
+                "t5", "plan-the-trip", live = true, status = TerminalStatus("done", "claude-code"), cols = 80, rows = 24,
+                stateSinceMs = minutesAgo(12),
+                labels = mapOf(
+                    "muxa.kind" to "task", "muxa.role" to "agent", "muxa.workspace" to "Personal",
+                    "muxa.title" to "Plan the trip", "muxa.dir" to PERSONAL_TASK_DIR,
+                    "muxa.places" to """[{"kind":"folder","path":"$PERSONAL_TASK_DIR"}]""",
+                ),
+            ),
             // A run of pr-watch's Routine scan (ADR 0086).
             Terminal(
                 "t8", live = true, status = TerminalStatus("working", "claude-code"), cols = 80, rows = 24,
+                stateSinceMs = minutesAgo(10),
                 labels = mapOf(
                     "muxa.kind" to "routine", "muxa.role" to "agent", "muxa.workspace" to "app", "muxa.bot" to "pr-watch",
                     "muxa.routine" to "scan", "muxa.dir" to "/demo/runs/scan",
@@ -951,10 +987,10 @@ private fun standardContent(): DemoContent {
         paused = listOf(
             Paused(
                 Terminal(
-                    "t9", "api-review", live = false, cols = 80, rows = 24,
+                    "t9", "api-review", live = false, cols = 80, rows = 24, stateSinceMs = PAUSED_AT * 1000,
                     labels = agentLabels("api-review", "/demo/app", "/demo/app-api-review") + ("muxa.title" to "Wait for the API review"),
                 ),
-                pausedAt = 1_764_000_000,
+                pausedAt = PAUSED_AT,
             ),
         ),
         subscriptions = demoUsage(System.currentTimeMillis() / 1000),
@@ -976,6 +1012,12 @@ private fun demoTokens(day: String) = TokenUsage(
 )
 
 private const val SCAN_SCHEDULE = "*/30 9-18 * * 1-5"
+
+/** When the demo's paused Task was paused, Unix seconds. */
+private const val PAUSED_AT = 1_764_000_000L
+
+/** The folder of the demo's Personal Task. */
+private const val PERSONAL_TASK_DIR = "/demo/personal/tasks/plan-the-trip"
 
 /** The folder of the demo's talk with pr-watch. */
 private const val TALK_DIR = "/demo/tasks/talk-to-pr-watch"
