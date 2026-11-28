@@ -1081,11 +1081,19 @@ async fn watch_sends_each_change_as_the_terminal_now_is() {
         (created["type"].as_str(), created["terminal"]["id"].as_str()),
         (Some("changed"), Some(id.as_str()))
     );
+    assert!(
+        created["terminal"].get("state_since_ms").is_none(),
+        "no report, no time"
+    );
     backend.set_status(&id, "blocked");
     let status = client.read_control().await;
     assert_eq!(
         status["terminal"]["status"],
         json!({"state": "blocked", "app": "fake"})
+    );
+    assert!(
+        status["terminal"]["state_since_ms"].as_u64().unwrap() > 0,
+        "{status}"
     );
     backend.kill(&id).await.unwrap();
     assert_eq!(client.read_control().await["terminal"]["live"], false);
@@ -1247,6 +1255,43 @@ async fn a_watching_client_gets_each_inbox_change() {
     let note = phone.read_control().await;
     assert_eq!(note["type"], "inbox");
     assert_eq!(titles(&note["inbox"]), ["RFC 9000"]);
+}
+
+#[tokio::test]
+async fn an_opened_task_reaches_every_watching_device() {
+    let backend = FakeBackend::new();
+    let (sessions, inbox) = (Arc::new(Sessions::new()), Arc::new(Inbox::memory()));
+    let id = terminal(&backend).await;
+    let mut phone = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    phone.welcome().await;
+    request(&mut phone, json!({"type": "watch", "id": 1})).await;
+    let mut ipad = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    ipad.welcome().await;
+    let listed = request(&mut ipad, json!({"type": "terminals", "id": 1})).await;
+    assert!(
+        listed["terminals"][0].get("opened_ms").is_none(),
+        "{listed}"
+    );
+
+    let reply = request(
+        &mut ipad,
+        json!({"type": "opened", "id": 2, "terminal": id.as_str()}),
+    )
+    .await;
+    assert_eq!(reply, json!({"type": "reply", "id": 2}));
+    let note = phone.read_control().await;
+    assert_eq!(note["type"], "changed");
+    assert_eq!(note["terminal"]["id"], id.as_str());
+    let at = note["terminal"]["opened_ms"].as_u64().unwrap();
+    let listed = request(&mut ipad, json!({"type": "terminals", "id": 3})).await;
+    assert_eq!(listed["terminals"][0]["opened_ms"].as_u64(), Some(at));
+
+    let missing = request(
+        &mut ipad,
+        json!({"type": "opened", "id": 4, "terminal": "nope"}),
+    )
+    .await;
+    assert_eq!(missing["code"], "not-found");
 }
 
 #[tokio::test]
@@ -2240,6 +2285,10 @@ async fn a_paused_task_keeps_its_items_and_resumes_where_it_worked() {
     assert_eq!(record["terminal"]["live"], false);
     assert_eq!(record["terminal"]["labels"]["muxa.dir"], "/work/fix");
     assert_eq!(record["loop"]["check"], "make test");
+    assert_eq!(
+        record["terminal"]["state_since_ms"].as_u64(),
+        record["paused_at"].as_u64().map(|s| s * 1000)
+    );
     assert_eq!(note["paused"][0], *record);
     assert!(backend.get(&agent).await.is_err(), "the agent is gone");
     assert!(backend.get(&shell).await.is_err(), "its shell is gone");

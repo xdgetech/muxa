@@ -141,6 +141,8 @@ mod tests {
                 labels: [("muxa.dir".to_owned(), "/work/fix".to_owned())].into(),
                 cols: 80,
                 rows: 24,
+                state_since_ms: None,
+                opened_ms: None,
             },
             paused_at: 1_700_000_000,
             task_loop: None,

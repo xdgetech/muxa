@@ -198,6 +198,13 @@ pub struct Terminal {
     pub labels: BTreeMap<String, String>,
     pub cols: u16,
     pub rows: u16,
+    /// When `status` last changed, in Unix ms (ADR 0106). For a paused
+    /// Task: when it paused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_since_ms: Option<u64>,
+    /// When a client last sent `opened` for this terminal, in Unix ms.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_ms: Option<u64>,
 }
 
 /// A paused Task (ADR 0104): its agent as it was when it paused, with
@@ -415,6 +422,11 @@ pub enum ClientMsg {
     },
     PausedTasks {
         id: u64,
+    },
+    /// The user opened this Task on a device (ADR 0106).
+    Opened {
+        id: u64,
+        terminal: String,
     },
     /// A file from the user's device into the Task's working place, under
     /// `.muxa/uploads/` (ADR 0081). `data` is base64.
@@ -1584,6 +1596,40 @@ mod tests {
         let ack = Frame::decode(&mut buf).unwrap().unwrap();
         assert_eq!((ack.kind, ack.split_u64()), (Kind::Ack, Some((7, &[][..]))));
         assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn terminal_times_are_optional() {
+        let old: Terminal = serde_json::from_value(
+            json!({"id": "t1", "name": null, "live": true, "cols": 80, "rows": 24}),
+        )
+        .unwrap();
+        assert_eq!((old.state_since_ms, old.opened_ms), (None, None));
+        assert!(
+            serde_json::to_value(&old)
+                .unwrap()
+                .get("opened_ms")
+                .is_none()
+        );
+        let timed = Terminal {
+            state_since_ms: Some(1_700_000_000_000),
+            opened_ms: Some(1_700_000_001_000),
+            ..old
+        };
+        let v = serde_json::to_value(&timed).unwrap();
+        assert_eq!(
+            (&v["state_since_ms"], &v["opened_ms"]),
+            (&json!(1_700_000_000_000u64), &json!(1_700_000_001_000u64))
+        );
+        let opened: ClientMsg =
+            serde_json::from_value(json!({"type": "opened", "id": 9, "terminal": "t1"})).unwrap();
+        assert_eq!(
+            opened,
+            ClientMsg::Opened {
+                id: 9,
+                terminal: "t1".into()
+            }
+        );
     }
 
     #[test]

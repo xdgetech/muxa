@@ -88,6 +88,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"pause-task","terminal"}` | `{"paused":Paused}`. Stops the Task of the agent `terminal` and keeps it. See Paused Tasks |
 | `{"type":"resume-task","terminal"}` | `{"terminal":Terminal,"existing"}`: the agent that runs the paused Task `terminal` again. See Paused Tasks |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
+| `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
 | `{"type":"watch"}` | `{}`. `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` notifications follow |
 | `{"type":"inbox"}` | `{"inbox":Inbox}` |
 | `{"type":"parse-capture","text","today"}` | `{"capture":{"kind","title","workspace","due"}}`. `today` is the device's date, `YYYY-MM-DD` |
@@ -122,7 +123,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"settings-update","revision","ops":[Op...]}` | `{"settings":Settings}`: the settings after the ops. See Settings |
 | `{"type":"migrate-v1","dry_run"?}` | `{"tasks":[V1Task...],"added"}`: one Inbox item per open Task of protocol v1. See Migration from v1 |
 
-`Terminal`: `{"id","name","live","status":{"state","app"}|null,"labels":{},"cols","rows"}`. It never carries screen text. `status` is what the program last reported with OSC 7501 (`state` such as `working`, `blocked`, `done`); `null` when it reported nothing. The server never guesses one.
+`Terminal`: `{"id","name","live","status":{"state","app"}|null,"labels":{},"cols","rows","state_since_ms"?,"opened_ms"?}`. It never carries screen text. `status` is what the program last reported with OSC 7501 (`state` such as `working`, `blocked`, `done`); `null` when it reported nothing. The server never guesses one. `state_since_ms` is when `status` last changed, in Unix ms; absent with no `status`. `opened_ms` is when a client last sent `opened` for it, in Unix ms. See Task order.
 
 `start-task` makes a Task's places and runs the Workspace's agent in the working place, in plan mode when `plan` is true (ADR 0068). Each place is one of:
 
@@ -207,6 +208,15 @@ ADR 0104. A paused Task keeps its places and its open Inbox items, but no agent 
 - Any agent that starts in a paused Task's working place (`resume-task`, `start-task` with an `existing` place, `inbox-retry`) ends the pause: the record goes, and open items with the paused id move to the new agent.
 - `close-task` with a paused id closes it as a live Task: the places are checked and removed (steps 1 and 3 of `inbox-approve`), the open items are Done, and the record goes.
 - A `paused` notification follows each change.
+
+### Task order
+
+ADR 0106. The apps order every Task list the same way: Needs you, then Recent (the Tasks opened in the last 8 hours, at most 5, the last opened first), then the rest, the newest `state_since_ms` first. The server only reports the times.
+
+- An app sends `opened` when the user picks a Task. The terminal is live, ended or a paused Task's id; another is `not-found`.
+- The server keeps the time in memory, for every connection. A restart forgets it.
+- Each watching client then gets `changed` with the Terminal, or `paused` when the Task is paused.
+- A paused Task's `terminal` carries `state_since_ms` = `paused_at` × 1000, and its `opened_ms`.
 
 ### Task Loop
 

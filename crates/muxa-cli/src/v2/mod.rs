@@ -46,6 +46,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] pause-task TERMINAL
        muxa-cli v2 [--bridge CMD] resume-task TERMINAL [--json]
        muxa-cli v2 [--bridge CMD] paused [--json]
+       muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
        muxa-cli v2 [--bridge CMD] close-shell TERMINAL
        muxa-cli v2 [--bridge CMD] upload TERMINAL FILE
@@ -93,6 +94,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   resume-task    runs a paused Task's agent again where it worked; Claude Code
                  continues its conversation
   paused         the paused Tasks: id, title and working place
+  opened         tells the host the user opened this Task, as the apps do; its
+                 Recent group in every app follows
   shell          starts a shell in the working place of the Task of an agent
                  terminal; every client lists it under the Task
   upload         copies FILE (at most 10 MB) into the Task's working place under
@@ -199,6 +202,9 @@ enum Cmd {
     },
     Paused {
         json: bool,
+    },
+    Opened {
+        terminal: String,
     },
     Chat {
         terminal: String,
@@ -434,6 +440,9 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             json,
         },
         ["paused"] => Cmd::Paused { json },
+        ["opened", t] => Cmd::Opened {
+            terminal: (*t).to_owned(),
+        },
         ["shell", t] => Cmd::Shell {
             terminal: (*t).to_owned(),
             close: false,
@@ -642,6 +651,13 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                     println!("{}", paused_row(p));
                 }
             }
+            Ok(())
+        }
+        Cmd::Opened { terminal } => {
+            let (mut c, _child) = open(bridge, State::default()).await?;
+            c.request(json!({"type": "opened", "terminal": terminal}))
+                .await?;
+            println!("opened {terminal}");
             Ok(())
         }
         Cmd::LoopStart {
@@ -1143,6 +1159,12 @@ mod tests {
             })
         );
         assert_eq!(cmd(&["paused"]), Some(Cmd::Paused { json: false }));
+        assert_eq!(
+            cmd(&["opened", "t1"]),
+            Some(Cmd::Opened {
+                terminal: "t1".into()
+            })
+        );
         assert!(
             matches!(parse(args(&["pause-task"])), Ok(None)),
             "the usage shows"

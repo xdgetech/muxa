@@ -10,6 +10,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::Instant;
 
 use crate::attachment::Cmd;
+use crate::opened::Opened;
 
 /// How long a resume waits for the connection it replaces to let go.
 const TAKEOVER_WAIT: Duration = Duration::from_secs(2);
@@ -36,11 +37,17 @@ struct Inner {
 pub struct Sessions {
     inner: Mutex<Inner>,
     changed: Notify,
+    opened: Opened,
 }
 
 impl Sessions {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// When the user last opened each Task, on any connection (ADR 0106).
+    pub(crate) fn opened(&self) -> &Opened {
+        &self.opened
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

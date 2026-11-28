@@ -16,9 +16,10 @@ use muxa_protocol::v2::{
     ServerMsg,
 };
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::attachment::{Attachment, Checked, Cmd, Link};
+use crate::opened::Opened;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
 use crate::tasks::{self, Host, TaskError, TaskSpec};
@@ -76,6 +77,9 @@ struct Session<'a, B: SessionBackend, H: Host> {
     /// The host's Task Loop changes, after `watch`.
     loop_watch: Option<watch::Receiver<u64>>,
     paused_watch: Option<watch::Receiver<u64>>,
+    opened: &'a Opened,
+    /// Terminals the user opened on any device, after `watch`.
+    opened_watch: Option<broadcast::Receiver<String>>,
     /// The backend's changes, after `watch`.
     changes: Option<B::Changes>,
     out: mpsc::UnboundedSender<Frame>,
@@ -138,6 +142,8 @@ where
         inbox_watch: None,
         loop_watch: None,
         paused_watch: None,
+        opened: sessions.opened(),
+        opened_watch: None,
         changes: None,
         out,
         ended,
@@ -197,8 +203,10 @@ where
                 send(&session.out, &ServerMsg::Loops { loops });
             }
             () = next_revision(&mut session.paused_watch) => {
-                let paused = session.host.paused().await;
-                send(&session.out, &ServerMsg::Paused { paused });
+                session.send_paused().await;
+            }
+            opened = next_opened(&mut session.opened_watch) => {
+                session.opened_changed(opened).await;
             }
             () = next_revision(&mut session.inbox_watch) => {
                 let inbox = session.inbox.view();
@@ -267,6 +275,8 @@ fn send(out: &mpsc::UnboundedSender<Frame>, msg: &ServerMsg) {
 }
 
 pub(crate) fn to_wire(t: TerminalInfo) -> v2::Terminal {
+    // A time without a report would be an invented state.
+    let state_since_ms = t.status.as_ref().and(t.status_since_ms);
     v2::Terminal {
         id: t.id.as_str().to_owned(),
         name: t.name,
@@ -275,9 +285,11 @@ pub(crate) fn to_wire(t: TerminalInfo) -> v2::Terminal {
             state: s.state,
             app: s.app,
         }),
+        state_since_ms,
         labels: t.labels,
         cols: t.size.cols,
         rows: t.size.rows,
+        opened_ms: None,
     }
 }
 
@@ -342,7 +354,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 Ok(all) => self.reply(
                     id,
                     Reply::Terminals {
-                        terminals: all.into_iter().map(to_wire).collect(),
+                        terminals: all.into_iter().map(|t| self.wire(t)).collect(),
                     },
                 ),
                 Err(e) => self.error(Some(id), code_of(&e), e.to_string()),
@@ -452,7 +464,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Ok((t, existing)) => self.reply(
                         id,
                         Reply::Started {
-                            terminal: to_wire(t),
+                            terminal: self.wire(t),
                             existing,
                         },
                     ),
@@ -464,7 +476,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Ok(t) => self.reply(
                         id,
                         Reply::Started {
-                            terminal: to_wire(t),
+                            terminal: self.wire(t),
                             existing: false,
                         },
                     ),
@@ -614,7 +626,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             }
             ClientMsg::PauseTask { id, terminal } => {
                 match paused::pause(self.backend, self.host, &terminal).await {
-                    Ok(paused) => self.reply(id, Reply::PausedOne { paused }),
+                    Ok(paused) => {
+                        let paused = self.paused_wire(paused);
+                        self.reply(id, Reply::PausedOne { paused });
+                    }
                     Err((code, message)) => self.error(Some(id), code, message),
                 }
             }
@@ -623,7 +638,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Ok((terminal, existing)) => self.reply(
                         id,
                         Reply::Started {
-                            terminal: to_wire(terminal),
+                            terminal: self.wire(terminal),
                             existing,
                         },
                     ),
@@ -631,9 +646,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 }
             }
             ClientMsg::PausedTasks { id } => {
-                let paused = self.host.paused().await;
+                let paused = self.paused_list().await;
                 self.reply(id, Reply::PausedList { paused });
             }
+            ClientMsg::Opened { id, terminal } => self.open(id, &terminal).await,
             ClientMsg::InboxRequestChanges { id, item, comment } => {
                 let done =
                     task_actions::request_changes(self.backend, self.inbox, &item, &comment).await;
@@ -920,7 +936,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
     async fn start_task(&mut self, id: u64, spec: &TaskSpec, task_loop: Option<v2::LoopSpec>) {
         match self.adopted_agent(spec).await {
             Ok(Some(terminal)) => {
-                let (terminal, existing) = (to_wire(terminal), true);
+                let (terminal, existing) = (self.wire(terminal), true);
                 return self.reply(id, Reply::Started { terminal, existing });
             }
             Ok(None) => {}
@@ -952,7 +968,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 self.reply(
                     id,
                     Reply::Started {
-                        terminal: to_wire(terminal),
+                        terminal: self.wire(terminal),
                         existing,
                     },
                 );
@@ -977,6 +993,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     r.mark_unchanged();
                     r
                 });
+                self.opened_watch = Some(self.opened.subscribe());
                 self.reply(id, Reply::Empty {});
             }
             Err(e) => self.error(Some(id), code_of(&e), e.to_string()),
@@ -990,7 +1007,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 send(
                     &self.out,
                     &ServerMsg::Changed {
-                        terminal: to_wire(t),
+                        terminal: self.wire(t),
                     },
                 );
                 return;
@@ -1023,7 +1040,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             Ok(t) => send(
                 &self.out,
                 &ServerMsg::Changed {
-                    terminal: to_wire(t),
+                    terminal: self.wire(t),
                 },
             ),
             Err(BackendError::NotFound(_)) => {
@@ -1032,6 +1049,78 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             }
             Err(e) => {
                 tracing::info!(error = %e, "a changed terminal could not be read");
+                send(&self.out, &ServerMsg::Resync {});
+            }
+        }
+    }
+
+    /// A terminal as this server shows it, with when the user last opened it.
+    fn wire(&self, t: TerminalInfo) -> v2::Terminal {
+        let mut terminal = to_wire(t);
+        terminal.opened_ms = self.opened.get(&terminal.id);
+        terminal
+    }
+
+    /// A paused record with its times: it last changed when it paused.
+    fn paused_wire(&self, mut paused: v2::Paused) -> v2::Paused {
+        paused.terminal.state_since_ms = Some(paused.paused_at.saturating_mul(1000));
+        paused.terminal.opened_ms = self.opened.get(&paused.terminal.id);
+        paused
+    }
+
+    async fn paused_list(&self) -> Vec<v2::Paused> {
+        let list = self.host.paused().await;
+        list.into_iter().map(|p| self.paused_wire(p)).collect()
+    }
+
+    async fn send_paused(&self) {
+        let paused = self.paused_list().await;
+        send(&self.out, &ServerMsg::Paused { paused });
+    }
+
+    /// `opened`: a live or ended terminal, or a paused Task.
+    async fn open(&mut self, id: u64, terminal: &str) {
+        let known = match self
+            .backend
+            .get(&TerminalId::new(terminal.to_owned()))
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(BackendError::NotFound(_)) => {
+                let paused = self.host.paused().await;
+                if paused.iter().any(|p| p.terminal.id == terminal) {
+                    Ok(())
+                } else {
+                    Err((ErrorCode::NotFound, format!("no terminal {terminal}")))
+                }
+            }
+            Err(e) => Err((code_of(&e), e.to_string())),
+        };
+        match known {
+            Ok(()) => {
+                self.opened.record(terminal);
+                self.reply(id, Reply::Empty {});
+            }
+            Err((code, message)) => self.error(Some(id), code, message),
+        }
+    }
+
+    /// Sends the opened terminal, or the paused list when it is paused.
+    /// `None`: opens were missed, so the client reads everything again.
+    async fn opened_changed(&mut self, terminal: Option<String>) {
+        let Some(terminal) = terminal else {
+            send(&self.out, &ServerMsg::Resync {});
+            self.send_paused().await;
+            return;
+        };
+        match self.backend.get(&TerminalId::new(terminal)).await {
+            Ok(t) => {
+                let terminal = self.wire(t);
+                send(&self.out, &ServerMsg::Changed { terminal });
+            }
+            Err(BackendError::NotFound(_)) => self.send_paused().await,
+            Err(e) => {
+                tracing::info!(error = %e, "an opened terminal could not be read");
                 send(&self.out, &ServerMsg::Resync {});
             }
         }
@@ -1215,6 +1304,21 @@ async fn next_change<C: ChangeStream>(
     match changes {
         Some(c) => c.next().await,
         None => std::future::pending().await,
+    }
+}
+
+/// The next terminal opened on any device. `None`: some were missed.
+async fn next_opened(opened: &mut Option<broadcast::Receiver<String>>) -> Option<String> {
+    let Some(r) = opened.as_mut() else {
+        return std::future::pending().await;
+    };
+    match r.recv().await {
+        Ok(id) => Some(id),
+        Err(broadcast::error::RecvError::Lagged(_)) => None,
+        Err(broadcast::error::RecvError::Closed) => {
+            *opened = None;
+            std::future::pending().await
+        }
     }
 }
 

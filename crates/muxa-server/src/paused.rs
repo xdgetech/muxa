@@ -263,6 +263,8 @@ fn v2_terminal(agent: &TerminalInfo) -> muxa_protocol::v2::Terminal {
     let mut t = to_wire(agent.clone());
     t.live = false;
     t.status = None;
+    // Served from `paused_at` instead (ADR 0106).
+    t.state_since_ms = None;
     t
 }
 
