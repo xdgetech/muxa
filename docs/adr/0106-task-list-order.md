@@ -18,6 +18,8 @@ Status: proposed (2026-11-29).
    A Task appears only once. Needs you takes it before Recent.
 2. **Recent moves only by the user's own action.** It is ordered by when the user opened a Task, not by state changes, so its rows do not jump under the finger.
 3. **Grouping below Recent follows each layout:** by state on the tablets (iPad, Android tablet), by Workspace on the phones and the Mac Focus sidebar (ADR 0063, 0073). Inside each group, the newest state change comes first. A Task without a time comes after the ones with a time, in the server's order.
+   - On the Mac and the phones, the Workspace › repo › No repo tree stays complete: a Recent Task also stays in its repo, so the tree still shows all the work in each place. Each Needs you and Recent row names its Workspace and repo. Needs you stays listed once, on top only, as today.
+   - On the tablets, a Task in Recent leaves its state group: the Recent row shows the state.
 4. **Two optional fields on `Terminal`:**
    - `state_since_ms`: when the reported state last changed, from herdr-core's `status_ms`. A paused Task carries `paused_at` in ms. Absent when the agent reported nothing (invariant 6).
    - `opened_ms`: when a client last told the host that the user opened the Task.
