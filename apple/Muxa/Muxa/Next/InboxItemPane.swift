@@ -18,6 +18,7 @@ struct InboxItemPane: View {
                 Text(item.title).font(.title2.weight(.semibold))
                     .foregroundStyle(Palette.text)
                     .accessibilityIdentifier("detail.title")
+                ItemCreatedLine(item: item).font(.system(size: 12.5))
                 if let note = item.note {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Summary").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)

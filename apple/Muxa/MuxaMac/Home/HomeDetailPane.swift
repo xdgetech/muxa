@@ -22,6 +22,7 @@ struct HomeDetailPane: View {
                         .foregroundStyle(Palette.text)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("detail.title")
+                    ItemCreatedLine(item: item).font(.system(size: 12))
                     if let task = liveTerminal { taskLine(task) }
                     noteView(item.note).padding(.top, 8)
                     ItemSources(item: item).padding(.top, 8)

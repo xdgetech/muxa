@@ -116,14 +116,16 @@ struct BotHomeTab: View {
             nav.focus = false
             nav.tab = .inbox
         } label: {
-            BotRow {
-                if done { Badge(text: "Done") } else { KindChip(kind: item.kind) }
-            } title: {
-                Text(item.title).foregroundStyle(done ? Palette.textSecondary : Palette.text)
-            } subtitle: {
-                done ? nil : item.origin
-            } trailing: {
-                Text(done ? "" : "Open in Home")
+            TimelineView(.everyMinute) { context in
+                BotRow {
+                    if done { Badge(text: "Done") } else { KindChip(kind: item.kind) }
+                } title: {
+                    Text(item.title).foregroundStyle(done ? Palette.textSecondary : Palette.text)
+                } subtitle: {
+                    done ? item.age(at: context.date) : "\(item.origin) · \(item.age(at: context.date))"
+                } trailing: {
+                    Text(done ? "" : "Open in Home")
+                }
             }
         }
         .buttonStyle(.plain)

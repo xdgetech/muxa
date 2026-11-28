@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,6 +19,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,11 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlinx.coroutines.delay
 import tech.xdge.muxa.app.ui.KindColors
 import tech.xdge.muxa.app.ui.KindPalette
 import tech.xdge.muxa.app.ui.LocalPhoneLayout
@@ -108,6 +115,51 @@ fun dueText(due: String, today: String): String {
     }
 }
 
+/**
+ * How long ago an item was created, as one short token: `now`, `5m`, `3h`,
+ * `yesterday`, `Nov 24`. [created] and [now] are Unix seconds; a host clock
+ * ahead of the device's reads as now.
+ */
+fun ageText(created: Long, now: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+    val seconds = maxOf(0L, now - created)
+    if (seconds < MINUTE_SECONDS) return "now"
+    if (seconds < HOUR_SECONDS) return "${seconds / MINUTE_SECONDS}m"
+    if (seconds < DAY_SECONDS) return "${seconds / HOUR_SECONDS}h"
+    val date = Instant.ofEpochSecond(created).atZone(zone).toLocalDate()
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()
+    return when {
+        date == today.minusDays(1) -> "yesterday"
+        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("MMM d", locale))
+        else -> date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale))
+    }
+}
+
+/** The date and time an item was created, for its detail. */
+fun createdText(created: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(locale)
+        .format(Instant.ofEpochSecond(created).atZone(zone))
+
+/** The time now in Unix seconds, read again each minute. */
+@Composable
+fun minuteClock(): Long {
+    val now by produceState(System.currentTimeMillis() / 1000) {
+        while (true) {
+            delay(MINUTE_SECONDS * 1000)
+            value = System.currentTimeMillis() / 1000
+        }
+    }
+    return now
+}
+
+/** An item's age, as [ageText] puts it; it updates each minute. */
+@Composable
+fun ItemAge(created: Long, modifier: Modifier = Modifier) {
+    Text(
+        ageText(created, minuteClock()), modifier.semantics { contentDescription = "Created ${createdText(created)}" },
+        fontSize = 12.5.sp, color = Palette.textSecondary, maxLines = 1,
+    )
+}
+
 /** Where an item came from: its Workspace, and the Routine, Task or capture. */
 fun whereFrom(item: InboxItem): String = listOfNotNull(
     item.workspace,
@@ -118,7 +170,7 @@ fun whereFrom(item: InboxItem): String = listOfNotNull(
     },
 ).joinToString(" · ")
 
-/** An Inbox item as the design's card: the kind's chip, the title, where it came from and when it is due. */
+/** An Inbox item as the design's card: the kind's chip, the title, where it came from, its age and when it is due. */
 @Composable
 fun ItemRow(item: InboxItem, modifier: Modifier = Modifier, selected: Boolean = false, onClick: (() -> Unit)? = null) {
     val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
@@ -142,8 +194,11 @@ fun ItemRow(item: InboxItem, modifier: Modifier = Modifier, selected: Boolean = 
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(whereFrom(item), Modifier.weight(1f), fontSize = 12.5.sp, color = Palette.textSecondary,
+                Text(whereFrom(item), Modifier.weight(1f, fill = false), fontSize = 12.5.sp, color = Palette.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("·", fontSize = 12.5.sp, color = Palette.textSecondary)
+                ItemAge(item.created, Modifier.testTag("item.${item.id}.age"))
+                Spacer(Modifier.weight(1f))
                 item.bot?.let { BotChip(it, Modifier.testTag("item.${item.id}.bot")) }
                 item.due?.let { DueLabel(it) }
             }
@@ -177,6 +232,7 @@ fun InboxItemPane(
             item.due?.let { DueLabel(it) }
         }
         Text(item.title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("detail.title"))
+        Text("Created ${createdText(item.created)}", Modifier.testTag("detail.created"), fontSize = 13.sp, color = Palette.textSecondary)
         item.note?.let { note ->
             Column(
                 Modifier.fillMaxWidth().background(Palette.surface, RoundedCornerShape(10.dp))
@@ -220,3 +276,6 @@ private fun source(item: InboxItem) = when (item.source) {
 
 private val CARD = RoundedCornerShape(14.dp)
 private const val WEEK_DAYS = 6L
+private const val MINUTE_SECONDS = 60L
+private const val HOUR_SECONDS = 3_600L
+private const val DAY_SECONDS = 86_400L
