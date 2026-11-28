@@ -36,6 +36,11 @@ extension InboxItem {
     /// Something to read the user may turn into work (docs/next.md, Make it a Task).
     var canMakeTask: Bool { kind == .read }
 
+    /// How long ago it was created at `now`: `5m`, `yesterday`.
+    func age(at now: Date) -> String {
+        ItemAge.short(created: created, now: Int64(now.timeIntervalSince1970))
+    }
+
     /// Where the item came from: `pr-watch · Routine · scan`, `Personal · captured`.
     var origin: String {
         if let routine { return [bot, "Routine · \(routine.name)"].compactMap { $0 }.joined(separator: " · ") }
@@ -75,8 +80,33 @@ struct DueLabel: View {
     }
 }
 
+/// How long ago the item was created, as one short token; it updates each minute.
+struct ItemAgeLabel: View {
+    let created: Int64
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            Text(ItemAge.short(created: created, now: Int64(context.date.timeIntervalSince1970)))
+                .lineLimit(1)
+                .fixedSize()
+                .accessibilityLabel("Created \(ItemAge.full(created: created))")
+        }
+    }
+}
+
+/// The detail's line with the date and time the item was created.
+struct ItemCreatedLine: View {
+    let item: InboxItem
+
+    var body: some View {
+        Text("Created \(ItemAge.full(created: item.created))")
+            .foregroundStyle(Palette.textSecondary)
+            .accessibilityIdentifier("detail.created")
+    }
+}
+
 /// An Inbox item as the mocks show it: the kind's chip, the title, where it
-/// came from and when it is due. The list around it draws the card.
+/// came from, its age and when it is due. The list around it draws the card.
 struct ItemRow: View {
     let item: InboxItem
 
@@ -91,6 +121,8 @@ struct ItemRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 6) {
                     Text(item.origin).lineLimit(1)
+                    Text("·")
+                    ItemAgeLabel(created: item.created)
                     Spacer(minLength: 0)
                     if let due = item.due { DueLabel(due: due) }
                 }

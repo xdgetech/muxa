@@ -85,7 +85,10 @@ struct BotHomeList: View {
         NavigationLink(value: BotsDestination.item(id: item.id)) {
             HStack(spacing: 10) {
                 if done { StateTag(text: "Done") } else { KindChip(kind: item.kind) }
-                BotListRow(title: item.title, subtitle: done ? nil : item.origin)
+                TimelineView(.everyMinute) { context in
+                    let age = item.age(at: context.date)
+                    BotListRow(title: item.title, subtitle: done ? age : "\(item.origin) · \(age)")
+                }
             }
         }
         .accessibilityIdentifier("bot.item.\(item.id)")

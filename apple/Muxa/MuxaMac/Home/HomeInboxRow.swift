@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// An Inbox row as the desktop mock: the grip, the place in the user's
-/// order, the kind, a one-line title over where it came from, and the due pill.
+/// order, the kind, a one-line title over where it came from and its age, and the due pill.
 struct HomeInboxRow: View {
     let item: InboxItem
     /// From 1; nil for a Done item.
@@ -31,10 +31,13 @@ struct HomeInboxRow: View {
                         .font(.system(size: 13.5))
                         .foregroundStyle(position == nil ? Palette.textSecondary : Palette.text)
                         .lineLimit(1)
-                    Text(item.origin)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Palette.textTertiary)
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(item.origin).lineLimit(1)
+                        Text("·")
+                        ItemAgeLabel(created: item.created)
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.textTertiary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let due = item.due { DuePill(due: due).padding(.top, 1) }

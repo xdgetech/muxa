@@ -189,6 +189,7 @@ private fun ItemCard(i: InboxItem, open: () -> Unit) {
     PageCard("bot.item.${i.id}", open) {
         KindChip(i.kind, Modifier.width(56.dp))
         Text(i.title, Modifier.weight(1f), fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        ItemAge(i.created, Modifier.testTag("bot.item.${i.id}.age"))
         i.due?.let { DueLabel(it) }
     }
 }
