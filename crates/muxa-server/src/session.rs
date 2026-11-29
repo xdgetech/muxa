@@ -19,6 +19,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::attachment::{Attachment, Checked, Cmd, Link};
+use crate::on_purpose::EndedOnPurpose;
 use crate::opened::Opened;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
@@ -78,6 +79,7 @@ struct Session<'a, B: SessionBackend, H: Host> {
     loop_watch: Option<watch::Receiver<u64>>,
     paused_watch: Option<watch::Receiver<u64>>,
     opened: &'a Opened,
+    on_purpose: &'a EndedOnPurpose,
     /// Terminals the user opened on any device, after `watch`.
     opened_watch: Option<broadcast::Receiver<String>>,
     /// The backend's changes, after `watch`.
@@ -143,6 +145,7 @@ where
         loop_watch: None,
         paused_watch: None,
         opened: sessions.opened(),
+        on_purpose: sessions.on_purpose(),
         opened_watch: None,
         changes: None,
         out,
@@ -609,8 +612,15 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             }
             ClientMsg::InboxApprove { id, item, worktree } => {
                 let mode = worktree.unwrap_or_default();
-                let done =
-                    task_actions::approve(self.backend, self.host, self.inbox, &item, mode).await;
+                let done = task_actions::approve(
+                    self.backend,
+                    self.host,
+                    self.on_purpose,
+                    self.inbox,
+                    &item,
+                    mode,
+                )
+                .await;
                 self.inbox_reply(id, done);
             }
             ClientMsg::CloseTask {
@@ -619,13 +629,19 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 worktree,
             } => {
                 let mode = worktree.unwrap_or_default();
-                let done =
-                    task_actions::close_task(self.backend, self.host, self.inbox, &terminal, mode)
-                        .await;
+                let done = task_actions::close_task(
+                    self.backend,
+                    self.host,
+                    self.on_purpose,
+                    self.inbox,
+                    &terminal,
+                    mode,
+                )
+                .await;
                 self.inbox_reply(id, done);
             }
             ClientMsg::PauseTask { id, terminal } => {
-                match paused::pause(self.backend, self.host, &terminal).await {
+                match paused::pause(self.backend, self.host, self.on_purpose, &terminal).await {
                     Ok(paused) => {
                         let paused = self.paused_wire(paused);
                         self.reply(id, Reply::PausedOne { paused });

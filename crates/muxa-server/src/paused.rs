@@ -10,6 +10,7 @@ use muxa_inbox::Inbox;
 use muxa_protocol::v2::{ErrorCode, LoopSpec, Paused, WorktreeMode};
 use tokio::sync::watch;
 
+use crate::on_purpose::EndedOnPurpose;
 use crate::session::{code_of, task_code, to_wire};
 use crate::shells;
 use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_loop};
@@ -106,6 +107,7 @@ impl Default for MemoryPaused {
 pub(crate) async fn pause<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
+    on_purpose: &EndedOnPurpose,
     terminal: &str,
 ) -> Result<Paused, Refusal> {
     let agent = match backend.get(&TerminalId::new(terminal.to_owned())).await {
@@ -130,7 +132,7 @@ pub(crate) async fn pause<B: SessionBackend, H: Host>(
         .await
         .map_err(|e| (task_code(&e), e.to_string()))?;
     stop_loop(host, &agent).await;
-    if let Err(refusal) = end_agent(backend, &agent).await {
+    if let Err(refusal) = end_agent(backend, on_purpose, &agent).await {
         // The agent still runs, so the Task is not paused.
         if let Err(e) = host.pause_drop(terminal).await {
             tracing::warn!(terminal, error = %e, "a pause that failed stays listed");

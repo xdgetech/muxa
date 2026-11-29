@@ -1345,7 +1345,7 @@ async fn a_failed_agent_makes_one_failed_item_and_a_kill_none() {
     };
     backend.end(&early, exit(2)).unwrap();
     let (watched, inbox2) = (backend.clone(), Arc::clone(&inbox));
-    tokio::spawn(async move { watch_tasks(&watched, &inbox2).await });
+    tokio::spawn(async move { watch_tasks(&watched, &inbox2, &Sessions::new()).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     let crash = backend.run(&run("crash")).await.unwrap().id;
@@ -2254,12 +2254,11 @@ async fn a_paused_task_keeps_its_items_and_resumes_where_it_worked() {
     let backend = FakeBackend::new();
     let inbox = Arc::new(Inbox::memory());
     let sessions = Arc::new(Sessions::new());
-    let (watched, inbox2) = (backend.clone(), Arc::clone(&inbox));
-    let watched = tokio::spawn(async move { watch_tasks(&watched, &inbox2).await });
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    let watched = watch_with(&backend, &inbox, &sessions).await;
     let mut client = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
     client.welcome().await;
     let agent = task_agent(&backend, "/work/fix").await;
+    backend.exit_on_kill(&agent, hung_up());
     let shell = request(
         &mut client,
         json!({"type": "task-shell", "id": 1, "terminal": agent.as_str()}),
@@ -2346,6 +2345,59 @@ async fn a_paused_task_keeps_its_items_and_resumes_where_it_worked() {
     )
     .await;
     assert_eq!(gone["code"], "not-found");
+    watched.abort();
+}
+
+/// Runs the Task watch on `backend` with the server's `sessions`.
+async fn watch_with(
+    backend: &FakeBackend,
+    inbox: &Arc<Inbox>,
+    sessions: &Arc<Sessions>,
+) -> JoinHandle<Result<(), muxa_backend::BackendError>> {
+    let (b, i, s) = (backend.clone(), Arc::clone(inbox), Arc::clone(sessions));
+    let watched = tokio::spawn(async move { watch_tasks(&b, &i, &s).await });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    watched
+}
+
+/// How a `sh -c` wrapper ends on the hang-up: code 129, not the signal.
+fn hung_up() -> Exit {
+    Exit {
+        reason: "exited".into(),
+        code: Some(129),
+        signal: None,
+    }
+}
+
+#[tokio::test]
+async fn an_agent_muxa_ends_is_no_failure_but_its_own_129_is() {
+    let backend = FakeBackend::new();
+    let inbox = Arc::new(Inbox::memory());
+    let sessions = Arc::new(Sessions::new());
+    let watched = watch_with(&backend, &inbox, &sessions).await;
+    let mut client = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    client.welcome().await;
+    let closed = task_agent(&backend, "/work/fix").await;
+    backend.exit_on_kill(&closed, hung_up());
+    let reply = request(
+        &mut client,
+        json!({"type": "close-task", "id": 1, "terminal": closed.as_str()}),
+    )
+    .await;
+    assert_eq!(reply["type"], "reply", "{reply}");
+
+    let crashed = task_agent(&backend, "/work/crash").await;
+    backend.end(&crashed, hung_up()).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let view = inbox.view();
+    // close-task marks the Task's items Done, so a Failed item made by
+    // mistake would sit in Done.
+    let failed: Vec<_> = (view.items.into_iter())
+        .chain(view.done)
+        .filter(|i| i.kind == ItemKind::Failed)
+        .map(|i| i.terminal)
+        .collect();
+    assert_eq!(failed, [Some(crashed.as_str().to_owned())]);
     watched.abort();
 }
 

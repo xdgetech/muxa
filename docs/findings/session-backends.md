@@ -26,6 +26,7 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 | `events.subscribe` with a label filter sends events on their own channel. The first is `created`; `status` and `size` follow. | Script |
 | The full event list: `created`, `lost`, `restarted`, `keep`, `finished`, `removed`, `status`, `turn`, `title`, `labels`, `size`, `doc`, with a `heartbeat` every 15 s and `missed` plus a snapshot for a subscriber that fell behind. | Docs |
 | `terminal.kill` ends the program, and the stream closes with `{"reason":"killed"}`. `terminal.rm` then removes it. | Script, `make test-herdr` |
+| An agent run through a `/bin/sh -c '…'` wrapper does not end on the signal when killed: the wrapper exits with code 129 (128 + SIGHUP), so the exit has a code, not a signal. muxa marks the agents it ends itself (pause, close) and makes no Failed item for them. | Seen on the developer's host: every pause made a Failed item "exited with code 129" (2026-11-29) |
 | herdr-core has no panes or splits. The Herdr app groups terminals by the labels `herdr.space` and `herdr.tab`. | Docs (Herdr app) |
 
 Not checked: programs surviving `hc server restart` (the docs say "programs keep running"), what survives a reboot, two viewers changing the size in turn, and whether Codex sends OSC 7501 by itself.

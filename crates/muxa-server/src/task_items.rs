@@ -7,6 +7,8 @@ use muxa_backend::{
 use muxa_inbox::{Inbox, InboxError, NewItem};
 use muxa_protocol::v2::{ErrorCode, ItemKind};
 
+use crate::Sessions;
+use crate::on_purpose::EndedOnPurpose;
 use crate::tasks::{BRANCH, KIND, ROLE};
 
 fn agents() -> Labels {
@@ -29,23 +31,27 @@ fn branch(t: &TerminalInfo) -> &str {
 }
 
 /// Adds a Failed item for each Task agent that fails, once per terminal,
-/// until the backend's change stream ends.
+/// until the backend's change stream ends. An agent muxa ended on purpose
+/// (a pause, a close) is not a failure.
 pub async fn watch_tasks<B: SessionBackend>(
     backend: &B,
     inbox: &Inbox,
+    sessions: &Sessions,
 ) -> Result<(), BackendError> {
+    let on_purpose = sessions.on_purpose();
+    let report = |t: &TerminalInfo| report(inbox, on_purpose, t);
     let (now, mut changes) = backend.subscribe(&agents()).await?;
     // Agents that failed while nobody watched.
     for t in &now {
-        report(inbox, t);
+        report(t);
     }
     while let Some(change) = changes.next().await {
         match change? {
             Change::Ended { id, .. } => match backend.get(&id).await {
-                Ok(t) => report(inbox, &t),
+                Ok(t) => report(&t),
                 Err(e) => tracing::info!(terminal = %id, error = %e, "an ended agent is gone"),
             },
-            Change::Resync(all) => all.iter().for_each(|t| report(inbox, t)),
+            Change::Resync(all) => all.iter().for_each(report),
             _ => {}
         }
     }
@@ -60,10 +66,13 @@ fn failed(exit: &Exit) -> bool {
         || exit.reason == "lost"
 }
 
-fn report(inbox: &Inbox, t: &TerminalInfo) {
+fn report(inbox: &Inbox, on_purpose: &EndedOnPurpose, t: &TerminalInfo) {
     let Some(exit) = t.exit.as_ref().filter(|e| !t.live && failed(e)) else {
         return;
     };
+    if on_purpose.contains(&t.id) {
+        return;
+    }
     let note = match (exit.code, exit.signal) {
         (Some(c), _) => format!("It exited with code {c}."),
         (None, Some(s)) => format!("It ended on signal {s}."),

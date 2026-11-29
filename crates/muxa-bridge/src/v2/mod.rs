@@ -125,7 +125,9 @@ pub fn spawn_task_watch(herdr: Arc<Herdr>) {
             match herdr.backend().await {
                 Ok(backend) => {
                     wait = FIRST;
-                    if let Err(e) = muxa_server::watch_tasks(&backend, &herdr.inbox).await {
+                    if let Err(e) =
+                        muxa_server::watch_tasks(&backend, &herdr.inbox, &herdr.sessions).await
+                    {
                         tracing::info!(error = %e, "the Task watch ended");
                     }
                 }

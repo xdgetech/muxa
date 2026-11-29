@@ -35,6 +35,10 @@ struct State {
     /// Every input applied, per terminal, in order.
     inputs: BTreeMap<TerminalId, Vec<Vec<u8>>>,
     launches: Vec<Launch>,
+    /// The exit `kill` gives instead of the signal, per terminal.
+    kill_exits: BTreeMap<TerminalId, Exit>,
+    /// Killed terminals whose next `remove` is refused once.
+    removing: Vec<TerminalId>,
 }
 
 /// Cloning shares the terminals.
@@ -146,6 +150,13 @@ impl FakeBackend {
         Ok(())
     }
 
+    /// `kill` ends the program with `exit`, as a `sh -c` wrapper exits 129
+    /// on the hang-up. The first `remove` after it is refused, so a watcher
+    /// still finds the ended terminal, as with herdr-core.
+    pub fn exit_on_kill(&self, id: &TerminalId, exit: Exit) {
+        lock(&self.state).kill_exits.insert(id.clone(), exit);
+    }
+
     /// Every `run`, in order.
     pub fn launches(&self) -> Vec<Launch> {
         lock(&self.state).launches.clone()
@@ -238,16 +249,31 @@ impl SessionBackend for FakeBackend {
     }
 
     async fn kill(&self, id: &TerminalId) -> Result<()> {
-        let exit = Exit {
+        let wrapped = {
+            let mut s = lock(&self.state);
+            let exit = s.kill_exits.remove(id);
+            if exit.is_some() {
+                s.removing.push(id.clone());
+            }
+            exit
+        };
+        let exit = wrapped.unwrap_or_else(|| Exit {
             reason: "killed".to_owned(),
             code: None,
             signal: Some(1),
-        };
+        });
         self.end(id, exit)
     }
 
     async fn remove(&self, id: &TerminalId) -> Result<()> {
         let mut s = lock(&self.state);
+        if let Some(i) = s.removing.iter().position(|r| r == id) {
+            s.removing.remove(i);
+            return Err(BackendError::failed(
+                "remove",
+                "the program is still ending",
+            ));
+        }
         let t = s.terms.remove(id).ok_or_else(|| not_found("remove", id))?;
         s.notify(&t.info.labels, &Change::Removed { id: id.clone() });
         Ok(())

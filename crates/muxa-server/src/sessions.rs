@@ -10,6 +10,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::time::Instant;
 
 use crate::attachment::Cmd;
+use crate::on_purpose::EndedOnPurpose;
 use crate::opened::Opened;
 
 /// How long a resume waits for the connection it replaces to let go.
@@ -38,6 +39,7 @@ pub struct Sessions {
     inner: Mutex<Inner>,
     changed: Notify,
     opened: Opened,
+    on_purpose: EndedOnPurpose,
 }
 
 impl Sessions {
@@ -48,6 +50,11 @@ impl Sessions {
     /// When the user last opened each Task, on any connection (ADR 0106).
     pub(crate) fn opened(&self) -> &Opened {
         &self.opened
+    }
+
+    /// The agents muxa ended on purpose, for the Task watch.
+    pub(crate) fn on_purpose(&self) -> &EndedOnPurpose {
+        &self.on_purpose
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {

@@ -9,6 +9,7 @@ use muxa_backend::{BackendError, SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::{Inbox, InboxError};
 use muxa_protocol::v2::{ErrorCode, InboxItem, ItemKind, LoopSpec, Place, WorktreeMode};
 
+use crate::on_purpose::EndedOnPurpose;
 use crate::paused;
 use crate::session::{code_of, task_code};
 use crate::shells;
@@ -28,13 +29,14 @@ const REMOVE_WAIT: Duration = Duration::from_millis(100);
 pub(crate) async fn approve<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
+    on_purpose: &EndedOnPurpose,
     inbox: &Inbox,
     id: &str,
     mode: WorktreeMode,
 ) -> Result<(), Refusal> {
     let item = linked(inbox, id, ItemKind::Review)?;
     let agent = task_agent(backend, &item).await?;
-    end_task(backend, host, &agent, mode).await?;
+    end_task(backend, host, on_purpose, &agent, mode).await?;
     done(inbox, id)
 }
 
@@ -43,6 +45,7 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
 pub(crate) async fn close_task<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
+    on_purpose: &EndedOnPurpose,
     inbox: &Inbox,
     terminal: &str,
     mode: WorktreeMode,
@@ -61,7 +64,7 @@ pub(crate) async fn close_task<B: SessionBackend, H: Host>(
         let message = format!("{terminal} is not a Task's agent; only a Task closes this way");
         return Err((ErrorCode::BadRequest, message));
     }
-    end_task(backend, host, &agent, mode).await?;
+    end_task(backend, host, on_purpose, &agent, mode).await?;
     // A pause whose terminal was not removed ends with it.
     host.pause_drop(terminal).await.map_err(refused)?;
     done_all(inbox, terminal)
@@ -87,13 +90,14 @@ pub(crate) fn done_all(inbox: &Inbox, terminal: &str) -> Result<(), Refusal> {
 async fn end_task<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
+    on_purpose: &EndedOnPurpose,
     agent: &TerminalInfo,
     mode: WorktreeMode,
 ) -> Result<(), Refusal> {
     let places = places_of(agent);
     host.check_close(&places, mode).await.map_err(refused)?;
     stop_loop(host, agent).await;
-    end_agent(backend, agent).await?;
+    end_agent(backend, on_purpose, agent).await?;
     if let Some(dir) = agent.labels.get(DIR) {
         shells::close_all(backend, dir).await;
     }
@@ -234,10 +238,13 @@ pub(crate) async fn stop_loop<H: Host>(host: &H, agent: &TerminalInfo) {
 /// close; a terminal that stays is only logged.
 pub(crate) async fn end_agent<B: SessionBackend>(
     backend: &B,
+    on_purpose: &EndedOnPurpose,
     agent: &TerminalInfo,
 ) -> Result<(), Refusal> {
     if agent.live {
+        on_purpose.mark(&agent.id);
         backend.kill(&agent.id).await.map_err(|e| {
+            on_purpose.forget(&agent.id);
             let message = format!("the agent did not end, so nothing was removed: {e}");
             (code_of(&e), message)
         })?;
