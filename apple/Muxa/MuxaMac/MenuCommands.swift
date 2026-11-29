@@ -127,6 +127,10 @@ struct PaneMenuItems: View {
             Task { await nav.pause(id, model: model) }
         }
         .shortcut(.pauseTask)
+        Button(runningTask.map(PauseMenuItems.restartTitle) ?? "Restart with Chrome") {
+            guard let t = runningTask, model.takesChrome(t) else { return NSSound.beep() }
+            Task { await nav.restart(t, model: model) }
+        }
         Button("Close Task…") { when(focusedTask != nil) { chrome.closingTask = focusedTask } }
             .shortcut(.closeTask)
         Divider()

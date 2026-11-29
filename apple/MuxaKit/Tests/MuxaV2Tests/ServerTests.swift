@@ -313,6 +313,21 @@ struct ServerTests {
     }
 
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func restartTurnsClaudeInChromeOnAndKeepsTheItems() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        let (agent, _) = try await c.startTask(workspace: "w", title: "sell", chrome: true)
+        #expect(agent.chrome)
+        let review = try #require(try await c.inbox(.taskReview(terminal: agent.id)).items.first)
+        let (off, _) = try await c.restartTask(agent.id, chrome: false)
+        #expect(!off.chrome && off.id != agent.id && off.taskTitle == "sell")
+        #expect(try await c.inbox().items.first { $0.id == review.id }?.terminal == off.id)
+        let (on, _) = try await c.restartTask(off.id, chrome: true)
+        #expect(on.chrome)
+        await c.close()
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func anOpenedTaskComesBackWithItsTimes() async throws {
         let server = try Server()
         let c = try await server.connect()

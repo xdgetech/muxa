@@ -19,6 +19,8 @@ struct TaskRequest: Equatable {
     var loop: LoopSpec?
     /// A talk with this Bot (ADR 0083).
     var bot: String? = nil
+    /// Claude Code runs with Claude in Chrome (ADR 0107).
+    var chrome = false
 }
 
 /// The Start Task form's choices for one Workspace: one repo or none (ADR 0077).
@@ -37,6 +39,7 @@ struct TaskDraft {
     var mode = RepoMode.branch
     var branch = ""
     var plan = false
+    var chrome = false
     var loop = false
     var check = ""
     var attempts = 3
@@ -52,6 +55,7 @@ struct TaskDraft {
         repo = nil
         mode = .branch
         branch = ""
+        chrome = false
         loop = false
         if case .list(let checks)? = ws.loop?.checks { check = checks.first ?? "" } else { check = "" }
     }
@@ -76,7 +80,8 @@ struct TaskDraft {
             workspace: ws.name, title: trimmed(title), goal: goal.isEmpty ? nil : goal, places: places,
             plan: plan,
             loop: loop && ws.loop != nil
-                ? LoopSpec(check: trimmed(check).isEmpty ? nil : trimmed(check), maxAttempts: UInt32(attempts)) : nil)
+                ? LoopSpec(check: trimmed(check).isEmpty ? nil : trimmed(check), maxAttempts: UInt32(attempts)) : nil,
+            chrome: chrome && ws.takesChrome)
     }
 
     private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }

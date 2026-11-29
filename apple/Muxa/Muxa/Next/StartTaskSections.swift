@@ -1,7 +1,8 @@
 import MuxaV2
 import SwiftUI
 
-/// Plan mode, and the Task Loop when the Workspace allows one.
+/// Plan mode, Claude in Chrome for Claude Code, and the Task Loop when the
+/// Workspace allows one.
 struct TaskAgentSection: View {
     @Binding var draft: TaskDraft
     let workspace: Workspace
@@ -10,6 +11,10 @@ struct TaskAgentSection: View {
         Section {
             Toggle("Plan mode", isOn: $draft.plan)
                 .accessibilityIdentifier("task.plan")
+            if workspace.takesChrome {
+                Toggle("Claude in Chrome", isOn: $draft.chrome)
+                    .accessibilityIdentifier("task.chrome")
+            }
             if let checks = workspace.loop?.checks {
                 Toggle("Task Loop", isOn: $draft.loop)
                     .accessibilityIdentifier("task.loop")

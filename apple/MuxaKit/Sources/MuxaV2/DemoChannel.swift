@@ -248,6 +248,8 @@ actor DemoServer {
             pauseTask(id, m["terminal"] as? String ?? "")
         case "resume-task":
             resumeTask(id, m["terminal"] as? String ?? "")
+        case "restart-task":
+            restartTask(id, m["terminal"] as? String ?? "", chrome: m["chrome"] as? Bool ?? false)
         case "paused-tasks":
             reply(id, ["paused": json(paused)])
         case "opened":
@@ -659,6 +661,41 @@ actor DemoServer {
         endPause(record.id, movingTo: t.id)
     }
 
+    /// Runs a live or paused Task's agent again with Claude in Chrome on or
+    /// off, as a pause and a resume do on the server (ADR 0107).
+    private func restartTask(_ id: UInt64, _ terminal: String, chrome: Bool) {
+        let live = content.terminals.first { $0.id == terminal && $0.live && $0.isTaskAgent }
+        let record = paused.first { $0.id == terminal }
+        guard let old = live ?? record?.terminal else {
+            return send(["type": "error", "id": id, "code": "not-found", "message": "no Task \(terminal)"])
+        }
+        if chrome, let refusal = chromeRefusal(workspace: old.labels["muxa.workspace"], bot: old.bot) {
+            return send(["type": "error", "id": id, "code": "bad-request", "message": refusal])
+        }
+        var t = old
+        t.id = newTerminalID()
+        t.live = true
+        t.status = TerminalStatus(state: "working", app: "claude-code")
+        t.stateSinceMs = TaskOrder.nowMs()
+        t.labels[Terminal.chromeLabel] = chrome ? "on" : nil
+        content.terminals.append(t)
+        content.screens[t.id] = "Restarting \(t.taskTitle ?? t.name ?? "the Task")…\r\n"
+        let previous = loops[old.id]
+        let spec = record?.loop ?? previous.flatMap { $0.isActive ? LoopSpec(check: $0.check, maxAttempts: $0.maxAttempts, timeout: $0.timeout) : nil }
+        if let spec { setLoop(newLoop(t.id, spec.json, previous: previous)) }
+        reply(id, ["terminal": json(t), "existing": false])
+        if live != nil { closeWithShells(old.id) }
+        if watching { send(["type": "changed", "terminal": json(t)]) }
+        endPause(old.id, movingTo: t.id)
+    }
+
+    /// Only Claude Code takes Claude in Chrome; a talk is always Claude Code.
+    private func chromeRefusal(workspace: String?, bot: String?) -> String? {
+        guard bot == nil else { return nil }
+        let takes = content.taskWorkspaces.first { $0.name == workspace }?.takesChrome == true
+        return takes ? nil : "Claude in Chrome is for Claude Code only; turn it off for this Workspace's agent"
+    }
+
     /// An agent runs the paused Task again: the record goes, and its open items
     /// move to the new agent.
     private func endPause(_ old: String, movingTo new: String) {
@@ -805,6 +842,13 @@ actor DemoServer {
         if let repo { labels["muxa.repo"] = repo }
         if let checkout { labels["muxa.checkout"] = checkout }
         if let bot { labels["muxa.bot"] = bot }
+        // Without a choice, an adopted place keeps its paused Task's (ADR 0107).
+        let chrome = m["chrome"] as? Bool
+            ?? (existing != nil && paused.contains { $0.terminal.taskDir == dir && $0.terminal.chrome })
+        if chrome {
+            if let refusal = chromeRefusal(workspace: workspace.name, bot: bot) { return refuse(refusal) }
+            labels[Terminal.chromeLabel] = "on"
+        }
         // Every agent gets all the Workspace's connections and servers (ADR 0075);
         // `connections` and `mcp` in the request are ignored.
         let connections = workspace.connections.map(\.name)

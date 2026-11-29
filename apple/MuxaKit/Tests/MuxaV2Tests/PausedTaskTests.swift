@@ -15,6 +15,10 @@ struct PausedTaskTests {
         #expect(try wire(.pauseTask(terminal: "t1")) == #"{"id":1,"terminal":"t1","type":"pause-task"}"#)
         #expect(try wire(.resumeTask(terminal: "t1")) == #"{"id":1,"terminal":"t1","type":"resume-task"}"#)
         #expect(try wire(.pausedTasks) == #"{"id":1,"type":"paused-tasks"}"#)
+        #expect(try wire(.restartTask(terminal: "t1", chrome: true))
+            == #"{"chrome":true,"id":1,"terminal":"t1","type":"restart-task"}"#)
+        #expect(try wire(.startTask(workspace: "w", title: "t", chrome: true)).contains(#""chrome":true"#))
+        #expect(try !wire(.startTask(workspace: "w", title: "t")).contains("chrome"), "absent unless chosen")
     }
 
     @Test func aPausedTaskDecodesWithItsLoop() throws {
@@ -105,6 +109,23 @@ struct PausedTaskTests {
         let inbox = try await c.inbox(.closeTask(terminal: "t1"))
         #expect(inbox.done.first?.id == "d1", "its Review item is Done")
         #expect(try await c.pausedTasks().map(\.id) == ["t10"])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theDemoRestartsATaskWithClaudeInChromeAndKeepsItsItems() async throws {
+        let c = try await open()
+        let (on, _) = try await c.restartTask("t1", chrome: true)
+        #expect(on.chrome && on.id != "t1" && on.branch == "fix-login")
+        #expect(try await !c.terminals().contains { $0.id == "t1" })
+        #expect(try await c.inbox().items.first { $0.id == "d1" }?.terminal == on.id, "the Review item follows")
+        let (off, _) = try await c.restartTask(on.id, chrome: false)
+        #expect(!off.chrome)
+        let (paused, _) = try await c.restartTask("t10", chrome: true)
+        #expect(paused.chrome && paused.live, "a paused Task restarts too")
+        #expect(try await c.pausedTasks().isEmpty)
+        await #expect(throws: V2Error.self) { try await c.restartTask("nope", chrome: true) }
+        let (started, _) = try await c.startTask(workspace: "app", title: "Sell", chrome: true)
+        #expect(started.chrome)
     }
 
     @Test(.timeLimit(.minutes(1)))

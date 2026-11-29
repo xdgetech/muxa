@@ -458,6 +458,27 @@ final class NextModel {
         return started
     }
 
+    /// Runs the Task's agent again with Claude in Chrome turned the other
+    /// way, keeping its conversation (ADR 0107); its new terminal.
+    func restartTask(_ agent: Terminal) async -> Terminal? {
+        var started: Terminal?
+        await run { c in
+            let (t, _) = try await c.restartTask(agent.id, chrome: !agent.chrome)
+            self.terminals.removeAll { $0.id == agent.id }
+            if let at = self.terminals.firstIndex(where: { $0.id == t.id }) { self.terminals[at] = t } else { self.terminals.append(t) }
+            started = t
+        }
+        return started
+    }
+
+    /// A live Task whose agent is Claude Code: a talk, a Workspace whose agent
+    /// is `claude`, or an agent that says it is Claude Code.
+    func takesChrome(_ t: Terminal) -> Bool {
+        guard t.isTaskAgent, t.live else { return false }
+        if t.bot != nil || t.status?.app == "claude-code" { return true }
+        return workspaceList.first { $0.name == t.labels["muxa.workspace"] }?.takesChrome == true
+    }
+
     // MARK: Uploads
 
     /// Copies a file into the Task's working place (ADR 0081), then types its
@@ -536,7 +557,7 @@ final class NextModel {
     func startTask(_ request: TaskRequest) async throws -> Terminal {
         let (t, _) = try await connected().startTask(
             workspace: request.workspace, title: request.title, goal: request.goal, places: request.places,
-            plan: request.plan, loop: request.loop, bot: request.bot)
+            plan: request.plan, loop: request.loop, bot: request.bot, chrome: request.chrome ? true : nil)
         if let at = terminals.firstIndex(where: { $0.id == t.id }) { terminals[at] = t } else { terminals.append(t) }
         return t
     }

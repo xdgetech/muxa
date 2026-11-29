@@ -74,7 +74,16 @@ struct PauseMenuItems: View {
             Button("Resume Task", systemImage: Icon.resume) { Task { await nav.resume(p, model: model) } }
         } else if terminal.isTaskAgent, terminal.live {
             Button("Pause Task", systemImage: Icon.pause) { Task { await nav.pause(terminal.id, model: model) } }
+            if model.takesChrome(terminal) {
+                Button(Self.restartTitle(terminal), systemImage: Icon.resume) {
+                    Task { await nav.restart(terminal, model: model) }
+                }
+            }
         }
+    }
+
+    static func restartTitle(_ t: MuxaV2.Terminal) -> String {
+        t.chrome ? "Restart without Chrome" : "Restart with Chrome"
     }
 }
 
@@ -98,6 +107,15 @@ extension NextNavigation {
         guard await model.pauseTask(terminal), open else { return }
         closeTask()
         self.terminal = terminal
+    }
+
+    /// Restarts the Task with Claude in Chrome turned the other way. When it
+    /// is the open one, its new agent opens.
+    func restart(_ agent: MuxaV2.Terminal, model: NextModel) async {
+        let open = terminal == agent.id
+        guard let t = await model.restartTask(agent), open else { return }
+        closeTask()
+        self.open(t)
     }
 
     /// Resumes the paused Task and opens its new agent, as opening a Task does.

@@ -192,6 +192,8 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
     public var branches: [String: String]
 
     public var id: String { name }
+    /// Its agent is Claude Code, the only one with Claude in Chrome (ADR 0107).
+    public var takesChrome: Bool { agent == "claude" }
 
     public init(name: String, root: String, repos: [String] = [], agent: String? = nil, loop: WorkspaceLoop? = nil,
                 connections: [WorkspaceConnection] = [], mcp: [WorkspaceMcp] = [], branches: [String: String] = [:]) {
@@ -510,6 +512,9 @@ public struct Terminal: Codable, Equatable, Sendable, Identifiable {
     public var isTaskShell: Bool { labels["muxa.kind"] == "task" && labels["muxa.role"] == "shell" }
     /// The Bot a talk Task talks with (ADR 0083).
     public var bot: String? { labels["muxa.bot"] }
+    /// Claude Code runs with Claude in Chrome (ADR 0107).
+    public var chrome: Bool { labels[Terminal.chromeLabel] == "on" }
+    public static let chromeLabel = "muxa.chrome"
     /// The team lead a member's run works for (ADR 0086).
     public var lead: String? { labels["muxa.lead"] }
     /// A Bot's talk, run or member (ADR 0086): it shows on its Bot's page, not in Focus.

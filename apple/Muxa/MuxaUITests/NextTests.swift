@@ -172,6 +172,10 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap()
         title.typeText("Write the session tests")
+        // The demo's Workspaces run Claude Code, so Claude in Chrome is offered.
+        let chrome = app.switches["task.chrome"]
+        XCTAssertTrue(chrome.waitForExistence(timeout: 5))
+        turnOn(chrome)
         let loop = app.switches["task.loop"]
         XCTAssertTrue(loop.waitForExistence(timeout: 5))
         turnOn(loop)

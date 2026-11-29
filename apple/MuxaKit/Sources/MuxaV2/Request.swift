@@ -8,10 +8,11 @@ public enum V2Request: Sendable {
     /// No places: one folder (ADR 0068).
     /// `connections` and `mcp` are deprecated and ignored: every agent gets all the
     /// Workspace's connections and MCP servers (ADR 0075). `bot` makes it a talk
-    /// with that Bot of the Workspace, or one to set up (ADR 0083).
+    /// with that Bot of the Workspace, or one to set up (ADR 0083). `chrome`
+    /// runs Claude Code with Claude in Chrome; nil leaves it to the server (ADR 0107).
     case startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
-        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil)
+        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil)
     case watch
     case inbox
     /// `today` is the device's local date, `YYYY-MM-DD`.
@@ -48,6 +49,9 @@ public enum V2Request: Sendable {
     case pauseTask(terminal: String)
     /// Runs the paused Task `terminal` again, in its places.
     case resumeTask(terminal: String)
+    /// Runs the Task's agent again with Claude in Chrome on or off, keeping
+    /// its conversation (ADR 0107).
+    case restartTask(terminal: String, chrome: Bool)
     case pausedTasks
     /// The user opened this Task on this device (ADR 0106).
     case opened(terminal: String)
@@ -97,10 +101,10 @@ public enum V2Request: Sendable {
         case let .attach(terminal, cols, rows, history):
             set("attach", ["terminal": terminal, "cols": cols, "rows": rows, "history": history])
         case let .detach(channel): set("detach", ["channel": channel])
-        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot):
+        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome):
             set("start-task", ["workspace": workspace, "title": title, "goal": goal,
                                "places": places.map(\.json), "connections": connections, "mcp": mcp,
-                               "plan": plan, "loop": loop?.json, "bot": bot])
+                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome])
         case .watch: set("watch", [:])
         case .inbox: set("inbox", [:])
         case let .parseCapture(text, today): set("parse-capture", ["text": text, "today": today])
@@ -129,6 +133,7 @@ public enum V2Request: Sendable {
             set("close-task", ["terminal": terminal, "worktree": worktree?.rawValue])
         case let .pauseTask(terminal): set("pause-task", ["terminal": terminal])
         case let .resumeTask(terminal): set("resume-task", ["terminal": terminal])
+        case let .restartTask(terminal, chrome): set("restart-task", ["terminal": terminal, "chrome": chrome])
         case .pausedTasks: set("paused-tasks", [:])
         case let .opened(terminal): set("opened", ["terminal": terminal])
         case .routines: set("routines", [:])

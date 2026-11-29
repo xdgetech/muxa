@@ -146,12 +146,12 @@ public actor V2Client {
     /// The Task's agent terminal, and whether it was already running.
     public func startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
-        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil
+        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil
     ) async throws -> (Terminal, existing: Bool) {
         let reply = try await request(
             .startTask(
                 workspace: workspace, title: title, goal: goal, places: places, connections: connections, mcp: mcp,
-                plan: plan, loop: loop, bot: bot))
+                plan: plan, loop: loop, bot: bot, chrome: chrome))
         return (try field("terminal", of: reply), try field("existing", of: reply))
     }
 
@@ -321,6 +321,13 @@ public actor V2Client {
     /// The new agent of the paused Task `terminal`; its open items move to it.
     public func resumeTask(_ terminal: String) async throws -> (Terminal, existing: Bool) {
         let reply = try await request(.resumeTask(terminal: terminal))
+        return (try field("terminal", of: reply), try field("existing", of: reply))
+    }
+
+    /// The Task's new agent with Claude in Chrome on or off (ADR 0107); its
+    /// open items move to it. `terminal` is a live agent or a paused id.
+    public func restartTask(_ terminal: String, chrome: Bool) async throws -> (Terminal, existing: Bool) {
+        let reply = try await request(.restartTask(terminal: terminal, chrome: chrome))
         return (try field("terminal", of: reply), try field("existing", of: reply))
     }
 
