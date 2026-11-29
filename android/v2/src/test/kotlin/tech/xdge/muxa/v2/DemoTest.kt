@@ -363,6 +363,35 @@ class DemoTest {
     }
 
     @Test
+    fun claudeInChromeStartsWithTheTaskAndARestartTurnsItOff() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val (agent, _) = c.startTask("app", "Check the page", chrome = true)
+            assertEquals("on", agent.labels["muxa.chrome"])
+            assertEquals(false, c.startTask("app", "Plain").first.chrome)
+            c.watch()
+            c.loopStart("t1", LoopSpec(check = "make lint"))
+
+            val (on, existing) = c.restartTask("t1", chrome = true)
+            assertEquals(false, existing)
+            assertEquals(true, on.chrome)
+            assertEquals("the agent runs under a new id", false, on.id == "t1")
+            assertEquals(on.id, c.inbox().items.first { it.id == "d1" }.terminal)
+            assertEquals("armed" to "make lint", c.loops().first { it.terminal == on.id }.let { it.state to it.check })
+            assertTrue(c.terminals().none { it.id == "t1" })
+
+            val (off, _) = c.restartTask(on.id, chrome = false)
+            assertEquals(on.labels - "muxa.chrome", off.labels)
+            assertEquals(listOf("t9"), c.pausedTasks().map { it.terminal.id })
+            val (paused, _) = c.restartTask("t9", chrome = true)
+            assertEquals(true, paused.chrome)
+            assertTrue(c.pausedTasks().isEmpty())
+            assertEquals("not-found", refusal { c.restartTask("nope", chrome = true) }.code)
+            c.close()
+        }
+    }
+
+    @Test
     fun openedStampsTheTaskAndTellsTheWatcher() = runBlocking {
         withTimeout(10_000) {
             val c = open()

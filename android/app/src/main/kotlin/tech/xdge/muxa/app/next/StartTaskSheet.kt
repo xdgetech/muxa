@@ -191,6 +191,7 @@ private fun TaskOptions(
         }
     }
     SwitchRow("Plan mode", "task.plan", choices.plan) { change(choices.copy(plan = it)) }
+    if (choices.offersChrome) SwitchRow("Claude in Chrome", "task.chrome", choices.chrome) { change(choices.copy(chrome = it)) }
     ws.loop?.let { LoopOptions(it.checks, choices, change) }
 }
 

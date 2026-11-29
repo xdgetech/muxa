@@ -293,6 +293,25 @@ class ServerTest {
     }
 
     @Test
+    fun claudeInChromeStartsAndARestartKeepsTheItem() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            val (agent, _) = c.startTask("w", "chrome", chrome = true)
+            assertEquals("on", agent.labels["muxa.chrome"])
+            val review = c.inbox(V2Request.TaskReview(agent.id)).items.first { it.terminal == agent.id }
+
+            val (off, existing) = c.restartTask(agent.id, chrome = false)
+            assertEquals(false, existing)
+            assertEquals(null to "chrome", off.labels["muxa.chrome"] to off.taskTitle)
+            assertEquals(off.id, c.inbox().items.first { it.id == review.id }.terminal)
+            val (on, _) = c.restartTask(off.id, chrome = true)
+            assertEquals(true, on.chrome)
+            assertTrue(c.pausedTasks().isEmpty())
+            c.close()
+        }
+    }
+
+    @Test
     fun routinesListAndRunOnce() = runBlocking {
         withTimeout(10_000) {
             val c = connect()

@@ -4,6 +4,7 @@ import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.LoopSpec
 import tech.xdge.muxa.v2.PlaceSpec
+import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.Workspace
 
 /** What a new Task starts from: an Inbox item's title, Workspace and note, or nothing. */
@@ -26,6 +27,8 @@ data class TaskDraft(
     val loop: LoopSpec?,
     /** A talk with this Bot of [workspace] (ADR 0083): one folder, the Bot's Soul and Memory. */
     val bot: String? = null,
+    /** Claude Code with Claude in Chrome (ADR 0107); only for a Claude Code Workspace or a Bot. */
+    val chrome: Boolean = false,
 ) {
     companion object {
         /** Talk to [bot], or set up a Bot of that name by talking. */
@@ -68,6 +71,13 @@ fun toolsLine(ws: Workspace): String? {
     return if (parts.isEmpty()) null else "This Workspace's agents get: " + parts.joinToString(" · ")
 }
 
+/** The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome. */
+private const val CLAUDE_PROGRAM = "claude"
+
+/** A Task's agent is Claude Code: a talk with a Bot always is, else its Workspace's agent (by [agents], name to program) says. */
+fun Terminal.runsClaudeCode(agents: Map<String, String?>): Boolean =
+    bot != null || agents[labels["muxa.workspace"]] == CLAUDE_PROGRAM
+
 /** What the user picked in the Start Task sheet: one repo or none (ADR 0077). */
 data class TaskChoices(
     val workspace: String = "",
@@ -79,6 +89,9 @@ data class TaskChoices(
     val readOnly: Boolean = false,
     val branch: String = "",
     val plan: Boolean = false,
+    /** The Workspace runs Claude Code, so Claude in Chrome is offered. */
+    val offersChrome: Boolean = false,
+    val chrome: Boolean = false,
     val loop: Boolean = false,
     val check: String = "",
     val maxAttempts: Int = DEFAULT_ATTEMPTS,
@@ -86,9 +99,10 @@ data class TaskChoices(
     val canStart: Boolean
         get() = workspace.isNotEmpty() && title.isNotBlank() && (repo == null || readOnly || branch.isNotBlank())
 
-    /** A new Workspace keeps the title and the goal; its repo and loop start over. */
+    /** A new Workspace keeps the title and the goal; its repo, Claude in Chrome and loop start over. */
     fun inWorkspace(ws: Workspace): TaskChoices = copy(
         workspace = ws.name, repo = null, readOnly = false, branch = "",
+        offersChrome = ws.agent == CLAUDE_PROGRAM, chrome = false,
         loop = false,
         check = (ws.loop?.checks as? LoopChecks.List)?.commands?.firstOrNull().orEmpty(),
     )
@@ -105,6 +119,7 @@ data class TaskChoices(
             goal = goal.trim().ifEmpty { null },
             places = places,
             plan = plan,
+            chrome = chrome && offersChrome,
             loop = if (loop) LoopSpec(check = check.trim().ifEmpty { null }, maxAttempts = maxAttempts) else null,
         )
     }

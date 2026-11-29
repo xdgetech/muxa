@@ -41,13 +41,25 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** What a Task row's long press offers (ADR 0104): Pause Task while it runs, Resume Task while it is paused. */
-class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit)
+/**
+ * What a Task row's long press offers (ADR 0104): Pause Task while it runs, Resume Task while it is paused.
+ * [chrome] restarts a running Claude Code agent with Claude in Chrome turned the other way (ADR 0107).
+ */
+class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit, val chrome: ChromeRestart? = null)
+
+/** Restarts the agent with Claude in Chrome off when [on], else on. */
+class ChromeRestart(val on: Boolean, val restart: () -> Unit)
 
 /** The row menu of [t] in [groups]; null for a terminal that is not a Task's agent. [resumed] gets the new agent. */
 fun NextModel.rowMenu(t: Terminal, groups: TerminalGroups, resumed: (Terminal) -> Unit): RowMenu? {
     if (!t.isTaskAgent) return null
-    return RowMenu(t.id in groups.paused, { pauseTask(t.id) }, { scope.launch { resumePaused(t.id)?.let(resumed) } })
+    val paused = t.id in groups.paused
+    val chrome = if (!paused && t.live && t.runsClaudeCode(workspaceAgents)) {
+        ChromeRestart(t.chrome) { scope.launch { restartTask(t.id, !t.chrome)?.let(resumed) } }
+    } else {
+        null
+    }
+    return RowMenu(paused, { pauseTask(t.id) }, { scope.launch { resumePaused(t.id)?.let(resumed) } }, chrome)
 }
 
 @Composable
@@ -57,6 +69,10 @@ fun TaskRowMenu(menu: RowMenu, open: Boolean, dismiss: () -> Unit) {
             DropdownMenuItem({ Text("Resume Task") }, { dismiss(); menu.resume() }, Modifier.testTag("task.menu.resume"))
         } else {
             DropdownMenuItem({ Text("Pause Task") }, { dismiss(); menu.pause() }, Modifier.testTag("task.menu.pause"))
+        }
+        menu.chrome?.let { c ->
+            val title = if (c.on) "Restart without Chrome" else "Restart with Chrome"
+            DropdownMenuItem({ Text(title) }, { dismiss(); c.restart() }, Modifier.testTag("task.menu.chrome"))
         }
     }
 }

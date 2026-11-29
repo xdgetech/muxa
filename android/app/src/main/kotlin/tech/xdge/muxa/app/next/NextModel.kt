@@ -95,6 +95,10 @@ class NextModel(
         private set
     var routines by mutableStateOf(emptyList<Routine>())
         private set
+
+    /** Each Workspace's agent program by its name, as `workspaces` reports it; it decides who offers Claude in Chrome. */
+    var workspaceAgents by mutableStateOf(emptyMap<String, String?>())
+        private set
     var routineProblems by mutableStateOf(emptyList<RoutineProblem>())
         private set
 
@@ -356,7 +360,10 @@ class NextModel(
         // A watch ends with its connection.
         if (hostWatchers > 0) startHostWatch(c)
         paused = c.pausedTasks(PAUSED_WAIT) ?: emptyList()
+        workspaceAgents = agentsOf(c.workspaces())
     }
+
+    private fun agentsOf(list: List<Workspace>) = list.associate { it.name to it.agent }
 
     private suspend fun drop() {
         events?.cancel()
@@ -374,6 +381,7 @@ class NextModel(
         inbox = Inbox.EMPTY
         terminals = emptyList()
         paused = emptyList()
+        workspaceAgents = emptyMap()
         routines = emptyList()
         routineProblems = emptyList()
         readerContents = emptyMap()
@@ -471,6 +479,21 @@ class NextModel(
         return started
     }
 
+    /**
+     * Runs a Task's agent again with Claude in Chrome on or off, keeping its conversation (ADR 0107).
+     * Its items move to the new agent. The new agent, or null with [requestError] set.
+     */
+    suspend fun restartTask(terminal: String, chrome: Boolean): Terminal? {
+        var started: Terminal? = null
+        request { c ->
+            val (t, _) = c.restartTask(terminal, chrome)
+            paused = paused.filter { it.terminal.id != terminal }
+            terminals = terminals.filter { it.id != terminal && it.id != t.id } + t
+            started = t
+        }
+        return started
+    }
+
     /** Runs a Failed item's Routine or Task again; true when it did. */
     suspend fun retry(item: String): Boolean {
         var ok = false
@@ -485,6 +508,7 @@ class NextModel(
     suspend fun workspaces(): List<Workspace>? {
         var list: List<Workspace>? = null
         request { list = it.workspaces() }
+        list?.let { workspaceAgents = agentsOf(it) }
         return list
     }
 
@@ -583,7 +607,9 @@ class NextModel(
     suspend fun startTask(draft: TaskDraft): Terminal? {
         var started: Terminal? = null
         request { c ->
-            val (t, _) = c.startTask(draft.workspace, draft.title, draft.goal, draft.places, plan = draft.plan, loop = draft.loop, bot = draft.bot)
+            val (t, _) = c.startTask(
+                draft.workspace, draft.title, draft.goal, draft.places, plan = draft.plan, loop = draft.loop, bot = draft.bot, chrome = draft.chrome,
+            )
             if (terminals.none { it.id == t.id }) terminals = terminals + t
             started = t
         }

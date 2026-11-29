@@ -14,6 +14,7 @@ import tech.xdge.muxa.v2.ItemSuggestion
 import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.LoopSpec
 import tech.xdge.muxa.v2.PlaceSpec
+import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.Workspace
 import tech.xdge.muxa.v2.WorkspaceConnection
 import tech.xdge.muxa.v2.WorkspaceLoop
@@ -66,6 +67,28 @@ class TaskChoicesTest {
         val draft = TaskDraft.resume(item)
         assertEquals(TaskDraft("app", "Tidy the notes", null, listOf(PlaceSpec.Existing("/w/tasks/tidy")), plan = false, loop = null), draft)
         assertNull(TaskDraft.resume(item.copy(place = null)))
+    }
+
+    @Test
+    fun claudeInChromeIsSentOnlyForAClaudeCodeWorkspace() {
+        val claude = app.copy(agent = "claude")
+        val on = TaskChoices(title = "t").inWorkspace(claude).copy(chrome = true)
+        assertTrue(on.offersChrome)
+        assertTrue(on.draft().chrome)
+        val codex = on.inWorkspace(app.copy(name = "tools", agent = "codex"))
+        assertFalse("a Codex Workspace hides the switch", codex.offersChrome)
+        assertFalse("and never sends it", codex.copy(chrome = true).draft().chrome)
+        assertFalse("back in a Claude Code Workspace it starts off", codex.inWorkspace(claude).chrome)
+    }
+
+    @Test
+    fun aBotTalkOrAClaudeCodeWorkspaceRunsClaudeCode() {
+        val agents = mapOf("app" to "claude", "tools" to "codex")
+        fun agent(vararg labels: Pair<String, String>) = Terminal("t1", live = true, labels = mapOf(*labels), cols = 80, rows = 24)
+        assertTrue(agent("muxa.workspace" to "app").runsClaudeCode(agents))
+        assertFalse(agent("muxa.workspace" to "tools").runsClaudeCode(agents))
+        assertTrue(agent("muxa.workspace" to "tools", "muxa.bot" to "pr-watch").runsClaudeCode(agents))
+        assertFalse("an unknown Workspace offers nothing", agent("muxa.workspace" to "gone").runsClaudeCode(agents))
     }
 
     @Test

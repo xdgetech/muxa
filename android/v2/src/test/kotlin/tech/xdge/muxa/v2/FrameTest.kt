@@ -50,6 +50,9 @@ class FrameTest {
         val plain = V2Request.StartTask("w", "Fix").json(6)
         assertEquals(null, plain["connections"])
         assertEquals(null, plain["mcp"])
+        // Claude in Chrome goes on the wire only when the user turned it on.
+        assertEquals(null, plain["chrome"])
+        assertEquals("true", V2Request.StartTask("w", "Fix", chrome = true).json(9)["chrome"].toString())
         val resume = V2Request.StartTask("app", "Tidy", places = listOf(PlaceSpec.Existing("/w/tasks/tidy"))).json(7)
         assertEquals("""[{"kind":"existing","path":"/w/tasks/tidy"}]""", resume["places"].toString())
         assertEquals("""{"id":8,"type":"inbox-delete-older","days":3}""", V2Request.InboxDeleteOlder(3).json(8).toString())
@@ -117,6 +120,10 @@ class FrameTest {
         assertEquals("""{"id":1,"type":"pause-task","terminal":"t1"}""", V2Request.PauseTask("t1").json(1).toString())
         assertEquals("""{"id":2,"type":"resume-task","terminal":"t1"}""", V2Request.ResumeTask("t1").json(2).toString())
         assertEquals("""{"id":3,"type":"paused-tasks"}""", V2Request.PausedTasks.json(3).toString())
+        assertEquals(
+            """{"id":4,"type":"restart-task","terminal":"t1","chrome":false}""",
+            V2Request.RestartTask("t1", chrome = false).json(4).toString(),
+        )
         val wire = """{"paused":[{"terminal":{"id":"t1","name":"fix","live":false,"status":null,
             "labels":{"muxa.kind":"task","muxa.role":"agent","muxa.title":"Fix it"},"cols":80,"rows":24},
             "paused_at":1764000000,"loop":{"check":"make test","max_attempts":3,"timeout":600}},

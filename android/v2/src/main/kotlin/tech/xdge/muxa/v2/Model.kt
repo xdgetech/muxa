@@ -314,6 +314,9 @@ data class Terminal(
     /** The Bot a talk Task talks with (ADR 0083); also on a Bot's Routine runs and its member runs (ADR 0086). */
     val bot: String? get() = labels["muxa.bot"]
 
+    /** Claude Code runs with Claude in Chrome (ADR 0107). */
+    val chrome: Boolean get() = labels["muxa.chrome"] == "on"
+
     /** The team lead a member's run works for (ADR 0086). */
     val lead: String? get() = labels["muxa.lead"]
 

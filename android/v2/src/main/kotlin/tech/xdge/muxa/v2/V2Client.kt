@@ -161,8 +161,9 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         plan: Boolean = false,
         loop: LoopSpec? = null,
         bot: String? = null,
+        chrome: Boolean = false,
     ): Pair<Terminal, Boolean> {
-        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot))
+        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
     }
 
@@ -192,6 +193,12 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     /** The agent that runs the paused Task [terminal] again, and whether it was already running. */
     suspend fun resumeTask(terminal: String): Pair<Terminal, Boolean> {
         val reply = request(V2Request.ResumeTask(terminal))
+        return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
+    }
+
+    /** The Task's agent [terminal] run again with Claude in Chrome on or off (ADR 0107); its items move to the new agent. */
+    suspend fun restartTask(terminal: String, chrome: Boolean): Pair<Terminal, Boolean> {
+        val reply = request(V2Request.RestartTask(terminal, chrome))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
     }
 

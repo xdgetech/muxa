@@ -26,6 +26,8 @@ sealed interface V2Request {
         val loop: LoopSpec? = null,
         /** Talks to this Bot of [workspace] (ADR 0083); a valid name with no Bot yet may propose adding it. */
         val bot: String? = null,
+        /** Runs Claude Code with Claude in Chrome (ADR 0107); sent only when true. */
+        val chrome: Boolean = false,
     ) : V2Request
     data object Watch : V2Request
     data object GetInbox : V2Request
@@ -62,6 +64,9 @@ sealed interface V2Request {
 
     /** Runs the paused Task [terminal] again, in the same places with the same labels. */
     data class ResumeTask(val terminal: String) : V2Request
+
+    /** Runs the Task's agent [terminal] again with Claude in Chrome on or off, keeping its conversation (ADR 0107). */
+    data class RestartTask(val terminal: String, val chrome: Boolean) : V2Request
     data object PausedTasks : V2Request
 
     /** The user opened the Task [terminal] on this device; every device's Recent shows it (ADR 0106). */
@@ -142,6 +147,7 @@ sealed interface V2Request {
                 put("plan", r.plan)
                 if (r.loop != null) put("loop", json.encodeToJsonElement(r.loop))
                 opt("bot", r.bot)
+                if (r.chrome) put("chrome", true)
             }
             Watch -> type("watch")
             GetInbox -> type("inbox")
@@ -166,6 +172,7 @@ sealed interface V2Request {
             is CloseTask -> { type("close-task"); put("terminal", r.terminal); opt("worktree", r.worktree?.wire) }
             is PauseTask -> { type("pause-task"); put("terminal", r.terminal) }
             is ResumeTask -> { type("resume-task"); put("terminal", r.terminal) }
+            is RestartTask -> { type("restart-task"); put("terminal", r.terminal); put("chrome", r.chrome) }
             PausedTasks -> type("paused-tasks")
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }

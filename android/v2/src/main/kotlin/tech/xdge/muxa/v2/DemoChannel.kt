@@ -247,6 +247,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "close-task" -> closeTask(id, m)
             "pause-task" -> pauseTask(id, m.str("terminal") ?: "")
             "resume-task" -> resumeTask(id, m.str("terminal") ?: "")
+            "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
             "paused-tasks" -> reply(id, "paused" to enc(paused.toList()))
             "opened" -> opened(id, m.str("terminal") ?: "")
             "upload" -> upload(id, m)
@@ -354,6 +355,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val workspace = workspaces.firstOrNull { it.name == wsName }
         val bot = m.str("bot")
         if (bot != null && !BOT_NAME.matches(bot)) return send(error(id, "bad-request", "a Bot's name is lowercase letters, digits, - and _"))
+        val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
+        if (chrome && bot == null && workspace?.agent != CLAUDE) return send(error(id, "bad-request", "Claude in Chrome is for Claude Code only"))
         // Every agent gets all the Workspace's connections and servers (ADR 0075);
         // `connections` and `mcp` in the request are ignored.
         val named = workspace?.connections.orEmpty().map { it.name }
@@ -379,6 +382,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             if (named.isNotEmpty()) put("muxa.connections", enc(named).toString())
             if (servers.isNotEmpty()) put("muxa.mcp", enc(servers).toString())
             if (bot != null) put("muxa.bot", bot)
+            if (chrome) put("muxa.chrome", "on")
         }
         val t = Terminal(
             newTerminalId(), title, live = true, status = TerminalStatus("working", "claude-code"),
@@ -507,7 +511,14 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         paused.firstOrNull { it.terminal.id == terminal }?.let { return reply(id, "paused" to enc(it)) }
         val agent = terminals.firstOrNull { it.id == terminal } ?: return send(error(id, "not-found", "no terminal $terminal"))
         if (!agent.isTaskAgent) return send(error(id, "bad-request", "only a Task's agent pauses"))
-        val active = loops[terminal]?.takeIf { it.isActive }
+        val record = park(agent)
+        reply(id, "paused" to enc(record))
+        sendPaused()
+    }
+
+    /** Keeps [agent] as a paused record with its active loop, then removes it with its shells. */
+    private fun park(agent: Terminal): Paused {
+        val active = loops[agent.id]?.takeIf { it.isActive }
         val at = now()
         val record = Paused(
             agent.copy(live = false, status = null, stateSinceMs = at * 1000), at,
@@ -515,17 +526,40 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         )
         paused += record
         active?.let { setLoop(it.copy(state = "stopped", reason = "user", since = now())) }
-        removeWithShells(terminal)
-        reply(id, "paused" to enc(record))
-        sendPaused()
+        removeWithShells(agent.id)
+        return record
     }
 
     /** Runs the paused Task's agent again with its labels and title; its loop is armed again. */
     private fun resumeTask(id: Long, terminal: String) {
         val record = paused.firstOrNull { it.terminal.id == terminal }
             ?: return send(error(id, "not-found", "$terminal is not a paused Task"))
+        relaunch(id, record, record.terminal.labels)
+    }
+
+    /**
+     * Pauses the Task, sets Claude in Chrome on its record and resumes it, as the server does (ADR 0107).
+     * [terminal] is a live agent or a paused id.
+     */
+    private fun restartTask(id: Long, terminal: String, chrome: Boolean?) {
+        if (chrome == null) return send(error(id, "bad-request", "restart-task needs chrome"))
+        val record = paused.firstOrNull { it.terminal.id == terminal }
+        val agent = record?.terminal ?: terminals.firstOrNull { it.id == terminal && it.live }
+            ?: return send(error(id, "not-found", "no Task $terminal"))
+        if (!agent.isTaskAgent) return send(error(id, "bad-request", "only a Task's agent restarts"))
+        val claude = agent.bot != null || workspaces.firstOrNull { it.name == agent.labels["muxa.workspace"] }?.agent == CLAUDE
+        if (chrome && !claude) return send(error(id, "bad-request", "Claude in Chrome is for Claude Code only"))
+        val kept = record ?: park(agent)
+        val labels = if (chrome) kept.terminal.labels + ("muxa.chrome" to "on") else kept.terminal.labels - "muxa.chrome"
+        relaunch(id, kept, labels)
+    }
+
+    /** Runs the paused Task's agent again with [labels]; its loop is armed again and its items move to it. */
+    private fun relaunch(id: Long, record: Paused, labels: Map<String, String>) {
         val old = record.terminal
-        val t = old.copy(id = newTerminalId(), live = true, status = TerminalStatus("working", "claude-code"), stateSinceMs = nowMs())
+        val t = old.copy(
+            id = newTerminalId(), live = true, status = TerminalStatus("working", "claude-code"), labels = labels, stateSinceMs = nowMs(),
+        )
         terminals += t
         screens[t.id] = "Resuming the agent for ${old.taskTitle ?: old.name.orEmpty()}…\r\n"
         reply(id, "terminal" to enc(t), "existing" to JsonPrimitive(false))
@@ -1148,3 +1182,6 @@ private val DEMO_SETTINGS = Settings(
     build = SettingsBuild(dir = "/Volumes/Build/muxa", dirFound = true, extraPaths = listOf("out")),
 )
 private const val MAX_SHELLS = 3
+
+// The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome.
+private const val CLAUDE = "claude"
