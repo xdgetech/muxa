@@ -103,6 +103,7 @@ impl Host for FakeTasks {
             mcp: vec!["docs".into()],
             bot: None,
             subscription: None,
+            chrome: spec.chrome.unwrap_or(false),
         })
     }
 
@@ -181,6 +182,7 @@ impl Host for FakeTasks {
             workspace: "w".into(),
             title: ended.name.clone().unwrap_or_default(),
             argv: vec!["agent".into(), "--again".into()],
+            chrome: ended.labels.contains_key("muxa.chrome"),
             ..Prepared::default()
         })
     }
@@ -2399,6 +2401,50 @@ async fn an_agent_muxa_ends_is_no_failure_but_its_own_129_is() {
         .collect();
     assert_eq!(failed, [Some(crashed.as_str().to_owned())]);
     watched.abort();
+}
+
+#[tokio::test]
+async fn restart_task_turns_claude_in_chrome_on_and_off_and_keeps_the_task() {
+    let backend = FakeBackend::new();
+    let inbox = Arc::new(Inbox::memory());
+    let sessions = Arc::new(Sessions::new());
+    let mut client = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    let item = review_item(&mut client, &agent).await;
+
+    let on = request(
+        &mut client,
+        json!({"type": "restart-task", "id": 1, "terminal": agent.as_str(), "chrome": true}),
+    )
+    .await;
+    let new = on["terminal"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(on["existing"], false, "{on}");
+    assert_eq!(on["terminal"]["labels"]["muxa.chrome"], "on");
+    assert_eq!(on["terminal"]["labels"]["muxa.dir"], "/work/fix");
+    assert!(backend.get(&agent).await.is_err(), "the old agent is gone");
+    assert_eq!(
+        inbox.item(&item).unwrap().terminal.as_deref(),
+        Some(new.as_str())
+    );
+    let listed = request(&mut client, json!({"type": "paused-tasks", "id": 2})).await;
+    assert_eq!(listed["paused"], json!([]), "no pause is left");
+
+    let off = request(
+        &mut client,
+        json!({"type": "restart-task", "id": 3, "terminal": new, "chrome": false}),
+    )
+    .await;
+    assert!(
+        off["terminal"]["labels"].get("muxa.chrome").is_none(),
+        "{off}"
+    );
+    let gone = request(
+        &mut client,
+        json!({"type": "restart-task", "id": 4, "terminal": "nope", "chrome": true}),
+    )
+    .await;
+    assert_eq!(gone["code"], "not-found", "{gone}");
 }
 
 #[tokio::test]

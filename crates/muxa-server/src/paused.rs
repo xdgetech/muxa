@@ -15,7 +15,7 @@ use crate::session::{code_of, task_code, to_wire};
 use crate::shells;
 use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_loop};
 use crate::task_items::is_agent;
-use crate::tasks::{self, DIR, Host};
+use crate::tasks::{self, CHROME, CHROME_ON, DIR, Host};
 
 /// Loop states a pause stops and a resume arms again.
 const ACTIVE: [&str; 3] = ["armed", "checking", "paused"];
@@ -177,6 +177,42 @@ pub(crate) async fn resume<B: SessionBackend, H: Host>(
     tracing::info!(paused = id, terminal = %started.id, existing, "task resumed");
     end_pauses(host, inbox, &started).await;
     Ok((started, existing))
+}
+
+/// `restart-task` (ADR 0107): pauses the Task, sets Claude in Chrome in its
+/// record, then resumes it. A start that fails leaves the Task paused with
+/// its old choice, so Resume still works.
+pub(crate) async fn restart<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+    on_purpose: &EndedOnPurpose,
+    terminal: &str,
+    chrome: bool,
+) -> Result<(TerminalInfo, bool), Refusal> {
+    let before = pause(backend, host, on_purpose, terminal).await?;
+    let id = before.terminal.id.clone();
+    let mut chosen = before.clone();
+    if chrome {
+        chosen
+            .terminal
+            .labels
+            .insert(CHROME.to_owned(), CHROME_ON.to_owned());
+    } else {
+        chosen.terminal.labels.remove(CHROME);
+    }
+    host.pause_keep(chosen)
+        .await
+        .map_err(|e| (task_code(&e), e.to_string()))?;
+    match resume(backend, host, inbox, &id).await {
+        Ok(started) => Ok(started),
+        Err(refusal) => {
+            if let Err(e) = host.pause_keep(before).await {
+                tracing::warn!(terminal = %id, error = %e, "the paused record keeps the new chrome choice");
+            }
+            Err(refusal)
+        }
+    }
 }
 
 /// `close-task` for a paused id: checks and removes its places as for a live

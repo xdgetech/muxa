@@ -27,7 +27,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] start-task --workspace W --title T [--goal G] [--folder] [--bot NAME]
                 [--branch REPO:BRANCH [--base REF]]... [--read REPO]... [--all-read]
                 [--existing PATH | --checkout REPO]
-                [--plan]
+                [--plan] [--chrome]
                 [--loop [--check CMD]] [--json]
        muxa-cli v2 [--bridge CMD] watch [--seconds N]
        muxa-cli v2 [--bridge CMD] capture TEXT... [--json]
@@ -45,6 +45,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] close-task TERMINAL [--force]
        muxa-cli v2 [--bridge CMD] pause-task TERMINAL
        muxa-cli v2 [--bridge CMD] resume-task TERMINAL [--json]
+       muxa-cli v2 [--bridge CMD] restart-task TERMINAL --chrome|--no-chrome [--json]
        muxa-cli v2 [--bridge CMD] paused [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
@@ -93,6 +94,10 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
                  Task with its places and items; close-task still closes it
   resume-task    runs a paused Task's agent again where it worked; Claude Code
                  continues its conversation
+  restart-task   runs a live or paused Task's agent again with Claude in Chrome
+                 on or off; Claude Code continues its conversation
+  --chrome       Claude Code runs with Claude in Chrome; with --existing and
+                 --checkout, absent keeps a paused Task's choice (--no-chrome: off)
   paused         the paused Tasks: id, title and working place
   opened         tells the host the user opened this Task, as the apps do; its
                  Recent group in every app follows
@@ -188,6 +193,13 @@ enum Cmd {
         task_loop: Option<LoopSpec>,
         /// A talk with this Bot (ADR 0083).
         bot: Option<String>,
+        /// Claude in Chrome (ADR 0107); `None`: not said.
+        chrome: Option<bool>,
+        json: bool,
+    },
+    Restart {
+        terminal: String,
+        chrome: bool,
         json: bool,
     },
     Loops {
@@ -275,6 +287,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let mut spec = LoopSpec::default();
     let (mut workspace, mut title, mut goal) = (None, None, None);
     let mut bot: Option<String> = None;
+    let mut chrome: Option<bool> = None;
     let mut places: Vec<PlaceSpec> = Vec::new();
     let mut chose = false;
     let mut words = Vec::new();
@@ -287,6 +300,8 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("bridge") => bridge = p.value()?.string()?,
             Long("json") => json = true,
             Long("plan") => plan = true,
+            Long("chrome") => chrome = Some(true),
+            Long("no-chrome") => chrome = Some(false),
             Long("html") => html = true,
             Long("commits") => branch = true,
             Long("loop") => with_loop = true,
@@ -409,6 +424,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             plan,
             task_loop: (with_loop || spec.check.is_some()).then(|| spec.clone()),
             bot,
+            chrome,
             json,
         },
         ["loops"] => Cmd::Loops { json },
@@ -437,6 +453,11 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
         },
         ["resume-task", t] => Cmd::Resume {
             terminal: (*t).to_owned(),
+            json,
+        },
+        ["restart-task", t] => Cmd::Restart {
+            terminal: (*t).to_owned(),
+            chrome: chrome.ok_or("restart-task needs --chrome or --no-chrome")?,
             json,
         },
         ["paused"] => Cmd::Paused { json },
@@ -580,6 +601,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             plan,
             task_loop,
             bot,
+            chrome,
             json,
         } => {
             let (mut c, _child) = open(bridge, State::default()).await?;
@@ -587,6 +609,9 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                              "goal": goal, "places": places, "plan": plan});
             if let Some(b) = bot {
                 msg["bot"] = json!(b);
+            }
+            if let Some(on) = chrome {
+                msg["chrome"] = json!(on);
             }
             if let Some(l) = task_loop {
                 msg["loop"] = json!(l);
@@ -638,6 +663,22 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                 println!("{reply}");
             } else {
                 println!("resumed {}", row(&reply["terminal"]));
+            }
+            Ok(())
+        }
+        Cmd::Restart {
+            terminal,
+            chrome,
+            json,
+        } => {
+            let (mut c, _child) = open(bridge, State::default()).await?;
+            let reply = c
+                .request(json!({"type": "restart-task", "terminal": terminal, "chrome": chrome}))
+                .await?;
+            if json {
+                println!("{reply}");
+            } else {
+                println!("restarted {}", row(&reply["terminal"]));
             }
             Ok(())
         }
@@ -1143,6 +1184,34 @@ mod tests {
     }
 
     #[test]
+    fn chrome_parses() {
+        let cmd = |words: &[&str]| parse(args(words)).map(|o| o.map(|(_, c)| c));
+        assert_eq!(
+            cmd(&["restart-task", "t1", "--chrome"]).unwrap(),
+            Some(Cmd::Restart {
+                terminal: "t1".into(),
+                chrome: true,
+                json: false
+            })
+        );
+        assert!(
+            cmd(&["restart-task", "t1"]).is_err(),
+            "it must say on or off"
+        );
+        let start = |extra: &[&str]| {
+            let mut words = vec!["start-task", "--workspace", "w", "--title", "t"];
+            words.extend_from_slice(extra);
+            match cmd(&words).unwrap() {
+                Some(Cmd::StartTask { chrome, .. }) => chrome,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(start(&[]), None);
+        assert_eq!(start(&["--chrome"]), Some(true));
+        assert_eq!(start(&["--no-chrome"]), Some(false));
+    }
+
+    #[test]
     fn pause_and_resume_parse() {
         let cmd = |words: &[&str]| parse(args(words)).unwrap().map(|(_, c)| c);
         assert_eq!(
@@ -1329,6 +1398,7 @@ mod tests {
                 plan: true,
                 task_loop: None,
                 bot: None,
+                chrome: None,
                 json: false
             }
         );

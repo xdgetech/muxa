@@ -329,6 +329,10 @@ pub enum ClientMsg {
         /// yet: the talk may propose adding it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bot: Option<String>,
+        /// Claude Code runs with `--chrome` (ADR 0107). Absent: off, or for
+        /// an adopted place, the choice of its paused record.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        chrome: Option<bool>,
     },
     /// Asks for `changed`, `removed`, `resync` and `inbox` notifications.
     Watch {
@@ -419,6 +423,13 @@ pub enum ClientMsg {
     ResumeTask {
         id: u64,
         terminal: String,
+    },
+    /// Runs a Task's agent again with Claude in Chrome on or off, keeping its
+    /// conversation (ADR 0107): a pause, then a resume.
+    RestartTask {
+        id: u64,
+        terminal: String,
+        chrome: bool,
     },
     PausedTasks {
         id: u64,
@@ -1628,6 +1639,37 @@ mod tests {
             ClientMsg::Opened {
                 id: 9,
                 terminal: "t1".into()
+            }
+        );
+    }
+
+    #[test]
+    fn chrome_matches_the_spec() {
+        let start: ClientMsg = serde_json::from_value(json!({"type": "start-task", "id": 1,
+            "workspace": "w", "title": "t", "chrome": true}))
+        .unwrap();
+        assert!(matches!(
+            start,
+            ClientMsg::StartTask {
+                chrome: Some(true),
+                ..
+            }
+        ));
+        let old: ClientMsg = serde_json::from_value(
+            json!({"type": "start-task", "id": 1, "workspace": "w", "title": "t"}),
+        )
+        .unwrap();
+        assert!(matches!(old, ClientMsg::StartTask { chrome: None, .. }));
+        let restart: ClientMsg = serde_json::from_value(
+            json!({"type": "restart-task", "id": 2, "terminal": "t1", "chrome": false}),
+        )
+        .unwrap();
+        assert_eq!(
+            restart,
+            ClientMsg::RestartTask {
+                id: 2,
+                terminal: "t1".into(),
+                chrome: false
             }
         );
     }

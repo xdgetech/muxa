@@ -95,6 +95,7 @@ impl Host for WorkTasks {
             mcp: spec.mcp.clone(),
             bot: None,
             subscription: None,
+            chrome: spec.chrome.unwrap_or(false),
         })
     }
 
@@ -752,4 +753,24 @@ async fn settings_and_settings_set_script_the_ops() {
         err.contains("ops[0] workspace-remove:") && err.contains("(bad-request)"),
         "{err}"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn start_task_with_chrome_labels_the_agent() {
+    let host = TestHost::start("chrome").await;
+    let reply: Value = serde_json::from_str(&stdout(
+        &host
+            .cli(&[
+                "start-task",
+                "--workspace",
+                "w",
+                "--title",
+                "sell",
+                "--chrome",
+                "--json",
+            ])
+            .await,
+    ))
+    .unwrap();
+    assert_eq!(reply["terminal"]["labels"]["muxa.chrome"], "on", "{reply}");
 }

@@ -80,13 +80,14 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"terminals"}` | `{"terminals":[Terminal...]}`: the live terminals |
 | `{"type":"attach","terminal","cols","rows","history"}` | `{"channel"}`. A `paint` notification and the first output follow |
 | `{"type":"detach","channel"}` | `{}`. Same as CLOSE on the channel |
-| `{"type":"start-task","workspace","title","goal"?,"places"?,"connections"?,"mcp"?,"plan"?,"loop"?,"bot"?}` | `{"terminal":Terminal,"existing"}`: the Task's agent terminal. `loop` (LoopSpec) also starts its Task Loop. `bot` talks to a Bot; see Talking to a Bot |
+| `{"type":"start-task","workspace","title","goal"?,"places"?,"connections"?,"mcp"?,"plan"?,"loop"?,"bot"?,"chrome"?}` | `{"terminal":Terminal,"existing"}`: the Task's agent terminal. `loop` (LoopSpec) also starts its Task Loop. `bot` talks to a Bot; see Talking to a Bot. `chrome`: see Claude in Chrome |
 | `{"type":"task-shell","terminal"}` | `{"terminal":Terminal,"existing":false}`: a new shell in the working place of the Task whose live agent is `terminal`. See Task shells |
 | `{"type":"close-terminal","terminal"}` | `{}`. Ends a Task's shell and removes its terminal; any other terminal is `bad-request` |
 | `{"type":"upload","terminal","name","data"}` | `{"path"}`: a file from the device into the Task's working place, at `path` relative to it. See Uploads |
 | `{"type":"close-task","terminal","worktree"?}` | `{"inbox":Inbox}`. Closes the Task of the agent `terminal` as `inbox-approve` does, without an item, and marks the Task's open items Done. See Task actions |
 | `{"type":"pause-task","terminal"}` | `{"paused":Paused}`. Stops the Task of the agent `terminal` and keeps it. See Paused Tasks |
 | `{"type":"resume-task","terminal"}` | `{"terminal":Terminal,"existing"}`: the agent that runs the paused Task `terminal` again. See Paused Tasks |
+| `{"type":"restart-task","terminal","chrome"}` | `{"terminal":Terminal,"existing"}`: the Task's agent again, with Claude in Chrome on or off. See Claude in Chrome |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
 | `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
 | `{"type":"watch"}` | `{}`. `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` notifications follow |
@@ -149,6 +150,7 @@ If the Task's agent is still running in that working place, the reply has it wit
 - `muxa.mcp`: a JSON list of every MCP server the agent got, when it got any. Names only.
 - `muxa.bot`: the Bot a talk Task talks with (ADR 0083). A Routine run of a Bot's Routine and a team member (`muxa.kind` = `handoff`, ADR 0085) carry it too; a member also carries `muxa.lead`, the lead it works for (ADR 0086).
 - `muxa.subscription`: the subscription, a named agent login, the agent runs on (ADR 0103). A login terminal (`muxa.kind` = `login`) carries it too. Task agents, restarts, Routine runs, team members and Capture assistant runs carry it when their Workspace, Bot or the assistant lists subscriptions. A restart keeps it. Clients may show it; they never send it.
+- `muxa.chrome` = `on`: Claude Code runs with Claude in Chrome (ADR 0107). Absent: off.
 
 Every agent gets all of its Workspace's connections as environment variables (ADR 0075). Their secrets come from the host's Keychain and never cross the wire back. A missing or locked secret fails the start before any place is made.
 
@@ -194,6 +196,12 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 | `{"type":"reader","reader","content":ReaderContent}` | An open Reader file changed. It carries the whole file as it is now |
 | `{"type":"reader-ended","reader","reason"}` | An open Reader file is gone, no longer listed, or cannot be read. The reader is closed |
 | `{"type":"host","host":HostReport}` | After `host-watch`: a new sample, every 10 s |
+
+### Claude in Chrome
+
+ADR 0107. `start-task` with `chrome: true` runs Claude Code with `--chrome`, after the Workspace command and muxa's settings flags, before `--continue`, the plan flag and `--`. The agent gets `muxa.chrome` = `on`, and Resume, Retry and `restart-task` keep it. For any other agent, `chrome: true` is `bad-request`, before any place is made; a talk with a Bot is always Claude Code. Without `chrome`, a new place is off, and an `existing` or `checkout` place takes the choice of a paused Task working there, else off. No other agent flag can be sent.
+
+`restart-task` runs a Task's agent again with `chrome` set and keeps its conversation. It pauses the Task (`pause-task`), writes the choice into the record, and resumes it (`resume-task`), with their rules: items and an active loop move to the new agent, `--continue`, `conflict` while another `claude` or `codex` works there, no plan mode. `terminal` is a live agent or a paused id. When the start fails, the Task stays paused with its old choice.
 
 A watch ends with the connection, and so do open Reader files. After a resume the client sends `watch` and `inbox` again, and opens its Reader files again.
 

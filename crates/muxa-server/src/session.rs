@@ -394,6 +394,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 plan,
                 task_loop,
                 bot,
+                chrome,
             } => {
                 let spec = TaskSpec {
                     workspace,
@@ -404,6 +405,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     mcp,
                     plan,
                     bot,
+                    chrome,
                 };
                 self.start_task(id, &spec, task_loop).await;
             }
@@ -651,6 +653,31 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             }
             ClientMsg::ResumeTask { id, terminal } => {
                 match paused::resume(self.backend, self.host, self.inbox, &terminal).await {
+                    Ok((terminal, existing)) => self.reply(
+                        id,
+                        Reply::Started {
+                            terminal: self.wire(terminal),
+                            existing,
+                        },
+                    ),
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
+            ClientMsg::RestartTask {
+                id,
+                terminal,
+                chrome,
+            } => {
+                match paused::restart(
+                    self.backend,
+                    self.host,
+                    self.inbox,
+                    self.on_purpose,
+                    &terminal,
+                    chrome,
+                )
+                .await
+                {
                     Ok((terminal, existing)) => self.reply(
                         id,
                         Reply::Started {

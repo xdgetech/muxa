@@ -76,6 +76,7 @@ impl Host for FakeHost {
             mcp: spec.mcp.clone(),
             bot: spec.bot.clone(),
             subscription: None,
+            chrome: spec.chrome.unwrap_or(false),
         })
     }
 
@@ -89,6 +90,7 @@ impl Host for FakeHost {
             branch: label("muxa.branch"),
             repo: label("muxa.repo").map(Into::into),
             argv: vec!["agent".into()],
+            chrome: label("muxa.chrome").is_some(),
             ..Prepared::default()
         })
     }

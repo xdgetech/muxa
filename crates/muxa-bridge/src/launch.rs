@@ -1,5 +1,5 @@
-//! What an agent's launch command is: which program it starts, and Claude
-//! Code's plan mode (ADR 0060). Pure.
+//! What an agent's launch command is: which program it starts, Claude Code's
+//! plan mode (ADR 0060) and Claude in Chrome (ADR 0107). Pure.
 
 use std::path::Path;
 
@@ -9,6 +9,8 @@ use crate::records::workers::LaunchCommand;
 const CLAUDE: &str = "claude";
 const CODEX: &str = "codex";
 pub const PLAN_ARGS: [&str; 2] = ["--permission-mode", "plan"];
+/// Takes no value, so it may stand anywhere before `--`.
+pub const CHROME_ARG: &str = "--chrome";
 
 /// Whether `command` starts Claude Code: its program, after leading `VAR=value`
 /// words and `env` or `exec`, is `claude`. A wrapper script is not recognised.

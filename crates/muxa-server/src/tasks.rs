@@ -42,6 +42,9 @@ pub const BOT: &str = "muxa.bot";
 /// The subscription, a named login, the agent runs on (ADR 0103). A restart
 /// keeps it: the conversation lives in that login's folder.
 pub const SUBSCRIPTION: &str = "muxa.subscription";
+/// Claude Code runs with `--chrome` (ADR 0107): [`CHROME_ON`], or no label.
+pub const CHROME: &str = "muxa.chrome";
+pub const CHROME_ON: &str = "on";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskSpec {
@@ -57,6 +60,9 @@ pub struct TaskSpec {
     pub plan: bool,
     /// Talk to this Bot of the Workspace (ADR 0083).
     pub bot: Option<String>,
+    /// Claude in Chrome (ADR 0107). `None`: off, or an adopted place's paused
+    /// choice.
+    pub chrome: Option<bool>,
 }
 
 impl TaskSpec {
@@ -109,6 +115,8 @@ pub struct Prepared {
     pub bot: Option<String>,
     /// The subscription the agent runs on (ADR 0103).
     pub subscription: Option<String>,
+    /// The agent runs with `--chrome` (ADR 0107).
+    pub chrome: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -483,6 +491,9 @@ fn labels(p: &Prepared) -> Labels {
     }
     if let Some(name) = &p.subscription {
         labels.insert(SUBSCRIPTION.to_owned(), name.clone());
+    }
+    if p.chrome {
+        labels.insert(CHROME.to_owned(), CHROME_ON.to_owned());
     }
     if let Ok(places) = serde_json::to_string(&p.places) {
         labels.insert(PLACES.to_owned(), places);

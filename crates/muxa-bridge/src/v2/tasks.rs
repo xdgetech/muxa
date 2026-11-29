@@ -8,7 +8,7 @@ use std::sync::Arc;
 use muxa_inbox::{Inbox, NewItem};
 use muxa_protocol::v2::{ItemKind, Place, PlaceKind};
 use muxa_server::tasks::{
-    BOT, BRANCH, CHECKOUT, DIR, PLACES, REPO, SUBSCRIPTION, TITLE, WORKSPACE,
+    BOT, BRANCH, CHECKOUT, CHROME, CHROME_ON, DIR, PLACES, REPO, SUBSCRIPTION, TITLE, WORKSPACE,
 };
 use muxa_server::{Host, Prepared, RoutineList, TaskError, TaskSpec};
 
@@ -203,12 +203,14 @@ impl BridgeHost {
     /// settings for the other places and, in a workspace that lists MCP
     /// servers, its `.muxa/mcp.json` written beside `TASK.md`. `servers`
     /// is `None` on a restart: the file the Task started with is kept.
+    /// `chrome` adds Claude in Chrome (ADR 0107); any other agent is refused.
     async fn agent_line(
         &self,
         ws: &Workspace,
         made: places::Made,
         servers: Option<Vec<McpServer>>,
         talk: bool,
+        chrome: bool,
     ) -> Result<(places::Made, String), TaskError> {
         let command = if talk {
             // A talk is its Bot: Claude Code, whatever the Workspace's agent (ADR 0087).
@@ -220,6 +222,9 @@ impl BridgeHost {
             self.agent_command(ws)
         };
         let claude = crate::launch::is_claude_code(&LaunchCommand::Shell(command.clone()));
+        if chrome && !claude {
+            return Err(TaskError::Invalid(CHROME_ONLY_CLAUDE.into()));
+        }
         // A talk is its Bot: nothing beyond the Workspace's servers loads
         // unless claude.ai connectors are allowed (ADR 0087).
         let managed = mcp::managed(ws) || (talk && !ws.claude_connectors);
@@ -242,6 +247,9 @@ impl BridgeHost {
                         }
                     };
                     flags.push(mcp::shell_flags(&config, strict));
+                }
+                if chrome {
+                    flags.push(crate::launch::CHROME_ARG.to_owned());
                 }
             }
             Ok((made, flags))
@@ -300,6 +308,9 @@ impl BridgeHost {
 /// A Task's agent starts working on its own with one of these as its first
 /// message (ADR 0098). A talk gets none: it waits for the user.
 const START_PROMPT: &str = "Read .muxa/TASK.md and do the Task.";
+const CHROME_ONLY_CLAUDE: &str =
+    "Claude in Chrome is for Claude Code only; turn it off for this Workspace's agent";
+
 const PLAN_PROMPT: &str = "Read .muxa/TASK.md and plan the Task.";
 const CONTINUE_PROMPT: &str = "Read .muxa/TASK.md and continue the Task.";
 const PLAN_CONTINUE_PROMPT: &str = "Read .muxa/TASK.md and plan how to continue the Task.";
@@ -391,6 +402,18 @@ fn made_of(ended: &muxa_backend::TerminalInfo, dir: &str) -> Result<places::Made
 
 /// The secrets of every connection of `ws`, from the Keychain (ADR 0075).
 /// A missing or locked one fails.
+/// The Claude in Chrome choice of a paused Task working in `path`, which is
+/// canonical (ADR 0107).
+fn paused_chrome(paused: &[muxa_protocol::v2::Paused], path: &Path) -> bool {
+    paused.iter().any(|p| {
+        let labels = &p.terminal.labels;
+        labels.get(CHROME).map(String::as_str) == Some(CHROME_ON)
+            && labels.get(DIR).is_some_and(|dir| {
+                Path::new(dir) == path || std::fs::canonicalize(dir).is_ok_and(|d| d == path)
+            })
+    })
+}
+
 async fn connection_env(ws: &Workspace) -> Result<Vec<(String, String)>, TaskError> {
     let ws = ws.clone();
     blocking(move || crate::connections::env(&ws)).await
@@ -439,6 +462,7 @@ fn prepared(
         mcp: given.mcp,
         argv: shell_line(line),
         bot: None,
+        chrome: false,
         subscription: login.as_ref().map(|l| l.name.clone()),
         env: {
             let mut env = ws.agent.map(|a| a.env).unwrap_or_default();
@@ -554,9 +578,15 @@ impl Host for BridgeHost {
         }
         let ws = self.workspace(&spec.workspace).await?;
         let checked = places::check(&ws, &spec.places).await?;
-        if let Some(a) = places::adopted(&checked) {
-            adopt::refuse_if_busy(Arc::clone(&self.agents_in), &a.path).await?;
+        let adopted_path = places::adopted(&checked).map(|a| a.path.clone());
+        if let Some(path) = &adopted_path {
+            adopt::refuse_if_busy(Arc::clone(&self.agents_in), path).await?;
         }
+        let chrome = match (spec.chrome, &adopted_path) {
+            (Some(chosen), _) => chosen,
+            (None, Some(path)) => paused_chrome(&self.paused.list(), path),
+            (None, None) => false,
+        };
         if !spec.connections.is_empty() || !spec.mcp.is_empty() {
             crate::records::ignored_once(
                 &CHOICE_IGNORED,
@@ -568,6 +598,9 @@ impl Host for BridgeHost {
         if spec.bot.is_none() && !crate::launch::is_claude_code(&launch) {
             mcp::only_claude(crate::launch::program(&launch), &servers)
                 .map_err(TaskError::Invalid)?;
+            if chrome {
+                return Err(TaskError::Invalid(CHROME_ONLY_CLAUDE.into()));
+            }
         }
         let talk = match &spec.bot {
             Some(bot) => Some(self.talk_brief(&ws, bot, &spec.places).await?),
@@ -594,7 +627,7 @@ impl Host for BridgeHost {
         })
         .await?;
         let (made, mut line) = self
-            .agent_line(&ws, made, Some(servers), talk.is_some())
+            .agent_line(&ws, made, Some(servers), talk.is_some(), chrome)
             .await?;
         if talk.is_some() {
             let commands = match &spec.bot {
@@ -624,6 +657,7 @@ impl Host for BridgeHost {
         let mut prepared = prepared(ws, title, made, line, given, login);
         prepared.checkout = spec.checkout().map(str::to_owned);
         prepared.bot = spec.bot.clone();
+        prepared.chrome = chrome;
         Ok(prepared)
     }
 
@@ -642,8 +676,9 @@ impl Host for BridgeHost {
         // The Workspace's connections and servers as they are now.
         let given = given(&ws).await?;
         let is_talk = ended.labels.contains_key(BOT);
+        let chrome = ended.labels.get(CHROME).map(String::as_str) == Some(CHROME_ON);
         let (made, mut line) = self
-            .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk)
+            .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk, chrome)
             .await?;
         if is_talk {
             let commands = match ended.labels.get(BOT) {
@@ -679,6 +714,7 @@ impl Host for BridgeHost {
         let mut prepared = prepared(ws, &title, made, line, given, login);
         prepared.checkout = ended.labels.get(CHECKOUT).cloned();
         prepared.bot = ended.labels.get(BOT).cloned();
+        prepared.chrome = chrome;
         Ok(prepared)
     }
 
@@ -1110,6 +1146,7 @@ mod tests {
             mcp: Vec::new(),
             plan: false,
             bot: None,
+            chrome: None,
         };
         assert!(matches!(
             host.prepare(&spec).await,
@@ -1150,6 +1187,7 @@ mod tests {
             mcp: mcp.iter().map(|m| (*m).to_owned()).collect(),
             plan: false,
             bot: None,
+            chrome: None,
         }
     }
 
@@ -1317,6 +1355,64 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
+    #[tokio::test]
+    async fn claude_in_chrome_comes_before_plan_mode_and_the_prompt() {
+        let (host, base) = host("chrome", "");
+        let chrome = TaskSpec {
+            plan: true,
+            chrome: Some(true),
+            ..spec(&[])
+        };
+        let ready = host.prepare(&chrome).await.unwrap();
+        let line = &ready.argv[2];
+        assert!(ready.chrome);
+        assert!(line.starts_with("claude --mcp-config "), "{line}");
+        assert!(
+            line.ends_with(&format!(
+                " --chrome --permission-mode plan -- '{PLAN_PROMPT}'"
+            )),
+            "{line}"
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn claude_in_chrome_for_codex_is_refused_before_its_places() {
+        let base =
+            std::env::temp_dir().join(format!("muxa-tasks-{}-chrome-codex", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("root")).unwrap();
+        std::fs::write(
+            base.join("workspaces.toml"),
+            format!(
+                "[[workspace]]\nname = \"w\"\nroot = \"{}\"\n[workspace.agent]\ncommand = \"codex\"\n",
+                base.join("root").display()
+            ),
+        )
+        .unwrap();
+        let config = crate::config::Config {
+            state_dir: None,
+            workspaces: Some(base.join("workspaces.toml")),
+            home: None,
+        };
+        let host = BridgeHost::new("claude".into(), Arc::new(config));
+        let chrome = TaskSpec {
+            chrome: Some(true),
+            ..spec(&[])
+        };
+        let refused = host.prepare(&chrome).await;
+        assert!(
+            matches!(&refused, Err(TaskError::Invalid(m)) if m == CHROME_ONLY_CLAUDE),
+            "{refused:?}"
+        );
+        assert!(!base.join("root/tasks").exists(), "no place was made");
+        assert!(
+            host.prepare(&spec(&[])).await.is_ok(),
+            "without it Codex starts"
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
     /// A Workspace `w` whose agent is `claude --x`, with one Task folder.
     fn host_with_task(name: &str) -> (BridgeHost, PathBuf) {
         let base = std::env::temp_dir().join(format!("muxa-tasks-{name}-{}", std::process::id()));
@@ -1381,6 +1477,17 @@ mod tests {
             "{line}"
         );
         assert!(dir.join(".muxa/claude-settings.json").is_file());
+        assert!(!p.chrome && !line.contains("--chrome"), "{line}");
+        let mut chrome = ended.clone();
+        chrome
+            .labels
+            .insert(CHROME.to_owned(), CHROME_ON.to_owned());
+        let p = host.restart(&chrome).await.unwrap();
+        assert!(
+            p.chrome && p.argv[2].contains(" --chrome "),
+            "{}",
+            p.argv[2]
+        );
 
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(matches!(

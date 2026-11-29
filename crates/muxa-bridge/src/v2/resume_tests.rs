@@ -95,6 +95,7 @@ fn existing(path: &Path) -> TaskSpec {
         mcp: Vec::new(),
         plan: false,
         bot: None,
+        chrome: None,
     }
 }
 
@@ -552,4 +553,86 @@ async fn each_subscription_shows_its_last_report_and_one_without_shows_none() {
         }]
     );
     assert!(listed[1].windows.is_empty() && listed[1].as_of.is_none());
+}
+
+#[tokio::test]
+async fn claude_in_chrome_stays_with_the_task_through_restart_and_pause() {
+    let f = Fixture::new("chrome");
+    let place = f.root.join("tasks/sell-t-00000f");
+    std::fs::create_dir_all(&place).unwrap();
+    f.conversation(&place);
+    let path = place.to_string_lossy().into_owned();
+    let (inbox, backend) = (Arc::new(Inbox::memory()), FakeBackend::new());
+    let mut c = connect(f.host(None), Arc::clone(&inbox), backend.clone()).await;
+    let last_line = |b: &FakeBackend| b.launches().last().cloned().unwrap().argv[2].clone();
+    const CONTINUE: &str = "-- 'Read .muxa/TASK.md and continue the Task.'";
+
+    let started = request(
+        &mut c,
+        json!({"type": "start-task", "id": 1, "workspace": "w", "title": "Sell",
+               "places": [{"kind": "existing", "path": path}], "chrome": true}),
+    )
+    .await;
+    assert_eq!(
+        started["terminal"]["labels"]["muxa.chrome"], "on",
+        "{started}"
+    );
+    assert_eq!(
+        last_line(&backend),
+        format!("claude --chrome --continue {CONTINUE}")
+    );
+    let agent = started["terminal"]["id"].as_str().unwrap().to_owned();
+
+    let off = request(
+        &mut c,
+        json!({"type": "restart-task", "id": 2, "terminal": agent, "chrome": false}),
+    )
+    .await;
+    assert!(
+        off["terminal"]["labels"].get("muxa.chrome").is_none(),
+        "{off}"
+    );
+    assert_eq!(last_line(&backend), format!("claude --continue {CONTINUE}"));
+    let agent = off["terminal"]["id"].as_str().unwrap().to_owned();
+
+    let on = request(
+        &mut c,
+        json!({"type": "restart-task", "id": 3, "terminal": agent, "chrome": true}),
+    )
+    .await;
+    let agent = on["terminal"]["id"].as_str().unwrap().to_owned();
+    request(
+        &mut c,
+        json!({"type": "pause-task", "id": 4, "terminal": agent}),
+    )
+    .await;
+
+    // Adopting the paused place keeps its choice unless the request says.
+    let adopted = request(
+        &mut c,
+        json!({"type": "start-task", "id": 5, "workspace": "w", "title": "Sell",
+               "places": [{"kind": "existing", "path": path}]}),
+    )
+    .await;
+    assert_eq!(
+        adopted["terminal"]["labels"]["muxa.chrome"], "on",
+        "{adopted}"
+    );
+    assert_eq!(
+        last_line(&backend),
+        format!("claude --chrome --continue {CONTINUE}")
+    );
+    let agent = adopted["terminal"]["id"].as_str().unwrap().to_owned();
+    request(
+        &mut c,
+        json!({"type": "pause-task", "id": 6, "terminal": agent}),
+    )
+    .await;
+    let host = f.host(None);
+    let mut no = existing(&place);
+    no.chrome = Some(false);
+    assert_eq!(
+        host.prepare(&no).await.unwrap().argv[2],
+        format!("claude --continue {CONTINUE}")
+    );
 }
