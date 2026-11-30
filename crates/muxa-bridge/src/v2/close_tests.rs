@@ -167,3 +167,84 @@ async fn a_main_checkout_is_never_removed() {
     assert!(f.main.join("README.md").is_file());
     assert!(branch_exists(&f.main, "main"));
 }
+
+fn listed(main: &Path) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(main)
+        .args(["worktree", "list", "--porcelain"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// A removal that stopped halfway: git still lists the worktree, but its
+/// `.git` link is gone and some files are left.
+#[tokio::test]
+async fn a_half_removed_worktree_asks_then_goes_with_force() {
+    let f = Fixture::new("half").await;
+    std::fs::remove_file(f.tree().join(".git")).unwrap();
+    std::fs::create_dir_all(f.tree().join("services/web/.next")).unwrap();
+    std::fs::write(f.tree().join("services/web/.next/trace"), "x\n").unwrap();
+
+    let Err(TaskError::WouldLoseWork(why)) = check(&f.places, WorktreeMode::Remove).await else {
+        panic!("files git cannot check must not go without asking");
+    };
+    assert!(why.contains("only partly removed"), "{why}");
+    assert!(f.tree().is_dir(), "nothing changed");
+    let Err(TaskError::Failed(why)) = remove(&f.places, WorktreeMode::Remove).await else {
+        panic!("remove without force keeps the leftovers");
+    };
+    assert!(why.contains("remove it with force"), "{why}");
+
+    remove(&f.places, WorktreeMode::Force).await.unwrap();
+    assert!(!f.tree().exists());
+    assert!(!branch_exists(&f.main, "fix"));
+    assert!(!listed(&f.main).contains("app-fix"), "pruned");
+    f.kept_folder_and_read_place();
+}
+
+#[tokio::test]
+async fn a_gone_worktree_is_pruned_and_its_merged_branch_deleted() {
+    let f = Fixture::new("gone").await;
+    std::fs::remove_dir_all(f.tree()).unwrap();
+    check(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    assert!(!branch_exists(&f.main, "fix"));
+    assert!(!listed(&f.main).contains("app-fix"), "pruned");
+    f.kept_folder_and_read_place();
+}
+
+#[tokio::test]
+async fn a_gone_worktree_with_unmerged_commits_asks_first() {
+    let f = Fixture::new("gone-ahead").await;
+    std::fs::write(f.tree().join("fix.txt"), "fixed\n").unwrap();
+    git_in(&f.tree(), &["add", "fix.txt"]);
+    git_in(&f.tree(), &["commit", "-q", "-m", "fix"]);
+    std::fs::remove_dir_all(f.tree()).unwrap();
+    let Err(TaskError::WouldLoseWork(why)) = check(&f.places, WorktreeMode::Remove).await else {
+        panic!("an unmerged branch must not go without asking");
+    };
+    assert!(
+        why.contains("fix has commits that are not in main"),
+        "{why}"
+    );
+    assert!(branch_exists(&f.main, "fix"), "nothing changed");
+}
+
+/// The local base is behind origin's, which has the branch.
+#[tokio::test]
+async fn a_branch_merged_into_origins_base_closes_without_force() {
+    let f = Fixture::new("origin").await;
+    std::fs::write(f.tree().join("fix.txt"), "fixed\n").unwrap();
+    git_in(&f.tree(), &["add", "fix.txt"]);
+    git_in(&f.tree(), &["commit", "-q", "-m", "fix"]);
+    git_in(
+        &f.main,
+        &["update-ref", "refs/remotes/origin/main", "refs/heads/fix"],
+    );
+    check(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    assert!(!f.tree().exists());
+    assert!(!branch_exists(&f.main, "fix"));
+}

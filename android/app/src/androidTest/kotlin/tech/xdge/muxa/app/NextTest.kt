@@ -750,6 +750,27 @@ class NextTest {
     }
 
     @Test
+    fun aPausedTaskThatWouldLoseWorkAsksToRemoveAnyway() {
+        launch()
+        compose.onNodeWithTag("mode.focus").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2"), TIMEOUT)
+        compose.onNodeWithTag("terminal.t2").performTouchInput { longClick() }
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.pause"), TIMEOUT)
+        compose.onNodeWithTag("task.menu.pause").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2") and isPaused, TIMEOUT)
+        compose.onNodeWithTag("terminal.t2").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("paused.close"), TIMEOUT)
+        compose.onNodeWithTag("paused.close").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("paused.close.confirm"), TIMEOUT)
+        compose.onNodeWithTag("paused.close.confirm").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("paused.loss"), TIMEOUT)
+        compose.onNodeWithTag("paused.loss").assert(hasText("uncommitted changes", substring = true))
+        compose.onNodeWithTag("paused.force").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("terminal.t2"), TIMEOUT)
+    }
+
+    @Test
     fun aRoutineRunsNow() {
         launch()
         compose.onNodeWithTag("home.part.Bots").performClick()

@@ -67,6 +67,35 @@ extension NextTests {
         XCTAssertTrue(waitForGone(app.descendants(matching: .any)["terminal.t10"]))
     }
 
+    /// `t2`'s worktree holds work: Close asks again with the host's reason.
+    @MainActor
+    func testAPausedTaskThatWouldLoseWorkAsksToRemoveAnyway() throws {
+        let app = launch()
+        showTasks(app)
+        let row = app.descendants(matching: .any)["terminal.t2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.press(forDuration: 1.2)
+        let pause = app.buttons["Pause Task"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        pause.tap()
+        XCTAssertTrue(waitFor(row, valueIs: "paused"))
+        row.tap()
+        let close = app.buttons["paused.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        let confirm = app.alerts.buttons["closetask.confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        let force = app.alerts.buttons["closetask.force"].firstMatch
+        XCTAssertTrue(force.waitForExistence(timeout: 5))
+        let why = app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'uncommitted changes'"))
+        XCTAssertTrue(why.firstMatch.exists, "the host's reason is shown")
+        force.tap()
+        XCTAssertTrue(waitForGone(app.staticTexts["paused.title"]))
+        leaveTaskOnPhone(app)
+        XCTAssertTrue(waitForGone(app.descendants(matching: .any)["terminal.t2"]))
+    }
+
     /// A phone's Task screen covers the Workspaces tab; a tablet keeps its sidebar.
     func leaveTaskOnPhone(_ app: XCUIApplication) {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }

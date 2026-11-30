@@ -16,6 +16,7 @@ Status: accepted (2026-11-26). It answers ADR 0071 "Not decided" 2 for paused Ta
    2. A live Task Loop stops with reason `user`.
    3. The agent is killed and its terminal removed. A kill makes no Failed item.
    4. Its shells end.
+   5. Since ADR 0108, the processes it left in its places stop too.
 
    The worktree, the branch, the folder and the open Inbox items stay. Nothing checks for work that could be lost, because nothing is removed.
 2. **The record lives in the daemon's state dir**, `<state dir>/paused.json`, beside `inbox.json` and `usage.json`. It is the agent terminal as it was: its id, name and every `muxa.*` label, plus the pause time and the check of a loop that was active. It survives a daemon restart, a herdr-core restart and a reboot.

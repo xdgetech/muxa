@@ -15,6 +15,7 @@ pub mod feed;
 pub(crate) mod git;
 mod mcp;
 mod paused;
+mod place_processes;
 mod place_records;
 mod places;
 pub mod reader;

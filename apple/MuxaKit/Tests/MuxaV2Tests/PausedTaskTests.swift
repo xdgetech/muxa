@@ -112,6 +112,23 @@ struct PausedTaskTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aPausedTaskThatWouldLoseWorkClosesOnlyWithForce() async throws {
+        let c = try await open()
+        _ = try await c.pauseTask("t2")
+        do {
+            _ = try await c.inbox(.closeTask(terminal: "t2"))
+            Issue.record("d8's worktree holds work")
+        } catch let V2Error.refused(code, message) {
+            #expect(code == "would-lose-work")
+            #expect(message.contains("uncommitted changes"))
+        }
+        #expect(try await c.pausedTasks().map(\.id).contains("t2"), "it stays paused")
+        let inbox = try await c.inbox(.closeTask(terminal: "t2", worktree: .force))
+        #expect(inbox.done.first?.id == "d8")
+        #expect(try await !c.pausedTasks().map(\.id).contains("t2"))
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func theDemoRestartsATaskWithClaudeInChromeAndKeepsItsItems() async throws {
         let c = try await open()
         let (on, _) = try await c.restartTask("t1", chrome: true)

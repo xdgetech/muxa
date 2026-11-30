@@ -13,7 +13,7 @@ use tokio::sync::watch;
 use crate::on_purpose::EndedOnPurpose;
 use crate::session::{code_of, task_code, to_wire};
 use crate::shells;
-use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_loop};
+use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_left, stop_loop};
 use crate::task_items::is_agent;
 use crate::tasks::{self, CHROME, CHROME_ON, DIR, Host};
 
@@ -142,6 +142,7 @@ pub(crate) async fn pause<B: SessionBackend, H: Host>(
     if let Some(dir) = agent.labels.get(DIR) {
         shells::close_all(backend, dir).await;
     }
+    stop_left(backend, host, terminal, &places_of(&agent)).await;
     tracing::info!(terminal, "task paused");
     Ok(paused)
 }
@@ -215,9 +216,11 @@ pub(crate) async fn restart<B: SessionBackend, H: Host>(
     }
 }
 
-/// `close-task` for a paused id: checks and removes its places as for a live
-/// Task, then marks its items Done and drops the record.
-pub(crate) async fn close<H: Host>(
+/// `close-task` for a paused id: checks, stops what still runs in its places
+/// and removes them as for a live Task, then marks its items Done and drops
+/// the record. A removal that fails keeps the record, so Close can run again.
+pub(crate) async fn close<B: SessionBackend, H: Host>(
+    backend: &B,
     host: &H,
     inbox: &Inbox,
     paused: &Paused,
@@ -226,11 +229,34 @@ pub(crate) async fn close<H: Host>(
     let places = places_of(&info_of(paused));
     let refused = |e: tasks::TaskError| (task_code(&e), e.to_string());
     host.check_close(&places, mode).await.map_err(refused)?;
-    host.close_places(&places, mode).await.map_err(refused)?;
     let id = paused.terminal.id.as_str();
+    stop_left(backend, host, id, &places).await;
+    host.close_places(&places, mode).await.map_err(|e| {
+        let message = format!(
+            "its places were not all removed: {e}. The Task stays paused; close it again to retry."
+        );
+        (task_code(&e), message)
+    })?;
     host.pause_drop(id).await.map_err(refused)?;
     tracing::info!(terminal = id, places = places.len(), "paused task closed");
     done_all(inbox, id)
+}
+
+/// Keeps the ended `agent` as a paused Task after a close that could not
+/// remove its places. False when the host cannot keep it.
+pub(crate) async fn keep_unclosed<H: Host>(host: &H, agent: &TerminalInfo) -> bool {
+    let record = Paused {
+        terminal: v2_terminal(agent),
+        paused_at: now(),
+        task_loop: None,
+    };
+    match host.pause_keep(record).await {
+        Ok(()) => true,
+        Err(e) => {
+            tracing::warn!(terminal = %agent.id, error = %e, "a Task that did not close is not listed");
+            false
+        }
+    }
 }
 
 /// An agent started in a paused Task's working place: the pause ends. Its

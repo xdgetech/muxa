@@ -211,10 +211,10 @@ ADR 0104. A paused Task keeps its places and its open Inbox items, but no agent 
 
 `Paused`: `{"terminal":Terminal,"paused_at","loop"?}`. `terminal` is the agent as it was at pause, with `live: false`, `status: null` and its labels; its `id` stays the paused Task's id, and the open items keep pointing at it. `paused_at` is Unix seconds. `loop` is the LoopSpec of the Task Loop that was active (armed, checking or paused), absent when none was.
 
-- `pause-task` takes a Task's agent (`muxa.kind` = `task`, `muxa.role` = `agent`), live or ended; another terminal is `bad-request`, one that is gone `not-found`. The host keeps the record in `<state dir>/paused.json` first. Then a live loop stops with reason `user`, the agent is killed and its terminal removed, and its shells end. A kill makes no Failed item. Places, branches and items stay.
+- `pause-task` takes a Task's agent (`muxa.kind` = `task`, `muxa.role` = `agent`), live or ended; another terminal is `bad-request`, one that is gone `not-found`. The host keeps the record in `<state dir>/paused.json` first. Then a live loop stops with reason `user`, the agent is killed and its terminal removed, and its shells end. A kill makes no Failed item. Then the host stops what the Task left running in its places (step 2 of `inbox-approve`). Places, branches and items stay.
 - `resume-task` runs the Workspace's agent again in the same places, with the same labels and title, as `inbox-retry` does for an ended agent: the continue prompt (ADR 0098), none for a talk, and no plan mode. Claude Code also gets `--continue` when its config dir holds a conversation for the working place. Another `claude` or `codex` process there is `conflict`. A working place that is gone is `bad-request`, and the Task stays paused. A loop that was active is armed again with its attempts kept. An id that is not paused is `not-found`.
 - Any agent that starts in a paused Task's working place (`resume-task`, `start-task` with an `existing` place, `inbox-retry`) ends the pause: the record goes, and open items with the paused id move to the new agent.
-- `close-task` with a paused id closes it as a live Task: the places are checked and removed (steps 1 and 3 of `inbox-approve`), the open items are Done, and the record goes.
+- `close-task` with a paused id closes it as a live Task: the places are checked, what still runs there is stopped, and the places are removed (steps 1 to 3 of `inbox-approve`), the open items are Done, and the record goes. A removal that fails keeps the record, so Close can run again.
 - A `paused` notification follows each change.
 
 ### Task order
@@ -367,9 +367,9 @@ ADR 0072. The actions of a Review or Failed item, and the Workspaces a client of
 - A server before ADR 0069 §7 sends only `name` and `default`; clients read the rest as empty and `null`.
 
 `inbox-approve` closes the Task of an open Review item that has `terminal` (ADR 0068 §7, ADR 0043):
-1. With `worktree: "remove"`, the host checks each branch worktree on the agent's `muxa.places`. Uncommitted changes, or a branch whose commits are not in the default base (`origin/HEAD`, else the main checkout's branch) or the main checkout's branch, is `would-lose-work`. Its message says which. Nothing changes.
-2. A live Task Loop of the agent stops. The agent is killed and its terminal removed.
-3. Each branch worktree goes with `git worktree remove`, its branch with `git branch -d`. With `force`: `git worktree remove --force` and `git branch -D`. Read-only places and the folder stay. Only places on the label are touched, so worktrees muxa did not make never are.
+1. With `worktree: "remove"`, the host checks each branch worktree on the agent's `muxa.places`. Uncommitted changes, a branch whose commits are not in the default base (`origin/HEAD`, else the main checkout's branch), the main checkout's branch or origin's copy of it, or a half-removed worktree whose files git can no longer check, is `would-lose-work`. Its message says which. Nothing changes.
+2. A live Task Loop of the agent stops. The agent is killed and its terminal removed, and its shells end. Then every process with no terminal whose working directory is in the Task's folder or branch worktrees gets TERM, and KILL 5 s later (ADR 0108). A place that another live terminal or paused Task uses is skipped.
+3. Each branch worktree goes with `git worktree remove`, its branch with `git branch -d`. With `force`: `git worktree remove --force` and `git branch -D`. A worktree that git lists but whose folder is gone is pruned; a half-removed one is deleted (with `force` only) and pruned. Read-only places and the folder stay. Only places on the label are touched, so worktrees muxa did not make never are. When a removal fails after the agent ended, the Task is kept as a paused Task, and the error says to close it again.
 4. The item is Done.
 
 A Review item with no `terminal`, or another kind, is `bad-request`. A terminal that is gone is `not-found`; the client offers Done instead.

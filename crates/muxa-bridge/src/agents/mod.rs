@@ -333,6 +333,32 @@ pub fn process_cwds(pids: &[u32]) -> Result<HashMap<u32, PathBuf>, Error> {
     }
 }
 
+/// The working directory of every process this user may inspect.
+pub fn all_process_cwds() -> Result<HashMap<u32, PathBuf>, Error> {
+    #[cfg(target_os = "linux")]
+    {
+        let dir =
+            std::fs::read_dir("/proc").map_err(|e| Error::Processes(format!("/proc: {e}")))?;
+        Ok(dir
+            .filter_map(Result::ok)
+            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+            .filter_map(|pid| Some((pid, std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?)))
+            .collect())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("/usr/sbin/lsof")
+            .args(["-w", "-d", "cwd", "-Fn"])
+            .output()
+            .map_err(|e| Error::Processes(format!("lsof: {e}")))?;
+        Ok(parse_lsof_cwds(&String::from_utf8_lossy(&out.stdout)))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        Ok(HashMap::new())
+    }
+}
+
 /// `lsof -F n` output: a `p<pid>` line, then `n<path>` for its cwd.
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn parse_lsof_cwds(text: &str) -> HashMap<u32, PathBuf> {

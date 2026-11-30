@@ -170,9 +170,21 @@ impl Host for FakeTasks {
         Ok(())
     }
 
+    /// A place under `/work/stuck` cannot be removed.
     async fn close_places(&self, places: &[Place], mode: WorktreeMode) -> Result<(), TaskError> {
+        if let Some(p) = places.iter().find(|p| p.path.starts_with("/work/stuck")) {
+            return Err(TaskError::Failed(format!(
+                "could not remove the worktree {}: Directory not empty",
+                p.path
+            )));
+        }
         CLOSED.with(|c| c.borrow_mut().push((places.to_vec(), mode)));
         Ok(())
+    }
+
+    async fn stop_processes(&self, places: &[Place]) {
+        let paths = places.iter().map(|p| p.path.clone()).collect();
+        STOPPED.with(|s| s.borrow_mut().push(paths));
     }
 
     async fn restart(&self, ended: &TerminalInfo) -> Result<Prepared, TaskError> {
@@ -359,6 +371,9 @@ thread_local! {
     static LOOP_CHANGES: tokio::sync::watch::Sender<u64> = tokio::sync::watch::channel(0).0;
     /// What `upload` was asked to write.
     static UPLOADS: std::cell::RefCell<Vec<(std::path::PathBuf, String, Vec<u8>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// The places of each `stop_processes` call.
+    static STOPPED: std::cell::RefCell<Vec<Vec<String>>> =
         const { std::cell::RefCell::new(Vec::new()) };
     /// What `close_places` was asked to remove.
     static CLOSED: std::cell::RefCell<Vec<(Vec<Place>, WorktreeMode)>> =
@@ -2488,6 +2503,91 @@ async fn close_task_closes_a_paused_task_unless_it_would_lose_work() {
         .map(|p| p["terminal"]["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, [dirty.as_str()], "only the dirty one stays paused");
+
+    let forced = request(
+        &mut client,
+        json!({"type": "close-task", "id": 6, "terminal": dirty.as_str(), "worktree": "force"}),
+    )
+    .await;
+    assert_eq!(forced["type"], "reply", "{forced}");
+    let last = CLOSED.with(|c| c.borrow().last().cloned().unwrap());
+    assert_eq!(
+        (last.0[0].path.as_str(), last.1),
+        ("/work/dirty-fix", WorktreeMode::Force)
+    );
+    let listed = request(&mut client, json!({"type": "paused-tasks", "id": 7})).await;
+    assert_eq!(listed["paused"], json!([]));
+}
+
+#[tokio::test]
+async fn pause_and_close_stop_what_a_task_left_in_its_own_places() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    let paused = request(
+        &mut client,
+        json!({"type": "pause-task", "id": 1, "terminal": agent.as_str()}),
+    )
+    .await;
+    assert_eq!(paused["type"], "reply", "{paused}");
+    let stopped = STOPPED.with(|s| s.borrow().clone());
+    assert_eq!(stopped, [["/work/fix"]], "never the read place");
+
+    let closed = request(
+        &mut client,
+        json!({"type": "close-task", "id": 2, "terminal": agent.as_str()}),
+    )
+    .await;
+    assert_eq!(closed["type"], "reply", "{closed}");
+    assert_eq!(
+        STOPPED.with(|s| s.borrow().len()),
+        2,
+        "closing the paused Task stops them again"
+    );
+
+    // Two Tasks work in one place: closing one stops nothing there.
+    let one = task_agent(&backend, "/work/shared").await;
+    let _other = task_agent(&backend, "/work/shared").await;
+    let closed = request(
+        &mut client,
+        json!({"type": "close-task", "id": 3, "terminal": one.as_str()}),
+    )
+    .await;
+    assert_eq!(closed["type"], "reply", "{closed}");
+    assert_eq!(STOPPED.with(|s| s.borrow().len()), 2);
+}
+
+#[tokio::test]
+async fn a_close_that_cannot_remove_its_places_keeps_the_task_paused() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/stuck").await;
+    let item = review_item(&mut client, &agent).await;
+    for id in [1, 2] {
+        let failed = request(
+            &mut client,
+            json!({"type": "close-task", "id": id, "terminal": agent.as_str()}),
+        )
+        .await;
+        assert_eq!(failed["type"], "error", "{failed}");
+        let message = failed["message"].as_str().unwrap();
+        assert!(message.contains("Directory not empty"), "{message}");
+        assert!(message.contains("close it again to retry"), "{message}");
+    }
+    let listed = request(&mut client, json!({"type": "paused-tasks", "id": 3})).await;
+    assert_eq!(
+        listed["paused"][0]["terminal"]["id"],
+        agent.as_str(),
+        "{listed}"
+    );
+    let inbox = request(&mut client, json!({"type": "inbox", "id": 4})).await;
+    assert_eq!(
+        inbox["inbox"]["items"][0]["id"],
+        item.as_str(),
+        "its item stays open"
+    );
 }
 
 #[tokio::test]

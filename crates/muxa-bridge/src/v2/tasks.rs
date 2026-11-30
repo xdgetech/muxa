@@ -896,6 +896,10 @@ impl Host for BridgeHost {
         super::close::check(places, mode).await
     }
 
+    async fn stop_processes(&self, places: &[muxa_protocol::v2::Place]) {
+        super::place_processes::stop_in(places).await;
+    }
+
     async fn close_places(
         &self,
         places: &[muxa_protocol::v2::Place],

@@ -258,6 +258,13 @@ pub trait Host: Send + Sync {
         async { Ok(()) }
     }
 
+    /// Stops what a paused or closed Task left running in `places` after
+    /// its agent and shells ended (ADR 0108). The server passes only the
+    /// places no other Task uses.
+    fn stop_processes(&self, _places: &[Place]) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
     /// Removes the branch worktrees of a closed Task (ADR 0068 §7, ADR 0043).
     /// Never a read-only place or the folder.
     fn close_places(

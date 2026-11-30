@@ -3,11 +3,13 @@
 //! into its agent, and Retry runs again what made a Failed item (ADR 0072).
 //! The comment is the user's own input (invariant 2); it never reaches a log.
 
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::time::Duration;
 
 use muxa_backend::{BackendError, SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::{Inbox, InboxError};
-use muxa_protocol::v2::{ErrorCode, InboxItem, ItemKind, LoopSpec, Place, WorktreeMode};
+use muxa_protocol::v2::{ErrorCode, InboxItem, ItemKind, LoopSpec, Place, PlaceKind, WorktreeMode};
 
 use crate::on_purpose::EndedOnPurpose;
 use crate::paused;
@@ -54,7 +56,7 @@ pub(crate) async fn close_task<B: SessionBackend, H: Host>(
         Ok(agent) => agent,
         Err(e @ BackendError::NotFound(_)) => {
             return match paused::find(host, terminal).await {
-                Some(p) => paused::close(host, inbox, &p, mode).await,
+                Some(p) => paused::close(backend, host, inbox, &p, mode).await,
                 None => Err((code_of(&e), e.to_string())),
             };
         }
@@ -101,12 +103,76 @@ async fn end_task<B: SessionBackend, H: Host>(
     if let Some(dir) = agent.labels.get(DIR) {
         shells::close_all(backend, dir).await;
     }
-    host.close_places(&places, mode).await.map_err(|e| {
-        let message = format!("the agent ended, but its places were not all removed: {e}");
-        (task_code(&e), message)
-    })?;
+    stop_left(backend, host, agent.id.as_str(), &places).await;
+    if let Err(e) = host.close_places(&places, mode).await {
+        // The agent is gone; a paused record keeps the Task listed, so the
+        // user sees it and can close it again.
+        let kept = paused::keep_unclosed(host, agent).await;
+        let retry = if kept {
+            " The Task stays paused; close it again to retry."
+        } else {
+            ""
+        };
+        let message = format!("the agent ended, but its places were not all removed: {e}.{retry}");
+        return Err((task_code(&e), message));
+    }
     tracing::info!(terminal = %agent.id, places = places.len(), "task closed");
     Ok(())
+}
+
+/// Stops what the Task `id` left running in its folders and branch
+/// worktrees (ADR 0108). A place that another live terminal or paused Task
+/// also uses is left alone, and so is every place when that is unknown.
+pub(crate) async fn stop_left<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    id: &str,
+    places: &[Place],
+) {
+    let mut others = match backend.list().await {
+        Ok(all) => all
+            .iter()
+            .filter(|t| t.live && t.id.as_str() != id)
+            .flat_map(|t| paths_on(&t.labels))
+            .collect::<Vec<String>>(),
+        Err(e) => {
+            tracing::warn!(terminal = id, error = %e, "terminals not listed; no process stopped");
+            return;
+        }
+    };
+    for p in host.paused().await {
+        if p.terminal.id != id {
+            others.extend(paths_on(&p.terminal.labels));
+        }
+    }
+    let own: Vec<Place> = places
+        .iter()
+        .filter(|p| matches!(p.kind, PlaceKind::Folder | PlaceKind::Branch))
+        .filter(|p| !others.iter().any(|o| overlap(o, &p.path)))
+        .cloned()
+        .collect();
+    if !own.is_empty() {
+        host.stop_processes(&own).await;
+    }
+}
+
+/// The working place and every place on a terminal's labels.
+fn paths_on(labels: &BTreeMap<String, String>) -> Vec<String> {
+    let places: Vec<Place> = labels
+        .get(PLACES)
+        .and_then(|raw| serde_json::from_str(raw).ok())
+        .unwrap_or_default();
+    labels
+        .get(DIR)
+        .cloned()
+        .into_iter()
+        .chain(places.into_iter().map(|p| p.path))
+        .collect()
+}
+
+fn overlap(a: &str, b: &str) -> bool {
+    let (a, b) = (Path::new(a), Path::new(b));
+    a.starts_with(b) || b.starts_with(a)
 }
 
 /// `inbox-request-changes`: types `comment` into the Task's agent as the
