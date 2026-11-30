@@ -1,5 +1,6 @@
 package tech.xdge.muxa.app
 
+import android.content.ClipboardManager
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -37,6 +38,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -659,6 +661,17 @@ class NextTest {
         compose.onNode(hasText("Plan: upgrade them", substring = true), useUnmergedTree = true).assertExists()
         compose.onAllNodes(hasText("**", substring = true), useUnmergedTree = true).assertCountEquals(0)
         compose.onAllNodes(hasText("- `", substring = true), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun anItemsNoteCopiesAsWritten() {
+        launch()
+        compose.onNodeWithTag("item.d3").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.note.copy"), TIMEOUT)
+        compose.onNodeWithTag("detail.note.copy").performClick()
+        var clip: String? = null
+        scenario?.onActivity { clip = it.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.text?.toString() }
+        assertTrue("copied: $clip", clip.orEmpty().startsWith("Two extensions need a new version first:\n\n- `pgvector` 0.8"))
     }
 
     @Test

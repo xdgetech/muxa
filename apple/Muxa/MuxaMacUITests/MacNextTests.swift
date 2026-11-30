@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 /// The Mac app against its in-app v2 demo server (`-demo`), as the iOS `NextTests`.
@@ -80,6 +81,29 @@ final class MacNextTests: XCTestCase {
         XCTAssertFalse(shown.contains { $0.hasPrefix("- ") || $0.contains("**") || $0.contains("`") },
                        "the note is Markdown: \(shown)")
         XCTAssertTrue(note.links["release notes"].exists, "the web link is a link")
+    }
+
+    @MainActor
+    func testAnItemsNoteCopiesWholeAndSelectsAcrossLines() throws {
+        let app = launch()
+        app.descendants(matching: .any)["item.d3"].click()
+        let copy = app.buttons["detail.note.copy"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        NSPasteboard.general.clearContents()
+        copy.click()
+        let copied = NSPasteboard.general.string(forType: .string) ?? ""
+        XCTAssertTrue(copied.hasPrefix("Two extensions need a new version first:\n\n- `pgvector` 0.8"), copied)
+        app.buttons["detail.note.select"].click()
+        let text = app.textViews["select.text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        text.click()
+        app.typeKey("a", modifierFlags: .command)
+        NSPasteboard.general.clearContents()
+        app.typeKey("c", modifierFlags: .command)
+        let selected = NSPasteboard.general.string(forType: .string) ?? ""
+        XCTAssertTrue(selected.contains("pgvector 0.8\n- postgis 3.5\n\nPlan: upgrade them"), selected)
+        app.buttons["select.done"].click()
+        XCTAssertTrue(waitForGone(text))
     }
 
     @MainActor

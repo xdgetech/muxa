@@ -72,6 +72,24 @@ final class NextTests: XCTestCase {
     }
 
     @MainActor
+    func testAnItemsNoteOpensAsOneSelectableText() throws {
+        let app = launch()
+        app.descendants(matching: .any)["item.d3"].tap()
+        let select = app.buttons["detail.note.select"]
+        XCTAssertTrue(select.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["detail.note.copy"].exists)
+        select.tap()
+        XCTAssertTrue(app.buttons["select.done"].waitForExistence(timeout: 5), "the sheet opens")
+        let text = app.textViews["select.text"]
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        let shown = text.value as? String ?? ""
+        XCTAssertTrue(shown.contains("pgvector 0.8\n- postgis 3.5"), "every line in one text: \(shown)")
+        XCTAssertFalse(shown.contains("`") || shown.contains("**"), "inline Markdown is styled: \(shown)")
+        app.buttons["select.done"].tap()
+        XCTAssertTrue(waitForGone(text))
+    }
+
+    @MainActor
     func testMakeItATaskStartsATaskFromAReadItem() throws {
         let app = launch()
         app.descendants(matching: .any)["item.d4"].tap()

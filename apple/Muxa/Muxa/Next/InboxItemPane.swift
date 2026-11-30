@@ -17,11 +17,18 @@ struct InboxItemPane: View {
                 header
                 Text(item.title).font(.title2.weight(.semibold))
                     .foregroundStyle(Palette.text)
+                    .textSelection(.enabled)
                     .accessibilityIdentifier("detail.title")
                 ItemCreatedLine(item: item).font(.system(size: 12.5))
                 if let note = item.note {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Summary").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
+                        HStack {
+                            Text("Summary").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
+                            Spacer()
+                            NoteCopyButtons(title: item.title, note: note).padding(.vertical, -12)
+                        }
+                        // Above the note, which the buttons' 44 pt targets overlap.
+                        .zIndex(1)
                         MarkdownText(text: note).accessibilityIdentifier("detail.note")
                     }
                     .padding(14)

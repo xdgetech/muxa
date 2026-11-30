@@ -1,5 +1,7 @@
 package tech.xdge.muxa.app.next
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,12 +12,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -42,6 +48,7 @@ import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.delay
+import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.KindColors
 import tech.xdge.muxa.app.ui.KindPalette
 import tech.xdge.muxa.app.ui.LocalPhoneLayout
@@ -231,7 +238,9 @@ fun InboxItemPane(
             item.bot?.let { BotChip(it, Modifier.testTag("detail.bot")) }
             item.due?.let { DueLabel(it) }
         }
-        Text(item.title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("detail.title"))
+        SelectionContainer {
+            Text(item.title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("detail.title"))
+        }
         Text("Created ${createdText(item.created)}", Modifier.testTag("detail.created"), fontSize = 13.sp, color = Palette.textSecondary)
         item.note?.let { note ->
             Column(
@@ -239,7 +248,10 @@ fun InboxItemPane(
                     .border(1.dp, Palette.border, RoundedCornerShape(10.dp)).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Summary", fontSize = 12.sp, color = Palette.textTertiary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Summary", Modifier.weight(1f), fontSize = 12.sp, color = Palette.textTertiary)
+                    CopyNoteButton(note)
+                }
                 MarkdownText(note, Modifier.testTag("detail.note"))
             }
         }
@@ -264,6 +276,18 @@ fun InboxItemPane(
             ItemActions(model, item, actions, openTerminal, newTask, onDone)
         }
         model.requestError?.let { Text(it, Modifier.testTag("detail.error"), color = Theme.failure) }
+    }
+}
+
+/** Copies the whole note as written; the note itself selects any part. */
+@Composable
+private fun CopyNoteButton(note: String) {
+    val context = LocalContext.current
+    IconButton(
+        { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("muxa note", note)) },
+        Modifier.size(32.dp).testTag("detail.note.copy"),
+    ) {
+        Icon(Icons.copy, "Copy note", Modifier.size(18.dp), tint = Palette.textSecondary)
     }
 }
 

@@ -93,8 +93,11 @@ struct HomeDetailPane: View {
     @ViewBuilder
     private func noteView(_ note: String?) -> some View {
         if let note {
-            MarkdownText(text: note, size: 14, color: Palette.terminalText)
-                .accessibilityIdentifier("detail.note")
+            HStack(alignment: .top, spacing: 8) {
+                MarkdownText(text: note, size: 14, color: Palette.terminalText)
+                    .accessibilityIdentifier("detail.note")
+                NoteCopyButtons(title: item.title, note: note).padding(.top, -12)
+            }
         } else {
             Text("No note.").font(.system(size: 14)).foregroundStyle(Palette.textTertiary)
         }

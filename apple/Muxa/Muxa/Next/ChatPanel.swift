@@ -51,6 +51,7 @@ struct ChatView: View {
     @FocusState private var fieldFocused: Bool
     /// The text just sent: an input method that commits it again after the clear is undone.
     @State private var sent: String?
+    @State private var selecting: SelectableNote?
 
     var body: some View {
         Group {
@@ -80,6 +81,8 @@ struct ChatView: View {
                             .contextMenu {
                                 Button("Copy Message") { Clipboard.copy(entry.copyText) }
                                     .accessibilityIdentifier("chat.copy.message")
+                                Button("Select Text") { selecting = SelectableNote(title: "Message", text: entry.copyText) }
+                                    .accessibilityIdentifier("chat.select")
                                 Button("Copy Chat") { Clipboard.copy(ChatEntry.transcript(entries)) }
                                     .accessibilityIdentifier("chat.copy.chat")
                             }
@@ -91,6 +94,7 @@ struct ChatView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .accessibilityIdentifier("chat.list")
+                .sheet(item: $selecting) { SelectTextSheet(title: $0.title, text: $0.text) }
                 .onAppear { proxy.scrollTo("end", anchor: .bottom) }
                 // The last entry also changes in place: a reply grows, a tool gets its result.
                 .onChange(of: entries.last) { proxy.scrollTo("end", anchor: .bottom) }
