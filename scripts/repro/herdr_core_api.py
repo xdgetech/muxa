@@ -1,12 +1,14 @@
 """Checks herdr-core's framed API through `hc connect` (docs/findings/session-backends.md).
 
-Starts one labelled terminal, attaches, types, resizes, reads its OSC 7501
-status and events, then kills and removes it. Touches no other terminal.
+Starts a labelled terminal, attaches, types, resizes, reads its OSC 7501
+status and events, then kills and removes it. A second one checks the first
+paint of a full-screen program (terminal-modes.md). Touches no other terminal.
 Python 3.9 standard library only.
 """
 import json
 import os
 import queue
+import re
 import struct
 import subprocess
 import sys
@@ -24,6 +26,16 @@ while read l; do
   [ "$l" = done ] && printf '\033]7501;state=done:app=muxa-repro\033\\'
 done
 """
+# A full-screen agent: the alternate screen, and the mouse reported in SGR.
+# It prints the first wheel press it reads (10 bytes), in hex.
+MODES_SCRIPT = r"""
+stty raw -echo
+printf '\033[?1049h\033[?1000h\033[?1002h\033[?1006h'
+echo modes
+printf 'wheel:%s\r\n' "$(dd bs=1 count=10 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+sleep 60
+"""
+WHEEL_UP = b"\x1b[<64;5;3M"
 DATA, CREDIT, CLOSE, RESIZE = 0, 1, 2, 3
 
 proc = subprocess.Popen(["hc", "connect"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -105,6 +117,40 @@ def wait_for(channel, needle, seconds=5.0):
     return needle in streams.get(channel, {}).get("bytes", b"")
 
 
+def decset(data, mode):
+    """Whether DEC private `mode` is on after `data`: the last `ESC [ ? Pm h` or `l` naming it wins."""
+    on = False
+    for params, final in re.findall(rb"\x1b\[\?([0-9;]+)([hl])", data):
+        if str(mode).encode() in params.split(b";"):
+            on = final == b"h"
+    return on
+
+
+def check_modes():
+    """terminal-modes.md: does a first paint set the program's mouse modes again?"""
+    name = NAME + "-m"
+    call("terminal.run", {"argv": ["sh", "-c", MODES_SCRIPT], "name": name, "cwd": CWD,
+                          "labels": LABELS, "no_parent": True, "no_notify": True})
+    try:
+        drain(0.5)
+        ch = call("terminal.attach", {"terminal": name, "cols": 100, "rows": 30, "history": 0})["channel"]
+        drain(1.0)
+        paint = bytes(streams.get(ch, {}).get("bytes", b""))
+        check(decset(paint, 1049), "the first paint of an alternate-screen program enters the alternate screen")
+        check(decset(paint, 1000) and decset(paint, 1006),
+              "the mouse modes are on at the end of the first paint (1000, 1006)")
+        send_frame(ch, DATA, WHEEL_UP)
+        check(wait_for(ch, b"wheel:" + WHEEL_UP.hex().encode()),
+              "an SGR wheel press sent as DATA reaches the program unchanged")
+    finally:
+        try:
+            call("terminal.kill", {"terminal": name}, timeout=3)
+            drain(0.5)
+            call("terminal.rm", {"terminal": name}, timeout=3)
+        except SystemExit:
+            pass
+
+
 def main():
     hello = {"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {"generation": 1, "framed": True}}
     proc.stdin.write((json.dumps(hello) + "\n").encode())
@@ -157,6 +203,8 @@ def main():
 
         removed = call("terminal.rm", {"terminal": NAME})
         check(bool(removed.get("removed")), "terminal.rm removes the finished terminal")
+
+        check_modes()
     finally:
         try:
             call("terminal.kill", {"terminal": NAME}, timeout=3)

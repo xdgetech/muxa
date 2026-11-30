@@ -31,7 +31,7 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 
 Not checked: programs surviving `hc server restart` (the docs say "programs keep running"), what survives a reboot, two viewers changing the size in turn, and whether Codex sends OSC 7501 by itself.
 
-The script needs a running herdr-core and uses the user's own: herdr-core has no option for an isolated server that the script could start. It adds one labelled terminal and removes it. Run it by hand with `MUXA_REPRO_HERDR=1`; CI skips it.
+The script needs a running herdr-core and uses the user's own: herdr-core has no option for an isolated server that the script could start. It adds two labelled terminals and removes them. Run it by hand with `MUXA_REPRO_HERDR=1`; CI skips it.
 
 ## Rex
 
