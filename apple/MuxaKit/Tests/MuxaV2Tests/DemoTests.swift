@@ -35,6 +35,22 @@ struct DemoTests {
         #expect(await events.next() == .output(channel: ch, bytes: Array("y".utf8)))
     }
 
+    /// Codex keeps its own history: a wheel-up press draws older lines, a wheel-down the screen again.
+    @Test(.timeLimit(.minutes(1)))
+    func aWheelPressScrollsAProgramThatTakesTheMouse() async throws {
+        let c = try await open()
+        var events = c.events.makeAsyncIterator()
+        let ch = try await c.attach("t1", cols: 80, rows: 24)
+        #expect(await events.next() == .paint(channel: ch))
+        _ = await events.next()
+        try await c.input(ch, Array("\u{1b}[<64;5;3M".utf8))
+        guard case .output(_, let up)? = await events.next() else { return #expect(Bool(false)) }
+        #expect(String(decoding: up, as: UTF8.self).contains("Planning the session refresh"))
+        try await c.input(ch, Array("\u{1b}[<65;5;3M".utf8))
+        guard case .output(_, let down)? = await events.next() else { return #expect(Bool(false)) }
+        #expect(!String(decoding: down, as: UTF8.self).contains("Planning the session refresh"))
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aCaptureGoesOnTopAndWatchersSeeIt() async throws {
         let c = try await open()

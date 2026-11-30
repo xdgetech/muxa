@@ -12,6 +12,8 @@ final class V2PaneView: UIView {
     let input = KeyInputView()
     /// The grid that fits this view at the default font changed.
     var onGrid: (PaneViewport) -> Void = { _ in }
+    /// Wheel presses from a drag, for the program.
+    var onWheel: ([UInt8]) -> Void = { _ in }
     private var grid: PaneViewport?
 
     override init(frame: CGRect) {
@@ -22,12 +24,32 @@ final class V2PaneView: UIView {
         input.screenText = { [weak self] in self?.screen.screenText ?? "" }
         input.caretFrame = { [weak self] in self?.screen.cursorFrame ?? .zero }
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        // One finger, or a trackpad's two-finger scroll: the wheel of an agent
+        // that keeps its own history (Claude Code fullscreen, Codex).
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
+        pan.maximumNumberOfTouches = 1
+        pan.allowedScrollTypesMask = .all
+        addGestureRecognizer(pan)
         input.accessibilityIdentifier = "focus.pane"
     }
 
     required init?(coder: NSCoder) { nil }
 
     @objc private func tapped() { input.becomeFirstResponder() }
+
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .changed:
+            let travel = pan.translation(in: screen).y
+            pan.setTranslation(.zero, in: screen)
+            let bytes = screen.wheel(travel: travel, at: pan.location(in: screen))
+            if !bytes.isEmpty { onWheel(bytes) }
+        case .ended, .cancelled, .failed:
+            screen.endWheel()
+        default:
+            break
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -87,6 +109,7 @@ struct TerminalPane: UIViewRepresentable {
         func bind(_ view: V2PaneView) {
             self.view = view
             view.onGrid = { [weak self] grid in self?.gridChanged(grid) }
+            view.onWheel = { [weak self] bytes in self?.send(bytes) }
             view.input.onOutput = { [weak self] output in self?.send(output) }
             view.input.onPaste = { [weak self] text in self?.send(Array(text.utf8)) }
         }

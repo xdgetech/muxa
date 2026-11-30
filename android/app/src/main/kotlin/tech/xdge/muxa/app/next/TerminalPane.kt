@@ -71,6 +71,7 @@ fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifi
                 TerminalPaneView(context).apply {
                     onOutput = link::send
                     onPaste = { link.send(it.toByteArray()) }
+                    onWheel = link::send
                     onKeyBar = { bar = it }
                     onViewport = link::gridChanged
                     onContent = { content++ }

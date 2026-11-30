@@ -1,5 +1,6 @@
 package tech.xdge.muxa.terminal
 
+import com.jediterm.core.input.MouseWheelEvent
 import com.jediterm.core.util.TermSize
 import com.jediterm.terminal.CursorShape
 import com.jediterm.terminal.TerminalColor
@@ -8,8 +9,11 @@ import com.jediterm.terminal.TextStyle
 import com.jediterm.terminal.TtyBasedArrayDataStream
 import com.jediterm.terminal.TtyConnector
 import com.jediterm.terminal.emulator.JediEmulator
+import com.jediterm.terminal.emulator.mouse.MouseButtonCodes
+import com.jediterm.terminal.emulator.mouse.MouseEventProcessingSettings
 import com.jediterm.terminal.emulator.mouse.MouseFormat
 import com.jediterm.terminal.emulator.mouse.MouseMode
+import com.jediterm.terminal.emulator.mouse.TerminalMouseEventEncoder
 import com.jediterm.terminal.model.JediTerminal
 import com.jediterm.terminal.model.StyleState
 import com.jediterm.terminal.model.TerminalSelection
@@ -44,6 +48,16 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
     fun feed(data: ByteArray) {
         engine?.feed(data)
     }
+
+    /**
+     * The bytes of [count] wheel presses at the zero-based cell [col], [row]; up scrolls
+     * toward older lines. Empty unless the program reports the mouse: an agent on the
+     * alternate screen (Claude Code fullscreen, Codex) keeps its history itself.
+     */
+    fun wheel(up: Boolean, count: Int, col: Int, row: Int): ByteArray = engine?.wheel(up, count, col, row) ?: ByteArray(0)
+
+    /** The program asked for mouse reports, so a drag goes to it as [wheel] presses. */
+    val reportsMouse: Boolean get() = engine?.reportsMouse == true
 
     /** Waits until every fed byte is parsed. False on timeout. */
     fun awaitIdle(timeoutMillis: Long = 5_000): Boolean = engine?.awaitIdle(timeoutMillis) ?: true
@@ -84,6 +98,7 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
         private val buffer = TerminalTextBuffer(cols, rows, style, HISTORY)
         private val terminal = JediTerminal(display, buffer, style)
         private val input = Input(onIdle)
+        private val encoder = TerminalMouseEventEncoder()
         private val thread = Thread({ run() }, "muxa-pane").apply { isDaemon = true }
 
         init {
@@ -91,6 +106,23 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
         }
 
         fun feed(data: ByteArray) = input.feed(data)
+
+        val reportsMouse: Boolean
+            get() = display.reportMode.let { it != MouseMode.MOUSE_REPORTING_NONE && it != MouseMode.MOUSE_REPORTING_FOCUS }
+
+        fun wheel(up: Boolean, count: Int, col: Int, row: Int): ByteArray {
+            if (!reportsMouse || count <= 0) return ByteArray(0)
+            val mode = display.reportMode
+            // JediTerm's SCROLLDOWN is xterm's button 4 (report 64), which scrolls toward older lines.
+            val button = if (up) MouseButtonCodes.SCROLLDOWN else MouseButtonCodes.SCROLLUP
+            val press = encoder.encode(
+                MouseWheelEvent(button, 0, 1),
+                col.coerceIn(0, cols - 1), row.coerceIn(0, rows - 1),
+                mode, display.reportFormat, terminal,
+                MouseEventProcessingSettings(true, false, false),
+            ) ?: return ByteArray(0)
+            return ByteArray(press.size * count) { press[it % press.size] }
+        }
 
         fun awaitIdle(timeoutMillis: Long) = input.awaitIdle(timeoutMillis)
 
@@ -212,6 +244,13 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
     private class Display : TerminalDisplay {
         @Volatile
         var showsCursor = true
+
+        /** What the program asked for, as JediTerm parsed it. */
+        @Volatile
+        var reportMode = MouseMode.MOUSE_REPORTING_NONE
+
+        @Volatile
+        var reportFormat = MouseFormat.MOUSE_FORMAT_XTERM
         private var title = ""
 
         override fun setCursor(x: Int, y: Int) {}
@@ -227,8 +266,12 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
             title = windowTitle
         }
         override fun getSelection(): TerminalSelection? = null
-        override fun terminalMouseModeSet(mouseMode: MouseMode) {}
-        override fun setMouseFormat(mouseFormat: MouseFormat) {}
+        override fun terminalMouseModeSet(mouseMode: MouseMode) {
+            reportMode = mouseMode
+        }
+        override fun setMouseFormat(mouseFormat: MouseFormat) {
+            reportFormat = mouseFormat
+        }
         override fun ambiguousCharsAreDoubleWidth() = false
     }
 

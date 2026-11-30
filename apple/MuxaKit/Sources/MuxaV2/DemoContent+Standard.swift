@@ -42,7 +42,7 @@ extension DemoContent {
                     schedule: nil, nextDue: nil, runningSince: running, last: last)
         }
         let everyRoutine = ["dependency-digest", "nightly-backup", "release-notes"]
-        return DemoContent(
+        var content = DemoContent(
             terminals: [
                 agent("t1", "fix-login", "working", app: "codex", minutesAgo: 12),
                 agent("t2", "docs-audit", "blocked", minutesAgo: 2),
@@ -211,6 +211,9 @@ extension DemoContent {
                         cols: 80, rows: 24, stateSinceMs: 1_764_000_000_000),
                     pausedAt: 1_764_000_000),
             ])
+        // Codex on fix-login keeps its history itself: a wheel-up press shows it.
+        content.history["t1"] = "• Planning the session refresh\r\n• Reading src/auth/token.ts\r\n"
+        return content
     }()
 
     /// Today's tokens: the Tasks' folders are the demo agents' `muxa.dir`.

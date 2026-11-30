@@ -57,6 +57,12 @@ class TerminalPaneView(context: Context) : View(context) {
     /** After new bytes or a new screen, on the main thread. */
     var onContent: () -> Unit = {}
 
+    /** Wheel presses from a drag or the mouse wheel, for a program that reports the mouse. */
+    var onWheel: (ByteArray) -> Unit = {}
+
+    /** Drag travel toward older lines not yet sent as a whole line, in pixels. */
+    private var wheelTravel = 0f
+
     /** An app shortcut (a Ctrl+Shift chord); true when the app took it. */
     var onShortcut: (KeyEvent) -> Boolean = { false }
 
@@ -318,6 +324,7 @@ class TerminalPaneView(context: Context) : View(context) {
             override fun onDown(e: MotionEvent): Boolean {
                 scroller.forceFinished(true)
                 pulled = 0f
+                wheelTravel = 0f
                 return true
             }
 
@@ -327,6 +334,10 @@ class TerminalPaneView(context: Context) : View(context) {
             }
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
+                if (kotlin.math.abs(dy) >= kotlin.math.abs(dx) && screen.reportsMouse) {
+                    dragWheel(-dy, e2)
+                    return true
+                }
                 dragging = true
                 pullDown(dx, dy)
                 // One axis at a time, as the iOS scroll view locks its direction.
@@ -336,6 +347,7 @@ class TerminalPaneView(context: Context) : View(context) {
             }
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (screen.reportsMouse) return true
                 scroller.fling(scrollX, scrollY, -vx.toInt(), -vy.toInt(), 0, max(0, gridWidth - width), 0, max(0, gridHeight - height))
                 postInvalidateOnAnimation()
                 return true
@@ -363,6 +375,26 @@ class TerminalPaneView(context: Context) : View(context) {
             }
         },
     )
+
+    /**
+     * A drag over an agent that keeps its own history (Claude Code fullscreen, Codex)
+     * is its mouse wheel: one press per cell of travel, at most [MAX_WHEEL] at once.
+     */
+    private fun dragWheel(travel: Float, at: MotionEvent) {
+        if (cellHeight <= 0f) return
+        wheelTravel += travel
+        val lines = (wheelTravel / cellHeight).toInt()
+        if (lines == 0) return
+        wheelTravel -= lines * cellHeight
+        sendWheel(lines > 0, kotlin.math.abs(lines).coerceAtMost(MAX_WHEEL), at.x, at.y)
+    }
+
+    private fun sendWheel(up: Boolean, count: Int, x: Float, y: Float) {
+        val col = ((x + scrollX) / cellWidth).toInt()
+        val row = ((y + scrollY) / cellHeight).toInt()
+        val bytes = screen.wheel(up, count, col, row)
+        if (bytes.isNotEmpty()) onWheel(bytes)
+    }
 
     /** A vertical drag down while the grid's top shows; fires once per drag. */
     private fun pullDown(dx: Float, dy: Float) {
@@ -394,9 +426,17 @@ class TerminalPaneView(context: Context) : View(context) {
         }
     }
 
-    /** A mouse wheel or a two-finger trackpad scroll moves the view; it never types. */
+    /**
+     * A mouse wheel or a two-finger trackpad scroll moves the view, or goes to a program
+     * that reports the mouse as its wheel. It never types.
+     */
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.isFromSource(InputDevice.SOURCE_CLASS_POINTER) && event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            val wheel = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (screen.reportsMouse) {
+                if (wheel != 0f) sendWheel(wheel > 0, 1, event.x, event.y)
+                return true
+            }
             if (scrollY <= 0 && event.getAxisValue(MotionEvent.AXIS_VSCROLL) > 0) {
                 onScrollBack()
                 return true
@@ -592,6 +632,9 @@ class TerminalPaneView(context: Context) : View(context) {
     private companion object {
         /** How far, in rows, a drag pulls down past the top before the scrollback opens. */
         const val PULL_ROWS = 3
+
+        /** The most wheel presses one move of a drag sends, as SwiftTerm limits a flick. */
+        const val MAX_WHEEL = 8
 
         fun special(keyCode: Int): KeyMap.Special? = when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> KeyMap.Special.Up

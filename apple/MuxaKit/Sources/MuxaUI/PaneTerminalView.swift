@@ -43,6 +43,9 @@ public final class PaneTerminalView: UIView {
     /// bridge for the screen again.
     public var onScreenLost: () -> Void = {}
     private var fed = false
+    /// The program's mouse modes, for `wheel`.
+    private var mouse = TerminalMouse()
+    private var drag = WheelDrag()
     private let replies = DropReplies()
     private var fitted: (size: CGSize, viewport: CGSize, cols: Int, rows: Int, mode: FitMode)?
     private var cell: CGSize?
@@ -83,15 +86,33 @@ public final class PaneTerminalView: UIView {
         if grid.cols != self.cols || grid.rows != self.rows {
             terminalView.resize(cols: self.cols, rows: self.rows)
         }
+        mouse = TerminalMouse()
+        mouse.feed(data)
         terminalView.feed(byteArray: [UInt8](data)[...])
         fed = true
         onUpdate(true)
     }
 
     public func feed(_ data: Data) {
+        mouse.feed(data)
         terminalView.feed(byteArray: [UInt8](data)[...])
         onUpdate(false)
     }
+
+    /// The wheel presses for a drag of `travel` points at `point`, in this view's
+    /// coordinates; positive travel moves toward older lines. Empty unless the
+    /// program reports the mouse: it keeps its own history then.
+    public func wheel(travel: CGFloat, at point: CGPoint) -> [UInt8] {
+        guard mouse.reports, let cell else { return [] }
+        let lines = drag.lines(travel: travel, cellHeight: cell.height)
+        let origin = terminalView.frame.origin
+        let col = min(max(Int((point.x - origin.x) / cell.width), 0), cols - 1)
+        let row = min(max(Int((point.y - origin.y) / cell.height), 0), rows - 1)
+        return mouse.wheel(up: lines > 0, count: abs(lines), col: col, row: row)
+    }
+
+    /// A drag ended: its leftover travel does not carry into the next one.
+    public func endWheel() { drag.reset() }
 
     /// The cursor cell, in this view's coordinates. Read from the emulator: SwiftTerm
     /// moves its caret view on a later frame, so the caret can still be the last screen's.

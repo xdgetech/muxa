@@ -45,6 +45,9 @@ public struct DemoContent: Sendable {
     public var subscriptions: [SubscriptionUsage]
     /// What `token-usage` answers, for any day (ADR 0103 §6).
     public var tokenUsage: TokenUsage
+    /// Older lines a full-screen program draws above its screen after a wheel-up
+    /// press, as Claude Code and Codex scroll their own history; by terminal id.
+    public var history: [String: String] = [:]
 
     public init(terminals: [Terminal], screens: [String: String], inbox: [InboxItem], routines: [Routine], workspaces: [String],
                 taskWorkspaces: [Workspace] = [], files: [ReaderKind: [DemoFile]] = [:], chats: [String: ChatUpdate] = [:],
@@ -128,7 +131,9 @@ actor DemoServer {
                 applied[n] = seq
                 // The demo's program echoes keys; Return starts a new line. Mouse
                 // reports (SGR, `ESC [ <`) are the program's, not text.
-                if !Self.isMouseReport(bytes) {
+                if Self.isMouseReport(bytes) {
+                    wheel(n, id, bytes)
+                } else {
                     let echo = bytes.flatMap { $0 == 13 ? [13, 10] : [$0] }
                     content.screens[id, default: ""] += String(decoding: echo, as: UTF8.self)
                     write(Frame.withU64(n, offsets[n, default: 0], echo))
@@ -734,6 +739,24 @@ actor DemoServer {
         let dir = content.terminals.first { $0.id == agent }?.taskDir
         close(agent)
         for shell in content.terminals where shell.isTaskShell && dir != nil && shell.taskDir == dir { close(shell.id) }
+    }
+
+    /// A wheel press scrolls a program with `history` to its older lines and back.
+    private func wheel(_ channel: UInt32, _ terminal: String, _ bytes: [UInt8]) {
+        guard let older = content.history[terminal] else { return }
+        let text = String(decoding: bytes, as: UTF8.self)
+        let screen = content.screens[terminal, default: ""]
+        let redraw: String
+        if text.hasPrefix("\u{1b}[<64;") {
+            redraw = "\u{1b}[H\u{1b}[2J" + older + screen
+        } else if text.hasPrefix("\u{1b}[<65;") {
+            redraw = "\u{1b}[H\u{1b}[2J" + screen
+        } else {
+            return
+        }
+        let out = Array(redraw.utf8)
+        write(Frame.withU64(channel, offsets[channel, default: 0], out))
+        offsets[channel, default: 0] += UInt64(out.count)
     }
 
     static func isMouseReport(_ bytes: [UInt8]) -> Bool {

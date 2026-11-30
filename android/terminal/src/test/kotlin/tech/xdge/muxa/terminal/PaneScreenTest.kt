@@ -37,4 +37,27 @@ class PaneScreenTest {
         assertEquals(TermColor.Default, color(10))
         screen.close()
     }
+
+    /** Claude Code fullscreen's start (docs/findings/terminal-modes.md). */
+    @Test
+    fun aFullScreenAgentGetsSgrWheelPresses() {
+        val screen = PaneScreen()
+        screen.reset(80, 24, "\u001b[?1049h\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h● Ready".toByteArray())
+        assertTrue(screen.awaitIdle())
+        assertEquals("\u001b[<64;5;10M\u001b[<64;5;10M", String(screen.wheel(up = true, count = 2, col = 4, row = 9)))
+        assertEquals("\u001b[<65;1;1M", String(screen.wheel(up = false, count = 1, col = 0, row = 0)))
+        screen.close()
+    }
+
+    @Test
+    fun aProgramThatLeavesTheMouseGetsNoWheelPresses() {
+        val screen = PaneScreen()
+        screen.reset(80, 24, "\u001b[?1049hvim".toByteArray())
+        assertTrue(screen.awaitIdle())
+        assertEquals(0, screen.wheel(up = true, count = 3, col = 0, row = 0).size)
+        screen.feed("\u001b[?1000;1006h\u001b[?1000l".toByteArray())
+        assertTrue(screen.awaitIdle())
+        assertEquals(0, screen.wheel(up = true, count = 1, col = 0, row = 0).size)
+        screen.close()
+    }
 }
