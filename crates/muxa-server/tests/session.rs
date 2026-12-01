@@ -447,7 +447,7 @@ impl Client {
             let (r, w) = tokio::io::split(server_end);
             let config = Config {
                 server: "muxa test".into(),
-                backend: "fake".into(),
+                backend: Some("fake".into()),
                 park,
             };
             let services = Services {

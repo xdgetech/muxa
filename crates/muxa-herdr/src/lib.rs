@@ -11,7 +11,7 @@ mod stream;
 mod terminal;
 
 pub use backend::{HerdrBackend, HerdrChanges, HerdrStream};
-pub use client::{Client, PROTOCOL_GENERATION};
+pub use client::{Client, PROTOCOL_GENERATION, TESTED_VERSION};
 pub use error::Error;
 pub use events::{Event, EventFilter, Events};
 pub use frame::{Frame, FrameKind, MAX_PAYLOAD};

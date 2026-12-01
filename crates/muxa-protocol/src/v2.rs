@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::host_check::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 pub use crate::settings::{Settings, SettingsOp};
 
 pub const VERSION: u32 = 2;
@@ -546,6 +547,10 @@ pub enum ClientMsg {
     },
     /// The host's CPU, memory and disks, and what uses them (ADR 0105).
     Host {
+        id: u64,
+    },
+    /// What the host still needs before its first Task (ADR 0109).
+    HostCheck {
         id: u64,
     },
     /// `host` notifications every 10 s until `host-unwatch`.
@@ -1428,6 +1433,8 @@ pub enum ErrorCode {
     WouldLoseWork,
     /// The host locked its settings (`--settings-read-only`).
     ReadOnly,
+    /// `muxa-bridge connect` cannot reach the daemon (ADR 0109).
+    Daemon,
 }
 
 /// Server → client on channel 0.
@@ -1437,7 +1444,9 @@ pub enum ServerMsg {
     Welcome {
         version: u32,
         server: String,
-        backend: String,
+        /// None while the host has no herdr-core: only `host-check` and the
+        /// Settings requests work (ADR 0109).
+        backend: Option<String>,
         token: String,
         resumed: Vec<Resumed>,
     },
@@ -1559,6 +1568,9 @@ pub enum Reply {
     },
     Host {
         host: HostReport,
+    },
+    HostCheck {
+        host_check: HostCheck,
     },
     DiskCleaned {
         dry_run: bool,

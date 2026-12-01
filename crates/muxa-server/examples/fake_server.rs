@@ -11,13 +11,18 @@
 //! [`start_settings`], revision `1`, and `settings-update` applies ops in
 //! memory (`muxa_server::memory_settings`). `host` is a fixed sample with
 //! memory pressure past its limit, the live Tasks first and a simulator.
+//! `host-check` is a fixed report: Claude Code is not logged in, Codex is
+//! not installed, and `~/Projects` holds 12 repos.
 //!
-//! Usage: `fake_server SOCKET`. It runs until killed.
+//! Usage: `fake_server SOCKET [--no-backend]`. It runs until killed. With
+//! `--no-backend` it is a host without herdr-core (ADR 0109): `welcome` has
+//! no backend and terminal requests fail with `backend`.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use muxa_backend::TerminalInfo;
+use muxa_backend::absent::Absent;
 use muxa_backend::fake::FakeBackend;
 use muxa_backend::{Launch, SessionBackend};
 use muxa_protocol::ChangeStatus;
@@ -31,6 +36,7 @@ use muxa_protocol::v2::{
     LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList, UsageGroup,
     UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
 };
+use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, PARK, Prepared, ReaderOpen, RoutineList, Services, Sessions,
@@ -113,6 +119,42 @@ impl Host for FakeHost {
 
     async fn workspaces(&self) -> Vec<String> {
         vec!["Personal".into()]
+    }
+
+    async fn host_check(&self) -> Result<HostCheck, TaskError> {
+        let row = |id: &str, state, title: &str, fix: Option<(&str, Option<&str>)>| Check {
+            id: id.into(),
+            state,
+            title: title.into(),
+            detail: String::new(),
+            fix: fix.map(|(text, command)| Fix {
+                text: text.into(),
+                command: command.map(Into::into),
+            }),
+        };
+        Ok(HostCheck {
+            checks: vec![
+                row("daemon", CheckState::Ok, "muxa fake is running", None),
+                row("hc", CheckState::Ok, "Terminal engine 0.1.21", None),
+                row("git", CheckState::Ok, "git 2.47", None),
+                row(
+                    "claude",
+                    CheckState::Warn,
+                    "Claude Code is not logged in",
+                    Some(("Run `claude` on this host and log in.", None)),
+                ),
+                row(
+                    "codex",
+                    CheckState::Warn,
+                    "Codex is not installed",
+                    Some(("Install Codex.", Some("npm install -g @openai/codex"))),
+                ),
+            ],
+            suggested_roots: vec![SuggestedRoot {
+                path: "~/Projects".into(),
+                repos: 12,
+            }],
+        })
     }
 
     async fn host_report(
@@ -561,7 +603,10 @@ fn start_settings() -> Settings {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::args().nth(1).ok_or("usage: fake_server SOCKET")?;
+    let path = std::env::args()
+        .nth(1)
+        .ok_or("usage: fake_server SOCKET [--no-backend]")?;
+    let no_backend = std::env::args().nth(2).as_deref() == Some("--no-backend");
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path)?;
     let backend = FakeBackend::new();
@@ -591,9 +636,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let (r, w) = stream.into_split();
             let config = Config {
                 server: "muxa fake".into(),
-                backend: "fake".into(),
+                backend: (!no_backend).then(|| "fake".into()),
                 park: PARK,
             };
+            if no_backend {
+                let absent = Absent::new("herdr-core is not installed");
+                let services = Services {
+                    backend: &absent,
+                    host: host.as_ref(),
+                    sessions: &sessions,
+                    inbox: &inbox,
+                };
+                let _ = serve(&services, r, w, &config).await;
+                return;
+            }
             let services = Services {
                 backend: &backend,
                 host: host.as_ref(),

@@ -264,6 +264,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 send(buildJsonObject { put("type", "host"); put("host", enc(hostReport())) })
             }
             "host-unwatch" -> reply(id)
+            "host-check" -> reply(id, "host_check" to enc(DemoHost.check))
             "subscriptions" -> reply(id, "subscriptions" to enc(subscriptions))
             "token-usage" -> reply(id, "token_usage" to enc(tokenUsage.copy(day = m.str("day") ?: tokenUsage.day)))
             "routines" -> reply(id, "routines" to enc(routines), "problems" to buildJsonArray {}, "off" to enc(routinesOff()))

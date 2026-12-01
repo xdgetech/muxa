@@ -286,7 +286,7 @@ impl TestHost {
                     let (r, w) = stream.into_split();
                     let config = Config {
                         server: "test".into(),
-                        backend: "fake".into(),
+                        backend: Some("fake".into()),
                         park: PARK,
                     };
                     let services = Services {

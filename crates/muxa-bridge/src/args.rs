@@ -4,11 +4,16 @@ use std::path::PathBuf;
 
 pub const USAGE: &str = "usage: muxa-bridge connect [--daemon-dir DIR]
        muxa-bridge daemon run|install|stop|restart|uninstall|status [flags] [--print]
+       muxa-bridge doctor [--json] [flags]
        muxa-bridge --version
        muxa-bridge statusline --subscription NAME --state-dir DIR
 
 `statusline` is the Claude Code status line muxa gives its agents: it records
 the plan limits for the subscription, then prints the login's own status line.
+
+`doctor` checks what this host still needs before its first Task (ADR 0109):
+the daemon, herdr-core, git, the agents and their logins, the folders. It
+exits 1 when a check fails. `--json` prints the apps' `host-check` reply.
 
 `connect` relays protocol v2 (ADR 0067) to the daemon's server.sock; apps run
 it as their SSH exec command. With no command, muxa-bridge does the same when
@@ -43,6 +48,11 @@ pub enum Action {
     Daemon(Daemon),
     /// `connect [--daemon-dir DIR]`: relay a protocol v2 client to the daemon.
     Connect(Args),
+    /// `doctor [--json] [flags]`: the host check (ADR 0109).
+    Doctor {
+        args: Args,
+        json: bool,
+    },
     /// `statusline --subscription NAME --state-dir DIR`: Claude Code's status
     /// line for an agent muxa started (ADR 0103).
     StatusLine {
@@ -162,6 +172,17 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Result<Actio
     if args.first().is_some_and(|a| a == "statusline") {
         return status_line(&args[1..]);
     }
+    if args.first().is_some_and(|a| a == "doctor") {
+        let mut json = false;
+        let parsed = parse_flags(args.split_off(1), |flag| {
+            json |= flag == "json";
+            flag == "json"
+        })?;
+        return Ok(match parsed {
+            Action::Bare(args) => Action::Doctor { args, json },
+            other => other,
+        });
+    }
     if args.first().is_some_and(|a| a == "connect") {
         return Ok(match parse_flags(args.split_off(1), |_| false)? {
             Action::Bare(args) => Action::Connect(args),
@@ -272,6 +293,18 @@ mod tests {
 
     fn parse_strs(args: &[&str]) -> Result<Action, lexopt::Error> {
         parse(args.iter().map(std::ffi::OsString::from))
+    }
+
+    #[test]
+    fn doctor_takes_json_and_the_daemon_flags() {
+        let Action::Doctor { args, json } =
+            parse_strs(&["doctor", "--json", "--daemon-dir", "/d"]).unwrap()
+        else {
+            panic!("not doctor");
+        };
+        assert!(json);
+        assert_eq!(args.daemon_dir, Some(PathBuf::from("/d")));
+        assert!(parse_strs(&["doctor", "--print"]).is_err());
     }
 
     #[test]

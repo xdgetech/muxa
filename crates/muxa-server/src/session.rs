@@ -43,8 +43,8 @@ pub const PARK: Duration = Duration::from_secs(10 * 60);
 pub struct Config {
     /// `muxa 0.1.0`, sent in `welcome`.
     pub server: String,
-    /// `herdr-core 0.1.21`, sent in `welcome`.
-    pub backend: String,
+    /// `herdr-core 0.1.21`, sent in `welcome`; None without one (ADR 0109).
+    pub backend: Option<String>,
     /// [`PARK`], shorter in tests.
     pub park: Duration,
 }
@@ -589,6 +589,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             ClientMsg::Host { id } => match self.host_report().await {
                 Ok(host) => self.reply(id, Reply::Host { host }),
                 Err((code, message)) => self.error(Some(id), code, message),
+            },
+            ClientMsg::HostCheck { id } => match self.host.host_check().await {
+                Ok(host_check) => self.reply(id, Reply::HostCheck { host_check }),
+                Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
             },
             ClientMsg::HostWatch { id } => {
                 self.host_watch = true;

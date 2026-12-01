@@ -47,6 +47,44 @@ class ServerTest {
     }
 
     @Test
+    fun theHostCheckListsWhatIsMissingAndWhereReposAre() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            assertEquals("fake", c.backend)
+            val check = c.hostCheck()
+            assertEquals(listOf("claude", "codex"), check.open.map { it.id })
+            assertEquals(CheckFix("Install Codex.", "npm install -g @openai/codex"), check.checks.last().fix)
+            assertEquals(listOf(SuggestedRoot("~/Projects", 12)), check.suggestedRoots)
+            c.close()
+        }
+    }
+
+    @Test
+    fun aHostWithoutHerdrCoreGreetsAndAnswersOnlyTheHostCheck() = runBlocking {
+        val bare = File.createTempFile("muxa-v2-bare-", ".sock").also { it.delete() }
+        val process = ProcessBuilder(program, bare.path, "--no-backend")
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+        try {
+            repeat(100) { if (!bare.exists()) Thread.sleep(50) }
+            withTimeout(10_000) {
+                val c = V2Client.open(ProcessBytes("nc -U ${bare.path}"), "test")
+                assertEquals(null, c.backend)
+                assertTrue(c.hostCheck().checks.isNotEmpty())
+                try {
+                    c.terminals()
+                    fail("terminals answered without herdr-core")
+                } catch (e: V2Error.Refused) {
+                    assertEquals("backend", e.code)
+                }
+                c.close()
+            }
+        } finally {
+            process.destroy()
+            bare.delete()
+        }
+    }
+
+    @Test
     fun attachShowsTheScreenAndTypes() = runBlocking {
         withTimeout(10_000) {
             val c = connect()

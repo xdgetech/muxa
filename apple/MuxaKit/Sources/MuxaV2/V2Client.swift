@@ -38,7 +38,9 @@ public actor V2Client {
     private var gone: String?
     /// The channels the server resumed, from `welcome`.
     public private(set) var resumed: [UInt32] = []
-    public private(set) var backend = ""
+    /// The terminal server; nil when the host has none, and only the host
+    /// check and Settings work (ADR 0109).
+    public private(set) var backend: String?
 
     /// Says hello, with a resume when `state` has a token.
     public static func open(_ channel: any ByteChannel, name: String, state: State = State()) async throws -> V2Client {
@@ -225,6 +227,11 @@ public actor V2Client {
         try field("host", of: await request(.host))
     }
 
+    /// What the host still needs before its first Task (ADR 0109).
+    public func hostCheck() async throws -> HostCheck {
+        try field("host_check", of: await request(.hostCheck))
+    }
+
     /// Asks for `host` events: one at once, then every 10 s.
     public func hostWatch() async throws { _ = try await request(.hostWatch) }
 
@@ -394,7 +401,7 @@ public actor V2Client {
         switch type {
         case "welcome":
             state.token = msg["token"] as? String
-            backend = msg["backend"] as? String ?? ""
+            backend = msg["backend"] as? String
             resumed(msg["resumed"] as? [[String: Any]] ?? [])
             hello?.resume(returning: data)
             hello = nil

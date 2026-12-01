@@ -279,6 +279,8 @@ actor DemoServer {
             reply(id, ["workspaces": json(content.taskWorkspaces.map(withTasks))])
         case "host":
             reply(id, ["host": json(DemoHost.report(terminals: content.terminals))])
+        case "host-check":
+            reply(id, ["host_check": json(DemoHost.check)])
         case "host-watch":
             // One report at once; the demo's figures do not change.
             reply(id, [:])

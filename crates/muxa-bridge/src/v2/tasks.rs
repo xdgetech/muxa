@@ -45,6 +45,8 @@ pub struct BridgeHost {
     paused: Arc<PausedStore>,
     /// Where Task start says why the build disk was not used.
     inbox: Option<Arc<Inbox>>,
+    /// The herdr-core program the host check probes.
+    hc: String,
 }
 
 impl BridgeHost {
@@ -61,7 +63,12 @@ impl BridgeHost {
             paused: Arc::new(PausedStore::open(records.state_dir.as_deref())),
             records,
             inbox: None,
+            hc: "hc".to_owned(),
         }
+    }
+
+    pub fn with_hc(self, hc: String) -> Self {
+        BridgeHost { hc, ..self }
     }
 
     pub fn with_inbox(self, inbox: Arc<Inbox>) -> Self {
@@ -878,6 +885,28 @@ impl Host for BridgeHost {
         owners: &[muxa_server::owners::UsageOwner],
     ) -> Result<muxa_protocol::v2::HostReport, TaskError> {
         self.resources.report(&self.records, owners).await
+    }
+
+    async fn host_check(&self) -> Result<muxa_protocol::v2::HostCheck, TaskError> {
+        let at_login = tokio::task::spawn_blocking(|| {
+            let platform = crate::daemon::install::Platform::current();
+            platform.loaded(&crate::daemon::install::System)
+        })
+        .await
+        .unwrap_or(false);
+        let input = crate::doctor::Input {
+            hc: self.hc.clone(),
+            config: (*self.records).clone(),
+            // This daemon answers the check, so it runs.
+            daemon: crate::doctor::Daemon {
+                running: Some(env!("CARGO_PKG_VERSION").to_owned()),
+                at_login,
+            },
+            path: std::env::var_os("PATH"),
+            user: std::env::var("USER").ok(),
+            bridge: std::env::current_exe().unwrap_or_else(|_| "muxa-bridge".into()),
+        };
+        Ok(crate::doctor::run(input).await)
     }
 
     async fn disk_clean(

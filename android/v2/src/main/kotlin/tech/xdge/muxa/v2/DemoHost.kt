@@ -13,6 +13,21 @@ internal object DemoHost {
     /** The talk has waited 2 days; other idle agents 4 hours. */
     private const val LONG_IDLE = "t7"
 
+    /** The demo host is ready; only Codex is missing. */
+    val check = HostCheck(
+        checks = listOf(
+            HostCheckItem("daemon", CheckState.OK, "muxa demo is running", "Starts at every login."),
+            HostCheckItem("hc", CheckState.OK, "Terminal engine 0.1.21", "The version muxa was tested with."),
+            HostCheckItem("git", CheckState.OK, "git 2.47"),
+            HostCheckItem("claude", CheckState.OK, "Claude Code is installed", "Logged in."),
+            HostCheckItem(
+                "codex", CheckState.WARN, "Codex is not installed",
+                "Optional. Install it to pick it for a Workspace.",
+                CheckFix("Install Codex.", "npm install -g @openai/codex"),
+            ),
+        ),
+    )
+
     fun report(terminals: List<Terminal>, nowMs: Long): HostReport = HostReport(
         sampledMs = nowMs,
         cpu = HostCpu(percent = 12.0, cores = 10),

@@ -375,7 +375,7 @@ mod tests {
             let (r, w) = tokio::io::split(theirs);
             let config = Config {
                 server: "test".into(),
-                backend: "fake".into(),
+                backend: Some("fake".into()),
                 park: PARK,
             };
             let inbox = Inbox::memory();

@@ -1,6 +1,7 @@
 //! Data types the muxa daemon and its clients share besides protocol v2's own
 //! (`v2`): agent conversations, the Reader's entries, and Routine state.
 
+pub mod host_check;
 mod routines;
 pub mod settings;
 pub mod v2;

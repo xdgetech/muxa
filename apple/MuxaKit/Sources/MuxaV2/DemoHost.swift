@@ -17,6 +17,17 @@ enum DemoHost {
         "t9": (640, 2.4, 5, nil),
     ]
 
+    /// The demo host is ready; only Codex is missing.
+    static let check = HostCheck(checks: [
+        HostCheckItem(id: "daemon", state: .ok, title: "muxa demo is running", detail: "Starts at every login."),
+        HostCheckItem(id: "hc", state: .ok, title: "Terminal engine 0.1.21", detail: "The version muxa was tested with."),
+        HostCheckItem(id: "git", state: .ok, title: "git 2.47"),
+        HostCheckItem(id: "claude", state: .ok, title: "Claude Code is installed", detail: "Logged in."),
+        HostCheckItem(id: "codex", state: .warn, title: "Codex is not installed",
+                      detail: "Optional. Install it to pick it for a Workspace.",
+                      fix: CheckFix(text: "Install Codex.", command: "npm install -g @openai/codex")),
+    ])
+
     static func report(terminals: [Terminal], now: Date = .now) -> HostReport {
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let work = terminals

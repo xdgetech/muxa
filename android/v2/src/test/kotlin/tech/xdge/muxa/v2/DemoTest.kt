@@ -27,6 +27,18 @@ class DemoTest {
     }
 
     @Test
+    fun theDemoHostIsReadyButForCodex() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            assertEquals("demo", c.backend)
+            val check = c.hostCheck()
+            assertEquals(listOf("codex"), check.open.map { it.id })
+            assertEquals("npm install -g @openai/codex", check.open.first().fix?.command)
+            c.close()
+        }
+    }
+
+    @Test
     fun aTerminalShowsItsScreenAndEchoes() = runBlocking {
         withTimeout(10_000) {
             val c = open()

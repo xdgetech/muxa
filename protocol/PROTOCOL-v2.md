@@ -53,6 +53,10 @@ The client's first frame is `hello`. The server answers `welcome`, or `error` an
 
 `token` identifies the client's session for a resume.
 
+`backend` is `null` when the host has no herdr-core (ADR 0109). The server then answers `host-check` and the Settings requests; every request that needs terminals gets `error` with code `backend`. The next connection tries herdr-core again.
+
+When `muxa-bridge connect` cannot reach the daemon, it writes `{"type":"error","id":null,"code":"daemon","message"}` instead of `welcome`, then exits with 1.
+
 ### Resume
 
 A client that lost its connection sends `hello` with `resume`: its token and, per open channel, where it stopped.
@@ -115,6 +119,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"disk-clean","paths"?,"force"?,"dry_run"?}` | `{"dry_run","removed":[path...],"kept":[{"path","why"}...]}`. See Disk |
 | `{"type":"host"}` | `{"host":HostReport}`: the host's CPU, memory, disks and what uses them. See Host |
 | `{"type":"host-watch"}`, `host-unwatch` | `{}`. `host` notifications start or stop. See Host |
+| `{"type":"host-check"}` | `{"host_check":HostCheck}`: what the host still needs before its first Task. See Host check |
 | `{"type":"inbox-approve","item","worktree"?}` | `{"inbox":Inbox}`. Closes the Task of a Review item; `worktree` is `remove` (the default) or `force`. See Task actions |
 | `{"type":"inbox-request-changes","item","comment"}` | `{"inbox":Inbox}`. Types the comment into the Task's agent and resolves the Review item |
 | `{"type":"inbox-retry","item"}` | `{"inbox":Inbox}`. Runs again what made a Failed item and resolves it |
@@ -443,6 +448,23 @@ ADR 0105. `HostReport`:
 - `alerts` lists `cpu`, `memory` and `disk:<path>` for values past the host's limits. Apps color those values and keep no limits of their own.
 - `host-watch` sends a `host` notification at once and then every 10 s. The watch ends with `host-unwatch` or the connection. The host takes a new sample at most every 5 s.
 
+### Host check
+
+ADR 0109. `muxa-bridge doctor --json` prints the same `HostCheck`. An older server answers `bad-request`.
+
+```json
+{"checks":[{"id":"hc","state":"ok","title":"Terminal engine 0.1.21","detail":"The version muxa was tested with."},
+           {"id":"codex","state":"warn","title":"Codex is not installed","detail":"Optional. Install it to pick it for a Workspace.",
+            "fix":{"text":"Install Codex.","command":"npm install -g @openai/codex"}}],
+ "suggested_roots":[{"path":"~/Projects","repos":12}]}
+```
+
+- `state` is `ok`, `warn` or `fail`. A `fail` blocks Tasks; a `warn` does not.
+- `id`: `daemon`, `hc`, `git`, `claude`, `codex`, `keychain` (macOS), `state-dir`, `workspaces`, `workspace-root:<name>` (only when it cannot be read), `build-disk` (when one is set), `secrets` (Linux, when a Workspace has connections), `remote-login`, `linger` (Linux). A client shows an id it does not know by its `title`.
+- `detail` and `fix` may be absent. `fix.command` is for the user to copy and run on the host; the apps never run it.
+- A login is found by the file or Keychain item the agent keeps it in. No secret, env value or file content is reported.
+- `suggested_roots`: `~/Projects`, `~/src`, `~/code`, `~/dev`, `~/work` and `~/git` when they hold git repos directly and no Workspace uses them as its root. `repos` counts those repos.
+
 ### Settings
 
 ADR 0074. A client reads and edits the host's `workspaces.toml`, each Workspace's `.muxa/routines.toml` and the Routines' instruction files. The files stay the source of truth, and a person can still edit them by hand. The daemon edits them in place, so comments and order stay, and reads them again on its next use.
@@ -525,7 +547,7 @@ Rules:
 
 ### Error codes
 
-`bad-request`, `version`, `not-found`, `backend`, `closed`, `conflict`, `would-lose-work` (closing a Task would lose work; nothing changed), `read-only` (the host locked its settings with `--settings-read-only`).
+`bad-request`, `version`, `not-found`, `backend`, `closed`, `conflict`, `would-lose-work` (closing a Task would lose work; nothing changed), `read-only` (the host locked its settings with `--settings-read-only`), `daemon` (`muxa-bridge connect` cannot reach the daemon; see Handshake).
 
 A request the server cannot read, such as a type it does not know, gets `bad-request` with the request's `id` when it has one. Servers before ADR 0104 sent it without the `id`, so a client gives a request newer than its host a timeout.
 

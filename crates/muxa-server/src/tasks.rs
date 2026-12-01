@@ -238,6 +238,13 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host reports no resources".into())) }
     }
 
+    /// What the host still needs before its first Task (ADR 0109).
+    fn host_check(
+        &self,
+    ) -> impl Future<Output = Result<muxa_protocol::v2::HostCheck, TaskError>> + Send {
+        async { Err(TaskError::Invalid("this host has no host check".into())) }
+    }
+
     /// Removes rows of [`Host::disk`]; see `disk-clean`.
     fn disk_clean(
         &self,

@@ -39,6 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use muxa_backend::SessionBackend;
+use muxa_backend::absent::Absent;
 use muxa_herdr::{Client, HerdrBackend};
 use muxa_server::{Config, Host, Inbox, PARK, Services, Sessions};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
@@ -81,6 +82,15 @@ impl Herdr {
             sessions: Sessions::new(),
             host,
             inbox,
+        }
+    }
+
+    fn services<'a, B>(&'a self, backend: &'a B) -> Services<'a, B, BridgeHost> {
+        Services {
+            backend,
+            host: &self.host,
+            sessions: &self.sessions,
+            inbox: &self.inbox,
         }
     }
 
@@ -227,21 +237,19 @@ pub async fn accept(listener: UnixListener, herdr: Arc<Herdr>) {
                     if !socket::peer_allowed(&stream) {
                         return;
                     }
-                    let backend = match herdr.backend().await {
-                        Ok(b) => b,
+                    match herdr.backend().await {
+                        Ok(backend) => {
+                            let name = format!("herdr-core {}", backend.client().version());
+                            serve(stream, &herdr.services(&backend), Some(name)).await;
+                        }
+                        // Still greet the client: the host check and Settings
+                        // say what is missing (ADR 0109).
                         Err(e) => {
                             tracing::warn!(error = %e, "no herdr-core for a v2 client");
-                            return;
+                            let backend = Absent::new(format!("herdr-core is not available: {e}"));
+                            serve(stream, &herdr.services(&backend), None).await;
                         }
-                    };
-                    let name = format!("herdr-core {}", backend.client().version());
-                    let services = Services {
-                        backend: &backend,
-                        host: &herdr.host,
-                        sessions: &herdr.sessions,
-                        inbox: &herdr.inbox,
-                    };
-                    serve(stream, &services, name).await;
+                    }
                 });
             }
             Err(e) => {
@@ -256,7 +264,7 @@ pub async fn accept(listener: UnixListener, herdr: Arc<Herdr>) {
 pub async fn serve<B: SessionBackend, H: Host>(
     stream: UnixStream,
     services: &Services<'_, B, H>,
-    backend_name: String,
+    backend_name: Option<String>,
 ) {
     let (r, w) = stream.into_split();
     let config = Config {
@@ -271,22 +279,58 @@ pub async fn serve<B: SessionBackend, H: Host>(
 }
 
 /// `muxa-bridge connect`: relays stdin and stdout to the server's socket.
+/// Without a daemon, the client gets an `error` frame with code `daemon`
+/// before the connection closes, so the app can say why (ADR 0109).
 pub async fn connect(dir: &Path) -> Result<(), String> {
-    relay(tokio::io::stdin(), tokio::io::stdout(), &path(dir)?).await
+    let mut stdout = tokio::io::stdout();
+    match relay(tokio::io::stdin(), &mut stdout, &path(dir)?).await {
+        Err(Relay::NoServer(message)) => {
+            no_daemon_frame(&mut stdout, &message).await;
+            Err(message)
+        }
+        other => other.map_err(|e| e.to_string()),
+    }
+}
+
+/// Writes the `daemon` error a client reads instead of `welcome`.
+async fn no_daemon_frame<W: AsyncWrite + Unpin>(out: &mut W, message: &str) {
+    let msg = muxa_protocol::v2::ServerMsg::Error {
+        id: None,
+        code: muxa_protocol::v2::ErrorCode::Daemon,
+        message: message.to_owned(),
+    };
+    let bytes = muxa_protocol::v2::Frame::control(&msg)
+        .map_err(|e| e.to_string())
+        .and_then(|f| f.encode().map_err(|e| e.to_string()));
+    match bytes {
+        Ok(bytes) => {
+            let _ = out.write_all(&bytes).await;
+            let _ = out.flush().await;
+        }
+        Err(e) => tracing::warn!(error = %e, "the daemon error frame was not encoded"),
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Relay {
+    #[error("{0}")]
+    NoServer(String),
+    #[error("{0}")]
+    Broken(String),
 }
 
 /// Copies `input` to the socket and the socket to `output` until either side
 /// ends. It never looks at the bytes.
-pub async fn relay<R, W>(mut input: R, mut output: W, socket: &Path) -> Result<(), String>
+pub async fn relay<R, W>(mut input: R, mut output: W, socket: &Path) -> Result<(), Relay>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
 {
     let stream = UnixStream::connect(socket).await.map_err(|e| {
-        format!(
+        Relay::NoServer(format!(
             "cannot reach the muxa server at {}: {e}. Is the daemon running?",
             socket.display()
-        )
+        ))
     })?;
     let (mut from_server, mut to_server) = stream.into_split();
     let up = async {
@@ -300,8 +344,8 @@ where
         r
     };
     tokio::select! {
-        r = up => r.map(drop).map_err(|e| format!("relay to the server: {e}")),
-        r = down => r.map(drop).map_err(|e| format!("relay from the server: {e}")),
+        r = up => r.map(drop).map_err(|e| Relay::Broken(format!("relay to the server: {e}"))),
+        r = down => r.map(drop).map_err(|e| Relay::Broken(format!("relay from the server: {e}"))),
     }
 }
 
@@ -345,7 +389,7 @@ mod tests {
                 sessions: &sessions,
                 inbox: &inbox,
             };
-            serve(stream, &services, "fake".into()).await;
+            serve(stream, &services, Some("fake".into())).await;
         });
 
         // The client's side of SSH: what it writes, and what it reads back.
@@ -430,7 +474,19 @@ mod tests {
         let dir = short_dir("none");
         let (r, w) = tokio::io::duplex(64);
         let err = relay(r, w, &path(&dir).unwrap()).await.unwrap_err();
-        assert!(err.contains("Is the daemon running?"), "{err}");
+        assert!(err.to_string().contains("Is the daemon running?"), "{err}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn without_a_daemon_the_client_reads_a_daemon_error() {
+        let mut out = Vec::new();
+        no_daemon_frame(&mut out, "cannot reach the muxa server").await;
+        let frame = Frame::decode(&mut out).unwrap().unwrap();
+        let msg: Value = serde_json::from_slice(&frame.payload).unwrap();
+        assert_eq!(
+            (frame.channel, &msg["type"], &msg["code"], &msg["id"]),
+            (0, &json!("error"), &json!("daemon"), &Value::Null)
+        );
     }
 }

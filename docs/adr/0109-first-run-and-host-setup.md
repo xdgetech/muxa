@@ -1,6 +1,6 @@
 # 0109: First run and host setup
 
-Status: proposed (2026-12-01). It extends ADR 0067 (herdr-core), ADR 0070 (the Mac app) and ADR 0074 (Settings from the apps).
+Status: accepted (2026-12-02; proposed 2026-12-01). It extends ADR 0067 (herdr-core), ADR 0070 (the Mac app) and ADR 0074 (Settings from the apps).
 
 ## Context
 
@@ -62,7 +62,7 @@ A new user cannot set up either pattern without reading the source (checked 2026
 
 ### The host check
 
-5. **The daemon reads `PATH` when it starts.** It asks the user's login shell once (`$SHELL -lc 'printf %s "$PATH"'`) and adds what is new to the recorded `PATH`. A program installed later is found after a restart.
+5. **The daemon reads `PATH` when it starts.** It asks the user's login shell once (`$SHELL -lc 'printf %s "$PATH"'`) and adds what is new to the recorded `PATH`. A program installed later is found after a restart. `daemon install` records `SHELL` beside `HOME` and `PATH`; a service file without it uses `/bin/zsh` on macOS.
 6. **One host check, in `muxa-bridge`.**
    - It is served as `muxa-bridge doctor [--json]` and as the protocol v2 request `host-check`.
    - Each check has an `id`, a `state` (`ok`, `warn`, `fail`), a `title`, a `detail`, and a `fix`. The `fix` is text plus an optional command to copy.
@@ -70,7 +70,9 @@ A new user cannot set up either pattern without reading the source (checked 2026
      - the daemon and its LaunchAgent or systemd unit;
      - `hc`: found, its version against the pin, the protocol generation and features;
      - `git`;
-     - `claude` and `codex`: found, and whether a login exists (the Subscriptions finder of ADR 0103; no secret is read);
+     - `claude` and `codex`: found, and whether a login exists: Claude Code's `~/.claude/.credentials.json` or its Keychain item, Codex's `~/.codex/auth.json` (no secret is read);
+     - on macOS, whether the user is logged in at the screen (the owner of `/dev/console`). Without that login the Keychain stays locked. `security show-keychain-info` cannot tell, because it fails in every background session;
+     - whether sshd answers on port 22 (Remote Login);
      - the state dir is writable;
      - each Workspace root is readable (on macOS, `EPERM` names the privacy setting to grant);
      - the build disk;

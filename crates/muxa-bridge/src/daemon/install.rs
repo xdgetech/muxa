@@ -9,8 +9,9 @@ pub const LABEL: &str = "tech.xdge.muxa.daemon";
 pub const UNIT: &str = "muxa-daemon.service";
 /// launchd's stderr: only start-up failures land here; the daemon logs to `daemon.log`.
 pub const ERR_FILE: &str = "daemon.err";
-/// The environment `install` copies from its shell, and no other.
-pub const COPIED_ENV: [&str; 2] = ["HOME", "PATH"];
+/// The environment `install` copies from its shell, and no other. `SHELL`
+/// lets the daemon read the login shell's `PATH` at start (ADR 0109).
+pub const COPIED_ENV: [&str; 3] = ["HOME", "PATH", "SHELL"];
 
 /// What the service file starts.
 #[derive(Debug, Clone, PartialEq, Eq)]

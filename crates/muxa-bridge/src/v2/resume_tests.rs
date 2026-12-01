@@ -220,7 +220,7 @@ async fn connect(host: BridgeHost, inbox: Arc<Inbox>, backend: FakeBackend) -> D
         let (r, w) = tokio::io::split(server_end);
         let config = Config {
             server: "muxa test".into(),
-            backend: "fake".into(),
+            backend: Some("fake".into()),
             park: std::time::Duration::from_secs(5),
         };
         let sessions = Sessions::new();

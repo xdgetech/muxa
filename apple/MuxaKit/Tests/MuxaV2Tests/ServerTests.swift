@@ -15,10 +15,11 @@ struct ServerTests {
         let process = Process()
         let socket: String
 
-        init() throws {
+        /// `noBackend`: a host without herdr-core (ADR 0109).
+        init(noBackend: Bool = false) throws {
             socket = NSTemporaryDirectory() + "muxa-v2-\(UUID().uuidString.prefix(8)).sock"
             process.executableURL = URL(fileURLWithPath: try #require(ServerTests.program))
-            process.arguments = [socket]
+            process.arguments = noBackend ? [socket, "--no-backend"] : [socket]
             process.standardOutput = FileHandle.nullDevice
             try process.run()
             for _ in 0..<100 where !FileManager.default.fileExists(atPath: socket) {
@@ -42,6 +43,30 @@ struct ServerTests {
             if !skipping(e) { return e }
         }
         return nil
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func theHostCheckListsWhatIsMissingAndWhereReposAre() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        #expect(await c.backend == "fake")
+        let check = try await c.hostCheck()
+        #expect(check.open.map(\.id) == ["claude", "codex"])
+        #expect(check.checks.last?.fix == CheckFix(text: "Install Codex.", command: "npm install -g @openai/codex"))
+        #expect(check.suggestedRoots == [SuggestedRoot(path: "~/Projects", repos: 12)])
+        await c.close()
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func aHostWithoutHerdrCoreGreetsAndAnswersOnlyTheHostCheck() async throws {
+        let server = try Server(noBackend: true)
+        let c = try await server.connect()
+        #expect(await c.backend == nil)
+        #expect(try await c.hostCheck().checks.isEmpty == false)
+        let refused = await #expect(throws: V2Error.self) { try await c.terminals() }
+        guard case let .refused(code, _) = refused else { Issue.record("not refused: \(String(describing: refused))"); return }
+        #expect(code == "backend")
+        await c.close()
     }
 
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))

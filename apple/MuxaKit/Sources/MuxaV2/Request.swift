@@ -82,6 +82,8 @@ public enum V2Request: Sendable {
     case diskClean(paths: [String] = [], force: Bool = false, dryRun: Bool = true)
     /// The host's CPU, memory, disks and what uses them (ADR 0105).
     case host
+    /// What the host still needs before its first Task (ADR 0109).
+    case hostCheck
     /// `host` notifications at once and every 10 s, until `hostUnwatch`.
     case hostWatch
     case hostUnwatch
@@ -159,6 +161,7 @@ public enum V2Request: Sendable {
         case let .diskClean(paths, force, dryRun):
             set("disk-clean", ["paths": paths, "force": force, "dry_run": dryRun])
         case .host: set("host", [:])
+        case .hostCheck: set("host-check", [:])
         case .hostWatch: set("host-watch", [:])
         case .hostUnwatch: set("host-unwatch", [:])
         case .settings: set("settings", [:])

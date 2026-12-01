@@ -104,6 +104,9 @@ sealed interface V2Request {
     /** The host's resources once (ADR 0105). */
     data object Host : V2Request
 
+    /** What the host still needs before its first Task (ADR 0109). */
+    data object HostCheck : V2Request
+
     /** A `host` notification now and every 10 s, until [HostUnwatch] or the connection ends. */
     data object HostWatch : V2Request
     data object HostUnwatch : V2Request
@@ -192,6 +195,7 @@ sealed interface V2Request {
                 put("dry_run", r.dryRun)
             }
             Host -> type("host")
+            HostCheck -> type("host-check")
             HostWatch -> type("host-watch")
             HostUnwatch -> type("host-unwatch")
             Routines -> type("routines")

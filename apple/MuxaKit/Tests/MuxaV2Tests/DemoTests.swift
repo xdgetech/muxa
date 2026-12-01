@@ -10,6 +10,15 @@ struct DemoTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func theDemoHostIsReadyButForCodex() async throws {
+        let c = try await open()
+        #expect(await c.backend == "demo")
+        let check = try await c.hostCheck()
+        #expect(check.open.map(\.id) == ["codex"])
+        #expect(check.open.first?.fix?.command == "npm install -g @openai/codex")
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func aTerminalShowsItsScreenAndEchoes() async throws {
         let c = try await open()
         let shell = try #require(try await c.terminals().first { $0.name == "shell" })

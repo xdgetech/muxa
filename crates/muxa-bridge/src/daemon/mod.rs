@@ -6,6 +6,7 @@
 pub mod install;
 mod lock;
 mod log;
+mod login_path;
 pub mod socket;
 
 use std::ffi::OsStr;
@@ -58,6 +59,7 @@ pub fn main(cmd: args::Daemon) -> ExitCode {
 }
 
 fn run(args: args::Args) -> ExitCode {
+    adopt_login_path();
     let setup = Setup::new(args);
     let Some(dir) = setup.daemon_dir.clone() else {
         eprintln!("muxa-bridge daemon: HOME is not set; pass --daemon-dir");
@@ -124,11 +126,45 @@ fn run(args: args::Args) -> ExitCode {
     }
 }
 
+/// Runs this daemon again with the login shell's `PATH` added to its own,
+/// once. Tracing is not set up yet: launchd and systemd keep stderr.
+fn adopt_login_path() {
+    use std::os::unix::process::CommandExt;
+    if std::env::var_os(login_path::MERGED).is_some() {
+        return;
+    }
+    // A service file written before ADR 0109 has no SHELL; zsh is the
+    // macOS default.
+    let shell = match std::env::var_os("SHELL") {
+        Some(s) => s,
+        None if cfg!(target_os = "macos") => "/bin/zsh".into(),
+        None => return,
+    };
+    let recorded = std::env::var("PATH").unwrap_or_default();
+    let Some(login) = login_path::from_login_shell(&shell) else {
+        eprintln!("muxa-bridge daemon: the login shell gave no PATH; keeping the recorded one");
+        return;
+    };
+    let merged = login_path::merge(&recorded, &login);
+    if merged == recorded {
+        return;
+    }
+    let Ok(me) = std::env::current_exe() else {
+        return;
+    };
+    let err = std::process::Command::new(me)
+        .args(std::env::args_os().skip(1))
+        .env("PATH", merged)
+        .env(login_path::MERGED, "1")
+        .exec();
+    eprintln!("muxa-bridge daemon: cannot start again with the login PATH: {err}");
+}
+
 /// Serves `server.sock` and runs the watches until SIGTERM or SIGINT.
 async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
     use tokio::signal::unix::{SignalKind, signal};
     let listener = socket::bind(path)?;
-    let program = std::env::var("MUXA_HC").unwrap_or_else(|_| "hc".to_owned());
+    let program = crate::doctor::hc_program();
     let config = Arc::clone(&setup.config);
     let inbox = crate::v2::inbox(config.state_dir.as_deref());
     let runner = Arc::new(crate::v2::runner::Runner::new(
@@ -157,6 +193,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         setup.task_command.clone(),
     ));
     let host = crate::v2::BridgeHost::new(setup.task_command, Arc::clone(&config))
+        .with_hc(program.clone())
         .with_claude_dirs(setup.claude_dirs)
         .with_runner(Arc::clone(&runner))
         .with_loops(Arc::clone(&loops))
@@ -350,6 +387,19 @@ fn status(args: args::Args, out: &mut dyn Write) -> Result<(), String> {
     )
 }
 
+/// The daemon as the host check sees it from outside: whether one answers
+/// in `dir`, and whether its service starts it at login.
+pub async fn observe(dir: Option<&Path>) -> crate::doctor::Daemon {
+    let running = match dir {
+        Some(d) => version(d).await,
+        None => None,
+    };
+    crate::doctor::Daemon {
+        running,
+        at_login: Platform::current().loaded(&install::System),
+    }
+}
+
 fn block_on<T>(f: impl Future<Output = T>) -> Result<T, String> {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -446,7 +496,7 @@ mod tests {
                     let welcome = ServerMsg::Welcome {
                         version: 2,
                         server: format!("muxa {}", env!("CARGO_PKG_VERSION")),
-                        backend: "fake".into(),
+                        backend: Some("fake".into()),
                         token: "t".into(),
                         resumed: vec![],
                     };

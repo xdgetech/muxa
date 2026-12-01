@@ -34,7 +34,7 @@ impl Host for Script {
 fn config() -> Config {
     Config {
         server: "muxa test".into(),
-        backend: "herdr-core".into(),
+        backend: Some("herdr-core".into()),
         park: PARK,
     }
 }

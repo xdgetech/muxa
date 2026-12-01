@@ -1,6 +1,6 @@
-//! `muxa-bridge`: `connect` relays protocol v2 clients to the daemon, and
+//! `muxa-bridge`: `connect` relays protocol v2 clients to the daemon,
 //! `muxa-bridge daemon ...` runs and manages the daemon, which serves
-//! protocol v2 on herdr-core (ADR 0067).
+//! protocol v2 on herdr-core (ADR 0067), and `doctor` checks the host (ADR 0109).
 
 mod agents;
 mod args;
@@ -9,6 +9,7 @@ mod config;
 mod connections;
 mod daemon;
 mod docs;
+mod doctor;
 mod launch;
 mod limits;
 mod loops;
@@ -41,6 +42,7 @@ fn main() -> ExitCode {
         }
         Ok(Action::Daemon(d)) => daemon::main(d),
         Ok(Action::Connect(a)) => connect(a),
+        Ok(Action::Doctor { args, json }) => doctor::main(args, json),
         Ok(Action::StatusLine {
             subscription,
             state_dir,

@@ -2,6 +2,7 @@
 //! one terminal at a time (ADR 0067). Workspaces, Tasks and pane layout are
 //! not here; a backend only stores labels.
 
+pub mod absent;
 #[cfg(feature = "contract")]
 pub mod contract;
 mod error;
