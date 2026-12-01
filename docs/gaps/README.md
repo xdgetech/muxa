@@ -6,7 +6,6 @@ What is built but not verified, and what is left after the F phases and their fo
 
 - **Store release blockers** (ADR 0109): K1 to K5 in `docs/plan.md` must be built. A human must also:
   - get a Developer ID certificate and notarization credentials;
-  - check a headless Mac mini with FileVault (no auto-login) after an SSH unlock: does the daemon load, can Claude Code use its Keychain login, and does one Screen Sharing login fix both (ADR 0109);
   - make the listing text say that a host is needed and link to the README's Setup.
 - **Mac UI tests** (`make test-mac-app`): macOS times out with "Timed out while enabling automation mode". Allow UI automation once (`automationmodetool`), then run them.
 - **`make test-herdr`**: the live herdr-core suite, humans only.
