@@ -129,9 +129,14 @@ These are added to `docs/gaps/README.md`.
 - The app name, which still says "tmux".
 - The store screenshots.
 - The listing text: it must say a host is needed and link to the README's Setup, which is rewritten around the install line.
-- A headless Mac mini:
-  - a LaunchAgent loads only into a GUI session, so the mini needs auto-login, or the daemon must load into `user/<uid>`;
-  - check which one works on the mini.
+- A headless Mac mini with FileVault. FileVault turns off auto-login. After a restart, nothing runs until the disk is unlocked.
+  - On Apple silicon with macOS 26, SSH can unlock FileVault when Remote Login is on. The Mac then waits at the login window with no GUI session.
+  - Without a GUI session, the LaunchAgent does not load, and the login Keychain stays locked. On macOS, Claude Code keeps its login in that Keychain, and the connections of ADR 0069 live there too.
+  - Check on the mini after an SSH unlock:
+    1. Does the daemon load in `user/<uid>`?
+    2. Can Claude Code use its login there?
+    3. Does one Screen Sharing login at the login window fix both?
+  - Until that is known, the documented step after a restart is: unlock over SSH, then log in once with Screen Sharing. The host check reports "no GUI login: the Keychain is locked" when it finds that state.
 
 ## The mock
 
