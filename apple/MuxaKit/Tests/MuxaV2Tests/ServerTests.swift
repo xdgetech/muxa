@@ -45,6 +45,14 @@ struct ServerTests {
     }
 
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func welcomeNamesTheHost() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        #expect(await c.host == HostInfo(id: "fa4e0000000000000000000000000001", name: "fake"))
+        await c.close()
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func attachShowsTheScreenAndTypes() async throws {
         let server = try Server()
         let c = try await server.connect()

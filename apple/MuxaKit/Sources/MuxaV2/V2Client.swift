@@ -39,6 +39,8 @@ public actor V2Client {
     /// The channels the server resumed, from `welcome`.
     public private(set) var resumed: [UInt32] = []
     public private(set) var backend = ""
+    /// The host's identity; nil from a host older than ADR 0109.
+    public private(set) var host: HostInfo?
 
     /// Says hello, with a resume when `state` has a token.
     public static func open(_ channel: any ByteChannel, name: String, state: State = State()) async throws -> V2Client {
@@ -395,6 +397,9 @@ public actor V2Client {
         case "welcome":
             state.token = msg["token"] as? String
             backend = msg["backend"] as? String ?? ""
+            if let h = msg["host"] as? [String: Any], let id = h["id"] as? String, let name = h["name"] as? String {
+                host = HostInfo(id: id, name: name)
+            }
             resumed(msg["resumed"] as? [[String: Any]] ?? [])
             hello?.resume(returning: data)
             hello = nil

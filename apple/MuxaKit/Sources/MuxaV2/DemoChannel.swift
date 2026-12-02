@@ -48,6 +48,8 @@ public struct DemoContent: Sendable {
     /// Older lines a full-screen program draws above its screen after a wheel-up
     /// press, as Claude Code and Codex scroll their own history; by terminal id.
     public var history: [String: String] = [:]
+    /// What `welcome` says about the host (ADR 0109).
+    public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
 
     public init(terminals: [Terminal], screens: [String: String], inbox: [InboxItem], routines: [Routine], workspaces: [String],
                 taskWorkspaces: [Workspace] = [], files: [ReaderKind: [DemoFile]] = [:], chats: [String: ChatUpdate] = [:],
@@ -156,7 +158,10 @@ actor DemoServer {
             guard (m["version"] as? NSNumber)?.intValue == 2 else {
                 return send(["type": "error", "code": "version", "message": "this server speaks protocol 2"])
             }
-            send(["type": "welcome", "version": 2, "server": "muxa demo", "backend": "demo", "token": "demo", "resumed": []])
+            var welcome: [String: Any] = ["type": "welcome", "version": 2, "server": "muxa demo", "backend": "demo",
+                                          "token": "demo", "resumed": []]
+            if let h = content.host { welcome["host"] = ["id": h.id, "name": h.name] }
+            send(welcome)
         case "terminals":
             reply(id, ["terminals": json(content.terminals.filter(\.live))])
         case "attach":

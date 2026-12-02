@@ -1,5 +1,18 @@
 import Foundation
 
+/// Who a host is, from `welcome` (ADR 0109): an app connects once per `id`.
+public struct HostInfo: Codable, Equatable, Hashable, Sendable {
+    /// 32 hex digits the daemon made at its first start.
+    public var id: String
+    /// The computer's name.
+    public var name: String
+
+    public init(id: String, name: String) {
+        self.id = id
+        self.name = name
+    }
+}
+
 /// The host's resources (ADR 0105). Sizes are bytes; `cpu` is a percent of all cores.
 public struct HostReport: Codable, Equatable, Sendable {
     /// ms since the Unix epoch.

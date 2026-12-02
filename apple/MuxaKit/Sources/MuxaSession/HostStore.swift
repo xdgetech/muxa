@@ -9,18 +9,41 @@ public struct Host: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var name: String
     public var target: SSHTarget
+    /// The app connects to it at start and in the foreground (ADR 0109).
+    public var connects: Bool
+    /// The short label rows show while several hosts are connected; nil
+    /// takes it from the title.
+    public var mark: String?
 
-    public init(id: UUID = UUID(), name: String, target: SSHTarget) {
+    public init(id: UUID = UUID(), name: String, target: SSHTarget, connects: Bool = false, mark: String? = nil) {
         self.id = id
         self.name = name
         self.target = target
+        self.connects = connects
+        self.mark = mark
+    }
+
+    /// Files from before ADR 0109 have no `connects` or `mark`.
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        target = try c.decode(SSHTarget.self, forKey: .target)
+        connects = try c.decodeIfPresent(Bool.self, forKey: .connects) ?? false
+        mark = try c.decodeIfPresent(String.self, forKey: .mark)
     }
 
     /// The name, or the address when the user left it empty.
     public var title: String { name.isEmpty ? target.host : name }
+
+    /// The label on rows: the user's mark, else the title cut to 8 characters.
+    public var shownMark: String { Self.mark(mark.flatMap { $0.isEmpty ? nil : $0 } ?? title) }
+
+    /// At most 8 characters, so a row keeps room for its title.
+    public static func mark(_ text: String) -> String { String(text.prefix(8)) }
 }
 
-/// The saved hosts and the last one used, as JSON in one file. Passwords are never
+/// The saved hosts and which of them the app connects to, as JSON in one file. Passwords are never
 /// stored; the pinned host key is public.
 @MainActor
 @Observable
@@ -47,6 +70,11 @@ public final class HostStore {
                 let contents = try JSONDecoder().decode(Contents.self, from: data)
                 hosts = contents.hosts
                 lastUsed = contents.lastUsed
+                // Before ADR 0109 the app connected to the last host used.
+                if let last = lastUsed, !hosts.contains(where: \.connects),
+                   let i = hosts.firstIndex(where: { $0.id == last }) {
+                    hosts[i].connects = true
+                }
             } catch {
                 storageError = "Saved hosts could not be read: \(error.localizedDescription)"
             }
@@ -55,7 +83,7 @@ public final class HostStore {
         if let data = defaults.data(forKey: legacyKey),
             let target = try? JSONDecoder().decode(SSHTarget.self, from: data)
         {
-            let host = Host(name: target.host, target: target)
+            let host = Host(name: target.host, target: target, connects: true)
             hosts = [host]
             lastUsed = host.id
             if save() { defaults.removeObject(forKey: legacyKey) }
@@ -89,6 +117,16 @@ public final class HostStore {
 
     public func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         hosts.move(fromOffsets: source, toOffset: destination)
+        save()
+    }
+
+    /// The hosts the app connects to, in the user's order.
+    public var connected: [Host] { hosts.filter(\.connects) }
+
+    /// Turns connecting to `id` on or off.
+    public func setConnects(_ id: UUID, _ on: Bool) {
+        guard let i = hosts.firstIndex(where: { $0.id == id }), hosts[i].connects != on else { return }
+        hosts[i].connects = on
         save()
     }
 

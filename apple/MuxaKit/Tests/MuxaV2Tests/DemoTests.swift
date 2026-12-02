@@ -9,6 +9,18 @@ struct DemoTests {
         try await V2Client.open(DemoChannel(), name: "test")
     }
 
+    /// Two demo hosts say who they are, and their ids collide on purpose (ADR 0109).
+    @Test(.timeLimit(.minutes(1)))
+    func eachDemoHostNamesItself() async throws {
+        let a = try await open()
+        let b = try await V2Client.open(DemoChannel(content: .second), name: "test")
+        #expect(await a.host?.name == "Demo")
+        #expect(await b.host?.name == "Studio")
+        #expect(await a.host?.id != b.host?.id)
+        let shared = Set(try await a.terminals().map(\.id)).intersection(try await b.terminals().map(\.id))
+        #expect(shared.contains("t1"))
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aTerminalShowsItsScreenAndEchoes() async throws {
         let c = try await open()
