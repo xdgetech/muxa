@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -71,7 +72,14 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
         var ordinal = -1
         scenario?.onActivity { ordinal = context.connections.connection(HostConnections.DEMO_SECOND)?.ordinal ?: -1 }
-        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1@$ordinal"), TIMEOUT)
+        // Neither host's items have a place on this device yet: Studio's come after the Demo's,
+        // below the fold of the lazy list.
+        compose.waitUntil(TIMEOUT) {
+            runCatching {
+                compose.onNodeWithTag("inbox.list").performScrollToNode(hasTestTag("item.d1@$ordinal"))
+            }.isSuccess
+        }
+        compose.onNodeWithTag("inbox.list").performScrollToIndex(0)
         return ordinal
     }
 
