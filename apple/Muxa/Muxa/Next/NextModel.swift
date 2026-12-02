@@ -39,8 +39,18 @@ final class NextModel {
     private var installPassword: String?
     /// The host check the first connection got, for Get started.
     private(set) var firstCheck: HostCheck?
+    /// The host has no terminal engine: `welcome` came without a backend, and
+    /// only the host check and Settings answer (ADR 0109).
+    private(set) var engineMissing = false
+    /// Get started on the Inbox (ADR 0109): open on a host without a Workspace
+    /// or a terminal engine, until the first Task starts or the user closes it.
+    var getStarted = false
+    /// The host check Get started shows; `firstCheck` until the host answers.
+    private(set) var hostCheck: HostCheck?
     /// The user pressed Disconnect: coming back to the foreground does not connect.
     private var stayDisconnected = false
+    /// What the demo serves: its server lives with the connection, so a resume starts it again.
+    private var demoContent = DemoContent.standard
     private(set) var inbox = Inbox.empty
     private(set) var terminals: [Terminal] = []
     private(set) var routines: [Routine] = []
@@ -121,14 +131,16 @@ final class NextModel {
         }
     }
 
-    /// Try the Demo: the in-app server, no host.
-    func startDemo() async {
+    /// Try the Demo: the in-app server, no host. The UI tests also start it
+    /// as a host just set up (`.emptyHost`).
+    func startDemo(_ content: DemoContent = .standard) async {
         stayDisconnected = false
         forget()
         hostID = nil
         demo = true
+        demoContent = content
         local = false
-        await open { DemoChannel() }
+        await open { DemoChannel(content: content) }
     }
 
     #if os(macOS)
@@ -293,7 +305,7 @@ final class NextModel {
     /// Back in the foreground, or the network came back.
     func resumeIfNeeded() async {
         guard client == nil, link != .connecting, !stayDisconnected else { return }
-        if demo { return await startDemo() }
+        if demo { return await startDemo(demoContent) }
         #if os(macOS)
         if local { return await connectLocal() }
         #endif
@@ -308,11 +320,13 @@ final class NextModel {
             let c = try await V2Client.open(try await channel(), name: Self.clientName, state: resume)
             client = c
             listen(c)
-            try await c.watch()
+            engineMissing = await c.backend == nil
+            if !engineMissing { try await c.watch() }
             link = .connected
             await reload()
             // A watch ends with its connection.
-            if hostWatchers > 0 { await run { try await $0.hostWatch() } }
+            if hostWatchers > 0, !engineMissing { await run { try await $0.hostWatch() } }
+            await openGetStartedIfNeeded()
         } catch let TransportError.hostKeyMismatch(presented) {
             untrustedKey = presented
             link = .failed("Check the host key before you trust it.")
@@ -386,6 +400,11 @@ final class NextModel {
 
     private func reload() async {
         guard let c = client else { return }
+        if engineMissing {
+            // Terminals, the Inbox and Routines need the engine; Workspaces do not.
+            workspaceList = (try? await c.workspaces()) ?? []
+            return
+        }
         do {
             inbox = try await c.inbox()
             terminals = try await c.terminals()
@@ -427,6 +446,9 @@ final class NextModel {
         paused = []
         workspaceList = []
         host = nil
+        hostCheck = nil
+        getStarted = false
+        engineMissing = false
         chats = [:]
         chatPrompts = [:]
         chatEnded = [:]
@@ -597,6 +619,64 @@ final class NextModel {
         }
     }
 
+    // MARK: Get started
+
+    private func openGetStartedIfNeeded() async {
+        guard engineMissing || workspaceList.isEmpty else { return }
+        getStarted = true
+        hostCheck = hostCheck ?? firstCheck
+        await settings.load()
+        await checkHostAgain()
+    }
+
+    /// Reads the host check again, after the user fixed something on the host.
+    func checkHostAgain() async {
+        // An older host has no check; Get started then shows the steps without it.
+        if let c = client, let check = try? await c.hostCheck() { hostCheck = check }
+    }
+
+    /// Get started's second step: the Workspace, then the check without its warning.
+    func addFirstWorkspace(name: String, root: String) async -> String? {
+        if let error = await settings.save([.workspaceAdd(name: name, root: root)]) { return error }
+        await refreshWorkspaces()
+        await checkHostAgain()
+        return nil
+    }
+
+    /// The agent `workspace`'s Tasks run.
+    func pickAgent(_ kind: AgentKind, for workspace: String) async -> String? {
+        let current = settings.workspace(workspace)?.agent.command
+        guard AgentKind.of(command: current) != kind || current == nil else { return nil }
+        let error = await settings.save([.workspaceUpdate(workspace: workspace, agentCommand: .set(kind.command))])
+        if error == nil { await refreshWorkspaces() }
+        return error
+    }
+
+    /// The agent's login terminal on its default login (ADR 0103 §7), which first
+    /// becomes a subscription when none names that folder.
+    func logIn(_ kind: AgentKind) async -> Terminal? {
+        let subs = settings.settings?.subscriptions ?? []
+        var name = subs.first { $0.agent == kind.rawValue && $0.home == kind.home }?.name
+        if name == nil {
+            let free = kind.command
+            let taken = subs.contains { $0.name == free }
+            let spec = SubscriptionSpec(name: taken ? "\(free)-default" : free, agent: kind.rawValue, home: kind.home)
+            if let error = await settings.save([.subscriptionAdd(subscription: spec)]) {
+                requestError = error
+                return nil
+            }
+            name = spec.name
+        }
+        guard let name else { return nil }
+        return await startLogin(name)
+    }
+
+    /// Opens Start Task on `workspace` and closes Get started.
+    func startFirstTask(in workspace: String, nav: NextNavigation) {
+        getStarted = false
+        nav.newTask = TaskSeed(workspace: workspace)
+    }
+
     // MARK: Start Task
 
     func workspaces() async throws -> [Workspace] {
@@ -713,10 +793,14 @@ final class NextModel {
         do {
             requestError = nil
             try await body(c)
+        } catch V2Error.refused(let code, _) where code == "backend" && engineMissing {
+            requestError = Self.engineMissingNotice
         } catch {
             requestError = Self.describe(error)
         }
     }
+
+    static let engineMissingNotice = "The host has no terminal engine yet. Get started on the Inbox shows how to install it."
 
     // MARK: Host resources
 

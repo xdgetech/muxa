@@ -921,6 +921,46 @@ class NextTest {
         compose.onNodeWithText("Try the Demo").assertExists()
     }
 
+    /** Get started (ADR 0109) on the demo's empty host: the first Workspace from a suggested folder, then Start Task. */
+    @Test
+    fun getStartedAddsTheFirstWorkspaceThenStartsATask() {
+        launchEmpty()
+        compose.waitUntilAtLeastOneExists(hasText("The host is ready."), TIMEOUT)
+        compose.onNodeWithTag("getstarted.start").assertIsNotEnabled()
+        compose.onNodeWithTag("getstarted.root.~/Projects").performScrollTo().performClick()
+        compose.onNodeWithTag("getstarted.name").assert(hasText("Projects", substring = true))
+        compose.onNodeWithTag("getstarted.add").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("getstarted.workspace"), TIMEOUT)
+        compose.onNodeWithTag("getstarted.workspace").assert(hasText("Projects · ~/Projects"))
+        compose.onNodeWithTag("getstarted.agent.codex").assertIsNotEnabled()
+        compose.onNodeWithTag("getstarted.start").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.title"), TIMEOUT)
+    }
+
+    @Test
+    fun getStartedLogsTheAgentInInATerminal() {
+        launchEmpty()
+        compose.onNodeWithTag("getstarted.login.claude").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("Select login method"), CONNECT_TIMEOUT)
+    }
+
+    /** The Workspace's agent is picked, not typed; Custom still takes any command. */
+    @Test
+    fun theWorkspacesAgentIsPickedFromTheList() {
+        launch()
+        compose.openWorkspaceSettings("app")
+        compose.onNodeWithTag("settings.agent.codex").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Its Tasks run codex."), TIMEOUT)
+        compose.onNodeWithTag("settings.agent.custom").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings.agent"), TIMEOUT)
+    }
+
+    private fun launchEmpty() {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO_EMPTY, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("getstarted"), TIMEOUT)
+    }
+
     private companion object {
         const val TIMEOUT = 10_000L
         const val CONNECT_TIMEOUT = 20_000L

@@ -10,11 +10,21 @@ struct WorkspaceAgentForm: View {
     @State private var env: EnvDraft?
     @State private var error: String?
     @State private var subscriptions: [String]
+    @State private var choice: AgentChoice
 
     init(workspace: SettingsWorkspace) {
         self.workspace = workspace
         _command = State(initialValue: workspace.agent.command ?? "")
         _subscriptions = State(initialValue: workspace.subscriptions)
+        _choice = State(initialValue: AgentChoice(command: workspace.agent.command))
+    }
+
+    /// Claude Code and Codex save at once; Custom waits for its command.
+    private func pick(_ new: AgentChoice) {
+        choice = new
+        guard let kind = new.kind, workspace.agent.command != kind.command else { return }
+        command = kind.command
+        save([.workspaceUpdate(workspace: workspace.name, agentCommand: .set(kind.command))])
     }
 
     var body: some View {
@@ -25,23 +35,32 @@ struct WorkspaceAgentForm: View {
     @ViewBuilder
     private var sections: some View {
         Section {
-            HStack {
-                TextField("The daemon's --task-command", text: $command)
-                    .monospaced()
-                    .plainEntry()
-                    .accessibilityIdentifier("agent.command")
-                if Lines.optional(command) != workspace.agent.command {
-                    Button("Save") {
-                        let change: FieldChange<String> = Lines.optional(command).map { .set($0) } ?? .clear
-                        save([.workspaceUpdate(workspace: workspace.name, agentCommand: change)])
+            Picker("Agent", selection: Binding(get: { choice }, set: pick)) {
+                ForEach(AgentChoice.allCases) { Text($0.title).tag($0) }
+            }
+            .disabled(model.settings.readOnly || model.settings.saving)
+            .accessibilityIdentifier("agent.picker")
+            if choice == .custom {
+                HStack {
+                    TextField("Command, e.g. aider", text: $command)
+                        .monospaced()
+                        .plainEntry()
+                        .accessibilityIdentifier("agent.command")
+                    if Lines.optional(command) != workspace.agent.command {
+                        Button("Save") {
+                            let change: FieldChange<String> = Lines.optional(command).map { .set($0) } ?? .clear
+                            save([.workspaceUpdate(workspace: workspace.name, agentCommand: change)])
+                        }
+                        .accessibilityIdentifier("agent.command.save")
                     }
-                    .accessibilityIdentifier("agent.command.save")
                 }
             }
         } header: {
-            Text("Agent command")
+            Text("Agent")
         } footer: {
-            Text("Empty: the daemon's --task-command, usually claude.")
+            Text(workspace.agent.command == nil
+                ? "Not set: the host's default command, usually Claude Code."
+                : "Its Tasks run \(workspace.agent.command ?? "").")
         }
         logins
         environment
@@ -118,6 +137,35 @@ struct WorkspaceAgentForm: View {
 
     private func save(_ ops: [SettingsOp]) {
         Task { error = await model.settings.save(ops) }
+    }
+}
+
+/// The agent picker's choices (ADR 0109).
+enum AgentChoice: String, CaseIterable, Identifiable {
+    case claude, codex, custom
+
+    var id: Self { self }
+    var kind: AgentKind? {
+        switch self {
+        case .claude: .claude
+        case .codex: .codex
+        case .custom: nil
+        }
+    }
+
+    var title: String { kind?.name ?? "Custom" }
+
+    /// Unset runs the host's default, usually Claude Code.
+    init(command: String?) {
+        guard let command else {
+            self = .claude
+            return
+        }
+        switch AgentKind.of(command: command) {
+        case .claude: self = .claude
+        case .codex: self = .codex
+        case nil: self = .custom
+        }
     }
 }
 

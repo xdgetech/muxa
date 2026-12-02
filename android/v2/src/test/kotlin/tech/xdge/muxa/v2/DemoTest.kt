@@ -38,6 +38,40 @@ class DemoTest {
         }
     }
 
+    /** Get started on a new host (ADR 0109): a Workspace added in Settings is one Start Task can pick, and a login terminal marks its agent logged in. */
+    @Test
+    fun anEmptyHostGetsAWorkspaceAndAnAgentLogin() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.EMPTY_HOST), "test")
+            assertTrue(c.workspaces().isEmpty())
+            val check = c.hostCheck()
+            assertTrue(check.setup.isEmpty())
+            assertEquals(listOf(AgentCheck.State.LOGGED_OUT, AgentCheck.State.MISSING), check.agents.map { it.state })
+            assertEquals("~/Projects", check.suggestedRoots.first().path)
+            val settings = c.settings()
+            c.settingsUpdate(
+                settings.revision,
+                listOf(
+                    SettingsOp.WorkspaceAdd("Projects", "~/Projects"),
+                    SettingsOp.WorkspaceUpdate("Projects", agentCommand = Patch.Set("codex")),
+                    SettingsOp.SubscriptionAdd(SubscriptionSpec("claude", "claude-code", "~/.claude")),
+                ),
+            )
+            assertEquals(listOf("codex"), c.workspaces().map { it.agent })
+            c.loginStart("claude")
+            assertEquals(listOf(AgentCheck.State.READY, AgentCheck.State.MISSING), c.hostCheck().agents.map { it.state })
+            c.close()
+        }
+    }
+
+    @Test
+    fun anAgentKindComesFromTheCommandsProgram() {
+        assertEquals(AgentKind.CLAUDE, AgentKind.of("claude --verbose"))
+        assertEquals(AgentKind.CODEX, AgentKind.of("/opt/homebrew/bin/codex"))
+        assertEquals(null, AgentKind.of("aider"))
+        assertEquals(null, AgentKind.of(null))
+    }
+
     @Test
     fun aTerminalShowsItsScreenAndEchoes() = runBlocking {
         withTimeout(10_000) {

@@ -28,6 +28,34 @@ enum DemoHost {
                       fix: CheckFix(text: "Install Codex.", command: "npm install -g @openai/codex")),
     ])
 
+    /// A host just set up: Claude Code is not logged in, and two folders hold repos.
+    static let emptyCheck = HostCheck(checks: [
+        HostCheckItem(id: "daemon", state: .ok, title: "muxa demo is running", detail: "Starts at every login."),
+        HostCheckItem(id: "hc", state: .ok, title: "Terminal engine 0.1.21", detail: "The version muxa was tested with."),
+        HostCheckItem(id: "git", state: .ok, title: "git 2.47"),
+        HostCheckItem(id: "claude", state: .warn, title: "Claude Code is not logged in",
+                      detail: "Log in once. The login opens in a terminal on this host.",
+                      fix: CheckFix(text: "Run `claude` on this host and log in.")),
+        HostCheckItem(id: "codex", state: .warn, title: "Codex is not installed",
+                      detail: "Optional. Install it to pick it for a Workspace.",
+                      fix: CheckFix(text: "Install Codex.", command: "npm install -g @openai/codex")),
+        HostCheckItem(id: "workspaces", state: .warn, title: "No Workspace yet",
+                      detail: "A Workspace is a folder of repos your agents work in.",
+                      fix: CheckFix(text: "Add your first Workspace in the app.")),
+    ], suggestedRoots: [SuggestedRoot(path: "~/Projects", repos: 4), SuggestedRoot(path: "~/src", repos: 1)])
+
+    /// `check` after a login terminal of `agent` (`claude-code` or `codex`) ran.
+    static func loggedIn(_ agent: String, in check: HostCheck) -> HostCheck {
+        let id = agent == "codex" ? "codex" : "claude"
+        var out = check
+        out.checks = check.checks.map { item in
+            guard item.id == id, item.state == .warn, item.fix?.command == nil else { return item }
+            return HostCheckItem(id: id, state: .ok, title: "\(id == "codex" ? "Codex" : "Claude Code") is installed",
+                                 detail: "Logged in.")
+        }
+        return out
+    }
+
     static func report(terminals: [Terminal], now: Date = .now) -> HostReport {
         let nowMs = Int64(now.timeIntervalSince1970 * 1000)
         let work = terminals

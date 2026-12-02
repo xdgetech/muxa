@@ -108,6 +108,8 @@ fun InboxList(
     filter: InboxFilter,
     selected: String?,
     reordering: Boolean,
+    /** Get started (ADR 0109), above the items while the host is new. */
+    getStarted: (@Composable () -> Unit)? = null,
     select: (String) -> Unit,
 ) {
     val list = rememberLazyListState()
@@ -122,6 +124,7 @@ fun InboxList(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(if (LocalPhoneLayout.current) 6.dp else 4.dp),
     ) {
+        getStarted?.let { card -> item(key = "getstarted") { card() } }
         items(visible, key = { it.id }) { item ->
             val at = model.inbox.items.indexOfFirst { it.id == item.id }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +141,7 @@ fun InboxList(
                 }
             }
         }
-        if (visible.isEmpty()) {
+        if (visible.isEmpty() && getStarted == null) {
             item {
                 Text(
                     if (model.inbox.items.isEmpty()) "Nothing to do." else "Nothing matches the filter.",

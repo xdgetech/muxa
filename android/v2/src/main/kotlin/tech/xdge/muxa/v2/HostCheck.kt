@@ -13,6 +13,13 @@ data class HostCheck(
     /** The checks that need the user: every one that is not `ok`. */
     val open: List<HostCheckItem> get() = checks.filter { it.state != CheckState.OK }
 
+    /** Get started's first step: the open checks but the agents and the Workspaces, which have steps of their own. */
+    val setup: List<HostCheckItem> get() = open.filter { it.id !in listOf("claude", "codex", "workspaces") }
+
+    /** Claude Code and Codex as the check reports them, in that order. */
+    val agents: List<AgentCheck>
+        get() = AgentKind.entries.mapNotNull { kind -> checks.firstOrNull { it.id == kind.command }?.let { AgentCheck(kind, it) } }
+
     companion object {
         /** `muxa-bridge doctor --json`; null when it is not a host check (an older bridge). */
         fun decode(text: String): HostCheck? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
@@ -49,3 +56,40 @@ data class SuggestedRoot(
     val path: String,
     val repos: Int,
 )
+
+/** An agent a Workspace can run (ADR 0109): its command, and the login muxa names for it as a subscription (ADR 0103). */
+enum class AgentKind(val id: String, val title: String, val command: String, val home: String) {
+    CLAUDE("claude-code", "Claude Code", "claude", "~/.claude"),
+    CODEX("codex", "Codex", "codex", "~/.codex"),
+    ;
+
+    companion object {
+        /** The kind a Workspace's agent command runs: its program's name. */
+        fun of(command: String?): AgentKind? {
+            val program = command?.trim()?.split(" ")?.firstOrNull()?.substringAfterLast('/') ?: return null
+            return entries.firstOrNull { it.command == program }
+        }
+    }
+}
+
+/** One agent in Get started. */
+data class AgentCheck(val kind: AgentKind, val item: HostCheckItem) {
+    enum class State {
+        /** Installed and a login exists. */
+        READY,
+
+        /** Installed; the user logs in once in a login terminal. */
+        LOGGED_OUT,
+
+        /** Not installed; `fix.command` installs it. */
+        MISSING,
+    }
+
+    /** The host reports `ok` for a ready agent, and an install command only for a missing one (PROTOCOL-v2.md, Host check). */
+    val state: State
+        get() = when {
+            item.state == CheckState.OK -> State.READY
+            item.fix?.command == null -> State.LOGGED_OUT
+            else -> State.MISSING
+        }
+}

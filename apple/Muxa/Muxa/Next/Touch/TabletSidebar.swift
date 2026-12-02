@@ -85,6 +85,7 @@ struct TabletSidebar: View {
                 CaptureField()
             }
             .cardRow(vertical: 4)
+            if model.getStarted { GetStartedCard().cardRow() }
             ForEach(visible) { item in
                 Button { selectedItem = item.id } label: {
                     ItemCard(item: item, picked: item.id == selectedItem)
@@ -94,7 +95,7 @@ struct TabletSidebar: View {
                 .swipeActions(edge: .trailing) { ItemSwipeActions(item: item) }
             }
             .onMove(perform: filter.isActive ? nil : { model.move(in: visible, from: $0, to: $1) })
-            if visible.isEmpty {
+            if visible.isEmpty, !model.getStarted {
                 Text(model.inbox.items.isEmpty ? "Nothing to do." : "Nothing matches the filter.")
                     .foregroundStyle(Palette.textSecondary)
                     .cardRow(vertical: 12, horizontal: 18)

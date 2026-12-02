@@ -76,10 +76,11 @@ struct HomeInboxColumn: View {
     private var rows: some View {
         ScrollView {
             LazyVStack(spacing: 2) {
+                if model.getStarted { GetStartedCard().padding(.bottom, 10) }
                 ForEach(visible) { item in
                     row(item, position: position(of: item.id))
                 }
-                if visible.isEmpty {
+                if visible.isEmpty, !model.getStarted {
                     Text(model.inbox.items.isEmpty ? "Nothing to do." : "Nothing matches the filter.")
                         .foregroundStyle(Palette.textSecondary)
                         .padding(.vertical, 12)

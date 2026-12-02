@@ -21,6 +21,7 @@ import tech.xdge.muxa.app.ui.AppTheme
 import tech.xdge.muxa.app.ui.MuxaTheme
 import tech.xdge.muxa.app.ui.ThemeStore
 import tech.xdge.muxa.session.ThemeToken
+import tech.xdge.muxa.v2.DemoContent
 
 /**
  * One app window on protocol v2: Home and Focus (ADR 0066, 0067). Each window has
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
         // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`.
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false)) {
             model.startDemo()
+        } else if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)) {
+            model.startDemo(DemoContent.EMPTY_HOST)
         } else {
             // The app's start or a new window: connect to the host last used.
             model.scope.launch { model.resumeOrLastHost() }
@@ -100,5 +103,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WINDOW = "window"
         private const val KEY_WINDOW = "window"
         const val EXTRA_DEMO = "demo"
+
+        /** The demo as a host just set up, for Get started's UI tests. */
+        const val EXTRA_DEMO_EMPTY = "demo-empty"
     }
 }

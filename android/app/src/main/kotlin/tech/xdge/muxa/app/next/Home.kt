@@ -114,7 +114,8 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
             NeedsYouBanner(model, openTerminal) { nav.go(Section.TASKS) }
             CaptureField(model, capture)
         }
-        Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering) { selectedItem = it } }
+        val getStarted: (@Composable () -> Unit)? = if (model.getStarted) ({ GetStartedCard(model, nav) }) else null
+        Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering, getStarted) { selectedItem = it } }
         LinkBanner(model)
     }
     val detail: @Composable (Modifier) -> Unit = { modifier ->

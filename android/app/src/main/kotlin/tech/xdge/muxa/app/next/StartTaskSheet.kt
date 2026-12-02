@@ -120,7 +120,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                 val list = workspaces
                 when {
                     list == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.isEmpty() -> Text("This host has no Workspaces. Add one in workspaces.toml on the host.")
+                    list.isEmpty() -> Text("The host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it) }
                         OutlinedTextField(

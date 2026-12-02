@@ -13,6 +13,7 @@ What is built but not verified, and what is left after the F phases and their fo
 - **Store screenshots** of Home and Focus: none exist; take them by hand (`store/RELEASE.md`, Screenshots). The captions in `apple/Muxa/Art/frame-screenshots.swift` still describe the v1 screens.
 - **Install**: `make install`, then `muxa-bridge daemon install` to rewrite the service file without the old tmux flags.
 - **The first release** (ADR 0109, K2): push the tag `v<version>`, check the draft release that `.github/workflows/release.yml` makes, and publish it. The README's install line works only after that. Then create the tap repo `xdgetech/homebrew-muxa` and copy the release's `muxa.rb` into its `Formula/`. The Linux and Intel Mac builds have not run yet.
+- **Get started on a real host** (ADR 0109, K4): connect to a host with no Workspace, add one from a suggested folder, log Claude Code in from the phone, and start the first Task. Also connect to a host without `hc`: Get started shows the terminal engine's fix and Start is off. Tested only against the demo's empty host.
 - **The first connection** (ADR 0109, K3): set up a phone against a host without muxa and tap Install for Me, against a host with muxa in `/opt/homebrew/bin`, and against a Mac with Remote Login off. The probe script and the error mapping are tested only off-device; exit 127 is not checked against a real sshd.
 - **Migration from v1**: after `make install`, `muxa-cli v2 migrate-v1 --dry-run`, then without `--dry-run` (ADR 0076). Not run on a real state dir yet.
 
@@ -43,5 +44,6 @@ What is built but not verified, and what is left after the F phases and their fo
 
 ## Tests missing
 
+- **`ScreenshotTests.testPagesAndSheets` hangs** on the iPad simulator: after it taps `focus.pane`, XCUITest waits for the app to go idle and never stops, so `make test-app` does not finish. It hangs the same on commit 404730e5. Until it is fixed, run the suite with `-skip-testing:MuxaUITests/ScreenshotTests`.
 - `MacNextTests` has the Settings and Remove anyway tests of `NextTests`, but they have not run: macOS UI automation needs a human to allow it once.
 - `BridgeHost::prepare` is long; the adapters' and runner's MCP paths are tested, the shape is not refactored.

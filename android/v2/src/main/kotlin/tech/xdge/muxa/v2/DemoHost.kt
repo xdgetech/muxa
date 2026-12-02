@@ -28,6 +28,42 @@ internal object DemoHost {
         ),
     )
 
+    /** A host just set up: Claude Code is not logged in, and two folders hold repos. */
+    val emptyCheck = HostCheck(
+        checks = listOf(
+            HostCheckItem("daemon", CheckState.OK, "muxa demo is running", "Starts at every login."),
+            HostCheckItem("hc", CheckState.OK, "Terminal engine 0.1.21", "The version muxa was tested with."),
+            HostCheckItem("git", CheckState.OK, "git 2.47"),
+            HostCheckItem(
+                "claude", CheckState.WARN, "Claude Code is not logged in",
+                "Log in once. The login opens in a terminal on this host.",
+                CheckFix("Run `claude` on this host and log in."),
+            ),
+            HostCheckItem(
+                "codex", CheckState.WARN, "Codex is not installed",
+                "Optional. Install it to pick it for a Workspace.",
+                CheckFix("Install Codex.", "npm install -g @openai/codex"),
+            ),
+            HostCheckItem(
+                "workspaces", CheckState.WARN, "No Workspace yet",
+                "A Workspace is a folder of repos your agents work in.",
+                CheckFix("Add your first Workspace in the app."),
+            ),
+        ),
+        suggestedRoots = listOf(SuggestedRoot("~/Projects", 4), SuggestedRoot("~/src", 1)),
+    )
+
+    /** [check] after a login terminal of [agent] (`claude-code` or `codex`) ran. */
+    fun loggedIn(agent: String, check: HostCheck): HostCheck {
+        val kind = if (agent == "codex") AgentKind.CODEX else AgentKind.CLAUDE
+        return check.copy(
+            checks = check.checks.map {
+                if (it.id != kind.command || it.state != CheckState.WARN || it.fix?.command != null) it
+                else HostCheckItem(it.id, CheckState.OK, "${kind.title} is installed", "Logged in.")
+            },
+        )
+    }
+
     fun report(terminals: List<Terminal>, nowMs: Long): HostReport = HostReport(
         sampledMs = nowMs,
         cpu = HostCpu(percent = 12.0, cores = 10),

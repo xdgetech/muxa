@@ -1,4 +1,5 @@
 import MuxaSession
+import MuxaV2
 import SwiftUI
 import UIKit
 
@@ -23,6 +24,8 @@ struct MuxaApp: App {
                 .task {
                     if ProcessInfo.processInfo.arguments.contains("-demo") {
                         await model.startDemo()
+                    } else if ProcessInfo.processInfo.arguments.contains("-demo-empty") {
+                        await model.startDemo(.emptyHost)
                     } else if let last = model.hosts.lastUsed {
                         await model.connect(to: last)
                     }

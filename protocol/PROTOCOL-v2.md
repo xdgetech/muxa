@@ -463,6 +463,7 @@ ADR 0109. `muxa-bridge doctor --json` prints the same `HostCheck`. An older serv
 - `id`: `daemon`, `hc`, `git`, `claude`, `codex`, `keychain` (macOS), `state-dir`, `workspaces`, `workspace-root:<name>` (only when it cannot be read), `build-disk` (when one is set), `secrets` (Linux, when a Workspace has connections), `remote-login`, `linger` (Linux). A client shows an id it does not know by its `title`.
 - `detail` and `fix` may be absent. `fix.command` is for the user to copy and run on the host; the apps never run it.
 - A login is found by the file or Keychain item the agent keeps it in. No secret, env value or file content is reported.
+- `claude` and `codex` have three states. `ok`: installed, and a login exists. Not `ok` with a `fix.command`: not installed, and the command installs it. Not `ok` without one: installed, not logged in; a client opens `login-start` for it.
 - `suggested_roots`: `~/Projects`, `~/src`, `~/code`, `~/dev`, `~/work` and `~/git` when they hold git repos directly and no Workspace uses them as its root. `repos` counts those repos.
 
 ### Settings

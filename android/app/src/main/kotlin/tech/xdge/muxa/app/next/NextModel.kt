@@ -25,6 +25,7 @@ import tech.xdge.muxa.v2.ChatEntry
 import tech.xdge.muxa.v2.KeyBytes
 import tech.xdge.muxa.v2.ChatPrompt
 import tech.xdge.muxa.v2.DemoChannel
+import tech.xdge.muxa.v2.DemoContent
 import tech.xdge.muxa.v2.DiffScope
 import tech.xdge.muxa.v2.DiskRow
 import tech.xdge.muxa.v2.HostCheck
@@ -155,6 +156,24 @@ class NextModel(
     var firstCheck: HostCheck? by mutableStateOf(null)
         private set
 
+    /** The host has no terminal engine: `welcome` came without a backend, and only the host check and Settings answer (ADR 0109). */
+    var engineMissing by mutableStateOf(false)
+        private set
+
+    /** Get started on the Inbox (ADR 0109): open on a host without a Workspace or a terminal engine, until the first Task starts or the user closes it. */
+    var getStarted by mutableStateOf(false)
+
+    /** The host check Get started shows; [firstCheck] until the host answers. */
+    var hostCheck: HostCheck? by mutableStateOf(null)
+        private set
+
+    /** The Workspaces as `workspaces` last answered. */
+    var workspaceList: List<Workspace> by mutableStateOf(emptyList())
+        private set
+
+    /** What the demo serves: its server lives with the connection, so a resume starts it again. */
+    private var demoContent = DemoContent.STANDARD
+
     /** The user pressed Disconnect: coming back to the foreground does not connect. */
     private var stayDisconnected = false
     private var client: V2Client? = null
@@ -190,15 +209,16 @@ class NextModel(
         open { SshExec.connect(host.target, keys.loadOrCreate(), host.target.command + " connect") }
     }
 
-    /** Try the Demo: the in-app server, no host. */
-    fun startDemo() = scope.launch { startDemoNow() }
+    /** Try the Demo: the in-app server, no host. The UI tests also start it as a host just set up ([DemoContent.EMPTY_HOST]). */
+    fun startDemo(content: DemoContent = DemoContent.STANDARD) = scope.launch { startDemoNow(content) }
 
-    private suspend fun startDemoNow() {
+    private suspend fun startDemoNow(content: DemoContent = demoContent) {
         stayDisconnected = false
         forget()
         hostId = null
         demo = true
-        open { DemoChannel() }
+        demoContent = content
+        open { DemoChannel(content) }
     }
 
     /** Pins the presented host key, then goes on with what it stopped. */
@@ -352,9 +372,11 @@ class NextModel(
             val c = V2Client.open(channel(), clientName, resume)
             client = c
             listen(c)
-            c.watch()
+            engineMissing = c.backend == null
+            if (!engineMissing) c.watch()
             link = Link.Connected
             reload()
+            openGetStartedIfNeeded()
         } catch (e: TransportError.HostKeyMismatch) {
             untrustedKey = e.presented
             link = Link.Failed("Check the host key before you trust it.")
@@ -430,6 +452,11 @@ class NextModel(
     }
 
     private suspend fun reload() = request { c ->
+        if (engineMissing) {
+            // Terminals, the Inbox and Routines need the engine; Workspaces do not.
+            workspaceList = runCatching { c.workspaces() }.getOrDefault(emptyList())
+            return@request
+        }
         inbox = c.inbox()
         terminals = c.terminals()
         c.routines().let { (r, p) -> routines = r; routineProblems = p }
@@ -437,7 +464,29 @@ class NextModel(
         // A watch ends with its connection.
         if (hostWatchers > 0) startHostWatch(c)
         paused = c.pausedTasks(PAUSED_WAIT) ?: emptyList()
-        workspaceAgents = agentsOf(c.workspaces())
+        workspaceList = c.workspaces()
+        workspaceAgents = agentsOf(workspaceList)
+    }
+
+    // Get started (ADR 0109)
+
+    private suspend fun openGetStartedIfNeeded() {
+        if (!engineMissing && workspaceList.isNotEmpty()) return
+        getStarted = true
+        hostCheck = hostCheck ?: firstCheck
+        checkHostAgain()
+    }
+
+    /** Reads the host check again, after the user fixed something on the host. An older host has none. */
+    suspend fun checkHostAgain() {
+        val c = client ?: return
+        try {
+            hostCheck = c.hostCheck()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Get started then shows its steps without the check.
+        }
     }
 
     private fun agentsOf(list: List<Workspace>) = list.associate { it.name to it.agent }
@@ -459,6 +508,10 @@ class NextModel(
         terminals = emptyList()
         paused = emptyList()
         workspaceAgents = emptyMap()
+        workspaceList = emptyList()
+        hostCheck = null
+        getStarted = false
+        engineMissing = false
         routines = emptyList()
         routineProblems = emptyList()
         readerContents = emptyMap()
@@ -585,7 +638,10 @@ class NextModel(
     suspend fun workspaces(): List<Workspace>? {
         var list: List<Workspace>? = null
         request { list = it.workspaces() }
-        list?.let { workspaceAgents = agentsOf(it) }
+        list?.let {
+            workspaceList = it
+            workspaceAgents = agentsOf(it)
+        }
         return list
     }
 
@@ -869,6 +925,8 @@ class NextModel(
             body(c)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: V2Error.Refused) {
+            requestError = if (e.code == "backend" && engineMissing) ENGINE_MISSING else describe(e)
         } catch (e: Exception) {
             requestError = describe(e)
         }
@@ -905,6 +963,7 @@ class NextModel(
     companion object {
         /** The states in which an agent waits on the user. */
         val WAITING = setOf("blocked", "waiting")
+        const val ENGINE_MISSING = "The host has no terminal engine yet. Get started on the Inbox shows how to install it."
         private const val KEY_COMMENT = "muxa-android"
         private const val HISTORY = 2000
         private const val WOULD_LOSE_WORK = "would-lose-work"

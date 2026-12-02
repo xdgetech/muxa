@@ -73,6 +73,8 @@ data class DemoContent(
     val subscriptions: List<SubscriptionUsage> = emptyList(),
     /** What `token-usage` answers, for any day (ADR 0103 §6). */
     val tokenUsage: TokenUsage = TokenUsage(""),
+    /** What `host-check` answers. A login terminal marks its agent logged in. */
+    val hostCheck: HostCheck = DemoHost.check,
 ) {
     companion object {
         /**
@@ -82,6 +84,12 @@ data class DemoContent(
          * its settings proposal. The Capture assistant suggests a Workspace, a due date and a Task for `d13`.
          */
         val STANDARD: DemoContent = standardContent()
+
+        /** A host just set up (ADR 0109): no Workspace, Task or Inbox item, and Claude Code not logged in. */
+        val EMPTY_HOST: DemoContent = DemoContent(
+            terminals = emptyList(), screens = emptyMap(), inbox = emptyList(), routines = emptyList(),
+            workspaces = emptyList(), hostCheck = DemoHost.emptyCheck,
+        )
     }
 }
 
@@ -92,7 +100,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val terminals = content.terminals.toMutableList()
     private val screens = content.screens.toMutableMap()
     private val routines = content.routines.toMutableList()
-    private val workspaces = content.workspaces
+    private val fixedWorkspaces = content.workspaces
+    private var hostCheck = content.hostCheck
     private val files = content.files
     private var nextReader = 1
     private val loops = sortedMapOf<String, LoopInfo>()
@@ -126,6 +135,12 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             else -> {}
         }
     }
+
+    /** The fixed Workspaces, then the ones Settings added: a Workspace added in the app is one Start Task can pick. */
+    private val workspaces: List<Workspace>
+        get() = fixedWorkspaces + settings.current.workspaces
+            .filter { w -> fixedWorkspaces.none { it.name == w.name } }
+            .map { Workspace(it.name, it.root, it.repos, agent = it.agent.command?.trim()?.split(" ")?.first() ?: CLAUDE) }
 
     /** Settings' Workspaces whose Routines are turned off, as the daemon reports them. */
     private fun routinesOff(): List<RoutinesOff> = settings.current.workspaces
@@ -264,7 +279,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 send(buildJsonObject { put("type", "host"); put("host", enc(hostReport())) })
             }
             "host-unwatch" -> reply(id)
-            "host-check" -> reply(id, "host_check" to enc(DemoHost.check))
+            "host-check" -> reply(id, "host_check" to enc(hostCheck))
             "subscriptions" -> reply(id, "subscriptions" to enc(subscriptions))
             "token-usage" -> reply(id, "token_usage" to enc(tokenUsage.copy(day = m.str("day") ?: tokenUsage.day)))
             "routines" -> reply(id, "routines" to enc(routines), "problems" to buildJsonArray {}, "off" to enc(routinesOff()))
@@ -462,6 +477,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val labels = mapOf("muxa.kind" to "login", "muxa.subscription" to sub.name)
         val t = Terminal(newTerminalId(), "login-${sub.name}", live = true, labels = labels, cols = 80, rows = 24)
         terminals += t
+        hostCheck = DemoHost.loggedIn(sub.agent, hostCheck)
         screens[t.id] = if (sub.agent == "codex") "$ codex login\r\nOpen this link to sign in with ChatGPT.\r\n"
         else "$ claude\r\nSelect login method:\r\n › 1. Claude account with subscription\r\n"
         reply(id, "terminal" to enc(t), "existing" to JsonPrimitive(false))

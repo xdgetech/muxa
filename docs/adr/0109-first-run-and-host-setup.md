@@ -103,13 +103,13 @@ A new user cannot set up either pattern without reading the source (checked 2026
 
 ### First run in the apps
 
-10. **Get started replaces the empty Inbox while the host has no Workspace**, in every app. It has three steps:
-    1. **Host check:** only the checks that are not `ok`, each with its fix.
+10. **Get started replaces the empty Inbox while the host has no Workspace**, in every app. It also opens on a host without a terminal engine, where the app does not `watch` and loads only the Workspaces. It has three steps:
+    1. **Host check:** only the checks that are not `ok`, each with its fix. The agents and the Workspaces are left out, since steps 2 and 3 cover them.
     2. **First Workspace:** a name and a root folder. The suggested roots are offered first, and any path can be typed. It sends the existing `settings-update` op that adds a Workspace.
-    3. **Agent:** Claude Code or Codex, each marked as installed or not and logged in or not.
-       - "Log in" opens the login terminal of ADR 0103.
+    3. **Agent:** Claude Code or Codex, each marked as installed or not and logged in or not. The host check tells them apart: a missing agent's fix has an install command, a logged-out one's has none.
+       - "Log in" opens the login terminal of ADR 0103. That terminal belongs to a subscription, so the agent's default login (`~/.claude` or `~/.codex`) first becomes a subscription named `claude` or `codex`, unless one already has that folder. A Workspace without `subscriptions` still runs on the default login.
        - The choice sets `[workspace.agent] command`.
-       - "Start your first Task" opens Start Task with that Workspace picked.
+       - "Start your first Task" opens Start Task with that Workspace picked and closes Get started. A Close button also closes it; it opens again on the next connection while the host has no Workspace.
 
     The Workspace's settings get the same Claude Code / Codex / Custom picker in place of the free-text command. Android's Start Task text matches iOS.
 

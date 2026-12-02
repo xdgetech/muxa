@@ -18,6 +18,63 @@ public struct HostCheck: Codable, Equatable, Sendable {
 
     /// The checks that need the user: every one that is not `ok`.
     public var open: [HostCheckItem] { checks.filter { $0.state != .ok } }
+
+    /// Get started's first step: the open checks but the agents and the
+    /// Workspaces, which have steps of their own.
+    public var setup: [HostCheckItem] {
+        open.filter { !["claude", "codex", "workspaces"].contains($0.id) }
+    }
+
+    /// Claude Code and Codex as the check reports them, in that order.
+    public var agents: [AgentCheck] {
+        AgentKind.allCases.compactMap { kind in
+            checks.first { $0.id == kind.checkID }.map { AgentCheck(kind: kind, item: $0) }
+        }
+    }
+}
+
+/// An agent a Workspace can run (ADR 0109): its command, and the login muxa
+/// names for it as a subscription (ADR 0103).
+public enum AgentKind: String, CaseIterable, Sendable, Identifiable {
+    case claude = "claude-code"
+    case codex
+
+    public var id: String { rawValue }
+    public var name: String { self == .claude ? "Claude Code" : "Codex" }
+    /// The Workspace's agent command.
+    public var command: String { self == .claude ? "claude" : "codex" }
+    /// The agent's default login folder.
+    public var home: String { self == .claude ? "~/.claude" : "~/.codex" }
+    var checkID: String { command }
+
+    /// The kind a Workspace's agent command runs: its program's name.
+    public static func of(command: String?) -> AgentKind? {
+        guard let first = command?.split(separator: " ").first else { return nil }
+        return allCases.first { $0.command == first.split(separator: "/").last.map(String.init) }
+    }
+}
+
+/// One agent in Get started.
+public struct AgentCheck: Equatable, Sendable, Identifiable {
+    public enum State: Equatable, Sendable {
+        /// Installed and a login exists.
+        case ready
+        /// Installed; the user logs in once in a login terminal.
+        case loggedOut
+        /// Not installed; `fix.command` installs it.
+        case missing
+    }
+
+    public var kind: AgentKind
+    public var item: HostCheckItem
+    public var id: String { kind.id }
+
+    /// The host reports `ok` for a ready agent, and an install command only
+    /// for a missing one (`docs/protocol` `HostCheck`).
+    public var state: State {
+        if item.state == .ok { return .ready }
+        return item.fix?.command == nil ? .loggedOut : .missing
+    }
 }
 
 public struct HostCheckItem: Codable, Equatable, Sendable, Identifiable {

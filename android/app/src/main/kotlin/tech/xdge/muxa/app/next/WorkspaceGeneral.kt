@@ -5,8 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,10 +24,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tech.xdge.muxa.app.ui.Corners
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.Theme
+import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.Patch
 import tech.xdge.muxa.v2.SettingsOp
@@ -46,14 +54,7 @@ fun WorkspaceGeneral(editor: SettingsEditor, ws: SettingsWorkspace, plans: List<
         }
     }
     SettingsHeader("Agent")
-    SettingsCard {
-        Column(Modifier.padding(14.dp)) {
-            SavedField(ws.agent.command.orEmpty(), "Agent command", "settings.agent", on, "The host's default") {
-                val patch = it.trim().ifEmpty { null }?.let { c -> Patch.Set(c) } ?: Patch.Clear
-                save.run(listOf(SettingsOp.WorkspaceUpdate(ws.name, agentCommand = patch)))
-            }
-        }
-    }
+    SettingsCard { AgentPicker(ws, on) { save.run(listOf(SettingsOp.WorkspaceUpdate(ws.name, agentCommand = it))) } }
     WorkspaceLogins(editor, ws, plans) { save.run(it) }
     SettingsHeader("Task Loop checks")
     SettingsCard { LoopChecksEditor(ws, on) { save.run(listOf(SettingsOp.SetLoopChecks(ws.name, it))) } }
@@ -66,6 +67,45 @@ fun WorkspaceGeneral(editor: SettingsEditor, ws: SettingsWorkspace, plans: List<
         }
     }
     save.Error()
+}
+
+/** Claude Code, Codex or a command typed in (ADR 0109). Claude Code and Codex save at once; Custom waits for its command. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgentPicker(ws: SettingsWorkspace, on: Boolean, save: (Patch<String>) -> Unit) {
+    val command = ws.agent.command
+    // Unset runs the host's default, usually Claude Code.
+    var custom by remember(command) { mutableStateOf(command != null && AgentKind.of(command) == null) }
+    val picked = if (custom) null else AgentKind.of(command) ?: AgentKind.CLAUDE
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val count = AgentKind.entries.size + 1
+            AgentKind.entries.forEachIndexed { i, kind ->
+                SegmentedButton(
+                    picked == kind,
+                    {
+                        custom = false
+                        if (command != kind.command) save(Patch.Set(kind.command))
+                    },
+                    SegmentedButtonDefaults.itemShape(i, count, Corners.button),
+                    Modifier.testTag("settings.agent.${kind.command}"),
+                    enabled = on,
+                ) { Text(kind.title) }
+            }
+            SegmentedButton(custom, { custom = true }, SegmentedButtonDefaults.itemShape(count - 1, count, Corners.button),
+                Modifier.testTag("settings.agent.custom"), enabled = on) { Text("Custom") }
+        }
+        if (custom) {
+            SavedField(command.orEmpty(), "Command", "settings.agent", on, "e.g. aider") {
+                save(it.trim().ifEmpty { null }?.let { c -> Patch.Set(c) } ?: Patch.Clear)
+            }
+        }
+        Text(
+            if (command == null) "Not set: the host's default command, usually Claude Code." else "Its Tasks run $command.",
+            color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("settings.agent.note"),
+        )
+    }
 }
 
 /**

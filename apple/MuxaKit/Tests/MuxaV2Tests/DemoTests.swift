@@ -18,6 +18,36 @@ struct DemoTests {
         #expect(check.open.first?.fix?.command == "npm install -g @openai/codex")
     }
 
+    /// Get started on a new host (ADR 0109): a Workspace added in Settings is one
+    /// Start Task can pick, and a login terminal marks its agent logged in.
+    @Test(.timeLimit(.minutes(1)))
+    func anEmptyHostGetsAWorkspaceAndAnAgentLogin() async throws {
+        let c = try await V2Client.open(DemoChannel(content: .emptyHost), name: "test")
+        #expect(try await c.workspaces().isEmpty)
+        let check = try await c.hostCheck()
+        #expect(check.setup.isEmpty)
+        #expect(check.agents.map(\.state) == [.loggedOut, .missing])
+        #expect(check.suggestedRoots.first?.path == "~/Projects")
+
+        var settings = try await c.settings()
+        settings = try await c.settingsUpdate(revision: settings.revision, ops: [
+            .workspaceAdd(name: "Projects", root: "~/Projects"),
+            .workspaceUpdate(workspace: "Projects", agentCommand: .set("codex")),
+            .subscriptionAdd(subscription: SubscriptionSpec(name: "claude", agent: "claude-code", home: "~/.claude")),
+        ])
+        #expect(try await c.workspaces().map(\.agent) == ["codex"])
+        _ = try await c.loginStart("claude")
+        #expect(try await c.hostCheck().agents.map(\.state) == [.ready, .missing])
+    }
+
+    @Test
+    func anAgentKindComesFromTheCommandsProgram() {
+        #expect(AgentKind.of(command: "claude --verbose") == .claude)
+        #expect(AgentKind.of(command: "/opt/homebrew/bin/codex") == .codex)
+        #expect(AgentKind.of(command: "aider") == nil)
+        #expect(AgentKind.of(command: nil) == nil)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aTerminalShowsItsScreenAndEchoes() async throws {
         let c = try await open()

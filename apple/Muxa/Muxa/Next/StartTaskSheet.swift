@@ -43,7 +43,7 @@ struct StartTaskSheet: View {
                     TaskPlacesSection(draft: $draft, workspace: ws)
                     TaskToolsSection(workspace: ws)
                 } else if workspaces?.isEmpty == true {
-                    Text("The host has no Workspaces. Add one in Settings.")
+                    Text("The host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
                         .foregroundStyle(Palette.textSecondary)
                 } else if workspaces == nil, error == nil {
                     ProgressView()

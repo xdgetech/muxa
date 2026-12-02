@@ -48,6 +48,8 @@ public struct DemoContent: Sendable {
     /// Older lines a full-screen program draws above its screen after a wheel-up
     /// press, as Claude Code and Codex scroll their own history; by terminal id.
     public var history: [String: String] = [:]
+    /// What `host-check` answers. A login terminal marks its agent logged in.
+    public var hostCheck: HostCheck = DemoHost.check
 
     public init(terminals: [Terminal], screens: [String: String], inbox: [InboxItem], routines: [Routine], workspaces: [String],
                 taskWorkspaces: [Workspace] = [], files: [ReaderKind: [DemoFile]] = [:], chats: [String: ChatUpdate] = [:],
@@ -276,11 +278,11 @@ actor DemoServer {
         case "inbox-suggestion":
             answerSuggestion(id, item, accept: m["accept"] as? Bool ?? false)
         case "workspaces":
-            reply(id, ["workspaces": json(content.taskWorkspaces.map(withTasks))])
+            reply(id, ["workspaces": json(allWorkspaces.map(withTasks))])
         case "host":
             reply(id, ["host": json(DemoHost.report(terminals: content.terminals))])
         case "host-check":
-            reply(id, ["host_check": json(DemoHost.check)])
+            reply(id, ["host_check": json(content.hostCheck)])
         case "host-watch":
             // One report at once; the demo's figures do not change.
             reply(id, [:])
@@ -563,11 +565,26 @@ actor DemoServer {
         let t = Terminal(id: newTerminalID(), name: "login-\(name)", live: true, status: nil,
                          labels: ["muxa.kind": "login", "muxa.subscription": name], cols: 80, rows: 24)
         content.terminals.append(t)
+        content.hostCheck = DemoHost.loggedIn(sub.agent, in: content.hostCheck)
         content.screens[t.id] = sub.agent == "codex"
             ? "$ codex login\r\nOpen this link to sign in with ChatGPT.\r\n"
             : "$ claude\r\nSelect login method:\r\n › 1. Claude account with subscription\r\n"
         reply(id, ["terminal": json(t), "existing": false])
         if watching { send(["type": "changed", "terminal": json(t)]) }
+    }
+
+    /// The fixed Workspaces, then the ones Settings added: a Workspace added
+    /// in the app is one Start Task can pick.
+    private var allWorkspaces: [Workspace] {
+        let added = content.settings.workspaces
+            .filter { w in !content.taskWorkspaces.contains { $0.name == w.name } }
+            .map { Workspace(name: $0.name, root: $0.root, repos: $0.repos, agent: Self.program($0.agent.command)) }
+        return content.taskWorkspaces + added
+    }
+
+    /// The agent's program name from a Workspace's command; unset runs `claude`.
+    private static func program(_ command: String?) -> String {
+        command.flatMap { $0.split(separator: " ").first.map(String.init) } ?? "claude"
     }
 
     /// Keeps an upload's name, as the host would write it (ADR 0081); nothing is saved.
@@ -840,7 +857,7 @@ actor DemoServer {
         let title = (m["title"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return refuse("a Task needs a title") }
         let name = m["workspace"] as? String ?? ""
-        guard let workspace = content.taskWorkspaces.first(where: { $0.name == name }) else {
+        guard let workspace = allWorkspaces.first(where: { $0.name == name }) else {
             return refuse("no Workspace \(name)")
         }
         let loopSpec = m["loop"] as? [String: Any]

@@ -251,6 +251,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// The apps tell the states apart by the fix: only a missing agent has a
+    /// command, the install (PROTOCOL-v2.md, Host check).
+    #[test]
+    fn only_a_missing_agent_has_a_fix_command() {
+        let dir = bin_dir("fixes", &[]);
+        let path = Some(dir.as_os_str());
+        let command = |c: Check| c.fix.and_then(|f| f.command);
+        assert!(command(Agent::codex(Some(&dir)).check(path, false)).is_some());
+        let installed = bin_dir("fixes-installed", &["codex"]);
+        let path = Some(installed.as_os_str());
+        let logged_out = Agent::codex(Some(&installed)).check(path, false);
+        assert_ne!(logged_out.state, CheckState::Ok);
+        assert_eq!(command(logged_out), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&installed).unwrap();
+    }
+
     #[tokio::test]
     async fn a_missing_hc_names_the_installer_at_the_tested_version() {
         let check = hc("/nonexistent/muxa-test-hc").await;
