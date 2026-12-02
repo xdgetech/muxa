@@ -27,6 +27,8 @@ struct StartTaskSheet: View {
     @State private var draft: TaskDraft
     @State private var error: String?
     @State private var starting = false
+    /// The host the Task starts on (ADR 0109).
+    @State private var host: HostRef?
 
     init(seed: TaskSeed, onClose: @escaping (MuxaV2.Terminal?) -> Void) {
         self.seed = seed
@@ -37,6 +39,7 @@ struct StartTaskSheet: View {
     var body: some View {
         NavigationStack {
             PaletteForm {
+                if model.showsMarks { hostSection }
                 if let ws = current {
                     task(ws)
                     TaskAgentSection(draft: $draft, workspace: ws)
@@ -57,6 +60,7 @@ struct StartTaskSheet: View {
             .inlineTitle()
             .toolbar { toolbar }
             .task { await load() }
+            .onChange(of: host) { Task { await load() } }
         }
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 560)
@@ -101,9 +105,24 @@ struct StartTaskSheet: View {
         }
     }
 
+    /// The host row: shown while several hosts are connected.
+    private var hostSection: some View {
+        Section {
+            Picker("Host", selection: $host) {
+                ForEach(model.shown.filter(\.isConnected), id: \.key) { c in
+                    Text(model.title(c.key)).tag(Optional(c.key))
+                }
+            }
+            .accessibilityIdentifier("task.host")
+        }
+    }
+
     private func load() async {
+        if host == nil { host = seed.host ?? model.lastStartHost ?? model.scope?.key }
+        workspaces = nil
+        error = nil
         do {
-            let list = try await model.workspaces()
+            let list = try await model.workspaces(on: host)
             workspaces = list
             let pick = list.first { $0.name.lowercased() == seed.workspace?.lowercased() } ?? list.first
             if let pick { draft.choose(pick) }
@@ -118,7 +137,9 @@ struct StartTaskSheet: View {
         defer { starting = false }
         do {
             error = nil
-            onClose(try await model.startTask(draft.request(in: ws)))
+            var request = draft.request(in: ws)
+            request.host = host
+            onClose(try await model.startTask(request))
         } catch {
             self.error = NextModel.describe(error)
         }

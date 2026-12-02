@@ -46,7 +46,7 @@ struct BotsView: View {
             case let .soul(workspace, bot): BotSoulEditor(workspace: workspace, bot: bot)
             }
         }
-        .task {
+        .task(id: model.scopeLoad) {
             await model.refreshRoutines()
             await model.settings.load()
         }

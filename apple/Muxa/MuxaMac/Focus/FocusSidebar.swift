@@ -97,9 +97,19 @@ extension NextModel {
     /// The Workspace tree, the newest state change first in each repo
     /// (ADR 0106). Needs-you Tasks are listed once, on top, not again in their
     /// Workspace.
+    /// Each host's Workspaces are their own groups (ADR 0109).
     var sidebarTree: (groups: [WorkspaceGroup], unplaced: [MuxaV2.Terminal]) {
-        WorkspaceGroup.make(
-            workspaceList, tasks: TaskOrder.newestFirst(focusTasks), hidden: Set(focusNeedsYou.map(\.id)))
+        let tasks = TaskOrder.newestFirst(focusTasks)
+        let hidden = Set(focusNeedsYou.map(\.id))
+        var groups: [WorkspaceGroup] = []
+        var unplaced: [MuxaV2.Terminal] = []
+        for c in shown {
+            let own = tasks.filter { hostRef(of: $0.id) == c.key }
+            let tree = WorkspaceGroup.make(c.workspaceList, tasks: own, hidden: hidden, host: c.key) { self.qualify($0, c.key) }
+            groups += tree.groups
+            unplaced += tree.unplaced
+        }
+        return (groups.sorted { ($0.workspace.name, shownRank($0.host)) < ($1.workspace.name, shownRank($1.host)) }, unplaced)
     }
 
     /// The sidebar's Tasks top to bottom, each once: Next and Previous Task walk it.

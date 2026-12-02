@@ -7,6 +7,8 @@ struct TaskSeed: Identifiable, Equatable {
     var title = ""
     var goal: String?
     var workspace: String?
+    /// The host to start it on; nil lets Start Task pick (ADR 0109).
+    var host: HostRef?
 }
 
 /// One `start-task` request (protocol v2, Task actions).
@@ -21,6 +23,8 @@ struct TaskRequest: Equatable {
     var bot: String? = nil
     /// Claude Code runs with Claude in Chrome (ADR 0107).
     var chrome = false
+    /// The host that runs it; nil is the host in scope.
+    var host: HostRef? = nil
 }
 
 /// The Start Task form's choices for one Workspace: one repo or none (ADR 0077).

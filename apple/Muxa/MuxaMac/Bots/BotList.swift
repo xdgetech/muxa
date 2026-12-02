@@ -14,6 +14,7 @@ struct BotList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
+                ScopeHostPicker().labelsHidden().padding(.horizontal, 6).padding(.vertical, 6)
                 ForEach(workspaces, id: \.self) { w in
                     let bots = entries.filter { $0.workspace.name == w }
                     label(w, count: bots.count)

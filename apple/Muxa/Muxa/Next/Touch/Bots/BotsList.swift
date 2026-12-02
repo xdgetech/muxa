@@ -74,6 +74,9 @@ struct BotsList: View {
         let entries = model.botEntries()
         let workspaces = entries.map(\.workspace.name).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         List {
+            if model.showsMarks {
+                ScopeHostPicker().cardRow(vertical: 4, horizontal: 18)
+            }
             ForEach(workspaces, id: \.self) { w in
                 Section {
                     ForEach(entries.filter { $0.workspace.name == w }) { e in
@@ -127,7 +130,7 @@ struct BotsList: View {
             await model.refreshRoutines()
             await model.settings.load()
         }
-        .task {
+        .task(id: model.scopeLoad) {
             await model.refreshRoutines()
             if model.settings.settings == nil { await model.settings.load() }
         }

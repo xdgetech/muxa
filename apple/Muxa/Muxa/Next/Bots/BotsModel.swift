@@ -41,12 +41,18 @@ struct BotEntry: Identifiable {
 
 extension NextModel {
     /// Every Bot of the host's settings, Workspace by Workspace, with its work
-    /// grouped as PROTOCOL-v2.md, "A Bot's work", says.
+    /// grouped as PROTOCOL-v2.md, "A Bot's work", says. Bots live on one host:
+    /// only that host's items and terminals count (ADR 0109).
     func botEntries() -> [BotEntry] {
-        (settings.settings?.workspaces ?? []).flatMap { w in
+        let host = scope?.key
+        var own = inbox
+        own.items = own.items.filter { hostRef(of: $0.id) == host }
+        own.done = own.done.filter { hostRef(of: $0.id) == host }
+        let ownTerminals = terminals.filter { hostRef(of: $0.id) == host }
+        return (settings.settings?.workspaces ?? []).flatMap { w in
             w.bots.map { b in
                 BotEntry(workspace: w, bot: b, work: BotWork(
-                    bot: b.name, workspace: w.name, enabled: b.spec.enabled, inbox: inbox, terminals: terminals,
+                    bot: b.name, workspace: w.name, enabled: b.spec.enabled, inbox: own, terminals: ownTerminals,
                     routines: routines))
             }
         }

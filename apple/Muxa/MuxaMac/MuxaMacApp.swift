@@ -3,8 +3,9 @@ import MuxaSession
 import MuxaV2
 import SwiftUI
 
-/// The desktop app (ADR 0070): Home and Focus on a host's muxa server over
-/// protocol v2, as the iOS app. `-demo` starts the in-app demo server (UI tests).
+/// The desktop app (ADR 0070): Home and Focus on the hosts' muxa servers over
+/// protocol v2, as the iOS app. `-demo` starts the in-app demo server (UI
+/// tests); `-demo2` adds a second demo host.
 @main
 struct MuxaMacApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
@@ -46,16 +47,15 @@ struct MuxaMacApp: App {
                     windowKeys = monitor
                     // A reopened window finds the host already connected.
                     guard case .offline = model.link else { return }
-                    if ProcessInfo.processInfo.arguments.contains("-demo") {
-                        await model.startDemo()
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("-demo") || args.contains("-demo2") {
+                        await model.startDemo(hosts: args.contains("-demo2") ? 2 : 1)
                         #if DEBUG
                         await Snapshot.runIfAsked(model: model, nav: nav, chrome: chrome)
                         await KeyCheck.runIfAsked(model: model, nav: nav, chrome: chrome)
                         #endif
-                    } else if model.prefersLocal, model.serverIsLocal {
-                        await model.connectLocal()
-                    } else if let last = model.hosts.lastUsed {
-                        await model.connect(to: last)
+                    } else {
+                        await model.connectAll()
                     }
                 })
         }

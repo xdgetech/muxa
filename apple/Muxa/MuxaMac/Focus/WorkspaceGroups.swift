@@ -23,12 +23,17 @@ struct WorkspaceGroup: Identifiable {
     let loose: [Terminal]
     /// Every live Task of the Workspace but the checkout agents.
     let count: Int
-    var id: String { workspace.name }
+    /// The host the Workspace is on (ADR 0109): two hosts' Workspaces of one
+    /// name are two groups.
+    var host: HostRef? = nil
+    /// The name, qualified by its host as Task ids are (`app@1`).
+    var id: String
 
     /// One group per Workspace, in the server's order. `hidden` Tasks (the
     /// ones Needs you lists) count but get no row. A Task whose Workspace is
-    /// not in the list comes back in `unplaced`.
-    static func make(_ workspaces: [Workspace], tasks: [Terminal], hidden: Set<String> = [])
+    /// not in the list comes back in `unplaced`. `id` qualifies a name by `host`.
+    static func make(_ workspaces: [Workspace], tasks: [Terminal], hidden: Set<String> = [], host: HostRef? = nil,
+                     id: (String) -> String = { $0 })
         -> (groups: [WorkspaceGroup], unplaced: [Terminal])
     {
         let names = Set(workspaces.map(\.name))
@@ -45,7 +50,7 @@ struct WorkspaceGroup: Identifiable {
                     inUse: checkout != nil || work.contains { repoName(of: $0, in: ws.repos) == repo })
             }
             let loose = shown.filter { repoName(of: $0, in: ws.repos) == nil }
-            return WorkspaceGroup(workspace: ws, repos: repos, loose: loose, count: work.count)
+            return WorkspaceGroup(workspace: ws, repos: repos, loose: loose, count: work.count, host: host, id: id(ws.name))
         }
         let unplaced = tasks.filter { t in
             !hidden.contains(t.id) && !(t.workspace.map(names.contains) ?? false)

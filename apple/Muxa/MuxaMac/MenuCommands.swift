@@ -171,12 +171,20 @@ struct PaneMenuItems: View {
     }
 }
 
-/// The Host menu.
+/// The Host menu: Disconnect, per host while several are connected.
 struct HostMenuItems: View {
     let model: NextModel
 
     var body: some View {
-        Button("Disconnect") { Task { await model.disconnect() } }
-            .disabled(!model.isConnected)
+        if model.showsMarks {
+            ForEach(model.shown, id: \.key) { c in
+                Button("Disconnect \(model.title(c.key))") { Task { await model.disconnect(c.key) } }
+            }
+            Divider()
+            Button("Disconnect All") { Task { await model.disconnect() } }
+        } else {
+            Button("Disconnect") { Task { await model.disconnect() } }
+                .disabled(!model.isConnected)
+        }
     }
 }

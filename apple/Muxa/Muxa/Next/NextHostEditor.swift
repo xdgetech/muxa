@@ -12,6 +12,9 @@ struct HostDraft: Identifiable {
     var user = ""
     var command = SSHTarget.defaultCommand
     var hostKey: HostKey?
+    /// The short label on rows while several hosts are connected (ADR 0109).
+    var mark = ""
+    var connects = false
 
     init() {
         id = UUID()
@@ -27,6 +30,8 @@ struct HostDraft: Identifiable {
         user = host.target.user
         command = host.target.command
         hostKey = host.target.hostKey
+        mark = host.mark ?? ""
+        connects = host.connects
     }
 
     var trimmedAddress: String { address.trimmingCharacters(in: .whitespaces) }
@@ -42,7 +47,10 @@ struct HostDraft: Identifiable {
     /// it belonged to the old server.
     func host(replacing old: MuxaSession.Host?) -> MuxaSession.Host {
         let target = SSHTarget(host: trimmedAddress, port: Int(port) ?? 22, user: trimmedUser, command: command)
-        var host = MuxaSession.Host(id: id, name: name.trimmingCharacters(in: .whitespaces), target: target)
+        let mark = MuxaSession.Host.mark(mark.trimmingCharacters(in: .whitespaces))
+        var host = MuxaSession.Host(
+            id: id, name: name.trimmingCharacters(in: .whitespaces), target: target, connects: connects,
+            mark: mark.isEmpty ? nil : mark)
         if let old, keepsHostKey(of: old) {
             host.target.hostKey = hostKey
         }
@@ -86,8 +94,15 @@ struct NextHostEditor: View {
                         TextField("Port", text: $draft.port)
                             .numberEntry()
                     }
+                    LabeledContent("Mark") {
+                        TextField("Mark", text: $draft.mark, prompt: Text(MuxaSession.Host.mark(draft.name.isEmpty ? "mini" : draft.name)))
+                            .accessibilityIdentifier("host-mark")
+                            .plainEntry()
+                    }
                 } header: {
                     Text("Host")
+                } footer: {
+                    Text("The mark names this host on rows while several hosts are connected. Up to 8 characters.")
                 }
                 .multilineTextAlignment(.trailing)
                 Section {

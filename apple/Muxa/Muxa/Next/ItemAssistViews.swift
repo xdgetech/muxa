@@ -91,7 +91,7 @@ struct ItemAssist: View {
             .accessibilityIdentifier("suggestion.dismiss")
         if let goal = s.taskGoal {
             Button("Start Task", systemImage: "play") {
-                nav.newTask = TaskSeed(title: item.title, goal: goal, workspace: s.workspace ?? item.workspace)
+                nav.newTask = TaskSeed(title: item.title, goal: goal, workspace: s.workspace ?? item.workspace, host: model.hostRef(of: item.id))
             }
             .accessibilityIdentifier("suggestion.starttask")
         }

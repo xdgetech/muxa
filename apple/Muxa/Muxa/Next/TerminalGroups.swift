@@ -32,7 +32,8 @@ extension NextModel {
         guard let agent = terminals.first(where: { $0.id == task }), agent.isTaskAgent, let dir = agent.taskDir else {
             return []
         }
-        return terminals.filter { $0.live && $0.isTaskShell && $0.taskDir == dir }
+        let host = hostRef(of: task)
+        return terminals.filter { $0.live && $0.isTaskShell && $0.taskDir == dir && hostRef(of: $0.id) == host }
     }
 }
 

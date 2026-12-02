@@ -72,6 +72,7 @@ struct FocusTaskRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if style == .needsYou || style == .recent || style == .other { RowHostMark(id: terminal.id) }
                 // The close button takes the state's place while the pointer is on the row.
                 if let state, !closable {
                     Text(state)
@@ -87,6 +88,7 @@ struct FocusTaskRow: View {
             .background(style == .needsYou ? Palette.bannerBack : .clear, in: RoundedRectangle(cornerRadius: 7))
             .selectableRow(selected)
             .opacity(taskState == .paused ? 0.6 : 1)
+            .staleDimmed(terminal.id)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }

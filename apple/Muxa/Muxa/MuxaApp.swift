@@ -2,8 +2,9 @@ import MuxaSession
 import SwiftUI
 import UIKit
 
-/// The app on protocol v2 (ADR 0066, 0067): Home and Focus on a host's muxa
-/// server. `-demo` starts the in-app demo server at launch (UI tests).
+/// The app on protocol v2 (ADR 0066, 0067): Home and Focus on the hosts' muxa
+/// servers (ADR 0109). `-demo` starts the in-app demo server at launch (UI
+/// tests); `-demo2` adds a second demo host.
 @main
 struct MuxaApp: App {
     @State private var model = NextModel(hosts: HostStore(file: HostStore.defaultFile))
@@ -21,10 +22,13 @@ struct MuxaApp: App {
                 .environment(nav)
                 .modifier(ThemedWindow())
                 .task {
-                    if ProcessInfo.processInfo.arguments.contains("-demo") {
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("-demo2") {
+                        await model.startDemo(hosts: 2)
+                    } else if args.contains("-demo") {
                         await model.startDemo()
-                    } else if let last = model.hosts.lastUsed {
-                        await model.connect(to: last)
+                    } else {
+                        await model.connectAll()
                     }
                 }
         }
