@@ -8,7 +8,7 @@ extension NextTests {
         let app = XCUIApplication()
         app.launchArguments = ["-demo2"]
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any)["item.d1@1"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["item.d1"].waitForExistence(timeout: 10))
         return app
     }
 
@@ -16,15 +16,18 @@ extension NextTests {
     func testTwoHostsShareOneInboxWithTheirMarks() throws {
         let app = launchTwoHosts()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["item.d1"].exists, "Demo's item keeps its id")
+        XCTAssertTrue(waitFor(any["item.d1"], labelContaining: "Demo"), "Demo's item keeps its id and gets its mark")
+        // Neither host's items have a place on this device yet: Demo's come first.
+        scrollInbox(to: any["item.d1@1"], in: app)
         XCTAssertTrue(waitFor(any["item.d1@1"], labelContaining: "Studio"), "Studio's item carries its mark")
-        XCTAssertTrue(waitFor(any["item.d1"], labelContaining: "Demo"))
     }
 
     @MainActor
     func testStartTaskFromAnItemPicksItsHost() throws {
         let app = launchTwoHosts()
-        app.descendants(matching: .any)["item.d2@1"].tap()
+        let item = app.descendants(matching: .any)["item.d2@1"]
+        scrollInbox(to: item, in: app)
+        item.tap()
         let make = app.buttons["detail.maketask"]
         let start = app.buttons["detail.starttask"]
         XCTAssertTrue(make.waitForExistence(timeout: 5) || start.exists)

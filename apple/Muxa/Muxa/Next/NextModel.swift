@@ -53,6 +53,9 @@ final class NextModel {
     @ObservationIgnored var channelHandles = Handles()
     /// The channel each shown terminal is attached on, for Chat's input; by qualified id.
     @ObservationIgnored var channelOf: [String: UInt32] = [:]
+    /// Try the Demo runs: it replaces the saved hosts until Disconnect, so a
+    /// host left on does not join it.
+    @ObservationIgnored private var demoRuns = false
 
     static let clientName = "muxa-ios \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")"
     static let inboxOrderKey = "next.inboxOrder"
@@ -71,6 +74,7 @@ final class NextModel {
 
     /// Connects every host the user turned on: at launch, and in the foreground.
     func connectAll() async {
+        guard !demoRuns else { return }
         var keys = hosts.connected.map { HostRef.saved($0.id) }
         #if os(macOS)
         if prefersLocal, serverIsLocal { keys.insert(.local, at: 0) }
@@ -93,6 +97,8 @@ final class NextModel {
     /// Try the Demo: the in-app server, no host. `hosts: 2` adds a second
     /// demo host (the UI tests' `-demo2`).
     func startDemo(hosts count: Int = 1) async {
+        demoRuns = true
+        for key in connections.keys where !key.isDemo { await disconnect(key, keepsSwitch: true) }
         await withTaskGroup(of: Void.self) { group in
             for n in 1...max(1, count) {
                 let c = connection(.demo(n))
@@ -118,17 +124,20 @@ final class NextModel {
     /// Turns every host off: the app shows the hosts again.
     func disconnect() async {
         for key in Array(connections.keys) { await disconnect(key) }
+        demoRuns = false
     }
 
-    /// Turns one host off: its rows go, and the foreground does not connect it.
-    func disconnect(_ key: HostRef) async {
+    /// Turns one host off: its rows go, and the foreground does not connect
+    /// it. `keepsSwitch` only closes it, for the demo.
+    func disconnect(_ key: HostRef, keepsSwitch: Bool = false) async {
         guard let c = connections.removeValue(forKey: key) else { return }
         await c.close()
         switch key {
-        case .saved(let id): hosts.setConnects(id, false)
-        case .local: UserDefaults.standard.set(false, forKey: Self.localKey)
-        case .demo: break
+        case .saved(let id) where !keepsSwitch: hosts.setConnects(id, false)
+        case .local where !keepsSwitch: UserDefaults.standard.set(false, forKey: Self.localKey)
+        default: break
         }
+        if key.isDemo, !connections.keys.contains(where: \.isDemo) { demoRuns = false }
         chatHandles.drop(key)
         readerHandles.drop(key)
         channelHandles.drop(key)
