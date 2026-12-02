@@ -54,7 +54,7 @@ A new user cannot set up either pattern without reading the source (checked 2026
    3. It runs `muxa-bridge daemon install`.
    4. It runs `muxa-bridge doctor`.
 
-   A Homebrew tap installs the same binaries. `make install` stays for developers.
+   A Homebrew tap installs the same binaries. Its formula comes with each release, and its caveats give the pinned `hc` line, `daemon install` and `doctor`. `make install` stays for developers.
 4. **herdr-core is pinned.**
    - One constant names the tested version.
    - Another version is a warning in the host check, not a refusal.
@@ -143,7 +143,7 @@ The first-run screens are mocked outside the repo, like the other design mocks: 
 - A user with a Mac sets it up from the app alone. A user with a headless host runs one line in a terminal, or taps "Install for me" on the phone.
 - The project has binaries to release, sign and host. Every release tag builds four host targets and a notarized Mac app.
 - The Mac app holds an `hc` binary from another project. Its license (Apache-2.0) and its version go into the app's notices.
-- An `hc` that the Herdr app installed may be a different version. Whether `hc connect` of one version attaches to a herdr-core server of another is not known. It is probed in `scripts/repro/herdr-core-api.sh` and recorded in `docs/findings/session-backends.md` before K2.
+- An `hc` that the Herdr app installed may be a different version. Whether `hc connect` of one version attaches to a herdr-core server of another is not known. A probe can run under its own `HC_SESSION`, beside the user's core (`docs/findings/session-backends.md`). Until it runs, another version is a warning and `install.sh` keeps the `hc` it finds.
 - "Install for me" runs a fixed script from muxa's own release. The client never sends a command of its own (invariant 3).
 - `welcome` with `backend` null is a wire change. It needs `protocol/PROTOCOL-v2.md`, the Rust, Swift and Kotlin types, and both demo servers.
 

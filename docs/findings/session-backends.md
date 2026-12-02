@@ -31,7 +31,16 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 
 Not checked: programs surviving `hc server restart` (the docs say "programs keep running"), what survives a reboot, two viewers changing the size in turn, and whether Codex sends OSC 7501 by itself.
 
-The script needs a running herdr-core and uses the user's own: herdr-core has no option for an isolated server that the script could start. It adds two labelled terminals and removes them. Run it by hand with `MUXA_REPRO_HERDR=1`; CI skips it.
+The script uses the user's own herdr-core. It adds two labelled terminals and removes them. Run it by hand with `MUXA_REPRO_HERDR=1`; CI skips it.
+
+### Sessions and versions
+
+| Fact | Source |
+|---|---|
+| `HC_SESSION=<name>` (or `hc connect --session <name>`) reaches a separate core with its own state folder, `~/.local/state/herdr-core/<name>/`. Any `hc` command for a session that has no core starts one, even `hc server status`. `HC_SESSION=<name> hc server stop` stops only that core. The `default` session's core and its terminals are not touched. | Seen on the developer's host (0.1.21, 2026-12-02) |
+| Each release has `releases.herdr.dev/core/<version>/manifest.json` with a `generation` number and a URL and sha256 for each target; `core/latest.json` names the latest (0.1.23, generation 1, on 2026-12-02). `hc update` refuses a release of another generation without `--force`. On macOS the build is a signed `Herdr Core.app`. | herdr's `install.sh`, `hc update --help` |
+
+Not checked: whether `hc connect` of one version attaches to a core of another version in the same generation. A probe needs a second version's build, run under its own `HC_SESSION`. It was not run (2026-12-02). Until it is, the host check reports another version as a warning, and `install.sh` keeps an `hc` it finds.
 
 ## Rex
 

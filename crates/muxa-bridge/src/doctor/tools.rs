@@ -14,8 +14,6 @@ use super::{fail, ok, warn};
 
 /// How long `hc connect` may take to say hello.
 const HC_WAIT: Duration = Duration::from_secs(5);
-/// herdr-core's own installer (Apache-2.0).
-const HC_INSTALL: &str = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh";
 const CLAUDE_INSTALL: &str = "curl -fsSL https://claude.ai/install.sh | bash";
 const CODEX_INSTALL: &str = "npm install -g @openai/codex";
 /// Where Claude Code keeps its login on macOS.
@@ -37,6 +35,14 @@ fn is_executable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+/// herdr-core's own installer (Apache-2.0), at the version muxa was tested with.
+fn hc_install() -> String {
+    format!(
+        "curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION={} sh",
+        muxa_herdr::TESTED_VERSION
+    )
+}
+
 /// `hc connect`'s hello: found, the protocol generation and features, and
 /// the version against [`muxa_herdr::TESTED_VERSION`].
 pub async fn hc(program: &str) -> Check {
@@ -54,7 +60,7 @@ pub async fn hc(program: &str) -> Check {
         Ok(Err(muxa_herdr::Error::Spawn { .. })) => {
             return fail(id, "The terminal engine is not installed")
                 .detail("muxa runs every agent in herdr-core (`hc`).")
-                .fix("Install herdr-core, then restart muxa.", Some(HC_INSTALL))
+                .fix("Install herdr-core, then restart muxa.", Some(hc_install()))
                 .build();
         }
         Ok(Err(e)) => {
@@ -62,7 +68,7 @@ pub async fn hc(program: &str) -> Check {
                 .detail(e.to_string())
                 .fix(
                     "Install the herdr-core version muxa was tested with.",
-                    Some(HC_INSTALL),
+                    Some(hc_install()),
                 )
                 .build();
         }
@@ -246,12 +252,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_missing_hc_names_the_installer() {
+    async fn a_missing_hc_names_the_installer_at_the_tested_version() {
         let check = hc("/nonexistent/muxa-test-hc").await;
         assert_eq!(check.state, CheckState::Fail);
         assert_eq!(
             check.fix.and_then(|f| f.command).as_deref(),
-            Some(HC_INSTALL)
+            Some(
+                format!(
+                    "curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION={} sh",
+                    muxa_herdr::TESTED_VERSION
+                )
+                .as_str()
+            )
         );
     }
 

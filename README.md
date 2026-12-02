@@ -32,11 +32,11 @@ flowchart LR
 
 ## Setup
 
-1. On the host, install the bridge and the terminal client into `~/.local/bin` (`PREFIX=...` picks another root), then the daemon:
+1. On the host (macOS or Linux), install muxa and the herdr-core version it was tested with into `~/.local/bin`. The script also starts the daemon at every login and checks the host:
    ```sh
-   make install
-   muxa-bridge daemon install
+   curl -fsSL https://github.com/xdgetech/muxa/releases/latest/download/install.sh | sh
    ```
+   Run `muxa-bridge doctor` again at any time; each problem it finds comes with its fix. From a clone of this repo instead: `make install` (`PREFIX=...` picks another root), then `muxa-bridge daemon install`.
 2. Describe your workspaces: in an app's **Settings** once you are connected (step 4), or by hand in `~/.config/muxa/workspaces.toml` (see `docs/examples/workspaces.toml`). Both edit the same file.
 3. Build an app:
    - iOS: `brew install xcodegen`, put your `DEVELOPMENT_TEAM` in `apple/Muxa/Config/Local.xcconfig`, run `make app-project`, and open `apple/Muxa/Muxa.xcodeproj`, or install on a paired device with `make install-iphone` or `make install-ipad`. Set `MUXA_IPHONE` and `MUXA_IPAD` to the devices' identifiers from `xcrun devicectl list devices`, for example in your shell profile.

@@ -1,0 +1,90 @@
+name: release
+
+# A tag `v<version>` builds the host programs (ADR 0109) and opens a draft
+# release with them, SHA256SUMS, install.sh and the Homebrew formula. A human
+# publishes the draft; `releases/latest/download/install.sh` follows it then.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: macos-aarch64
+            runner: macos-14
+            rust: aarch64-apple-darwin
+          - name: macos-x86_64
+            runner: macos-14
+            rust: x86_64-apple-darwin
+          # musl: one static binary for every Linux distribution.
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            rust: x86_64-unknown-linux-musl
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            rust: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag matches the crate version
+        run: |
+          crate="$(cargo pkgid -p muxa-bridge | sed 's/.*[#@]//')"
+          [ "v$crate" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, crate $crate"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+
+      - name: musl-tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.rust }} -p muxa-bridge -p muxa-cli
+
+      - name: Pack
+        run: |
+          out="target/${{ matrix.rust }}/release"
+          tar -czf "muxa-${{ matrix.name }}.tar.gz" -C "$out" muxa-bridge muxa-cli
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muxa-${{ matrix.name }}
+          path: muxa-${{ matrix.name }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums, installer and formula
+        run: |
+          cp scripts/install.sh dist/install.sh
+          (cd dist && sha256sum muxa-*.tar.gz install.sh >SHA256SUMS)
+          scripts/brew-formula.sh "${GITHUB_REF_NAME#v}" dist/SHA256SUMS >dist/muxa.rb
+          cat dist/SHA256SUMS
+
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "muxa ${GITHUB_REF_NAME#v}" \
+            --notes "Install on a host: \`curl -fsSL https://github.com/${{ github.repository }}/releases/latest/download/install.sh | sh\`" \
+            dist/*
