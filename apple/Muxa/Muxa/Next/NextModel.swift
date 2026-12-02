@@ -94,17 +94,26 @@ final class NextModel {
         await connection(.saved(id)).open()
     }
 
-    /// Try the Demo: the in-app server, no host. `hosts: 2` adds a second
-    /// demo host (the UI tests' `-demo2`).
-    func startDemo(hosts count: Int = 1) async {
+    /// Try the Demo: the in-app server, no host. The UI tests add demo hosts
+    /// by their numbers (`demoHosts`).
+    func startDemo(hosts: [Int] = [1]) async {
         demoRuns = true
         for key in connections.keys where !key.isDemo { await disconnect(key, keepsSwitch: true) }
         await withTaskGroup(of: Void.self) { group in
-            for n in 1...max(1, count) {
+            for n in hosts {
                 let c = connection(.demo(n))
                 group.addTask { await c.open() }
             }
         }
+    }
+
+    /// The demo hosts the launch arguments ask for, nil for none: `-demo`,
+    /// `-demo2` adds Studio, `-demo-twice` reaches Demo's host a second way.
+    static func demoHosts(_ args: [String]) -> [Int]? {
+        if args.contains("-demo-twice") { return [1, 3] }
+        if args.contains("-demo2") { return [1, 2] }
+        if args.contains("-demo") { return [1] }
+        return nil
     }
 
     #if os(macOS)
@@ -173,9 +182,11 @@ final class NextModel {
             self.trustHost = id
             self.untrustedKey = presented
         }
+        // A connection holds its host from `welcome` on, not only once it is
+        // connected: hosts open in parallel, and both would pass otherwise.
         c.isNew = { [weak self] me in
             guard let self, let id = me.info?.id else { return true }
-            return !self.connections.values.contains { $0 !== me && $0.isConnected && $0.info?.id == id }
+            return !self.connections.values.contains { $0 !== me && !$0.duplicate && $0.info?.id == id }
         }
         c.failed = { [weak self] message in self?.requestError = message }
         if ordinals[key] == nil { ordinals[key] = ordinals.count }
@@ -196,7 +207,7 @@ final class NextModel {
             throw V2Error.lost("no server on this device")
             #endif
         case .demo(let n):
-            return DemoChannel(content: n == 1 ? .standard : .second)
+            return DemoChannel(content: n == 2 ? .second : .standard)
         }
     }
 

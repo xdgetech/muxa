@@ -96,11 +96,13 @@ class HostConnections(
 
     /**
      * Try the Demo: the in-app server as one host, or as two with [second], in place of the hosts; their
-     * flags stay. Each start begins afresh.
+     * flags stay. [twice] reaches the first demo host a second way, for the UI tests. Each start begins afresh.
      */
-    fun startDemo(second: Boolean = false) {
+    fun startDemo(second: Boolean = false, twice: Boolean = false) {
         list.forEach(::remove)
-        val demos = listOf(DEMO to DemoContent.STANDARD) + if (second) listOf(DEMO_SECOND to DemoContent.SECOND) else emptyList()
+        val demos = listOf(DEMO to DemoContent.STANDARD) +
+            (if (second) listOf(DEMO_SECOND to DemoContent.SECOND) else emptyList()) +
+            (if (twice) listOf(DEMO_TWICE to DemoContent.STANDARD) else emptyList())
         for ((key, content) in demos) {
             val c = ensure(key, content)
             scope.launch { c.connect() }
@@ -202,6 +204,7 @@ class HostConnections(
         /** The demo hosts' keys: they have no saved host. */
         const val DEMO = "demo"
         const val DEMO_SECOND = "demo2"
+        const val DEMO_TWICE = "demo-twice"
         private val json = Json { ignoreUnknownKeys = true }
     }
 }

@@ -22,6 +22,19 @@ extension NextTests {
         XCTAssertTrue(waitFor(any["item.d1@1"], labelContaining: "Studio"), "Studio's item carries its mark")
     }
 
+    /// Two ways to one host open at once: the second steps back, so each
+    /// item and Task shows once.
+    @MainActor
+    func testOneHostReachedTwiceShowsOnce() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-twice"]
+        app.launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
+        // Marks show only while two hosts are shown.
+        XCTAssertFalse(waitFor(any["item.d1"], labelContaining: "Demo"), "the second way to Demo shows nothing")
+    }
+
     @MainActor
     func testStartTaskFromAnItemPicksItsHost() throws {
         let app = launchTwoHosts()

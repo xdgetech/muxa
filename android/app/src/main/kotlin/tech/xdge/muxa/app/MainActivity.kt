@@ -36,10 +36,12 @@ class MainActivity : ComponentActivity() {
         follow(ThemeStore.current)
         windowId = app.windows.claim(savedInstanceState?.getString(KEY_WINDOW) ?: intent.getStringExtra(EXTRA_WINDOW))
         model = app.windows.model(windowId)
-        // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, or `demo2` for two hosts.
+        // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
+        // hosts, or `demo_twice` for one host reached two ways.
         val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
-        if (demo2 || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
-            app.connections.startDemo(second = demo2)
+        val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
+        if (demo2 || twice || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice)
         } else {
             // The app's start or a new window: every host with its flag (ADR 0109).
             app.connections.connectAll()
@@ -102,5 +104,6 @@ class MainActivity : ComponentActivity() {
         private const val KEY_WINDOW = "window"
         const val EXTRA_DEMO = "demo"
         const val EXTRA_DEMO2 = "demo2"
+        const val EXTRA_DEMO_TWICE = "demo_twice"
     }
 }

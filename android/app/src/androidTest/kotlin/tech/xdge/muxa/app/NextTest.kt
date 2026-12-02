@@ -40,6 +40,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,6 +82,16 @@ class NextTest {
         }
         compose.onNodeWithTag("inbox.list").performScrollToIndex(0)
         return ordinal
+    }
+
+    /** Two ways to one host open at once (`--ez demo_twice true`): the second steps back. */
+    @Test
+    fun oneHostReachedTwiceShowsOnce() {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO_TWICE, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+        compose.waitUntil(TIMEOUT) { context.connections.connection(HostConnections.DEMO_TWICE)?.sameAs != null }
+        assertFalse("one host shown: no marks", context.connections.several)
     }
 
     @Test
