@@ -18,21 +18,43 @@ data class Host(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val target: SshTarget,
+    /** The app connects it at start and in the foreground, beside the other hosts with it (ADR 0109). */
+    val connect: Boolean = false,
+    /** The short label rows show while several hosts are connected; null: [title] cut to [MARK_LENGTH]. */
+    val mark: String? = null,
 ) {
     /** The name, or the address when the user left it empty. */
     val title: String get() = name.ifEmpty { target.host }
+
+    val markText: String get() = shortMark(mark?.takeIf { it.isNotBlank() } ?: title)
+
+    companion object {
+        const val MARK_LENGTH = 8
+
+        fun shortMark(text: String): String = text.trim().take(MARK_LENGTH)
+    }
 }
 
 /**
- * The saved hosts and the last one used, as JSON in one file.
+ * The saved hosts and which of them connect, as JSON in one file.
  * Passwords are never stored; the pinned host key is public.
  */
 class HostStore(private val file: File?) {
     @Serializable
     data class Contents(
         val hosts: List<Host> = emptyList(),
+        /** Before ADR 0109: the one host connected. Loading turns it into that host's [Host.connect]. */
         val lastUsed: String? = null,
-    )
+    ) {
+        /** The hosts the app connects, in the user's order. */
+        val connected: List<Host> get() = hosts.filter { it.connect }
+
+        fun migrated(): Contents = if (lastUsed == null) {
+            this
+        } else {
+            Contents(hosts.map { if (it.id == lastUsed) it.copy(connect = true) else it })
+        }
+    }
 
     private val _contents = MutableStateFlow(Contents())
     val contents: StateFlow<Contents> = _contents.asStateFlow()
@@ -45,7 +67,9 @@ class HostStore(private val file: File?) {
     init {
         if (file != null && file.exists()) {
             try {
-                _contents.value = json.decodeFromString(file.readText())
+                val loaded = json.decodeFromString<Contents>(file.readText())
+                _contents.value = loaded.migrated()
+                if (loaded.lastUsed != null) save()
             } catch (e: IOException) {
                 _storageError.value = "Saved hosts could not be read: ${e.message}"
             } catch (e: SerializationException) {
@@ -62,12 +86,7 @@ class HostStore(private val file: File?) {
         c.copy(hosts = if (i < 0) c.hosts + host else c.hosts.toMutableList().also { it[i] = host })
     }
 
-    fun delete(id: String) = change { c ->
-        c.copy(
-            hosts = c.hosts.filter { it.id != id },
-            lastUsed = c.lastUsed.takeIf { it != id },
-        )
-    }
+    fun delete(id: String) = change { c -> c.copy(hosts = c.hosts.filter { it.id != id }) }
 
     fun move(from: Int, to: Int) = change { c ->
         val list = c.hosts.toMutableList()
@@ -75,7 +94,10 @@ class HostStore(private val file: File?) {
         c.copy(hosts = list)
     }
 
-    fun markUsed(id: String) = change { c -> c.copy(lastUsed = id) }
+    /** Sets whether the app connects [id] (ADR 0109). */
+    fun setConnect(id: String, on: Boolean) = change { c ->
+        c.copy(hosts = c.hosts.map { if (it.id == id) it.copy(connect = on) else it })
+    }
 
     private fun change(edit: (Contents) -> Contents) {
         val before = _contents.value
