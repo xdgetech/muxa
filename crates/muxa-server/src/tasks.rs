@@ -447,12 +447,22 @@ pub trait Host: Send + Sync {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum StartError {
+    #[error(transparent)]
+    Backend(#[from] muxa_backend::BackendError),
+    /// Another Workspace's agent works in the place: two Workspaces with one
+    /// repo get one worktree per branch.
+    #[error("{0}")]
+    InUse(String),
+}
+
 /// The Task's live agent terminal, or a new one. `true` when it was running.
 pub(crate) async fn start<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     prepared: Prepared,
-) -> Result<(TerminalInfo, bool), muxa_backend::BackendError> {
+) -> Result<(TerminalInfo, bool), StartError> {
     let labels = labels(&prepared);
     let running = backend
         .list()
@@ -460,7 +470,17 @@ pub(crate) async fn start<B: SessionBackend, H: Host>(
         .into_iter()
         .find(|t| t.live && identity(&labels).all(|(k, v)| t.labels.get(k) == Some(v)));
     if let Some(t) = running {
+        if !same_workspace(&t.labels, &labels) {
+            return Err(StartError::InUse(in_use(&prepared, &t.labels)));
+        }
         return Ok((t, true));
+    }
+    let paused = host.paused().await.into_iter().find(|p| {
+        p.terminal.labels.get(DIR) == labels.get(DIR)
+            && !same_workspace(&p.terminal.labels, &labels)
+    });
+    if let Some(p) = paused {
+        return Err(StartError::InUse(in_use(&prepared, &p.terminal.labels)));
     }
     let launch = Launch {
         argv: prepared.argv.clone(),
@@ -516,6 +536,26 @@ fn labels(p: &Prepared) -> Labels {
         labels.insert(MCP.to_owned(), names);
     }
     labels
+}
+
+/// Two Tasks' labels name one Workspace. A label missing on either side,
+/// as on a record from before Workspaces were labelled, matches any.
+pub(crate) fn same_workspace(a: &Labels, b: &Labels) -> bool {
+    match (a.get(WORKSPACE), b.get(WORKSPACE)) {
+        (Some(x), Some(y)) => x == y,
+        _ => true,
+    }
+}
+
+fn in_use(p: &Prepared, other: &Labels) -> String {
+    let place = match &p.branch {
+        Some(b) => format!("The branch {b}"),
+        None => format!("The folder {}", p.dir.display()),
+    };
+    let ws = other.get(WORKSPACE).map(String::as_str).unwrap_or_default();
+    format!(
+        "{place} is in use by a Task in the Workspace {ws}. Pick another branch, or open that Task."
+    )
 }
 
 /// The identifying labels only: a running agent matches on these.

@@ -5,13 +5,13 @@
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use muxa_backend::{BackendError, SessionBackend, Size, TerminalId, TerminalInfo};
+use muxa_backend::{BackendError, Labels, SessionBackend, Size, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
 use muxa_protocol::v2::{ErrorCode, LoopSpec, Paused, WorktreeMode};
 use tokio::sync::watch;
 
 use crate::on_purpose::EndedOnPurpose;
-use crate::session::{code_of, task_code, to_wire};
+use crate::session::{code_of, start_code, task_code, to_wire};
 use crate::shells;
 use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_left, stop_loop};
 use crate::task_items::is_agent;
@@ -160,7 +160,7 @@ pub(crate) async fn resume<B: SessionBackend, H: Host>(
         .ok_or_else(|| (ErrorCode::NotFound, format!("{id} is not a paused Task")))?;
     let record = info_of(&paused);
     let running = match record.labels.get(DIR) {
-        Some(dir) => live_agent_in(backend, dir).await,
+        Some(dir) => live_agent_in(backend, dir, &record.labels).await,
         None => None,
     };
     let (started, existing) = match running {
@@ -172,7 +172,7 @@ pub(crate) async fn resume<B: SessionBackend, H: Host>(
                 .map_err(|e| (task_code(&e), e.to_string()))?;
             tasks::start(backend, host, prepared)
                 .await
-                .map_err(|e| (code_of(&e), e.to_string()))?
+                .map_err(|e| (start_code(&e), e.to_string()))?
         }
     };
     tracing::info!(paused = id, terminal = %started.id, existing, "task resumed");
@@ -268,7 +268,8 @@ pub(crate) async fn end_pauses<H: Host>(host: &H, inbox: &Inbox, started: &Termi
     };
     let new = started.id.as_str();
     for paused in host.paused().await {
-        if paused.terminal.labels.get(DIR) != Some(dir) {
+        let labels = &paused.terminal.labels;
+        if labels.get(DIR) != Some(dir) || !tasks::same_workspace(labels, &started.labels) {
             continue;
         }
         let old = paused.terminal.id.as_str();
@@ -310,11 +311,20 @@ async fn active_loop<H: Host>(host: &H, terminal: &str) -> Option<LoopSpec> {
         })
 }
 
-async fn live_agent_in<B: SessionBackend>(backend: &B, dir: &str) -> Option<TerminalInfo> {
+/// A live agent of the record's Workspace in `dir`. Another Workspace's agent
+/// there does not take the Task over; the start refuses it instead.
+async fn live_agent_in<B: SessionBackend>(
+    backend: &B,
+    dir: &str,
+    record: &Labels,
+) -> Option<TerminalInfo> {
     match backend.list().await {
-        Ok(all) => all
-            .into_iter()
-            .find(|t| t.live && is_agent(t) && t.labels.get(DIR).map(String::as_str) == Some(dir)),
+        Ok(all) => all.into_iter().find(|t| {
+            t.live
+                && is_agent(t)
+                && t.labels.get(DIR).map(String::as_str) == Some(dir)
+                && tasks::same_workspace(&t.labels, record)
+        }),
         Err(e) => {
             tracing::warn!(error = %e, "terminals not listed before a resume");
             None

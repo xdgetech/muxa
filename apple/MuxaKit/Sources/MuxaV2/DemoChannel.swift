@@ -840,6 +840,7 @@ actor DemoServer {
     /// named after the title. A `loop` arms the new agent's Task Loop, as the server does.
     private func startTask(_ id: UInt64, _ m: [String: Any]) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
+        func conflict(_ message: String) { send(["type": "error", "id": id, "code": "conflict", "message": message]) }
         let title = (m["title"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return refuse("a Task needs a title") }
         let name = m["workspace"] as? String ?? ""
@@ -861,8 +862,17 @@ actor DemoServer {
         let branch = firstBranch?["branch"] as? String
         let repo = firstBranch?["repo"] as? String ?? checkout
         let dir = existing ?? branch.map { "\(repo ?? "/demo")-\($0)" } ?? "/demo/tasks/\(title)"
+        // As the server: another Workspace's Task in the place is refused, not handed over.
         if let running = content.terminals.first(where: { $0.live && $0.isTaskAgent && $0.taskDir == dir }) {
+            if let other = running.labels["muxa.workspace"], other != workspace.name {
+                return conflict(inUse(branch: branch, dir: dir, workspace: other))
+            }
             return reply(id, ["terminal": json(running), "existing": true])
+        }
+        if let other = paused.first(where: { $0.terminal.taskDir == dir })?.terminal.labels["muxa.workspace"],
+           other != workspace.name
+        {
+            return conflict(inUse(branch: branch, dir: dir, workspace: other))
         }
         var labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": dir, "muxa.workspace": workspace.name,
                       "muxa.title": title]
@@ -894,6 +904,11 @@ actor DemoServer {
         if watching { send(["type": "changed", "terminal": json(t)]) }
         // An agent in a paused Task's working place ends the pause (ADR 0104).
         if let record = paused.first(where: { $0.terminal.taskDir == dir }) { endPause(record.id, movingTo: t.id) }
+    }
+
+    private func inUse(branch: String?, dir: String, workspace: String) -> String {
+        let place = branch.map { "The branch \($0)" } ?? "The folder \(dir)"
+        return "\(place) is in use by a Task in the Workspace \(workspace). Pick another branch, or open that Task."
     }
 
     /// `ws` with its live Task agents under every connection and MCP server,

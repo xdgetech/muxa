@@ -177,6 +177,18 @@ class DemoTest {
     }
 
     @Test
+    fun aBranchAnotherWorkspacesTaskUsesIsRefused() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val fix = listOf(PlaceSpec.Branch("/demo/app", "fix-2"))
+            c.startTask("app", "Fix", places = fix)
+            val refused = runCatching { c.startTask("Personal", "Fix", places = fix) }.exceptionOrNull()
+            assertEquals("conflict", (refused as? V2Error.Refused)?.code)
+            c.close()
+        }
+    }
+
+    @Test
     fun aV1ItemResumesInItsPlaceOnce() = runBlocking {
         withTimeout(10_000) {
             val c = open()

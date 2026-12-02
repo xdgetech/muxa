@@ -1027,6 +1027,68 @@ async fn migrate_v1_adds_each_adoptable_task_once() {
     assert_eq!(again["added"], 0);
 }
 
+/// Two Workspaces with one repo get one worktree per branch: the second
+/// start is refused, not handed the first Workspace's agent.
+#[tokio::test]
+async fn a_branch_another_workspaces_task_works_on_is_refused() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let start = |id: u64, ws: &str| {
+        json!({"type": "start-task", "id": id, "workspace": ws, "title": "Fix",
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": "fix"}]})
+    };
+    let first = request(&mut client, start(1, "a")).await;
+    assert_eq!(first["existing"], false, "{first}");
+    let other = request(&mut client, start(2, "b")).await;
+    assert_eq!(other["code"], "conflict", "{other}");
+    assert!(
+        other["message"].as_str().unwrap().contains("Workspace a"),
+        "{other}"
+    );
+    assert_eq!(backend.launches().len(), 1);
+    let same = request(&mut client, start(3, "a")).await;
+    assert_eq!(
+        (same["existing"].clone(), same["terminal"]["id"].clone()),
+        (json!(true), first["terminal"]["id"].clone())
+    );
+}
+
+#[tokio::test]
+async fn another_workspaces_start_keeps_a_paused_task_in_the_place() {
+    let backend = FakeBackend::new();
+    let inbox = Arc::new(Inbox::memory());
+    let sessions = Arc::new(Sessions::new());
+    let mut client = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    client.welcome().await;
+    let first = request(
+        &mut client,
+        json!({"type": "start-task", "id": 1, "workspace": "a", "title": "fix",
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": "fix"}]}),
+    )
+    .await;
+    let agent = first["terminal"]["id"].as_str().unwrap().to_owned();
+    request(
+        &mut client,
+        json!({"type": "pause-task", "id": 2, "terminal": agent}),
+    )
+    .await;
+
+    let other = request(
+        &mut client,
+        json!({"type": "start-task", "id": 3, "workspace": "b", "title": "fix",
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": "fix"}]}),
+    )
+    .await;
+    assert_eq!(other["code"], "conflict", "{other}");
+    let listed = request(&mut client, json!({"type": "paused-tasks", "id": 4})).await;
+    assert_eq!(
+        listed["paused"][0]["terminal"]["id"],
+        json!(agent),
+        "{listed}"
+    );
+}
+
 #[tokio::test]
 async fn resume_finds_muxas_agent_in_the_place_before_the_host_refuses_it() {
     let backend = FakeBackend::new();

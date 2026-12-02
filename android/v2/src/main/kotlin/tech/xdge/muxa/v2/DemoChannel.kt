@@ -380,8 +380,14 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val adopted = specs.firstOrNull { it.str("kind") == "existing" }?.str("path")
             ?: checkout?.let { "${workspace?.root ?: "/demo"}/$it" }
         val dir = adopted ?: if (branch != null) "${repo ?: "/demo"}-$branch" else "/demo/tasks/$title"
+        // As the server: another Workspace's Task in the place is refused, not handed over.
         terminals.firstOrNull { it.live && it.isTaskAgent && it.taskDir == dir }?.let {
+            val other = it.labels["muxa.workspace"]
+            if (other != null && other != wsName) return send(error(id, "conflict", inUse(branch, dir, other)))
             return reply(id, "terminal" to enc(it), "existing" to JsonPrimitive(true))
+        }
+        paused.firstOrNull { it.terminal.taskDir == dir }?.terminal?.labels?.get("muxa.workspace")?.let { other ->
+            if (other != wsName) return send(error(id, "conflict", inUse(branch, dir, other)))
         }
         val labels = buildMap {
             put("muxa.kind", "task"); put("muxa.role", "agent"); put("muxa.dir", dir); put("muxa.workspace", wsName)
@@ -405,6 +411,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         // An agent in a paused Task's place ends the pause (ADR 0104).
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
+    }
+
+    private fun inUse(branch: String?, dir: String, workspace: String): String {
+        val place = if (branch != null) "The branch $branch" else "The folder $dir"
+        return "$place is in use by a Task in the Workspace $workspace. Pick another branch, or open that Task."
     }
 
     /** [ws] with its live Task agents under every connection and MCP server, as the server answers (ADR 0075). */

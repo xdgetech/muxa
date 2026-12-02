@@ -143,6 +143,19 @@ struct DemoTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aBranchAnotherWorkspacesTaskUsesIsRefused() async throws {
+        let c = try await open()
+        let fix = [PlaceSpec.branch(repo: "/demo/app", branch: "fix-2")]
+        _ = try await c.startTask(workspace: "app", title: "Fix", places: fix)
+        await #expect(throws: V2Error.refused(
+            code: "conflict",
+            message: "The branch fix-2 is in use by a Task in the Workspace app. Pick another branch, or open that Task."))
+        {
+            try await c.startTask(workspace: "Personal", title: "Fix", places: fix)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func aMigratedTaskResumesInItsPlace() async throws {
         let c = try await open()
         let item = try #require(try await c.inbox().items.first { $0.place != nil })
