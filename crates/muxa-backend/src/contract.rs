@@ -55,8 +55,13 @@ pub async fn check<B: SessionBackend>(
         ));
     }
     let id = info.id.clone();
-    // A taken name still runs, under a name of its own.
-    let twin = backend.run(&launch).await;
+    // A taken name still runs, under a name of its own. The twin has a label
+    // of its own, so the scenario's subscription sees only `id`'s changes.
+    let twin_launch = Launch {
+        labels: [("muxa.contract".to_owned(), format!("{tag}-twin"))].into(),
+        ..launch.clone()
+    };
+    let twin = backend.run(&twin_launch).await;
     if let Ok(t) = &twin {
         let _ = backend.kill(&t.id).await;
         let _ = backend.remove(&t.id).await;
