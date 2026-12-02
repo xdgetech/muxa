@@ -97,7 +97,7 @@ fun HostDiskSection(model: NextModel) {
             }, Modifier.testTag("host.scan"), enabled = !scanning)
             if (scanning) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         }
-        rows?.let { DiskRows(diskUse(it, model.terminals)) }
+        rows?.let { DiskRows(diskUse(it, model.scopeRawTerminals)) }
     }
     failure?.let { SettingsWarning(it, "host.scan.error") }
     SettingsNote("Remove leftovers with muxa-cli disk clean.")

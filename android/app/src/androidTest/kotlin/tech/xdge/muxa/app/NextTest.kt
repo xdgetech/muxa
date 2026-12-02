@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.hasText
@@ -42,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import tech.xdge.muxa.app.next.HostConnections
 
 /** The app against its in-app v2 demo server (`--ez demo true`), as the iOS `NextTests`. */
 @OptIn(ExperimentalTestApi::class)
@@ -60,6 +62,56 @@ class NextTest {
         val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO, true))
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+    }
+
+    /** Both demo hosts (`--ez demo2 true`); the second host's ordinal, which qualifies its ids. */
+    private fun launchTwoHosts(): Int {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO2, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+        var ordinal = -1
+        scenario?.onActivity { ordinal = context.connections.connection(HostConnections.DEMO_SECOND)?.ordinal ?: -1 }
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1@$ordinal"), TIMEOUT)
+        return ordinal
+    }
+
+    @Test
+    fun needsYouTakesBothHostsWithTheirMarks() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("mode.focus").performClick()
+        // Both hosts' t2 wait on the user; the ids collide, the rows do not.
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2@$studio"), TIMEOUT)
+        compose.onNode(hasTestTag("terminal.t2.host"), useUnmergedTree = true).assert(hasText("Demo"))
+        compose.onNode(hasTestTag("terminal.t2@$studio.host"), useUnmergedTree = true).assert(hasText("Studio"))
+    }
+
+    @Test
+    fun twoHostsWorkspacesOfOneNameAreTwoGroups() {
+        launchTwoHosts()
+        compose.onNodeWithTag("mode.focus").performClick()
+        // A tablet keeps its state groups (ADR 0109 §7): only the phone groups by Workspace.
+        if (compose.onAllNodesWithTag("home.settings").fetchSemanticsNodes().isEmpty()) return
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspace.group.app.Demo"), TIMEOUT)
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.app.Studio"))
+        compose.onNodeWithTag("workspace.group.app.Studio").assertExists()
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.site.Studio"))
+    }
+
+    @Test
+    fun startTaskOffersTheHostOfItsItemAndThatHostsWorkspaces() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("inbox.list").performScrollToNode(hasTestTag("item.d2@$studio"))
+        compose.onNodeWithTag("item.d2@$studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.starttask"), TIMEOUT)
+        compose.onNodeWithTag("detail.starttask").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.host") and hasText("Host: Studio"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.workspace") and hasText("Workspace: site"), TIMEOUT)
+        compose.onNodeWithTag("task.host").performClick()
+        compose.onNodeWithTag("task.host.Demo").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.host") and hasText("Host: Demo"), TIMEOUT)
+        // The demo host has no site: its first Workspace.
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.workspace") and hasText("Workspace: app"), TIMEOUT)
     }
 
     @Test

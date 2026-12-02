@@ -27,6 +27,19 @@ data class TerminalGroups(val tasks: List<Terminal>, val others: List<Terminal>,
     val byWorkspace: Map<String?, List<Terminal>>
         get() = tasks.groupBy { it.workspace }.mapValues { (_, list) -> TaskOrder.newestFirst(list.filterNot(::needsYou)) }
 
+    /**
+     * As [byWorkspace], but a Workspace per host (ADR 0109 §6): two hosts' Workspaces of one name stay two
+     * groups. With several hosts the groups sort by name, then host order; with one, the host's order stays.
+     */
+    val byHostWorkspace: List<WorkspaceGroup>
+        get() {
+            val groups = tasks.groupBy { HostIds.ordinalOf(it.id) to it.workspace }.map { (k, list) ->
+                WorkspaceGroup(k.first, k.second, TaskOrder.newestFirst(list.filterNot(::needsYou)))
+            }
+            if (groups.map { it.host }.distinct().size < 2) return groups
+            return groups.sortedWith(compareBy<WorkspaceGroup, String?>(nullsLast()) { it.workspace }.thenBy { it.host })
+        }
+
     companion object {
         fun of(terminals: List<Terminal>, paused: List<Paused> = emptyList()): TerminalGroups {
             // A Task's shells are listed with their Task, never on their own; a Bot's talks, runs
@@ -39,11 +52,16 @@ data class TerminalGroups(val tasks: List<Terminal>, val others: List<Terminal>,
     }
 }
 
+/** One Workspace's Tasks on one host; [host] is the host's ordinal ([HostIds]). */
+data class WorkspaceGroup(val host: Int, val workspace: String?, val tasks: List<Terminal>)
+
 /** The live shells of the Task whose agent is [agent] (ADR 0079), in the server's order. */
 fun List<Terminal>.shellsOf(agent: Terminal): List<Terminal> {
     val dir = agent.taskDir ?: return emptyList()
     if (!agent.isTaskAgent) return emptyList()
-    return filter { it.live && it.isTaskShell && it.taskDir == dir }
+    // Two hosts can have the same folder: a shell is the agent's only on its host.
+    val host = HostIds.ordinalOf(agent.id)
+    return filter { it.live && it.isTaskShell && it.taskDir == dir && HostIds.ordinalOf(it.id) == host }
 }
 
 /**

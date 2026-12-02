@@ -138,7 +138,7 @@ fun ItemActions(
     val terminal = item.terminal?.let { id -> model.terminals.firstOrNull { it.id == id } }
     var more by remember { mutableStateOf(false) }
     val workspace = item.workspace
-    val bots by produceState(emptyList<String>(), workspace) { value = workspace?.let { model.botNames(it) }.orEmpty() }
+    val bots by produceState(emptyList<String>(), item.id, workspace) { value = workspace?.let { model.botNames(item.id, it) }.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PrimaryButton(item.kind.mainAction, { actions.main(item, onDone) }, Modifier.testTag("detail.main"), enabled = !actions.busy)
@@ -148,10 +148,13 @@ fun ItemActions(
             if (item.place != null) {
                 SecondaryButton("Resume Task", { actions.resume(item, openTerminal, onDone) }, Modifier.testTag("detail.resume"), enabled = !actions.busy)
             } else if (item.kind in TASK_KINDS) {
-                SecondaryButton("Start Task", { newTask(TaskSeed.startTask(item)) }, Modifier.testTag("detail.starttask"))
+                SecondaryButton("Start Task", { newTask(TaskSeed.startTask(item).copy(host = model.hostOf(item.id)?.key)) }, Modifier.testTag("detail.starttask"))
             }
             if (item.kind == ItemKind.READ) {
-                SecondaryButton("Make it a Task", { newTask(TaskSeed(item.title, item.workspace, item.note.orEmpty())) }, Modifier.testTag("detail.maketask"))
+                SecondaryButton(
+                    "Make it a Task", { newTask(TaskSeed(item.title, item.workspace, item.note.orEmpty(), model.hostOf(item.id)?.key)) },
+                    Modifier.testTag("detail.maketask"),
+                )
             }
             if (terminal != null) {
                 SecondaryButton("Open in Focus", { openTerminal(terminal) }, Modifier.testTag("detail.open"))

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -100,7 +101,12 @@ fun Terminal.path(): String = listOfNotNull(workspace, place, status?.app).joinT
 fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (String) -> Unit, newTask: (TaskSeed) -> Unit) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
     val parts = groups.parts(rememberNow(model))
-    val byWorkspace = groups.byWorkspace
+    // A host not connected keeps its rows, dimmed and read-only (ADR 0109 §8).
+    fun row(t: Terminal, detail: String?, tag: String = ROW_TAG): @Composable () -> Unit = {
+        val live = model.isLive(t.id)
+        val menu = if (live) model.rowMenu(t, groups) {} else null
+        WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), menu, detail, tag, model.markOf(t.id), live) { if (live) select(t.id) }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -111,18 +117,28 @@ fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (
         for ((title, list, tag) in top.filter { it.second.isNotEmpty() }) {
             item(key = "top-$title") {
                 Card(title, "${list.size}") {
-                    for (t in list) {
-                        WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), model.rowMenu(t, groups) {}, t.wherePlace, tag) { select(t.id) }
-                    }
+                    for (t in list) row(t, t.wherePlace, tag)()
                 }
             }
         }
-        items(byWorkspace.keys.toList(), key = { "ws-$it" }) { ws ->
-            val tasks = byWorkspace.getValue(ws)
-            Card(ws ?: "Tasks", "${tasks.size} ${if (tasks.size == 1) "Task" else "Tasks"}") {
-                for (t in tasks) WorkspaceRow(t, model.loops[t.id], groups.stateOf(t), model.rowMenu(t, groups) {}, t.place) { select(t.id) }
-                CardRow(Modifier.testTag("workspace.newtask.${ws.orEmpty()}"), { newTask(TaskSeed(workspace = ws)) }) {
-                    Text("+ New Task", color = Palette.accent, fontSize = 14.sp)
+        items(groups.byHostWorkspace, key = { "ws-${it.host}-${it.workspace}" }) { g ->
+            val ws = g.workspace
+            val host = model.connections.list.firstOrNull { it.ordinal == g.host }
+            val mark = host?.mark?.takeIf { model.several }
+            val suffix = mark?.let { ".$it" }.orEmpty()
+            val tasks = g.tasks
+            Card(ws ?: "Tasks", "${tasks.size} ${if (tasks.size == 1) "Task" else "Tasks"}", mark, Modifier.testTag("workspace.group.${ws.orEmpty()}$suffix")) {
+                for (t in tasks) row(t, t.place)()
+                if (host == null || host.isConnected) {
+                    CardRow(Modifier.testTag("workspace.newtask.${ws.orEmpty()}$suffix"), { newTask(TaskSeed(workspace = ws, host = host?.key)) }) {
+                        Text("+ New Task", color = Palette.accent, fontSize = 14.sp)
+                    }
+                } else {
+                    HorizontalDivider(color = Palette.divider)
+                    Text(
+                        offlineText(host), Modifier.padding(horizontal = 14.dp, vertical = 12.dp).testTag("workspace.offline$suffix"),
+                        fontSize = 12.5.sp, color = Palette.textTertiary,
+                    )
                 }
             }
         }
@@ -130,7 +146,12 @@ fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (
             item(key = "terminals") {
                 var open by othersOpen
                 Card(OTHERS, "${groups.others.size}", open = open, toggle = { open = !open }) {
-                    if (open) for (t in groups.others) WorkspaceRow(t, null, t.state, null, t.place) { select(t.id) }
+                    if (open) {
+                        for (t in groups.others) {
+                            val live = model.isLive(t.id)
+                            WorkspaceRow(t, null, t.state, null, t.place, mark = model.markOf(t.id), live = live) { if (live) select(t.id) }
+                        }
+                    }
                 }
             }
         }
@@ -140,11 +161,19 @@ fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (
     }
 }
 
-/** A card of rows. With [toggle], its header opens and closes it. */
+/** A card of rows. With [toggle], its header opens and closes it. [mark] is the host's, with several hosts. */
 @Composable
-private fun Card(title: String, detail: String, open: Boolean = true, toggle: (() -> Unit)? = null, rows: @Composable () -> Unit) {
+private fun Card(
+    title: String,
+    detail: String,
+    mark: String? = null,
+    modifier: Modifier = Modifier,
+    open: Boolean = true,
+    toggle: (() -> Unit)? = null,
+    rows: @Composable () -> Unit,
+) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(Palette.raised)
@@ -156,7 +185,9 @@ private fun Card(title: String, detail: String, open: Boolean = true, toggle: ((
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            mark?.let { HostMark(it) }
+            Spacer(Modifier.weight(1f))
             Text(detail, fontSize = 12.sp, color = Palette.textTertiary)
             if (toggle != null) Chevron(open)
         }
@@ -182,10 +213,12 @@ private fun WorkspaceRow(
     menu: RowMenu?,
     detail: String?,
     tag: String = ROW_TAG,
+    mark: String? = null,
+    live: Boolean = true,
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.alpha(if (live) 1f else PAUSED_ALPHA)) {
         CardRow(Modifier.testTag("$tag.${t.id}").pausedState(state), onClick, menu?.let { { menuOpen = true } }) {
             Dot(state.color)
             Column(
@@ -194,7 +227,7 @@ private fun WorkspaceRow(
             ) {
                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 t.bot?.let { TalkChip(it, Modifier.testTag("$tag.${t.id}.bot")) }
-                detail?.let { Text(it, fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                PlaceLine(detail, mark, "$tag.${t.id}.host")
                 loop?.let { LoopBadge(it) }
             }
             if (state != TaskState.UNKNOWN) {
@@ -215,6 +248,7 @@ private fun WorkspaceRow(
 fun StateList(model: NextModel, othersOpen: MutableState<Boolean>, selected: String?, select: (String) -> Unit) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
     val parts = groups.parts(rememberNow(model))
+    fun live(t: Terminal) = model.isLive(t.id)
     val byState = TaskState.entries.filter { it != TaskState.NEEDS_YOU }
         .map { s -> StateSection(s.title, s.headerColor, parts.rest.filter { groups.stateOf(it) == s }) }
     val sections = listOf(
@@ -232,8 +266,10 @@ fun StateList(model: NextModel, othersOpen: MutableState<Boolean>, selected: Str
             items(section.tasks, key = { it.id }) { t ->
                 val state = groups.stateOf(t)
                 // A Task resumed while it is shown stays shown under its new agent.
-                val menu = model.rowMenu(t, groups) { if (t.id == selected) select(it.id) }
-                StateRow(t, model.loops[t.id], state, menu, t.id == selected, section.showsState) { select(t.id) }
+                val menu = if (live(t)) model.rowMenu(t, groups) { if (t.id == selected) select(it.id) } else null
+                StateRow(t, model.loops[t.id], state, menu, t.id == selected, section.showsState, model.markOf(t.id), live(t)) {
+                    if (live(t)) select(t.id)
+                }
             }
         }
         if (groups.others.isNotEmpty()) {
@@ -246,7 +282,11 @@ fun StateList(model: NextModel, othersOpen: MutableState<Boolean>, selected: Str
                     Chevron(open)
                 }
             }
-            if (open) items(groups.others, key = { it.id }) { t -> StateRow(t, null, t.state, null, t.id == selected, false) { select(t.id) } }
+            if (open) {
+                items(groups.others, key = { it.id }) { t ->
+                    StateRow(t, null, t.state, null, t.id == selected, false, model.markOf(t.id), live(t)) { if (live(t)) select(t.id) }
+                }
+            }
         }
         if (groups.isEmpty) item { Text("No Tasks yet. Start one with +.", Modifier.padding(8.dp), color = Palette.textSecondary) }
     }
@@ -280,10 +320,12 @@ private fun StateRow(
     menu: RowMenu?,
     picked: Boolean,
     showsState: Boolean,
+    mark: String?,
+    live: Boolean,
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Box {
+    Box(Modifier.alpha(if (live) 1f else PAUSED_ALPHA)) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -299,7 +341,10 @@ private fun StateRow(
         ) {
             Dot(state.color, modifier = Modifier.padding(top = 5.dp))
             Column(Modifier.weight(1f).alpha(state.alpha), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(t.path(), fontSize = 12.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.path(), Modifier.weight(1f, fill = false), fontSize = 12.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    mark?.let { HostMark(it, Modifier.testTag("terminal.${t.id}.host")) }
+                }
                 Text(t.title, fontSize = 14.sp, lineHeight = 19.sp, color = Palette.text)
                 t.bot?.let { TalkChip(it, Modifier.testTag("terminal.${t.id}.bot")) }
                 loop?.let { LoopBadge(it) }
@@ -309,6 +354,18 @@ private fun StateRow(
             }
         }
         menu?.let { TaskRowMenu(it, menuOpen) { menuOpen = false } }
+    }
+}
+
+/** A row's place, then its host's mark with several hosts (ADR 0109 §5). */
+@Composable
+private fun PlaceLine(detail: String?, mark: String?, tag: String) {
+    if (detail == null && mark == null) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        detail?.let {
+            Text(it, Modifier.weight(1f, fill = false), fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        mark?.let { HostMark(it, Modifier.testTag(tag)) }
     }
 }
 

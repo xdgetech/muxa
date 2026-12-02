@@ -4,9 +4,9 @@ import tech.xdge.muxa.app.next.NextModel
 import java.util.UUID
 
 /**
- * One [NextModel] per app window, each with its own connection (ADR 0029).
- * Models outlive their Activity, so a fold, a resize or a recreation keeps the connection.
- * Only the main window's model outlives its window: the launcher opens it again.
+ * One [NextModel] per app window, each with its own requests and the host its Settings show. The
+ * connections are the app's, one per host, shared by every window (ADR 0109, replacing ADR 0029's
+ * connection per window). Models outlive their Activity, so a fold, a resize or a recreation keeps them.
  */
 class Windows(private val create: () -> NextModel) {
     val main: NextModel = create()
@@ -27,18 +27,12 @@ class Windows(private val create: () -> NextModel) {
         return id
     }
 
-    /**
-     * The window's Activity is gone. A window the user closed disconnects at once; the
-     * main one waits for the grace period, as the whole app does.
-     */
+    /** The window's Activity is gone. A window the user closed goes; the main one stays for the launcher. */
     fun closed(id: String, finished: Boolean): NextModel? {
         shown -= id
         if (!finished || id == MAIN) return null
         return others.remove(id)
     }
-
-    /** Every model, for the app's foreground and background. */
-    val all: List<NextModel> get() = listOf(main) + others.values
 
     companion object {
         const val MAIN = "main"

@@ -54,7 +54,7 @@ class ChromeRestart(val on: Boolean, val restart: () -> Unit)
 fun NextModel.rowMenu(t: Terminal, groups: TerminalGroups, resumed: (Terminal) -> Unit): RowMenu? {
     if (!t.isTaskAgent) return null
     val paused = t.id in groups.paused
-    val chrome = if (!paused && t.live && t.runsClaudeCode(workspaceAgents)) {
+    val chrome = if (!paused && t.live && t.runsClaudeCode(workspaceAgentsOf(t.id))) {
         ChromeRestart(t.chrome) { scope.launch { restartTask(t.id, !t.chrome)?.let(resumed) } }
     } else {
         null

@@ -43,7 +43,7 @@ import kotlin.math.roundToInt
 /** Settings' row that opens Host resources; an amber dot while the host reports a value past its limits. */
 @Composable
 fun HostRow(model: NextModel, open: () -> Unit) {
-    WatchHost(model)
+    model.scoped?.let { WatchHost(it) }
     val r = model.hostReport
     SettingsHeader("Host")
     SettingsCard {
@@ -61,12 +61,13 @@ fun HostRow(model: NextModel, open: () -> Unit) {
  */
 @Composable
 fun HostSettings(model: NextModel, open: (Terminal) -> Unit, back: () -> Unit) {
-    WatchHost(model)
+    model.scoped?.let { WatchHost(it) }
     Column(Modifier.testTag("settings.host.page")) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(back, Modifier.testTag("host.back")) { Icon(Icons.back, "Settings") }
             Text("Host resources", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         }
+        ScopePicker(model)
         val r = model.hostReport
         when {
             r != null -> Report(model, r, open)
@@ -159,7 +160,7 @@ private fun AgentWork(model: NextModel, r: HostReport, open: (Terminal) -> Unit)
         val shown = if (all) work else work.take(FIRST_TASKS)
         shown.forEachIndexed { i, g ->
             if (i > 0) CardDivider()
-            val terminal = model.terminals.firstOrNull { it.id == g.terminal && it.live }
+            val terminal = g.terminal?.let { id -> model.scopeTerminals.firstOrNull { it.id == model.scoped?.qualify(id) && it.live } }
             UsageRow(g, listOfNotNull(g.workspace, size(g.memory), cpu(g), agentState(g, r.sampledMs))) {
                 if (terminal != null) LinkButton("Open", { open(terminal) }, Modifier.testTag("host.task.${g.terminal}.open"))
             }

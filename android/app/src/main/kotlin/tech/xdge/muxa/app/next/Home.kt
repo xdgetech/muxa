@@ -166,7 +166,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
 
 @Composable
 private fun LinkBanner(model: NextModel) {
-    val link = model.link as? NextModel.Link.Reconnecting ?: return
+    val link = model.link as? HostConnection.Link.Reconnecting ?: return
     Text(
         "Reconnecting… ${link.why}",
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(6.dp),

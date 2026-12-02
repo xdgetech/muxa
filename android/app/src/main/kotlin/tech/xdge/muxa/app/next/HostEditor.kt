@@ -49,6 +49,8 @@ data class HostDraft(
     val user: String = "",
     val command: String = SshTarget.DEFAULT_COMMAND,
     val hostKey: HostKey? = null,
+    /** The host's short label on rows (ADR 0109 §5); empty: the name, cut. */
+    val mark: String = "",
 ) {
     val trimmedAddress get() = address.trim()
     val trimmedUser get() = user.trim()
@@ -60,10 +62,16 @@ data class HostDraft(
                 command.none { it == '"' || it == '\n' || it == '\r' }
         }
 
-    /** The host to save. A changed address, port or user drops the trusted key: it belonged to the old server. */
+    /**
+     * The host to save, with its Connect flag. A changed address, port or user drops the trusted key: it
+     * belonged to the old server.
+     */
     fun host(old: Host?): Host {
         val target = SshTarget(trimmedAddress, port.toIntOrNull() ?: 22, trimmedUser, command)
-        return Host(id, name.trim(), if (old != null && keepsHostKey(old)) target.copy(hostKey = hostKey) else target)
+        return Host(
+            id, name.trim(), if (old != null && keepsHostKey(old)) target.copy(hostKey = hostKey) else target,
+            connect = old?.connect ?: false, mark = Host.shortMark(mark).ifEmpty { null },
+        )
     }
 
     fun keepsHostKey(old: Host) =
@@ -74,6 +82,7 @@ data class HostDraft(
 
         fun of(h: Host) = HostDraft(
             h.id, false, h.name, h.target.host, h.target.port.toString(), h.target.user, h.target.command, h.target.hostKey,
+            h.mark.orEmpty(),
         )
     }
 }
@@ -115,6 +124,11 @@ fun HostEditor(model: NextModel, initial: HostDraft, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(draft.name, { draft = draft.copy(name = it) }, Modifier.fillMaxWidth().testTag("host-name"),
                     label = { Text("Name") }, placeholder = { Text("Mac mini") }, singleLine = true)
+                OutlinedTextField(
+                    draft.mark, { draft = draft.copy(mark = it.take(Host.MARK_LENGTH)) }, Modifier.fillMaxWidth().testTag("host-mark"),
+                    label = { Text("Mark") }, placeholder = { Text(Host.shortMark(draft.name.ifEmpty { draft.trimmedAddress })) },
+                    singleLine = true, supportingText = { Text("Shown on rows while several hosts are connected.") },
+                )
                 OutlinedTextField(draft.address, { draft = draft.copy(address = it) }, Modifier.fillMaxWidth().testTag("host-address"),
                     label = { Text("Address") }, placeholder = { Text("Hostname or IP address") }, singleLine = true,
                     keyboardOptions = plain.copy(keyboardType = KeyboardType.Uri))
@@ -158,6 +172,7 @@ fun HostEditor(model: NextModel, initial: HostDraft, onDismiss: () -> Unit) {
                 }
                 if (!draft.isNew) {
                     DestructiveButton("Delete Host", {
+                        model.disconnect(draft.id)
                         model.hosts.delete(draft.id)
                         onDismiss()
                     })

@@ -82,6 +82,8 @@ fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Un
                 LargeTitle("Workspaces") {
                     BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round = true)
                 }
+                // With several hosts, one status line each on top (ADR 0109 §9).
+                if (model.several) HostSummary(model, nav.hostResources, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), card = true)
                 Box(Modifier.weight(1f)) { WorkspaceList(model, othersOpen, pick, nav.newTask) }
             }
         } else {
@@ -270,7 +272,7 @@ private fun InboxPanel(model: NextModel, modifier: Modifier) {
         LazyColumn(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(model.inbox.items, key = { it.id }) { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ItemRow(item, Modifier.weight(1f))
+                    ItemRow(item, Modifier.weight(1f), mark = model.markOf(item.id), live = model.isLive(item.id))
                     IconButton({ model.inbox(V2Request.InboxDone(item.id)) }) { Icon(Icons.check, "Done", tint = Palette.textSecondary) }
                 }
             }

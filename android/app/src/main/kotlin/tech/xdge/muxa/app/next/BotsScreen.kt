@@ -56,11 +56,13 @@ import tech.xdge.muxa.v2.Routine
  */
 @Composable
 fun BotsScreen(model: NextModel, nav: Nav) {
-    val editor = remember(model, model.hostId) { SettingsEditor(model.settingsHost) }
-    LaunchedEffect(editor, model.inbox.revision) { editor.load() }
-    LaunchedEffect(Unit) { model.refreshRoutines() }
+    // Bots are listed one host at a time (ADR 0109 §11): a new scope reads that host's settings.
+    val host = model.scoped?.key
+    val editor = remember(model, host) { SettingsEditor(model.settingsHost) }
+    LaunchedEffect(editor, model.scopeInbox.revision) { editor.load() }
+    LaunchedEffect(host) { model.refreshRoutines() }
     var creating by remember { mutableStateOf(false) }
-    val entries = botEntries(editor.settings, model.inbox, model.terminals, model.routines)
+    val entries = botEntries(editor.settings, model.scopeInbox, model.scopeTerminals, model.routines)
     val bots = nav.bots
     val entry = entries.firstOrNull { it.pick == bots.pick }
     val routine = model.routines.firstOrNull { it.id == bots.routine }
@@ -84,6 +86,7 @@ fun BotsScreen(model: NextModel, nav: Nav) {
             Box(Modifier.fillMaxSize()) {
                 PhoneTabs(nav) {
                     LargeTitle("Bots")
+                    ScopePicker(model)
                     Box(Modifier.weight(1f)) { list() }
                 }
                 FloatingActionButton(
@@ -108,7 +111,10 @@ fun BotsScreen(model: NextModel, nav: Nav) {
         Row(Modifier.fillMaxSize()) {
             Sidebar(model, nav, actions = {
                 BoxedIconButton(Icons.bots, "New Bot", { creating = true }, Modifier.testTag("bots.new"))
-            }) { Box(Modifier.weight(1f)) { list() } }
+            }) {
+                ScopePicker(model)
+                Box(Modifier.weight(1f)) { list() }
+            }
             detail(Modifier.weight(1f).fillMaxHeight())
         }
     }

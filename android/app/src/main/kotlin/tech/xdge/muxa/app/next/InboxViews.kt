@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -179,12 +180,22 @@ fun whereFrom(item: InboxItem): String = listOfNotNull(
 
 /** An Inbox item as the design's card: the kind's chip, the title, where it came from, its age and when it is due. */
 @Composable
-fun ItemRow(item: InboxItem, modifier: Modifier = Modifier, selected: Boolean = false, onClick: (() -> Unit)? = null) {
+fun ItemRow(
+    item: InboxItem,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    /** The item's host, with several hosts (ADR 0109 §5). */
+    mark: String? = null,
+    /** False while its host is not connected: the row is dimmed (ADR 0109 §8). */
+    live: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
     val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
     // The tablet's sidebar is denser, as the design's rows there.
     val compact = !LocalPhoneLayout.current
     Row(
         modifier
+            .alpha(if (live) 1f else OFFLINE_ALPHA)
             .fillMaxWidth()
             .clip(CARD)
             .background(if (selected) Palette.picked else Palette.raised)
@@ -203,6 +214,7 @@ fun ItemRow(item: InboxItem, modifier: Modifier = Modifier, selected: Boolean = 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(whereFrom(item), Modifier.weight(1f, fill = false), fontSize = 12.5.sp, color = Palette.textSecondary,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                mark?.let { HostMark(it, Modifier.testTag("item.${item.id}.host")) }
                 Text("·", fontSize = 12.5.sp, color = Palette.textSecondary)
                 ItemAge(item.created, Modifier.testTag("item.${item.id}.age"))
                 Spacer(Modifier.weight(1f))
@@ -266,7 +278,7 @@ fun InboxItemPane(
                     // A split ends the item; its parts take its place.
                     if (accept && s.split.isNotEmpty()) onDone()
                 },
-                startTask = s.taskGoal?.let { goal -> { newTask(TaskSeed(item.title, s.workspace ?: item.workspace, goal)) } },
+                startTask = s.taskGoal?.let { goal -> { newTask(TaskSeed(item.title, s.workspace ?: item.workspace, goal, model.hostOf(item.id)?.key)) } },
                 ask = s.bot?.takeIf { TaskDraft.ask(item, it) != null }?.let { bot -> { actions.ask(item, bot, openTerminal) } },
             )
         }
@@ -299,6 +311,7 @@ private fun source(item: InboxItem) = when (item.source) {
 }
 
 private val CARD = RoundedCornerShape(14.dp)
+private const val OFFLINE_ALPHA = 0.55f
 private const val WEEK_DAYS = 6L
 private const val MINUTE_SECONDS = 60L
 private const val HOUR_SECONDS = 3_600L

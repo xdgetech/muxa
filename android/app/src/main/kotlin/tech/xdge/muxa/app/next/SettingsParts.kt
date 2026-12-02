@@ -187,7 +187,7 @@ fun SecretChip(state: SecretState, modifier: Modifier = Modifier) {
 /** Who uses a connection or MCP server now, and when it was last used. */
 @Composable
 fun UsageLines(usedBy: UsedBy?, lastUsed: Long?, model: NextModel) {
-    val users = usedBy?.named(model.terminals)
+    val users = usedBy?.named(model.scopeRawTerminals)
     if (users == null || users.isEmpty) UsageLine("Not used now")
     if (users != null && users.routines.isNotEmpty()) UsageLine("Routines: " + users.routines.joinToString(", "))
     if (users != null && users.tasks.isNotEmpty()) UsageLine("Tasks: " + users.tasks.joinToString(", "))
