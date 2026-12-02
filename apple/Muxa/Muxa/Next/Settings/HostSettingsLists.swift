@@ -41,7 +41,7 @@ struct HostTaskList: View {
     }
 
     private func row(_ g: UsageGroup) -> some View {
-        let terminal = model.terminals.first { $0.id == g.terminal }
+        let terminal = model.scopeTerminal(g.terminal)
         // The agent's own report of waiting on the user wins over "working".
         let waits = ["blocked", "waiting"].contains(terminal?.status?.state ?? "")
         let state = g.idleSinceMs.map { HostFormat.idle(since: $0, at: report.sampledMs) } ?? (waits ? "needs you" : "working")
@@ -133,7 +133,7 @@ struct HostDiskSection: View {
             }
         } content: {
             if let rows {
-                let summary = HostDiskSummary(rows: rows, terminals: model.terminals)
+                let summary = HostDiskSummary(rows: rows, terminals: model.scopeTerminals)
                 ForEach(summary.places) { place($0) }
                 ForEach(summary.leftovers) { leftover($0) }
                 if rows.isEmpty { note("No Task places or leftovers.") }

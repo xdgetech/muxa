@@ -106,6 +106,6 @@ private struct TokenSections: View {
     }
 
     private func agent(_ t: TaskTokens) -> MuxaV2.Terminal? {
-        model.terminals.first { $0.labels["muxa.dir"] == t.dir && $0.labels["muxa.role"] == "agent" }
+        model.scopeTerminals.first { $0.labels["muxa.dir"] == t.dir && $0.labels["muxa.role"] == "agent" }
     }
 }

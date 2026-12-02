@@ -195,7 +195,8 @@ struct GoToTask: View {
     }
 
     private func agent(of shell: MuxaV2.Terminal) -> MuxaV2.Terminal? {
-        model.liveTasks.first { $0.taskDir == shell.taskDir }
+        let host = model.hostRef(of: shell.id)
+        return model.liveTasks.first { $0.taskDir == shell.taskDir && model.hostRef(of: $0.id) == host }
     }
 }
 

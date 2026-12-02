@@ -195,6 +195,17 @@ extension NextModel {
     var workspaceList: [Workspace] { scope?.workspaceList ?? [] }
     var host: HostReport? { scope?.report }
 
+    /// The scope host's terminals, ids qualified. Its report, disk rows and
+    /// token use name its own ids and folders, which another host may share.
+    var scopeTerminals: [Terminal] { scope.map { c in c.terminals.map { qualified($0, c) } } ?? [] }
+
+    /// The scope host's terminal of its own id `raw`.
+    func scopeTerminal(_ raw: String?) -> Terminal? {
+        guard let raw, let c = scope else { return nil }
+        let id = qualify(raw, c.key)
+        return scopeTerminals.first { $0.id == id }
+    }
+
     /// The Workspaces of `key`, for Focus's sidebar and Start Task.
     func workspaceList(_ key: HostRef?) -> [Workspace] {
         guard let key else { return workspaceList }

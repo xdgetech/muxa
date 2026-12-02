@@ -171,7 +171,8 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
             is V2Request.InboxDeleteOlder -> return connections.connected.forEach { c ->
                 request(c) { _, client -> c.inbox = client.inbox(r) }
             }
-            is V2Request.InboxAdd -> return request(connections.connected.firstOrNull()) { c, client -> c.inbox = client.inbox(r) }
+            // Capture adds to the host in scope (ADR 0109 addendum, item 2), as on the Apple apps.
+            is V2Request.InboxAdd -> return request(scoped) { c, client -> c.inbox = client.inbox(r) }
             else -> {}
         }
         val (c, raw) = inboxRoute(r) ?: return run { requestError = "Not connected." }
@@ -211,10 +212,10 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         }
     }
 
-    /** Capture reads on the host it adds to: the first connected one. */
+    /** Capture reads on the host it adds to: the host in scope. */
     suspend fun parseCapture(text: String): Capture? {
         var parsed: Capture? = null
-        request(connections.connected.firstOrNull()) { _, client -> parsed = client.parseCapture(text, today()) }
+        request(scoped) { _, client -> parsed = client.parseCapture(text, today()) }
         return parsed
     }
 

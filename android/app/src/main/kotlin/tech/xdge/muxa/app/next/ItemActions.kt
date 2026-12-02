@@ -84,12 +84,12 @@ class ItemActionState(private val model: NextModel, private val scope: Coroutine
     /** Applies a Bot's settings proposal (ADR 0083); the item ends Done. */
     fun apply(item: InboxItem, done: () -> Unit) = act({ model.applyProposal(item) }, done)
 
-    /** Asks [bot] about [item] in a talk, which opens in Focus with [open]. The item stays. */
+    /** Asks [bot] about [item] in a talk on the item's host, where the Bot is; it opens in Focus with [open]. The item stays. */
     fun ask(item: InboxItem, bot: String, open: (Terminal) -> Unit) {
         val draft = TaskDraft.ask(item, bot) ?: return
         var started: Terminal? = null
         act({
-            started = model.startTask(draft)
+            started = model.startTask(draft, model.hostOf(item.id)?.key)
             started != null
         }) { started?.let(open) }
     }
