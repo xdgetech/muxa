@@ -4,9 +4,10 @@ What is built but not verified, and what is left after the F phases and their fo
 
 ## Needs a human
 
-- **Store release blockers** (ADR 0109): K1 to K5 in `docs/plan.md` must be built. A human must also:
-  - get a Developer ID certificate and notarization credentials;
+- **Store release blockers** (ADR 0109): K1 to K5 in `docs/plan.md` are built. A human must also:
+  - get a Developer ID certificate and notarization credentials, then run `make release-mac` (`store/RELEASE.md`, The Mac app) and attach the DMG and the cask;
   - make the listing text say that a host is needed and link to the README's Setup.
+- **Set Up This Mac** (ADR 0109, K5): never run. On a Mac without muxa, install the notarized DMG, choose Set Up This Mac, and check that Login Items lists Muxa, the Connect screen connects, and the daemon starts again after a restart. Then on a Mac with `muxa-bridge daemon install`'s LaunchAgent, stopped: Set Up replaces it. Also unknown: whether `SMAppService` registers from an ad-hoc signed build (`make build-mac-app` without `MAC_SIGNED=1`).
 - **Mac UI tests** (`make test-mac-app`): macOS times out with "Timed out while enabling automation mode". Allow UI automation once (`automationmodetool`), then run them.
 - **`make test-herdr`**: the live herdr-core suite, humans only.
 - **App name**: `store/*/name.txt` and `title.txt` still say "AI agents in tmux". The rest of the store text is current.
@@ -39,6 +40,9 @@ What is built but not verified, and what is left after the F phases and their fo
 - **A restarted agent** (Retry) is not in plan mode and does not continue the old conversation, also in an adopted place.
 - **ADR 0043's worktree list files** (`<state dir>/../worktrees/`) are not read by the migration; they stay on disk.
 - **Push** for Needs you while the app is closed (ADR 0066, a relay).
+- **QR pairing** of a phone with a Mac host (ADR 0109 item 9): not built; it may follow 1.0.
+- **The Mac app's daemon after an app update** keeps running the old binary until it restarts. The host check warns and names `daemon restart` with the app's path; the app does not restart it by itself.
+- **The Mac app's notices** do not list the bundled `hc` (Apache-2.0) and its version yet.
 - **A Routine run in a folder Claude Code does not trust** waits on the trust dialog until the 2 h limit.
 - **Agent state age** (invariant 6) is not reported.
 

@@ -1,4 +1,5 @@
 import MuxaSession
+import MuxaTransport
 import SwiftUI
 
 /// The Mac before it is connected, as the Connect mock: This Mac, the hosts
@@ -6,6 +7,7 @@ import SwiftUI
 struct MacConnectView: View {
     @Environment(NextModel.self) private var model
     @State private var editing: HostDraft?
+    @State private var thisMacHost = ThisMacHost()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +21,11 @@ struct MacConnectView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if model.serverIsLocal { thisMac }
+                    switch thisMacHost.state {
+                    case .running: thisMac
+                    case .noHelpers: EmptyView()
+                    default: ThisMacSetupCard(host: thisMacHost)
+                    }
                     hosts
                     demo
                 }
@@ -31,6 +37,7 @@ struct MacConnectView: View {
         .font(.system(size: 13))
         .foregroundStyle(Palette.text)
         .background(Palette.ground)
+        .onAppear { thisMacHost.refresh() }
         .sheet(item: $editing) { MacHostEditor(draft: $0) }
         .sheet(item: Bindable(model).untrustedKey) { MacTrustSheet(key: $0) }
         .sheet(item: Bindable(model).installNeeded, onDismiss: { model.closeInstall() }) { InstallSheet(sheet: $0) }

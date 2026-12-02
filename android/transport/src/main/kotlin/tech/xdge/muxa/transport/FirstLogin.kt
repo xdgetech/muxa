@@ -29,14 +29,14 @@ object FirstLogin {
 
     /**
      * An SSH exec runs a non-login shell, whose `PATH` often lacks Homebrew and
-     * `~/.local/bin`: the login shell's `PATH` comes first, then the usual folders.
+     * `~/.local/bin`: the login shell's `PATH` comes first, then the usual folders and the Mac app's copy.
      * The doctor runs with that `PATH` too. The same script as MuxaKit's.
      */
     internal val PROBE_SCRIPT = """
         lp=$("${'$'}{SHELL:-/bin/sh}" -lc 'printf "\n%s\n" "${'$'}PATH"' </dev/null 2>/dev/null | tail -n 1)
         [ -z "${'$'}lp" ] || PATH="${'$'}lp:${'$'}PATH"
         export PATH
-        for c in "$(command -v muxa-bridge 2>/dev/null)" "${'$'}HOME/.local/bin/muxa-bridge" /opt/homebrew/bin/muxa-bridge /usr/local/bin/muxa-bridge; do
+        for c in "$(command -v muxa-bridge 2>/dev/null)" "${'$'}HOME/.local/bin/muxa-bridge" /opt/homebrew/bin/muxa-bridge /usr/local/bin/muxa-bridge /Applications/Muxa.app/Contents/Helpers/muxa-bridge; do
           case "${'$'}c" in /*) if [ -x "${'$'}c" ]; then printf '$MARK%s\n' "${'$'}c"; "${'$'}c" doctor --json 2>/dev/null; exit 0; fi ;; esac
         done
         printf '$MARK\n'

@@ -1,5 +1,5 @@
 # One entry point for humans, agents and CI. `make check` is the bar before a commit.
-.PHONY: install check fmt fmt-check clippy test test-herdr test-harness test-apple test-apple-v2 app-project build-app test-app test-app-iphone build-mac-app test-mac-app test-android test-android-v2 test-android-release build-android lint-android test-android-app bundle-android app-icon install-ipad install-iphone install-mac ios-device-app archive-ios lint-sh lint-store
+.PHONY: install check fmt fmt-check clippy test test-herdr test-harness test-apple test-apple-v2 app-project build-app test-app test-app-iphone mac-helpers build-mac-app test-mac-app release-mac test-android test-android-v2 test-android-release build-android lint-android test-android-app bundle-android app-icon install-ipad install-iphone install-mac ios-device-app archive-ios lint-sh lint-store
 
 SHELL_SCRIPTS := $(shell find scripts -name '*.sh' -o -name '*.bash')
 SHELLCHECK ?= shellcheck
@@ -121,7 +121,11 @@ MAC_SIGNING = CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM=
 endif
 MAC_XCODEBUILD = xcodebuild -project apple/Muxa/Muxa.xcodeproj -scheme MuxaMac -skipPackagePluginValidation \
 	-destination 'platform=macOS' $(MAC_SIGNING)
-build-mac-app: app-project
+# muxa-bridge (and hc from MUXA_HELPER_HC) for the app's Contents/Helpers (ADR 0109).
+mac-helpers:
+	scripts/mac-helpers.sh build
+
+build-mac-app: app-project mac-helpers
 ifeq ($(MAC_SIGNED),1)
 	@team="$$($(MAC_XCODEBUILD) -showBuildSettings 2>/dev/null | awk '$$1 == "DEVELOPMENT_TEAM" { print $$3 }')"; \
 	test -n "$$team" || { echo "No team: put DEVELOPMENT_TEAM = <team id> in apple/Muxa/Config/Local.xcconfig."; exit 1; }; \
@@ -144,8 +148,13 @@ install-mac: build-mac-app
 	echo "Muxa is installed in $(MAC_APPS) and open."
 
 # Its UI tests on the in-app v2 demo server. macOS asks once to allow UI automation.
-test-mac-app: app-project
+test-mac-app: app-project mac-helpers
 	$(MAC_XCODEBUILD) test
+
+# Humans only: the Developer ID app, notarized, as a DMG with its cask, in
+# build/release/mac (scripts/release-mac.sh lists what it needs).
+release-mac:
+	scripts/release-mac.sh
 
 # UI test against the in-app demo bridge; no host needed.
 test-app:

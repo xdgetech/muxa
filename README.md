@@ -37,10 +37,11 @@ flowchart LR
    curl -fsSL https://github.com/xdgetech/muxa/releases/latest/download/install.sh | sh
    ```
    Run `muxa-bridge doctor` again at any time; each problem it finds comes with its fix. From a clone of this repo instead: `make install` (`PREFIX=...` picks another root), then `muxa-bridge daemon install`.
+   A Mac that is its own host needs no terminal: the Mac app carries muxa. Open it and choose **Set Up This Mac**. It starts at every login, and System Settings › General › Login Items turns it off.
 2. Describe your workspaces: in an app's **Settings** once you are connected (step 4), or by hand in `~/.config/muxa/workspaces.toml` (see `docs/examples/workspaces.toml`). Both edit the same file.
 3. Build an app:
    - iOS: `brew install xcodegen`, put your `DEVELOPMENT_TEAM` in `apple/Muxa/Config/Local.xcconfig`, run `make app-project`, and open `apple/Muxa/Muxa.xcodeproj`, or install on a paired device with `make install-iphone` or `make install-ipad`. Set `MUXA_IPHONE` and `MUXA_IPAD` to the devices' identifiers from `xcrun devicectl list devices`, for example in your shell profile.
-   - Mac: `make install-mac` builds it, puts it in `/Applications` and opens it. It connects to "This Mac" without SSH.
+   - Mac: `make install-mac` builds it with its own `muxa-bridge`, puts it in `/Applications` and opens it. It connects to "This Mac" without SSH, after Set Up This Mac when no daemon runs there yet.
    - Android: install Android Studio, then `make build-android` and `adb install android/app/build/outputs/apk/debug/app-debug.apk`.
    To look around first, tap **Try the Demo**: a built-in server with sample Tasks, Inbox items and Routines, no host needed.
 4. In the app, add a host with its address and user. Under "First Connection", enter your password once. The app logs in with it, finds `muxa-bridge` and checks the host, adds its own key to `~/.ssh/authorized_keys` (restricted to that `muxa-bridge`), and forgets the password. When muxa is not on the host yet, the app offers to install it with the line from step 1.

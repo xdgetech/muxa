@@ -62,7 +62,7 @@ fn run(args: args::Args) -> ExitCode {
     adopt_login_path();
     let setup = Setup::new(args);
     let Some(dir) = setup.daemon_dir.clone() else {
-        eprintln!("muxa-bridge daemon: HOME is not set; pass --daemon-dir");
+        eprintln!("muxa-bridge daemon: no home folder; pass --daemon-dir");
         return ExitCode::from(2);
     };
     let path = match prepare(&dir) {
@@ -234,9 +234,7 @@ fn prepare(dir: &Path) -> Result<PathBuf, String> {
 
 /// The daemon dir and `HOME`, which every management command needs.
 fn locate(args: &args::Args) -> Result<(PathBuf, PathBuf), String> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or("HOME is not set")?;
+    let home = std::env::home_dir().ok_or("no home folder")?;
     let dir = args
         .daemon_dir
         .clone()

@@ -41,7 +41,10 @@ A new user cannot set up either pattern without reading the source (checked 2026
 2. **The Mac app carries the host.**
    - `muxa-bridge` and the pinned `hc` live in `Contents/Helpers`, signed with the app.
    - "Set up This Mac" registers a LaunchAgent from the bundle with `SMAppService.agent`. macOS lists it in Login Items, where the user can turn it off.
-   - When the CLI's `tech.xdge.muxa.daemon` plist already exists, the app offers to replace it. It does not run a second daemon.
+   - The app's LaunchAgent has the CLI's label, `tech.xdge.muxa.daemon`, so the host check and `daemon restart` find either one.
+   - When the CLI's `tech.xdge.muxa.daemon` plist already exists, the app offers to replace it. It does not run a second daemon. Set Up runs the bundled `muxa-bridge daemon uninstall` first, then registers its own.
+   - The daemon runs the `hc` beside its own binary when `MUXA_HC` is not set, else the `hc` on its `PATH`. The same rule finds the `hc` that `install.sh` put in `~/.local/bin`.
+   - The app does not set `HOME`, `PATH` or `SHELL` for the LaunchAgent. The daemon takes the home folder from the password database when `HOME` is missing, and `PATH` from the login shell (item 5).
 3. **A headless host gets one install line.**
 
    ```
@@ -90,7 +93,7 @@ A new user cannot set up either pattern without reading the source (checked 2026
 ### The first connection
 
 8. **The first remote connection checks the host before it adds the key.**
-   - The password session runs one fixed script. The script finds `muxa-bridge` (the login shell's `command -v`, then `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`) and prints its absolute path and `doctor --json`.
+   - The password session runs one fixed script. The script finds `muxa-bridge` (the login shell's `command -v`, then `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and the Mac app's `/Applications/Muxa.app/Contents/Helpers`) and prints its absolute path and `doctor --json`.
    - The key's forced command uses the path found. A path with spaces or shell characters is refused. A bridge command the user typed is kept and not probed.
    - Without the bridge, the app shows "Install muxa on <host>" with the install line and three actions:
      - "Install for me" runs that fixed line in a new login with the same password. The app holds the password only while this sheet is open.
@@ -123,7 +126,7 @@ These are added to `docs/gaps/README.md`.
 - K2: the release workflow, `install.sh`, the pinned `hc` and the tap.
 - K3: the first remote connection.
 - K4: Get started and the agent picker.
-- K5: the Mac as host, Developer ID signing, notarization, the DMG and the cask. QR pairing may follow 1.0.
+- K5: the Mac as host, Developer ID signing, notarization, the DMG and the cask. QR pairing may follow 1.0; it was left out of K5.
 
 **Needs a human:**
 
@@ -141,7 +144,7 @@ The first-run screens are mocked outside the repo, like the other design mocks: 
 ## Consequences
 
 - A user with a Mac sets it up from the app alone. A user with a headless host runs one line in a terminal, or taps "Install for me" on the phone.
-- The project has binaries to release, sign and host. Every release tag builds four host targets and a notarized Mac app.
+- The project has binaries to release, sign and host. Every release tag builds four host targets. A human builds the notarized Mac app on a Mac with the Developer ID certificate (`make release-mac`); the release workflow does not hold that certificate.
 - The Mac app holds an `hc` binary from another project. Its license (Apache-2.0) and its version go into the app's notices.
 - An `hc` that the Herdr app installed may be a different version. Whether `hc connect` of one version attaches to a herdr-core server of another is not known. A probe can run under its own `HC_SESSION`, beside the user's core (`docs/findings/session-backends.md`). Until it runs, another version is a warning and `install.sh` keeps the `hc` it finds.
 - "Install for me" runs a fixed script from muxa's own release. The client never sends a command of its own (invariant 3).

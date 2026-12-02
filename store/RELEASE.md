@@ -185,3 +185,12 @@ An organization account needs no closed test before production. A personal accou
 2. Add `store/play/*/changelogs/<versionCode>.txt`, and update both `release_notes.txt`.
 3. New screenshots if the UI changed ([Screenshots](#screenshots)).
 4. Build and upload as above.
+
+## The Mac app (outside the App Store)
+
+The Mac app ships as a notarized DMG and a Homebrew cask (ADR 0109), with each host release `v<version>`.
+
+1. Once: a **Developer ID Application** certificate of the team (Xcode › Settings › Accounts › Manage Certificates), and the notary login: `xcrun notarytool store-credentials muxa-notary` (an app-specific password or an App Store Connect API key).
+2. `MUXA_NOTARY_PROFILE=muxa-notary make release-mac`. It downloads the pinned `hc`, builds `muxa-bridge` for the same architectures, archives, signs with Developer ID and the hardened runtime, notarizes and staples the app and the DMG. It writes `build/release/mac/Muxa-<version>.dmg` and `muxa-cask.rb`.
+3. Attach the DMG to the draft release `v<version>`, then copy `muxa-cask.rb` into the tap as `Casks/muxa.rb`.
+4. On a Mac that never had muxa: install from the DMG, open Muxa, choose Set Up This Mac, and start a Task.

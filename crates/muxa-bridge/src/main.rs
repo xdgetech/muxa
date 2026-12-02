@@ -74,7 +74,9 @@ pub struct Setup {
 
 impl Setup {
     pub fn new(args: args::Args) -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        // HOME, else the password database's: the Mac app's LaunchAgent
+        // (ADR 0109) gets no environment of `daemon install`'s.
+        let home = std::env::home_dir();
         let xdg_state = std::env::var_os("XDG_STATE_HOME");
         let config = config::Config {
             state_dir: args.state_dir.or_else(|| {
@@ -129,14 +131,14 @@ impl Setup {
 /// `muxa-bridge connect`: the SSH exec command of protocol v2 clients.
 fn connect(args: args::Args) -> ExitCode {
     let dir = args.daemon_dir.or_else(|| {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = std::env::home_dir();
         daemon::default_dir(
             std::env::var_os("XDG_STATE_HOME").as_deref(),
             home.as_deref(),
         )
     });
     let Some(dir) = dir else {
-        eprintln!("muxa-bridge connect: HOME is not set; pass --daemon-dir");
+        eprintln!("muxa-bridge connect: no home folder; pass --daemon-dir");
         return ExitCode::from(2);
     };
     let runtime = match tokio::runtime::Builder::new_current_thread()

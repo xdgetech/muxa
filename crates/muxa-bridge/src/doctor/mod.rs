@@ -38,7 +38,7 @@ pub async fn run(input: Input) -> HostCheck {
     let no_agent = !claude.installed(path) && !codex.installed(path);
 
     let mut checks = vec![
-        system::daemon(&input.daemon),
+        system::daemon(&input.daemon, &input.bridge),
         tools::hc(&input.hc).await,
         tools::git(path).await,
         claude.check(path, no_agent),
@@ -131,9 +131,19 @@ pub fn main(args: crate::args::Args, json: bool) -> ExitCode {
     }
 }
 
-/// `MUXA_HC`, else `hc`: the program the daemon runs.
+/// The program the daemon runs: `MUXA_HC`, else the `hc` beside this binary
+/// (the Mac app's Helpers, or the one `install.sh` put there), else `hc`.
 pub fn hc_program() -> String {
-    std::env::var("MUXA_HC").unwrap_or_else(|_| "hc".to_owned())
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("hc")))
+        .filter(|p| p.is_file());
+    choose_hc(std::env::var("MUXA_HC").ok(), beside)
+}
+
+fn choose_hc(env: Option<String>, beside: Option<PathBuf>) -> String {
+    env.or_else(|| beside.map(|p| p.display().to_string()))
+        .unwrap_or_else(|| "hc".to_owned())
 }
 
 /// The report for a terminal: one line per check, its fix indented below.
@@ -218,6 +228,17 @@ pub(crate) fn fail(id: &str, title: impl Into<String>) -> Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn muxa_hc_wins_then_the_hc_beside_the_bridge() {
+        let beside = Some(PathBuf::from("/Applications/Muxa.app/Contents/Helpers/hc"));
+        assert_eq!(choose_hc(Some("/x/hc".into()), beside.clone()), "/x/hc");
+        assert_eq!(
+            choose_hc(None, beside),
+            "/Applications/Muxa.app/Contents/Helpers/hc"
+        );
+        assert_eq!(choose_hc(None, None), "hc");
+    }
 
     #[tokio::test]
     async fn a_bare_host_reports_each_missing_part_and_no_secret() {
