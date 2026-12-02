@@ -90,4 +90,17 @@ The Mac Focus sidebar shows the mark on the Needs you and Recent rows and on eac
 ## Not decided
 
 1. Whether a host cap or a "connect only on Wi-Fi" switch is needed on the iPhone.
-2. Whether a Bot's page lists the Bots of every host or one host at a time.
+2. ~~Whether a Bot's page lists the Bots of every host or one host at a time.~~ One host at a time; see the addendum.
+
+## Addendum (2026-12-02): as built
+
+S1a to S1e are built on the host, in MuxaKit, the iOS and Mac apps, and Android. Where the build differs from the decisions above, or settles them:
+
+1. **Qualified ids are strings.** Each host gets a number for the app's run, in the order it first connects. The first host keeps bare ids (`t3`, `i5`); the others get `t3@1`. One host looks as it always did, so the UI tests' ids hold. Chat, Reader and channel numbers get app-wide numbers too.
+2. **One host at a time for Settings, Routines, Bots, Usage and Host resources.** They show the "host in scope", with a Host picker on top while several hosts are shown. A Routine and a Bot carry no host on the wire, and a Bot lives on one host. This settles Not decided 2. Capture adds to the host in scope.
+3. **Marks** show while two or more connections are kept, offline ones included. An offline host's dimmed rows keep their mark.
+4. **Later** moves the item to the end of the device's order and sends `inbox-later` to its host. The merged Inbox has no separate Later section.
+5. **The same host twice** (This Mac and an SSH entry to the same daemon): the second connection steps back once `welcome.host.id` matches. Settings › Hosts says so on its row.
+6. **Layouts.** The phone groups Tasks by (Workspace, host), in name order, then the user's host order. The tablet keeps its state groups, with a mark on each row. The Mac's Focus sidebar shows one group per (Workspace, host).
+7. **Try the Demo on Android** replaces the saved hosts for the session; their switches stay on. `-demo2` (iOS and Mac) and `--ez demo2 true` (Android) start two demo hosts, "Demo" and "Studio", whose ids collide on purpose.
+8. **The host editor** has a Mark field (8 characters at most) and keeps the host's switch when it saves.
