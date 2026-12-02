@@ -33,6 +33,12 @@ final class NextModel {
     private(set) var addingKey = false
     /// The password of a key setup that waits for the user to trust the host key.
     private var setUpAfterTrust: String?
+    /// muxa is not on the host the user set up: the install sheet (ADR 0109).
+    var installNeeded: InstallNeeded?
+    /// The password of that setup, kept only while the install sheet is open.
+    private var installPassword: String?
+    /// The host check the first connection got, for Get started.
+    private(set) var firstCheck: HostCheck?
     /// The user pressed Disconnect: coming back to the foreground does not connect.
     private var stayDisconnected = false
     private(set) var inbox = Inbox.empty
@@ -176,14 +182,32 @@ final class NextModel {
         link = .offline
     }
 
-    /// Logs in once with the password to add this device's key, restricted to
-    /// the bridge, then connects. The password is not kept.
+    /// Logs in with the password to find the bridge and check the host, adds
+    /// this device's key restricted to the bridge it found, then connects. The
+    /// password is not kept, except while the install sheet is open.
     func setUpKey(on id: UUID, password: String) async {
-        guard let host = hosts.host(id) else { return }
+        guard var host = hosts.host(id) else { return }
         hostID = id
         addingKey = true
         defer { addingKey = false }
         do {
+            // A command the user typed is theirs; the default one is found.
+            if host.target.command == SSHTarget.defaultCommand {
+                let probe = try await FirstLogin.probe(host.target, password: password)
+                guard let bridge = probe.bridge else {
+                    installPassword = password
+                    installNeeded = InstallNeeded(id: id, host: host.title)
+                    link = .failed("muxa is not installed on \(host.title).")
+                    return
+                }
+                guard FirstLogin.isPlainPath(bridge) else {
+                    link = .failed("muxa is at \(bridge) on \(host.title). A path with spaces or symbols cannot go into this device's key. Install it into ~/.local/bin.")
+                    return
+                }
+                firstCheck = HostCheck.decode(probe.report)
+                host.target.command = bridge
+                hosts.upsert(host)
+            }
             let key = try ClientKeyStore.loadOrCreate()
             let line = try KeySetup.authorizedLine(for: key, command: host.target.command, comment: Self.keyComment)
             _ = try await KeySetup.install(line, on: host.target, password: password)
@@ -198,7 +222,50 @@ final class NextModel {
             link = .failed(Self.describe(error))
             return
         }
+        closeInstall()
         await connect(to: id)
+    }
+
+    /// "Install for me": runs muxa's install line on the host, then checks again.
+    func installForMe() async {
+        guard var sheet = installNeeded, let password = installPassword, let host = hosts.host(sheet.id) else { return }
+        sheet.running = true
+        sheet.stopped = nil
+        installNeeded = sheet
+        do {
+            _ = try await FirstLogin.install(host.target, password: password)
+        } catch {
+            sheet.running = false
+            sheet.stopped = Self.describe(error)
+            installNeeded = sheet
+            return
+        }
+        await setUpAgain(sheet, password: password, notFound: "The install finished, but muxa is still not found on \(host.title).")
+    }
+
+    /// "Check again", after the user installed muxa by hand.
+    func checkInstallAgain() async {
+        guard let sheet = installNeeded, let password = installPassword else { return }
+        await setUpAgain(sheet, password: password, notFound: "muxa is still not found on \(sheet.host).")
+    }
+
+    /// Sets the host up again; a sheet still open says why.
+    private func setUpAgain(_ sheet: InstallNeeded, password: String, notFound: String) async {
+        await setUpKey(on: sheet.id, password: password)
+        guard var still = installNeeded else { return }
+        still.running = false
+        if case .failed(let why) = link, still.stopped == nil, why != "muxa is not installed on \(sheet.host)." {
+            still.stopped = why
+        } else {
+            still.stopped = notFound
+        }
+        installNeeded = still
+    }
+
+    /// Closes the install sheet and forgets its password.
+    func closeInstall() {
+        installNeeded = nil
+        installPassword = nil
     }
 
     /// The `authorized_keys` line for this device, to add by hand.
@@ -828,9 +895,18 @@ final class NextModel {
         switch error {
         case V2Error.refused(let code, let message) where code == "version":
             return "The host runs an older muxa: \(message). Update it with make install on the host."
+        case V2Error.refused(let code, _) where code == "daemon":
+            return "muxa is not running on this host. On the host, run: muxa-bridge daemon install"
         case V2Error.refused(_, let message): return message
         case V2Error.lost(let why): return "The connection was lost: \(why)"
         case TransportError.notAuthorized: return "The host refused this device's key. Add it in Settings."
+        case TransportError.sshRefused:
+            return "The host does not accept SSH. On a Mac, turn on Remote Login in System Settings › General › Sharing. On Linux, start the SSH server."
+        case TransportError.bridgeMissing:
+            return "muxa is not installed on this host. Set the host up again with its password to install it."
+        case TransportError.installFailed(let code, let output):
+            let tail = output.split(separator: "\n").suffix(3).joined(separator: "\n")
+            return "The install stopped (exit \(code))." + (tail.isEmpty ? "" : "\n" + tail)
         case TransportError.failed(let why): return why
         default: return error.localizedDescription
         }

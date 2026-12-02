@@ -13,9 +13,11 @@ import tech.xdge.muxa.app.ClientKeyStore
 import tech.xdge.muxa.session.Host
 import tech.xdge.muxa.session.HostStore
 import tech.xdge.muxa.transport.ByteChannel
+import tech.xdge.muxa.transport.FirstLogin
 import tech.xdge.muxa.transport.HostKey
 import tech.xdge.muxa.transport.KeySetup
 import tech.xdge.muxa.transport.SshExec
+import tech.xdge.muxa.transport.SshTarget
 import tech.xdge.muxa.transport.TransportError
 import tech.xdge.muxa.v2.MAX_UPLOAD
 import tech.xdge.muxa.v2.Capture
@@ -25,6 +27,7 @@ import tech.xdge.muxa.v2.ChatPrompt
 import tech.xdge.muxa.v2.DemoChannel
 import tech.xdge.muxa.v2.DiffScope
 import tech.xdge.muxa.v2.DiskRow
+import tech.xdge.muxa.v2.HostCheck
 import tech.xdge.muxa.v2.HostReport
 import tech.xdge.muxa.v2.Inbox
 import tech.xdge.muxa.v2.InboxItem
@@ -141,6 +144,17 @@ class NextModel(
     /** The password of a key setup that waits for the user to trust the host key. */
     private var setUpAfterTrust: String? = null
 
+    /** muxa is not on the host the user set up: the install sheet (ADR 0109). */
+    var installNeeded: InstallNeeded? by mutableStateOf(null)
+        private set
+
+    /** The password of that setup, kept only while the install sheet is open. */
+    private var installPassword: String? = null
+
+    /** The host check the first connection got, for Get started. */
+    var firstCheck: HostCheck? by mutableStateOf(null)
+        private set
+
     /** The user pressed Disconnect: coming back to the foreground does not connect. */
     private var stayDisconnected = false
     private var client: V2Client? = null
@@ -205,16 +219,37 @@ class NextModel(
     }
 
     /**
-     * Logs in once with the password to add this device's key, restricted to
-     * the bridge, then connects. The password is not kept.
+     * Logs in with the password to find the bridge and check the host, adds this
+     * device's key restricted to the bridge it found, then connects. The password
+     * is not kept, except while the install sheet is open.
      */
     fun setUpKey(id: String, password: String) = scope.launch { setUpKeyNow(id, password) }
 
     private suspend fun setUpKeyNow(id: String, password: String) {
-        val host = hosts.host(id) ?: return
+        var host = hosts.host(id) ?: return
         hostId = id
         addingKey = true
         try {
+            // A command the user typed is theirs; the default one is found.
+            if (host.target.command == SshTarget.DEFAULT_COMMAND) {
+                val probe = FirstLogin.probe(host.target, password)
+                val bridge = probe.bridge
+                if (bridge == null) {
+                    installPassword = password
+                    installNeeded = InstallNeeded(id, host.title)
+                    link = Link.Failed(notInstalled(host.title))
+                    return
+                }
+                if (!FirstLogin.isPlainPath(bridge)) {
+                    link = Link.Failed(
+                        "muxa is at $bridge on ${host.title}. A path with spaces or symbols cannot go into this device's key. Install it into ~/.local/bin.",
+                    )
+                    return
+                }
+                firstCheck = HostCheck.decode(probe.report)
+                host = host.copy(target = host.target.copy(command = bridge))
+                hosts.upsert(host)
+            }
             val line = KeySetup.authorizedLine(keys.loadOrCreate(), host.target.command, KEY_COMMENT)
             KeySetup.install(line, host.target, password)
         } catch (e: TransportError.HostKeyMismatch) {
@@ -232,8 +267,50 @@ class NextModel(
         } finally {
             addingKey = false
         }
+        closeInstall()
         connectNow(id)
     }
+
+    /** "Install for me": runs muxa's install line on the host, then checks again. */
+    fun installForMe() = scope.launch {
+        val sheet = installNeeded ?: return@launch
+        val password = installPassword ?: return@launch
+        val host = hosts.host(sheet.id) ?: return@launch
+        installNeeded = sheet.copy(running = true, stopped = null)
+        try {
+            FirstLogin.install(host.target, password)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            installNeeded = sheet.copy(running = false, stopped = describe(e))
+            return@launch
+        }
+        setUpAgain(sheet, password, "The install finished, but muxa is still not found on ${host.title}.")
+    }
+
+    /** "Check again", after the user installed muxa by hand. */
+    fun checkInstallAgain() = scope.launch {
+        val sheet = installNeeded ?: return@launch
+        val password = installPassword ?: return@launch
+        setUpAgain(sheet, password, "muxa is still not found on ${sheet.host}.")
+    }
+
+    /** Sets the host up again; a sheet still open says why. */
+    private suspend fun setUpAgain(sheet: InstallNeeded, password: String, notFound: String) {
+        setUpKeyNow(sheet.id, password)
+        val still = installNeeded ?: return
+        val failed = (link as? Link.Failed)?.why
+        val why = if (failed != null && failed != notInstalled(sheet.host)) failed else notFound
+        installNeeded = still.copy(running = false, stopped = why)
+    }
+
+    /** Closes the install sheet and forgets its password. */
+    fun closeInstall() {
+        installNeeded = null
+        installPassword = null
+    }
+
+    private fun notInstalled(host: String) = "muxa is not installed on $host."
 
     /** The `authorized_keys` line for this device, to add by hand. */
     fun authorizedKeyLine(command: String): String? =
@@ -846,13 +923,33 @@ class NextModel(
         fun describe(e: Throwable): String = when (e) {
             is V2Error.Refused if e.code == "version" ->
                 "The host runs an older muxa: ${e.message}. Update it with make install on the host."
+            is V2Error.Refused if e.code == "daemon" ->
+                "muxa is not running on this host. On the host, run: muxa-bridge daemon install"
             is V2Error.Refused -> e.message ?: e.code
             is V2Error.Lost -> "The connection was lost: ${e.message}"
             is TransportError.NotAuthorized -> "The host refused this device's key. Add it in the host's settings."
+            is TransportError.SshRefused ->
+                "The host does not accept SSH. On a Mac, turn on Remote Login in System Settings › General › Sharing. On Linux, start the SSH server."
+            is TransportError.BridgeMissing ->
+                "muxa is not installed on this host. Set the host up again with its password to install it."
+            is TransportError.InstallFailed -> {
+                val tail = e.output.lines().filter { it.isNotBlank() }.takeLast(3).joinToString("\n")
+                "The install stopped (exit ${e.exitCode})." + if (tail.isEmpty()) "" else "\n$tail"
+            }
             else -> e.message ?: e.toString()
         }
     }
 }
+
+/** muxa is not on the host the user is setting up (ADR 0109). */
+data class InstallNeeded(
+    /** The host's id. */
+    val id: String,
+    val host: String,
+    val running: Boolean = false,
+    /** Why the last "Install for me" or check stopped. */
+    val stopped: String? = null,
+)
 
 /** A path a shell and an agent both read as one word. */
 internal fun typedPath(path: String): String =

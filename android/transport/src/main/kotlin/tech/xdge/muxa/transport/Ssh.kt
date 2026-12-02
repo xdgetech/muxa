@@ -9,6 +9,7 @@ import net.schmizz.sshj.transport.TransportException
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.IOException
+import java.net.ConnectException
 import java.security.PublicKey
 import java.util.concurrent.atomic.AtomicReference
 
@@ -51,6 +52,7 @@ internal object SshLogin {
             runCatching { client.disconnect() }
             check.rejected.get()?.let { throw TransportError.HostKeyMismatch(it) }
             if (e is UserAuthException) throw TransportError.NotAuthorized()
+            if (e is ConnectException) throw TransportError.SshRefused()
             if (e is TransportException || e is IOException) {
                 throw TransportError.Failed("cannot connect to ${target.host}: ${e.message}")
             }

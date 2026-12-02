@@ -43,7 +43,7 @@ flowchart LR
    - Mac: `make install-mac` builds it, puts it in `/Applications` and opens it. It connects to "This Mac" without SSH.
    - Android: install Android Studio, then `make build-android` and `adb install android/app/build/outputs/apk/debug/app-debug.apk`.
    To look around first, tap **Try the Demo**: a built-in server with sample Tasks, Inbox items and Routines, no host needed.
-4. In the app, add a host with its address and user. Under "First Connection", enter your password once. The app logs in with it, adds its own key to `~/.ssh/authorized_keys` (restricted to `muxa-bridge`), and forgets the password.
+4. In the app, add a host with its address and user. Under "First Connection", enter your password once. The app logs in with it, finds `muxa-bridge` and checks the host, adds its own key to `~/.ssh/authorized_keys` (restricted to that `muxa-bridge`), and forgets the password. When muxa is not on the host yet, the app offers to install it with the line from step 1.
 5. When asked, compare the host key fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` before you trust it.
 
 ## Using it

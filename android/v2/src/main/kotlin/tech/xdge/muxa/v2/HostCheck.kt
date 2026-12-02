@@ -12,6 +12,11 @@ data class HostCheck(
 ) {
     /** The checks that need the user: every one that is not `ok`. */
     val open: List<HostCheckItem> get() = checks.filter { it.state != CheckState.OK }
+
+    companion object {
+        /** `muxa-bridge doctor --json`; null when it is not a host check (an older bridge). */
+        fun decode(text: String): HostCheck? = runCatching { json.decodeFromString(serializer(), text) }.getOrNull()
+    }
 }
 
 @Serializable

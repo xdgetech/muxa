@@ -44,31 +44,14 @@ public enum KeySetup {
     /// Logs in to `target` with `password` and adds `line`. The host key must already
     /// be pinned; otherwise this fails with `hostKeyMismatch` like `SSHExec.connect`.
     public static func install(_ line: String, on target: SSHTarget, password: String) async throws -> Outcome {
-        let check = HostKeyCheck(pinned: target.hostKey)
-        let client: SSHClient
-        do {
-            client = try await SSHClient.connect(
-                host: target.host,
-                port: target.port,
-                authenticationMethod: .passwordBased(username: target.user, password: password),
-                hostKeyValidator: .custom(check),
-                reconnect: .never,
-                connectTimeout: .seconds(15))
-        } catch {
-            if let presented = check.rejected { throw TransportError.hostKeyMismatch(presented: presented) }
-            if case SSHClientError.allAuthenticationOptionsFailed = error { throw TransportError.notAuthorized }
-            throw TransportError.failed("cannot log in to \(target.host): \(error)")
-        }
-        do {
-            let output = try await client.executeCommand(script(appending: line), maxResponseSize: 1024)
-            try? await client.close()
+        try await FirstLogin.withLogin(target, password: password) { client in
+            let output: ByteBuffer
+            do {
+                output = try await client.executeCommand(script(appending: line), maxResponseSize: 1024)
+            } catch {
+                throw TransportError.failed("could not update authorized_keys on \(target.host): \(error)")
+            }
             return try outcome(fromOutput: String(buffer: output))
-        } catch let error as TransportError {
-            try? await client.close()
-            throw error
-        } catch {
-            try? await client.close()
-            throw TransportError.failed("could not update authorized_keys on \(target.host): \(error)")
         }
     }
 }

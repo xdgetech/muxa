@@ -1,7 +1,5 @@
 package tech.xdge.muxa.transport
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -47,33 +45,19 @@ object KeySetup {
      * Logs in to [target] with [password] and adds [line]. The host key must already be
      * pinned; otherwise this fails with [TransportError.HostKeyMismatch] like [SshExec.connect].
      */
-    suspend fun install(line: String, target: SshTarget, password: String): Outcome = withContext(Dispatchers.IO) {
-        val client = SshLogin.login(target) { it.authPassword(target.user, password) }
-        try {
-            client.startSession().use { session ->
-                val command = session.exec(script(line))
-                val output = readAtMost(command.inputStream, MAX_OUTPUT).toString(Charsets.UTF_8)
-                command.join(15, TimeUnit.SECONDS)
-                outcome(output)
+    suspend fun install(line: String, target: SshTarget, password: String): Outcome =
+        FirstLogin.withLogin(target, password) { client ->
+            try {
+                client.startSession().use { session ->
+                    val command = session.exec(script(line))
+                    val output = FirstLogin.readAtMost(command.inputStream, MAX_OUTPUT).toString(Charsets.UTF_8)
+                    command.join(15, TimeUnit.SECONDS)
+                    outcome(output)
+                }
+            } catch (e: IOException) {
+                throw TransportError.Failed("could not update authorized_keys on ${target.host}: ${e.message}")
             }
-        } catch (e: IOException) {
-            throw TransportError.Failed("could not update authorized_keys on ${target.host}: ${e.message}")
-        } finally {
-            runCatching { client.disconnect() }
         }
-    }
-
-    // `InputStream.readNBytes` needs API 33; the app runs from API 28.
-    private fun readAtMost(input: java.io.InputStream, max: Int): ByteArray {
-        val buf = ByteArray(max)
-        var n = 0
-        while (n < max) {
-            val read = input.read(buf, n, max - n)
-            if (read < 0) break
-            n += read
-        }
-        return buf.copyOf(n)
-    }
 
     private const val MAX_OUTPUT = 1024
 }

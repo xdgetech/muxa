@@ -74,7 +74,7 @@ public actor V2Client {
                 }
                 self.lost("the connection closed")
             } catch {
-                self.lost("\(error)")
+                self.lost("\(error)", cause: error as? TransportError)
             }
         })
         var resume: Any = NSNull()
@@ -477,10 +477,12 @@ public actor V2Client {
         }
     }
 
-    private func lost(_ why: String) {
+    /// `cause` reaches `open` as itself, so a first connection can name it:
+    /// the bridge missing on the host, for one.
+    private func lost(_ why: String, cause: TransportError? = nil) {
         guard gone == nil else { return }
         gone = why
-        hello?.resume(throwing: V2Error.lost(why))
+        hello?.resume(throwing: cause ?? V2Error.lost(why))
         hello = nil
         for (cont, _) in waiting.values { cont.resume(throwing: V2Error.lost(why)) }
         waiting = [:]

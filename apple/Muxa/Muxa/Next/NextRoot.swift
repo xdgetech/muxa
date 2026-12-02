@@ -73,6 +73,7 @@ struct NextRoot: View {
             .navigationTitle("muxa")
             .sheet(item: $editing) { NextHostEditor(draft: $0) }
             .sheet(item: Bindable(model).untrustedKey) { NextTrustSheet(key: $0) }
+            .sheet(item: Bindable(model).installNeeded, onDismiss: { model.closeInstall() }) { InstallSheet(sheet: $0) }
         }
     }
     #endif

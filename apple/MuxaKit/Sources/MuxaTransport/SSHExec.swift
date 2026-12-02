@@ -46,9 +46,7 @@ public final class SSHExec: ByteChannel {
                 reconnect: .never,
                 connectTimeout: .seconds(15))
         } catch {
-            if let presented = check.rejected { throw TransportError.hostKeyMismatch(presented: presented) }
-            if case SSHClientError.allAuthenticationOptionsFailed = error { throw TransportError.notAuthorized }
-            throw TransportError.failed("cannot connect to \(target.host): \(error)")
+            throw TransportError.classify(error, rejected: check.rejected, host: target.host)
         }
         return try await SSHExec(client: client, command: command ?? target.command)
     }
@@ -72,7 +70,7 @@ public final class SSHExec: ByteChannel {
                 }
                 bytesOut.finish()
             } catch {
-                bytesOut.finish(throwing: error)
+                bytesOut.finish(throwing: TransportError.classify(exit: error))
             }
             readyOut.finish()
             await writer.detach()

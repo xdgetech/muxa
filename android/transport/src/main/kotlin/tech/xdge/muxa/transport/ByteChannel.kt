@@ -17,6 +17,7 @@ import net.schmizz.sshj.userauth.keyprovider.KeyPairWrapper
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * A running program as raw bytes both ways: protocol v2's transport.
@@ -31,11 +32,15 @@ interface ByteChannel {
     suspend fun close()
 }
 
-/** Bytes from [input], writes to [output]; [onClose] ends the program. */
+/**
+ * Bytes from [input], writes to [output]; [onClose] ends the program. At the end
+ * of [input], [ended] may name why the program stopped.
+ */
 open class StreamBytes(
     private val input: InputStream,
     private val output: OutputStream,
     private val onClose: () -> Unit,
+    private val ended: () -> Exception? = { null },
 ) : ByteChannel {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
@@ -51,7 +56,7 @@ open class StreamBytes(
                     if (n < 0) break
                     out.send(buf.copyOf(n))
                 }
-                out.close()
+                out.close(ended())
             } catch (e: Exception) {
                 out.close(e)
             }
@@ -97,8 +102,14 @@ class SshExec private constructor(
     runCatching { command.close() }
     runCatching { session.close() }
     runCatching { client.disconnect() }
+}, {
+    // 127 is the shell's "command not found": the bridge is not on the host.
+    runCatching { command.join(EXIT_WAIT_S, TimeUnit.SECONDS) }
+    if (command.exitStatus == 127) TransportError.BridgeMissing() else null
 }) {
     companion object {
+        private const val EXIT_WAIT_S = 5L
+
         /** Connects and runs [command] (default: the target's). Host keys as [SshLogin.login]. */
         suspend fun connect(target: SshTarget, key: ClientKey, command: String = target.command): SshExec =
             withContext(Dispatchers.IO) {

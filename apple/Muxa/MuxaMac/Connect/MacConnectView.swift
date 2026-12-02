@@ -33,6 +33,7 @@ struct MacConnectView: View {
         .background(Palette.ground)
         .sheet(item: $editing) { MacHostEditor(draft: $0) }
         .sheet(item: Bindable(model).untrustedKey) { MacTrustSheet(key: $0) }
+        .sheet(item: Bindable(model).installNeeded, onDismiss: { model.closeInstall() }) { InstallSheet(sheet: $0) }
     }
 
     /// Connection errors show here, so a long reason wraps instead of vanishing.

@@ -24,6 +24,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import tech.xdge.muxa.transport.ByteChannel
+import tech.xdge.muxa.transport.TransportError
 import kotlin.time.Duration
 
 /**
@@ -88,7 +89,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
                 for (chunk in channel.bytes) reader.push(chunk).forEach { handle(it) }
                 lost("the connection closed")
             } catch (e: Exception) {
-                lost(e.message ?: e.toString())
+                lost(e.message ?: e.toString(), e as? TransportError)
             }
         }
         val resume: JsonElement = st.token?.let { token ->
@@ -458,10 +459,11 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         }
     }
 
-    private suspend fun lost(why: String) = lock.withLock {
+    /** [cause] reaches [open] as itself, so a first connection can name it: the bridge missing, for one. */
+    private suspend fun lost(why: String, cause: TransportError? = null) = lock.withLock {
         if (gone != null) return@withLock
         gone = why
-        hello.completeExceptionally(V2Error.Lost(why))
+        hello.completeExceptionally(cause ?: V2Error.Lost(why))
         waiting.values.forEach { it.reply.completeExceptionally(V2Error.Lost(why)) }
         waiting.clear()
         out.trySend(V2Event.Lost(why))

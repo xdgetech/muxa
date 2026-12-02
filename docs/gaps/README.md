@@ -13,6 +13,7 @@ What is built but not verified, and what is left after the F phases and their fo
 - **Store screenshots** of Home and Focus: none exist; take them by hand (`store/RELEASE.md`, Screenshots). The captions in `apple/Muxa/Art/frame-screenshots.swift` still describe the v1 screens.
 - **Install**: `make install`, then `muxa-bridge daemon install` to rewrite the service file without the old tmux flags.
 - **The first release** (ADR 0109, K2): push the tag `v<version>`, check the draft release that `.github/workflows/release.yml` makes, and publish it. The README's install line works only after that. Then create the tap repo `xdgetech/homebrew-muxa` and copy the release's `muxa.rb` into its `Formula/`. The Linux and Intel Mac builds have not run yet.
+- **The first connection** (ADR 0109, K3): set up a phone against a host without muxa and tap Install for Me, against a host with muxa in `/opt/homebrew/bin`, and against a Mac with Remote Login off. The probe script and the error mapping are tested only off-device; exit 127 is not checked against a real sshd.
 - **Migration from v1**: after `make install`, `muxa-cli v2 migrate-v1 --dry-run`, then without `--dry-run` (ADR 0076). Not run on a real state dir yet.
 
 ## Built on an assumption (check on a real host)

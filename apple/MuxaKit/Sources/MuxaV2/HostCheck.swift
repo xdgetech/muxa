@@ -11,6 +11,11 @@ public struct HostCheck: Codable, Equatable, Sendable {
         self.suggestedRoots = suggestedRoots
     }
 
+    /// `muxa-bridge doctor --json`; nil when it is not a host check (an older bridge).
+    public static func decode(_ data: Data) -> HostCheck? {
+        try? Coding.decoder.decode(HostCheck.self, from: data)
+    }
+
     /// The checks that need the user: every one that is not `ok`.
     public var open: [HostCheckItem] { checks.filter { $0.state != .ok } }
 }

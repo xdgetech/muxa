@@ -91,9 +91,9 @@ A new user cannot set up either pattern without reading the source (checked 2026
 
 8. **The first remote connection checks the host before it adds the key.**
    - The password session runs one fixed script. The script finds `muxa-bridge` (the login shell's `command -v`, then `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`) and prints its absolute path and `doctor --json`.
-   - The key's forced command uses the path found.
+   - The key's forced command uses the path found. A path with spaces or shell characters is refused. A bridge command the user typed is kept and not probed.
    - Without the bridge, the app shows "Install muxa on <host>" with the install line and three actions:
-     - "Install for me" runs that fixed line in the same session.
+     - "Install for me" runs that fixed line in a new login with the same password. The app holds the password only while this sheet is open.
      - "Copy".
      - "Check again".
 9. **A Mac host pairs a phone with a QR code.**
