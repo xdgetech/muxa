@@ -1,8 +1,9 @@
 import MuxaV2
 import SwiftUI
 
-/// The live Tasks of the active Task's Workspace as tabs (all live Tasks when
-/// the active terminal has no Workspace), and "+" for a new Task there. A
+/// The live Tasks of the active Task's Workspace on its host as tabs (all
+/// live Tasks when the active terminal has no Workspace), and "+" for a new
+/// Task there. Two hosts' Workspaces of one name are two (ADR 0109). A
 /// tab's close button only hides the tab; the Task closes elsewhere (ADR 0097).
 struct FocusTabStrip: View {
     @Environment(NextModel.self) private var model
@@ -13,8 +14,9 @@ struct FocusTabStrip: View {
 
     private var tasks: [MuxaV2.Terminal] {
         let shown = model.focusTasks.filter { !chrome.hiddenTabs.contains($0.id) || $0.id == active?.id }
-        guard let workspace = active?.workspace else { return shown }
-        return shown.filter { $0.workspace == workspace }
+        guard let active, let workspace = active.workspace else { return shown }
+        let host = model.hostRef(of: active.id)
+        return shown.filter { $0.workspace == workspace && model.hostRef(of: $0.id) == host }
     }
 
     var body: some View {
@@ -31,7 +33,7 @@ struct FocusTabStrip: View {
     private var strip: some View {
         HStack(spacing: 2) {
             ForEach(tasks) { t in tab(t, on: t.id == active?.id) }
-            NewTaskButton(id: "focus.newtask", workspace: active?.workspace)
+            NewTaskButton(id: "focus.newtask", workspace: active?.workspace, host: model.hostRef(of: active?.id))
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .medium))

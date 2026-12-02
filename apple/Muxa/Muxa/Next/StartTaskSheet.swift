@@ -7,9 +7,11 @@ struct NewTaskButton: View {
     let id: String
     /// The Workspace the sheet starts with.
     var workspace: String?
+    /// The Workspace's host; nil lets Start Task pick (ADR 0109).
+    var host: HostRef?
 
     var body: some View {
-        Button("New Task", systemImage: "plus") { nav.newTask = TaskSeed(workspace: workspace) }
+        Button("New Task", systemImage: "plus") { nav.newTask = TaskSeed(workspace: workspace, host: host) }
             .touchShortcut("n")
             .accessibilityIdentifier(id)
     }

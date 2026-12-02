@@ -10,7 +10,8 @@ import Observation
 enum HostRef: Hashable, Sendable {
     case saved(UUID)
     case local
-    /// 1 is Try the Demo; 2 is the second demo host of the UI tests.
+    /// 1 is Try the Demo; 2 is the second demo host of the UI tests, and 3
+    /// reaches 1's host again.
     case demo(Int)
 
     var stable: String {
@@ -55,6 +56,8 @@ final class HostConnection {
     /// The host's resources, kept current while a view watches them (ADR 0105).
     private(set) var report: HostReport?
     @ObservationIgnored private var hostWatchers = 0
+    /// Workspace names a Task had that the list lacked, read for once.
+    @ObservationIgnored private var askedForWorkspaces: Set<String> = []
 
     @ObservationIgnored private(set) var client: V2Client?
     @ObservationIgnored private var resume = V2Client.State()
@@ -158,6 +161,7 @@ final class HostConnection {
         case .inbox(let i): inbox = i
         case .changed(let t):
             if let at = terminals.firstIndex(where: { $0.id == t.id }) { terminals[at] = t } else { terminals.append(t) }
+            readWorkspacesIfNew(t, from: c)
         case .removed(let id): terminals.removeAll { $0.id == id }
         case .resync:
             terminals = (try? await c.terminals()) ?? terminals
@@ -216,12 +220,32 @@ final class HostConnection {
             terminals = try await c.terminals()
             (routines, routineProblems, routinesOff) = try await c.routines()
             loops = Dictionary(try await c.loops().map { ($0.terminal, $0) }) { _, b in b }
-            workspaceList = try await c.workspaces()
             updatedAt = .now
         } catch {
             failed(NextModel.describe(error))
         }
+        // On its own: Focus groups Tasks by this list, so another load's
+        // error must not leave it empty.
+        do {
+            workspaceList = try await c.workspaces()
+        } catch {
+            failed(NextModel.describe(error))
+        }
         loadPaused(from: c)
+    }
+
+    /// A Task in a Workspace the list lacks, such as one added since: the list
+    /// is read again, once per name, as a removed Workspace stays missing.
+    private func readWorkspacesIfNew(_ t: Terminal, from c: V2Client) {
+        guard t.isTaskAgent, let ws = t.labels["muxa.workspace"], !ws.isEmpty,
+              !workspaceList.contains(where: { $0.name == ws }), !askedForWorkspaces.contains(ws)
+        else { return }
+        askedForWorkspaces.insert(ws)
+        Task { [weak self] in
+            // No error shown: the Task keeps the group its label names meanwhile.
+            guard let list = try? await c.workspaces() else { return }
+            self?.workspaceList = list
+        }
     }
 
     /// On its own, so a host that never answers holds up no other load or

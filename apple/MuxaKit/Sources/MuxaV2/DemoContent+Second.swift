@@ -2,9 +2,10 @@ import Foundation
 
 extension DemoContent {
     /// A second demo host, `Studio` (ADR 0109): a Workspace also named `app`
-    /// and one named `site`, two Tasks (one waits on the user) and two Inbox
+    /// and one named `site`, three Tasks (one waits on the user) and two Inbox
     /// items. Its ids are the standard demo's on purpose (`t1`, `d1`), as two
-    /// real hosts' ids collide.
+    /// real hosts' ids collide. `t3` works in `old-site`, a Workspace removed
+    /// since, so `workspaces` does not list it.
     public static let second: DemoContent = {
         let now = TaskOrder.nowMs()
         func agent(_ id: String, _ workspace: String, _ branch: String, _ state: String, minutesAgo: Int64) -> Terminal {
@@ -22,10 +23,12 @@ extension DemoContent {
             terminals: [
                 agent("t1", "app", "release-build", "working", minutesAgo: 5),
                 agent("t2", "site", "pricing-page", "waiting", minutesAgo: 1),
+                agent("t3", "old-site", "archive-cleanup", "working", minutesAgo: 30),
             ],
             screens: [
                 "t1": "● Building the release bundle\r\n",
                 "t2": "● The pricing table needs a yearly column. Add it? (y/n) ",
+                "t3": "● Removing the old site's assets\r\n",
             ],
             inbox: [
                 item("d1", .review, "Review pricing-page", workspace: "site", terminal: "t2"),

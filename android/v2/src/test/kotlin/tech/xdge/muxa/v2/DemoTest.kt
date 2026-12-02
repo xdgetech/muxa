@@ -47,7 +47,9 @@ class DemoTest {
             val c = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
             assertEquals(listOf("app", "site"), c.workspaces().map { it.name })
             val tasks = c.terminals()
-            assertEquals(listOf("t1", "t2", "t3"), tasks.map { it.id })
+            assertEquals(listOf("t1", "t2", "t3", "t4"), tasks.map { it.id })
+            // t4's Workspace was removed: the list lacks it, its label keeps it.
+            assertEquals("old-site", tasks.last().labels["muxa.workspace"])
             assertEquals(listOf("t2"), tasks.filter { it.status?.state == "blocked" }.map { it.id })
             assertEquals(listOf("d1", "d2"), c.inbox().items.map { it.id })
             c.close()

@@ -30,14 +30,22 @@ struct WorkspaceGroup: Identifiable {
     var id: String
 
     /// One group per Workspace, in the server's order. `hidden` Tasks (the
-    /// ones Needs you lists) count but get no row. A Task whose Workspace is
-    /// not in the list comes back in `unplaced`. `id` qualifies a name by `host`.
+    /// ones Needs you lists) count but get no row. A Task's label decides its
+    /// group, as on the phone: a name the list lacks (a list not read yet, or
+    /// a Workspace renamed while the Task runs) gets a group of its own, with
+    /// no repos. Only a Task without the label comes back in `unplaced`. `id`
+    /// qualifies a name by `host`.
     static func make(_ workspaces: [Workspace], tasks: [Terminal], hidden: Set<String> = [], host: HostRef? = nil,
                      id: (String) -> String = { $0 })
         -> (groups: [WorkspaceGroup], unplaced: [Terminal])
     {
         let names = Set(workspaces.map(\.name))
-        let groups = workspaces.map { ws in
+        var unknown: [String] = []
+        for t in tasks {
+            if let ws = t.workspace, !ws.isEmpty, !names.contains(ws), !unknown.contains(ws) { unknown.append(ws) }
+        }
+        let all = workspaces + unknown.map { Workspace(name: $0, root: "") }
+        let groups = all.map { ws in
             let own = tasks.filter { $0.workspace == ws.name }
             let checkouts = own.filter { $0.labels["muxa.checkout"] != nil }
             let work = own.filter { $0.labels["muxa.checkout"] == nil }
@@ -52,9 +60,7 @@ struct WorkspaceGroup: Identifiable {
             let loose = shown.filter { repoName(of: $0, in: ws.repos) == nil }
             return WorkspaceGroup(workspace: ws, repos: repos, loose: loose, count: work.count, host: host, id: id(ws.name))
         }
-        let unplaced = tasks.filter { t in
-            !hidden.contains(t.id) && !(t.workspace.map(names.contains) ?? false)
-        }
+        let unplaced = tasks.filter { t in !hidden.contains(t.id) && (t.workspace ?? "").isEmpty }
         return (groups, unplaced)
     }
 
