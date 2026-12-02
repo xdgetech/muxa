@@ -20,7 +20,7 @@ struct FocusWorkspaces: View {
         HStack {
             SectionLabel(title: "Workspaces")
             Spacer()
-            Button { nav.newTask = TaskSeed(workspace: model.workspaceList.first?.name) } label: {
+            Button { nav.newTask = newTaskSeed } label: {
                 Image(systemName: "plus").font(.system(size: 13, weight: .medium))
             }
             .buttonStyle(.plain)
@@ -39,6 +39,14 @@ struct FocusWorkspaces: View {
             }
             .padding(.bottom, 6)
         }
+    }
+
+    /// A new Task starts in the open Task's Workspace on its host (ADR 0109),
+    /// else in the first Workspace.
+    private var newTaskSeed: TaskSeed {
+        let open = model.terminals.first { $0.id == selected } ?? model.pausedRecord(selected)?.terminal
+        guard let open, let workspace = open.workspace else { return TaskSeed(workspace: model.workspaceList.first?.name) }
+        return TaskSeed(workspace: workspace, host: model.hostRef(of: open.id))
     }
 
     private func header(_ g: WorkspaceGroup) -> some View {

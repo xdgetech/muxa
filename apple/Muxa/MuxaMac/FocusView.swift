@@ -19,7 +19,7 @@ struct FocusView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            FocusHeader(active: active ?? model.pausedRecord(selected)?.terminal)
+            FocusHeader()
             HStack(spacing: 0) {
                 if nav.sidebar != .detailOnly {
                     FocusSidebar(selected: $selected)

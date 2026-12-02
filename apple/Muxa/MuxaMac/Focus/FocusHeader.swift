@@ -1,17 +1,13 @@
-import MuxaV2
 import SwiftUI
 
-/// Focus's top bar: the same start and Home/Focus switch as Home, the Tasks
-/// as tabs, Go to Task and the Inbox panel's button.
+/// Focus's top bar: the same start and Home/Focus switch as Home, Go to Task
+/// and the Inbox panel's button. The sidebar lists the Tasks.
 struct FocusHeader: View {
-    let active: MuxaV2.Terminal?
-
     var body: some View {
         MacHeaderBar {
             HStack(spacing: 16) {
                 HeaderBrand()
                 ModeSwitch(mode: .focus)
-                FocusTabStrip(active: active)
             }
             .frame(maxHeight: .infinity)
         } trailing: {
@@ -71,7 +67,6 @@ private struct InboxButton: View {
             }
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(Palette.text)
-            // The tab strip gives way when the header is short; this button never does.
             .fixedSize()
             .padding(.horizontal, 12)
             .frame(height: 34)

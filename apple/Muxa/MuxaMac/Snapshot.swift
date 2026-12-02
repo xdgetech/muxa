@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Debug builds only: with `-demo`, `MUXA_SNAPSHOT=<png>` and optionally
 /// `MUXA_THEME=<theme id>` and
-/// `MUXA_SCREEN=home|focus|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-tab-hidden|focus-select|focus-link` in the environment, the app
+/// `MUXA_SCREEN=home|focus|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
 /// draws its main window into the PNG and quits, so a change can be compared
 /// with the mocks without screen-recording permission. `focus-select` and
 /// `focus-link` Option-drag over, or ⌘-hover, the URL in `MUXA_TERMINAL`
@@ -36,11 +36,6 @@ enum Snapshot {
             // An Inbox item's run opens on its Bot's page and stays there, not on the talk.
             for _ in 0..<30 where model.terminals.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
             if let run = model.terminals.first(where: { $0.id == "t8" }) { _ = chrome.showOnBotPage(run, nav: nav) }
-        case "focus-tab-hidden":
-            // t1's tab was closed: t1 still runs in the sidebar, t2 is open.
-            nav.focus = true
-            nav.terminal = "t2"
-            chrome.hiddenTabs = ["t1"]
         case let screen? where screen.hasPrefix("bots"):
             nav.tab = .bots
             chrome.botPick = .bot(workspace: "app", name: "pr-watch")

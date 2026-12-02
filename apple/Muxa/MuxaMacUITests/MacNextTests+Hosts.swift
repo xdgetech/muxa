@@ -28,18 +28,22 @@ extension MacNextTests {
         XCTAssertTrue(any["terminal.t3@1"].exists)
     }
 
-    /// Opening Demo's `t2` (Workspace `app`) lists Demo's Tasks of `app` as
-    /// tabs, not Studio's `app` Task `t1@1` too.
+    /// With Studio's `app` Task `t1@1` open, the sidebar's New Task starts in
+    /// `app` on Studio, not on Demo, which has an `app` too.
     @MainActor
-    func testTheTabStripKeepsToTheTasksHost() throws {
+    func testNewTaskStartsInTheOpenTasksWorkspaceAndHost() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-demo2"]
         app.launch()
+        app.typeKey("f", modifierFlags: [.command, .shift])
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["needsyou.t2"].waitForExistence(timeout: 10))
-        any["needsyou.t2"].click()
-        XCTAssertTrue(any["tab.t2"].waitForExistence(timeout: 10))
-        XCTAssertTrue(any["tab.t1"].exists, "Demo's other app Task is a tab")
-        XCTAssertFalse(any["tab.t1@1"].exists, "Studio's app Task is not a tab of Demo's app")
+        let row = any["terminal.t1@1"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.click()
+        app.buttons["sidebar.newtask"].click()
+        let workspace = app.popUpButtons["task.workspace"]
+        XCTAssertTrue(workspace.waitForExistence(timeout: 10))
+        XCTAssertEqual(workspace.value as? String, "app")
+        XCTAssertEqual(app.popUpButtons["task.host"].value as? String, "Studio")
     }
 }
