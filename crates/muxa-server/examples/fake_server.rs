@@ -11,6 +11,7 @@
 //! [`start_settings`], revision `1`, and `settings-update` applies ops in
 //! memory (`muxa_server::memory_settings`). `host` is a fixed sample with
 //! memory pressure past its limit, the live Tasks first and a simulator.
+//! `welcome` names the host `fake`, with a fixed id (ADR 0109).
 //!
 //! Usage: `fake_server SOCKET`. It runs until killed.
 
@@ -27,9 +28,9 @@ use muxa_protocol::settings::{
     SettingsWorkspace, SubscriptionSpec, WorkerSpec,
 };
 use muxa_protocol::v2::{
-    ChatUpdate, HostCpu, HostDisk, HostMemory, HostReport, HostSwap, LoopChecks, LoopInfo,
-    LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList, UsageGroup,
-    UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
+    ChatUpdate, HostCpu, HostDisk, HostInfo, HostMemory, HostReport, HostSwap, LoopChecks,
+    LoopInfo, LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList,
+    UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
 };
 use muxa_server::memory_settings::MemorySettings;
 use muxa_server::{
@@ -593,6 +594,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 server: "muxa fake".into(),
                 backend: "fake".into(),
                 park: PARK,
+                host: Some(HostInfo {
+                    id: "fa4e0000000000000000000000000001".into(),
+                    name: "fake".into(),
+                }),
             };
             let services = Services {
                 backend: &backend,

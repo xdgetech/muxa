@@ -47,6 +47,8 @@ pub struct Config {
     pub backend: String,
     /// [`PARK`], shorter in tests.
     pub park: Duration,
+    /// The host's identity, sent in `welcome` (ADR 0109).
+    pub host: Option<v2::HostInfo>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -177,6 +179,7 @@ where
             backend: config.backend.clone(),
             token: token.clone(),
             resumed,
+            host: config.host.clone(),
         },
     );
     session.start(starts);

@@ -222,6 +222,7 @@ async fn connect(host: BridgeHost, inbox: Arc<Inbox>, backend: FakeBackend) -> D
             server: "muxa test".into(),
             backend: "fake".into(),
             park: std::time::Duration::from_secs(5),
+            host: None,
         };
         let sessions = Sessions::new();
         let services = Services {

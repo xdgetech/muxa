@@ -40,6 +40,7 @@ use std::time::Duration;
 
 use muxa_backend::SessionBackend;
 use muxa_herdr::{Client, HerdrBackend};
+use muxa_protocol::v2::HostInfo;
 use muxa_server::{Config, Host, Inbox, PARK, Services, Sessions};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
@@ -70,6 +71,7 @@ pub struct Herdr {
     sessions: Sessions,
     host: BridgeHost,
     inbox: Arc<Inbox>,
+    identity: Option<HostInfo>,
 }
 
 impl Herdr {
@@ -81,7 +83,14 @@ impl Herdr {
             sessions: Sessions::new(),
             host,
             inbox,
+            identity: None,
         }
+    }
+
+    /// The host's identity for `welcome` (ADR 0109).
+    pub fn with_identity(mut self, identity: Option<HostInfo>) -> Self {
+        self.identity = identity;
+        self
     }
 
     async fn backend(&self) -> Result<HerdrBackend, String> {
@@ -241,7 +250,7 @@ pub async fn accept(listener: UnixListener, herdr: Arc<Herdr>) {
                         sessions: &herdr.sessions,
                         inbox: &herdr.inbox,
                     };
-                    serve(stream, &services, name).await;
+                    serve(stream, &services, name, herdr.identity.clone()).await;
                 });
             }
             Err(e) => {
@@ -257,12 +266,14 @@ pub async fn serve<B: SessionBackend, H: Host>(
     stream: UnixStream,
     services: &Services<'_, B, H>,
     backend_name: String,
+    identity: Option<HostInfo>,
 ) {
     let (r, w) = stream.into_split();
     let config = Config {
         server: format!("muxa {}", env!("CARGO_PKG_VERSION")),
         backend: backend_name,
         park: PARK,
+        host: identity,
     };
     match muxa_server::serve(services, r, w, &config).await {
         Ok(()) => tracing::info!("a v2 client left"),
@@ -345,7 +356,7 @@ mod tests {
                 sessions: &sessions,
                 inbox: &inbox,
             };
-            serve(stream, &services, "fake".into()).await;
+            serve(stream, &services, "fake".into(), None).await;
         });
 
         // The client's side of SSH: what it writes, and what it reads back.

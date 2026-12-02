@@ -48,10 +48,13 @@ The client's first frame is `hello`. The server answers `welcome`, or `error` an
 
 ```json
 {"type":"hello","version":2,"client":"muxa-ios 1.3","resume":null}
-{"type":"welcome","version":2,"server":"muxa 0.1.0","backend":"herdr-core 0.1.21","token":"…","resumed":[]}
+{"type":"welcome","version":2,"server":"muxa 0.1.0","backend":"herdr-core 0.1.21","token":"…","resumed":[],
+ "host":{"id":"3f9c…","name":"studio"}}
 ```
 
 `token` identifies the client's session for a resume.
+
+`host` says which host this is (ADR 0109). `id` is 32 hex digits, made at the daemon's first start and kept in `<daemon dir>/host-id`. `name` is the computer's name. A client connects once per `id`: two saved entries that reach the same daemon are one host. A server without an identity leaves `host` out.
 
 ### Resume
 

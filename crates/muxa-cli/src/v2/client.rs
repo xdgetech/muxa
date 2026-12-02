@@ -377,6 +377,7 @@ mod tests {
                 server: "test".into(),
                 backend: "fake".into(),
                 park: PARK,
+                host: None,
             };
             let inbox = Inbox::memory();
             let services = Services {

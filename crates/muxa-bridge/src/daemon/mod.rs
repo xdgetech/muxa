@@ -3,6 +3,7 @@
 //! Loops go on while no client is connected. It opens no network port.
 //! `daemon install` and friends manage the LaunchAgent or systemd unit.
 
+mod identity;
 pub mod install;
 mod lock;
 mod log;
@@ -165,7 +166,15 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         .with_inbox(Arc::clone(&inbox));
     crate::v2::feed::spawn(Arc::clone(&inbox), Arc::clone(&config));
     crate::thresholds::spawn(Arc::clone(&inbox), Arc::clone(&config));
-    let herdr = Arc::new(crate::v2::Herdr::new(program, host, inbox));
+    let identity = match setup.daemon_dir.as_deref().map(identity::load) {
+        Some(Ok(info)) => Some(info),
+        None => None,
+        Some(Err(e)) => {
+            tracing::warn!(error = %e, "no host id; apps key this host by their saved entry");
+            None
+        }
+    };
+    let herdr = Arc::new(crate::v2::Herdr::new(program, host, inbox).with_identity(identity));
     crate::v2::spawn_task_watch(Arc::clone(&herdr));
     crate::v2::spawn_review_runs(Arc::clone(&herdr), Arc::clone(&runner));
     crate::v2::spawn_runner(Arc::clone(&herdr), runner);
@@ -449,6 +458,7 @@ mod tests {
                         backend: "fake".into(),
                         token: "t".into(),
                         resumed: vec![],
+                        host: None,
                     };
                     let mut hello = [0u8; 256];
                     let _ = stream.read(&mut hello).await;

@@ -449,6 +449,7 @@ impl Client {
                 server: "muxa test".into(),
                 backend: "fake".into(),
                 park,
+                host: None,
             };
             let services = Services {
                 backend: &backend,
