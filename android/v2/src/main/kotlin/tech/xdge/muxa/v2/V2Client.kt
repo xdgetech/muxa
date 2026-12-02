@@ -70,6 +70,10 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     var backend: String = ""
         private set
 
+    /** Which host this is, from `welcome`; null from a server without an identity. */
+    var host: HostInfo? = null
+        private set
+
     /** What a new client needs to resume this one. */
     suspend fun state(): State = lock.withLock { st }
 
@@ -385,6 +389,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
             "welcome" -> {
                 st = st.copy(token = msg.str("token"))
                 backend = msg.str("backend") ?: ""
+                host = (msg["host"] as? JsonObject)?.let { runCatching { json.decodeFromJsonElement<HostInfo>(it) }.getOrNull() }
                 resumed(msg["resumed"] as? JsonArray ?: JsonArray(emptyList()))
                 hello.complete(msg)
             }

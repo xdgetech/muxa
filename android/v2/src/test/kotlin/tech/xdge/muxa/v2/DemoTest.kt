@@ -27,6 +27,34 @@ class DemoTest {
     }
 
     @Test
+    fun welcomeNamesEachDemoHostAndNoneWithoutAnIdentity() = runBlocking {
+        withTimeout(10_000) {
+            val first = open()
+            assertEquals(HostInfo("de300000000000000000000000000001", "Demo"), first.host)
+            first.close()
+            val second = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            assertEquals(HostInfo("de300000000000000000000000000002", "Studio"), second.host)
+            second.close()
+            val older = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(host = null)), "test")
+            assertEquals(null, older.host)
+            older.close()
+        }
+    }
+
+    @Test
+    fun theSecondHostHasItsOwnAppWorkspaceAndCollidingIds() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            assertEquals(listOf("app", "site"), c.workspaces().map { it.name })
+            val tasks = c.terminals()
+            assertEquals(listOf("t1", "t2", "t3"), tasks.map { it.id })
+            assertEquals(listOf("t2"), tasks.filter { it.status?.state == "blocked" }.map { it.id })
+            assertEquals(listOf("d1", "d2"), c.inbox().items.map { it.id })
+            c.close()
+        }
+    }
+
+    @Test
     fun aTerminalShowsItsScreenAndEchoes() = runBlocking {
         withTimeout(10_000) {
             val c = open()

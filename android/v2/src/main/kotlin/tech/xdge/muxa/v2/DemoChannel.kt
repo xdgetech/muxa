@@ -73,6 +73,8 @@ data class DemoContent(
     val subscriptions: List<SubscriptionUsage> = emptyList(),
     /** What `token-usage` answers, for any day (ADR 0103 §6). */
     val tokenUsage: TokenUsage = TokenUsage(""),
+    /** What `welcome` names as the host (ADR 0109); null sends none, as an older host does. */
+    val host: HostInfo? = null,
 ) {
     companion object {
         /**
@@ -82,6 +84,12 @@ data class DemoContent(
          * its settings proposal. The Capture assistant suggests a Workspace, a due date and a Task for `d13`.
          */
         val STANDARD: DemoContent = standardContent()
+
+        /**
+         * A second host, Studio (ADR 0109). Its ids collide with [STANDARD]'s on purpose (`t1`, `d1`), and one of
+         * its Workspaces is also named `app`. Its Task `t2` waits on the user.
+         */
+        val SECOND: DemoContent = secondContent()
     }
 }
 
@@ -104,6 +112,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val tokenUsage = content.tokenUsage
     private var inbox = Inbox(1, content.inbox, emptyList(), content.botCounts)
     private val paused = content.paused.toMutableList()
+    private val host = content.host
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
     private val uploads = mutableSetOf<String>()
@@ -162,6 +171,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 send(buildJsonObject {
                     put("type", "welcome"); put("version", 2); put("server", "muxa demo"); put("backend", "demo")
                     put("token", "demo"); put("resumed", buildJsonArray {})
+                    host?.let { put("host", enc(it)) }
                 })
             }
             "terminals" -> reply(id, "terminals" to enc(terminals.filter { it.live }))
@@ -1029,6 +1039,7 @@ private fun standardContent(): DemoContent {
         ),
         subscriptions = demoUsage(System.currentTimeMillis() / 1000),
         tokenUsage = demoTokens(LocalDate.now().toString()),
+        host = HostInfo("de300000000000000000000000000001", "Demo"),
     )
 }
 

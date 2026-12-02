@@ -47,6 +47,15 @@ class ServerTest {
     }
 
     @Test
+    fun welcomeNamesTheHost() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            assertEquals(HostInfo("fa4e0000000000000000000000000001", "fake"), c.host)
+            c.close()
+        }
+    }
+
+    @Test
     fun attachShowsTheScreenAndTypes() = runBlocking {
         withTimeout(10_000) {
             val c = connect()
