@@ -67,7 +67,7 @@ fun BotPage(model: NextModel, nav: Nav, editor: SettingsEditor, e: BotEntry) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (phone) 0.dp else 18.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                BotHeader(e)
+                BotHeader(e, model)
                 TabChips(bots.tab) { bots.selectTab(it) }
             }
             when (bots.tab) {
@@ -103,8 +103,10 @@ fun BackRow(title: String, tag: String, back: () -> Unit) {
     }
 }
 
+/** The Bot's name and state, and its Workspace with its host's mark while several hosts are shown. */
 @Composable
-private fun BotHeader(e: BotEntry) {
+private fun BotHeader(e: BotEntry, model: NextModel) {
+    val host = model.connections.connection(e.host)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         BotGlyph(e.name, e.bot.enabled, 48)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -115,7 +117,13 @@ private fun BotHeader(e: BotEntry) {
                     color = statusColor(e.work.status), fontSize = 12.5.sp,
                 )
             }
-            Text(e.workspace.name, color = Palette.textTertiary, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(e.workspace.name, color = Palette.textTertiary, fontSize = 13.sp)
+                if (model.several) host?.let { HostMark(it.mark, Modifier.testTag("bot.host")) }
+            }
+            host?.takeIf { !it.isConnected }?.let {
+                Text(offlineText(it), Modifier.testTag("bot.offline"), color = Palette.textTertiary, fontSize = 12.5.sp)
+            }
             e.bot.description?.let { Text(it, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }

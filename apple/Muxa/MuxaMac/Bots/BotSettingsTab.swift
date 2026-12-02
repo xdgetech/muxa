@@ -19,14 +19,14 @@ struct BotSettingsTab: View {
         PaletteForm {
             BotRenameSection(workspace: entry.workspace, bot: entry.bot) { to in
                 // The page follows the Bot under its new name.
-                chrome.botPick = .bot(workspace: entry.workspace.name, name: to)
+                chrome.botPick = .bot(host: entry.host, workspace: entry.workspace.name, name: to)
             }
             BotSettingsSections(draft: $draft, workspace: entry.workspace)
             Section {
                 HStack {
                     Button("Save") { Task { await save() } }
                         .keyboardShortcut("s", modifiers: .command)
-                        .disabled(draft.spec() == nil || !changed || model.settings.saving || model.settings.readOnly)
+                        .disabled(draft.spec() == nil || !changed || model.settings(on: entry.host).saving || model.botReadOnly(entry))
                         .accessibilityIdentifier("bot.settings.save")
                     if changed {
                         Button("Revert") { draft = BotDraft(entry.bot) }
@@ -41,7 +41,7 @@ struct BotSettingsTab: View {
             BotRemovalSection(workspace: entry.workspace, bot: entry.bot) { chrome.botPick = nil }
         }
         .formStyle(.grouped)
-        .disabled(model.settings.readOnly)
+        .disabled(model.botReadOnly(entry))
         .onChange(of: entry.bot.spec) { _, _ in draft = BotDraft(entry.bot) }
     }
 
@@ -53,6 +53,6 @@ struct BotSettingsTab: View {
 
     private func save() async {
         guard let spec = draft.spec() else { return }
-        error = await model.settings.save([.botUpdate(workspace: entry.workspace.name, bot: spec)])
+        error = await model.settings(on: entry.host).save([.botUpdate(workspace: entry.workspace.name, bot: spec)])
     }
 }

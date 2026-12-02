@@ -21,6 +21,17 @@ struct DemoTests {
         #expect(shared.contains("t1"))
     }
 
+    /// Studio has its own Bots, one named as the standard demo's, and its own counts (ADR 0109, addendum 2).
+    @Test(.timeLimit(.minutes(1)))
+    func theSecondDemoHostHasItsOwnBots() async throws {
+        let b = try await V2Client.open(DemoChannel(content: .second), name: "test")
+        let bots = try await b.settings().workspaces.flatMap { w in w.bots.map { "\(w.name)/\($0.name)" } }
+        #expect(bots == ["app/pr-watch", "site/copy-review"])
+        let routines = try await b.routines().routines
+        #expect(routines.first { $0.bot == nil }?.name == "link-check")
+        #expect(routines.first { $0.bot == "pr-watch" }?.name == "nightly-build")
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aTerminalShowsItsScreenAndEchoes() async throws {
         let c = try await open()

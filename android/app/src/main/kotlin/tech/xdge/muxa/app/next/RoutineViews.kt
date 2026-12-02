@@ -48,13 +48,16 @@ private val Routine.health: Health
     }
 
 @Composable
-fun RoutineRow(routine: Routine, modifier: Modifier = Modifier) {
+fun RoutineRow(routine: Routine, modifier: Modifier = Modifier, tag: String = "routine.${routine.name}", mark: String? = null) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("routine.${routine.name}"),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(routine.name)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(routine.name)
+                mark?.let { HostMark(it, Modifier.testTag("$tag.mark")) }
+            }
             Text(
                 "${routine.workspace} · ${routine.whenText}",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -70,8 +73,9 @@ fun RoutineRow(routine: Routine, modifier: Modifier = Modifier) {
     }
 }
 
+/** A Routine without a Bot; it lives on [host], where Run Now sends it. */
 @Composable
-fun RoutinePane(model: NextModel, routine: Routine) {
+fun RoutinePane(model: NextModel, routine: Routine, host: String? = null) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -95,9 +99,9 @@ fun RoutinePane(model: NextModel, routine: Routine) {
         HorizontalDivider()
         PrimaryButton(
             "Run Now",
-            { model.runRoutine(routine) },
+            { model.runRoutine(routine, host) },
             Modifier.testTag("routine.run"),
-            enabled = routine.enabled && routine.runningSince == null,
+            enabled = routine.enabled && routine.runningSince == null && (host == null || model.isLiveHost(host)),
         )
         model.requestError?.let { Text(it, color = Theme.failure) }
     }

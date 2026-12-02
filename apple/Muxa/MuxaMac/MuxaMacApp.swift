@@ -33,9 +33,9 @@ struct MuxaMacApp: App {
                 .toolbar(.hidden, for: .windowToolbar)
                 .ignoresSafeArea(.container, edges: .top)
                 .modifier(OnWindowStart { openWindow in
-                    nav.openElsewhere = { [weak chrome, weak nav] t in
-                        guard let chrome, let nav else { return false }
-                        return chrome.showOnBotPage(t, nav: nav)
+                    nav.openElsewhere = { [weak chrome, weak nav, weak model] t in
+                        guard let chrome, let nav, let model else { return false }
+                        return chrome.showOnBotPage(t, nav: nav, model: model)
                     }
                     let capture = quickCapture ?? QuickCapture(model: model, nav: nav)
                     capture.register()

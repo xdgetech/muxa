@@ -4,7 +4,8 @@ import SwiftUI
 /// Where the Bots tab goes: a Bot's page, a Routine without a Bot, and from a
 /// Bot's page one of its items or its conversations (ADR 0086).
 enum BotsDestination: Hashable {
-    case bot(workspace: String, name: String)
+    case bot(host: HostRef, workspace: String, name: String)
+    /// A Routine by its qualified id.
     case routine(id: String)
     case item(id: String)
     case conversation(terminal: String)
@@ -24,15 +25,15 @@ struct BotsDestinationView: View {
 
     var body: some View {
         switch destination {
-        case let .bot(w, n):
-            if let e = model.botEntries().first(where: { $0.workspace.name == w && $0.name == n }) {
-                BotPage(entry: e)
+        case let .bot(host, w, n):
+            if let e = model.botEntry(.bot(host: host, workspace: w, name: n)) {
+                BotPage(entry: e).environment(\.settingsHost, e.host)
             } else {
                 ContentUnavailableView("This Bot is gone", systemImage: "sparkles")
             }
         case let .routine(id):
-            if let r = model.routines.first(where: { $0.id == id }) {
-                RoutinePane(routine: r)
+            if let r = model.hostRoutine(id) {
+                RoutinePane(routine: r.routine, host: r.host)
             } else {
                 ContentUnavailableView("This Routine is gone", systemImage: "clock")
             }
@@ -53,8 +54,9 @@ struct BotsDestinationView: View {
     }
 }
 
-/// The Bots by Workspace, then the Routines without a Bot (failed and paused
-/// first), as cards. The phone pushes the picked one; the tablet shows it beside.
+/// Every host's Bots by (Workspace, host), then the Routines without a Bot
+/// (failed and paused first), as cards (ADR 0109, addendum 2). The phone
+/// pushes the picked one; the tablet shows it beside.
 struct BotsList: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -66,32 +68,36 @@ struct BotsList: View {
     /// A Bot with a live talk opens on it, whatever tab its page was left on
     /// (ADR 0086): the same route an Inbox item takes, on the phone and the tablet.
     private func open(_ e: BotEntry, as dest: BotsDestination) {
-        if let talk = model.liveTalk(of: e), nav.showOnBotPage(talk) { return }
+        if let talk = model.liveTalk(of: e), nav.showOnBotPage(talk, model: model) { return }
         pick(dest)
     }
 
     var body: some View {
         let entries = model.botEntries()
-        let workspaces = entries.map(\.workspace.name).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         List {
-            if model.showsMarks {
-                ScopeHostPicker().cardRow(vertical: 4, horizontal: 18)
-            }
-            ForEach(workspaces, id: \.self) { w in
+            ForEach(model.botGroups(entries)) { g in
                 Section {
-                    ForEach(entries.filter { $0.workspace.name == w }) { e in
-                        let dest = BotsDestination.bot(workspace: w, name: e.name)
+                    ForEach(g.entries) { e in
+                        let dest = BotsDestination.bot(host: e.host, workspace: e.workspace.name, name: e.name)
                         Button { open(e, as: dest) } label: { BotCard(entry: e, picked: picked == dest, chevron: showsChevrons) }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("bot.\(w).\(e.name)")
+                            .accessibilityIdentifier("bot.\(model.qualify("\(e.workspace.name).\(e.name)", e.host))")
+                            .opacity(model.isStale(e) ? 0.55 : 1)
                             .cardRow()
                     }
                 } header: {
-                    GroupHeader(title: w).padding(.leading, 6)
+                    HStack(spacing: 6) {
+                        GroupHeader(title: g.workspace).fixedSize()
+                        HostGroupMark(host: g.host)
+                        Spacer()
+                    }
+                    .padding(.leading, 6)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("bots.workspace.\(g.id)")
                 }
             }
             if entries.isEmpty {
-                Text(model.settings.settings == nil ? "Reading the Bots…" : "No Bots yet. Add one with +.")
+                Text(model.shown.contains { $0.settings.settings == nil } ? "Reading the Bots…" : "No Bots yet. Add one with +.")
                     .foregroundStyle(Palette.textSecondary)
                     .cardRow(vertical: 12, horizontal: 18)
             }
@@ -102,7 +108,8 @@ struct BotsList: View {
                         let dest = BotsDestination.routine(id: r.id)
                         Button { pick(dest) } label: {
                             HStack(spacing: 8) {
-                                RoutineRow(routine: r)
+                                RoutineRow(routine: r.routine)
+                                RowHostMark(id: r.id)
                                 if showsChevrons {
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 12, weight: .bold))
@@ -115,6 +122,7 @@ struct BotsList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .staleDimmed(r.id)
                         .routineElement(r)
                         .cardRow()
                     }
@@ -126,14 +134,8 @@ struct BotsList: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .refreshable {
-            await model.refreshRoutines()
-            await model.settings.load()
-        }
-        .task(id: model.scopeLoad) {
-            await model.refreshRoutines()
-            if model.settings.settings == nil { await model.settings.load() }
-        }
+        .refreshable { await model.loadBots(reload: true) }
+        .task(id: model.botsLoad) { await model.loadBots() }
         .accessibilityIdentifier("bots.list")
     }
 }
@@ -186,14 +188,15 @@ extension NextNavigation {
     /// iOS: a Bot's terminal opens on its Bot page, not as a Task (ADR 0086):
     /// a talk on Chat, a run or a member on Terminal. False for any other
     /// terminal, which opens as before.
-    func showOnBotPage(_ t: MuxaV2.Terminal) -> Bool {
-        guard t.belongsToBot, let workspace = t.labels["muxa.workspace"], let bot = t.bot ?? t.lead else { return false }
+    func showOnBotPage(_ t: MuxaV2.Terminal, model: NextModel) -> Bool {
+        guard let (host, workspace, bot) = model.botOf(t) else { return false }
+        let key = model.qualify("\(workspace)/\(bot)", host)
         focus = false
         tab = .bots
         taskView = t.isTaskAgent ? .chat : .terminal
-        botTabs["\(workspace)/\(bot)"] = .chats
-        botRoutedTo = "\(workspace)/\(bot)"
-        botRoute = BotRoute(workspace: workspace, bot: bot, terminal: t.id)
+        botTabs[key] = .chats
+        botRoutedTo = key
+        botRoute = BotRoute(host: host, workspace: workspace, bot: bot, terminal: t.id)
         return true
     }
 }

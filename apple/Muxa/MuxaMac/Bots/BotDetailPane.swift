@@ -70,6 +70,7 @@ struct BotDetailPane: View {
                 Badge(text: status.title, foreground: status.badgeForeground, background: status.badgeBackground)
                     .accessibilityIdentifier("bot.status")
                 Text(meta).font(.system(size: 12)).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                HostGroupMark(host: entry.host)
             }
             HStack(spacing: 10) {
                 BotMark(paused: !entry.bot.spec.enabled, size: 30)
@@ -78,7 +79,7 @@ struct BotDetailPane: View {
             if let d = entry.bot.spec.description {
                 Text(d).foregroundStyle(Palette.textSecondary)
             }
-            if model.settings.readOnly {
+            if model.settings(on: entry.host).readOnly {
                 Label(SettingsModel.lockedNotice, systemImage: "lock")
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.attention)
@@ -118,19 +119,19 @@ struct BotDetailPane: View {
             Button(action: newChat) { ActionLabel(title: "New chat", key: Shortcut.newChat.display, primary: true) }
                 .buttonStyle(ActionButtonStyle(kind: .primary))
                 .keyboardShortcut("t", modifiers: .command)
-                .disabled(!model.isConnected)
+                .disabled(model.isStale(entry))
                 .accessibilityIdentifier("bot.newchat")
-            Button { if let routine { Task { await model.runRoutine(routine) } } } label: {
+            Button { if let routine { Task { await model.runRoutine(routine, on: entry.host) } } } label: {
                 ActionLabel(title: routine.map { "Run \($0.name) now" } ?? "Run now", key: Shortcut.runBot.display)
             }
             .buttonStyle(ActionButtonStyle())
             .keyboardShortcut("r", modifiers: .command)
-            .disabled(paused || routine == nil || routine?.runningSince != nil)
+            .disabled(paused || routine == nil || routine?.runningSince != nil || model.isStale(entry))
             .help(runHelp(paused: paused, routine: routine))
             .accessibilityIdentifier("bot.run")
             Button(paused ? "Resume" : "Pause") { Task { await model.setBot(entry, enabled: paused) } }
                 .buttonStyle(ActionButtonStyle())
-                .disabled(model.settings.readOnly || model.settings.saving)
+                .disabled(model.botReadOnly(entry) || model.settings(on: entry.host).saving)
                 .accessibilityIdentifier("bot.pause")
             Spacer(minLength: 0)
         }

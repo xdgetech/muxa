@@ -27,7 +27,7 @@ enum ReaderCheck {
             for _ in 0..<50 where model.terminals.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
             if env["MUXA_READER_PLACE"] == "bots" {
                 nav.tab = .bots
-                let bot = BotPick.bot(workspace: "app", name: "pr-watch")
+                let bot = BotPick.bot(host: .demo(1), workspace: "app", name: "pr-watch")
                 chrome.botPick = bot
                 chrome.botTab = .chats
                 chrome.botTabs[bot] = .chats

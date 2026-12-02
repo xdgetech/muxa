@@ -59,14 +59,14 @@ fun BotChats(model: NextModel, e: BotEntry, bots: BotNav) {
     var error by remember { mutableStateOf<String?>(null) }
     // The draft is a parameter: Compose remembers a button's lambda by what it captures.
     fun start(draft: TaskDraft) = scope.launch {
-        val t = model.startTask(draft)
+        val t = model.startTask(draft, e.host)
         if (t == null) error = model.requestError else bots.terminal = t.id
     }
     val draft = TaskDraft.talk(e.workspace.name, e.name)
     PageColumn {
         PrimaryButton("New chat", {
             if (e.talks.isEmpty()) start(draft.copy(title = newChatTitle(draft.bot.orEmpty()))) else choosing = true
-        }, Modifier.testTag("bot.chats.new"))
+        }, Modifier.testTag("bot.chats.new"), enabled = model.isLiveHost(e.host))
         error?.let { Text(it, Modifier.testTag("bot.chats.error"), color = Theme.failure, fontSize = 13.sp) }
         if (e.talks.isEmpty()) Quiet("No open chats.")
         for (t in e.talks) ChatRow(model, t, e.name) { bots.terminal = t.id }
@@ -115,7 +115,7 @@ fun TalkField(model: NextModel, e: BotEntry, bots: BotNav) {
     // Every value it uses is a parameter: Compose remembers a lambda by what it captures.
     fun send(draft: TaskDraft) = scope.launch {
         busy = true
-        val t = model.startTask(draft)
+        val t = model.startTask(draft, e.host)
         busy = false
         if (t == null) {
             error = model.requestError
@@ -127,13 +127,15 @@ fun TalkField(model: NextModel, e: BotEntry, bots: BotNav) {
         }
     }
     val draft = TaskDraft.talk(e.workspace.name, e.name).copy(title = newChatTitle(e.name), goal = text.trim())
-    val canSend = text.isNotBlank() && !busy
+    // A Bot lives on one host: while it is not connected, its talk cannot start anywhere else.
+    val live = model.isLiveHost(e.host)
+    val canSend = text.isNotBlank() && !busy && live
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             text, { text = it }, Modifier.weight(1f).testTag("bot.home.talk"),
             placeholder = { Text("Talk to ${e.name}…") },
             singleLine = true,
-            enabled = !busy,
+            enabled = !busy && live,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (canSend) send(draft) }),
         )

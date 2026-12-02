@@ -30,13 +30,16 @@ import tech.xdge.muxa.v2.SettingsOp
 
 /**
  * New Bot (ADR 0086 decision 3): a name, one sentence and the Workspace, whose access it runs with
- * (ADR 0087). Create adds the Bot and opens its first chat on its page; its Routines come from that
- * chat as proposals.
+ * (ADR 0087), on a host while several are connected (ADR 0109 addendum 2). Create adds the Bot and
+ * opens its first chat on its page; its Routines come from that chat as proposals.
  */
 @Composable
-fun NewBotSheet(model: NextModel, nav: Nav, editor: SettingsEditor, close: () -> Unit) {
+fun NewBotSheet(model: NextModel, nav: Nav, initialHost: String?, editorOf: (String?) -> SettingsEditor?, close: () -> Unit) {
     var name by remember { mutableStateOf(TextFieldValue("")) }
     var sentence by remember { mutableStateOf("") }
+    var host by remember { mutableStateOf(initialHost) }
+    val connected = model.connections.connected.filter { it.sameAs == null }
+    val editor = editorOf(host) ?: return NoHostDialog(close)
     val workspaces = editor.settings?.workspaces.orEmpty().map { it.name }
     var workspace by remember { mutableStateOf(nav.bots.pick?.workspace) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -55,7 +58,7 @@ fun NewBotSheet(model: NextModel, nav: Nav, editor: SettingsEditor, close: () ->
         error = editor.save(listOf(SettingsOp.BotAdd(ws, spec)))
         if (error == null) {
             val goal = spec.description?.let { "You are ${spec.name}: $it. Ask me what to watch, then propose your Routines." }
-            val t = model.startTask(TaskDraft.talk(ws, spec.name).copy(goal = goal))
+            val t = model.startTask(TaskDraft.talk(ws, spec.name).copy(goal = goal), host)
             if (t == null) {
                 error = "${spec.name} was added, but its chat did not start: ${model.requestError ?: "unknown error"}"
             } else {
@@ -75,6 +78,7 @@ fun NewBotSheet(model: NextModel, nav: Nav, editor: SettingsEditor, close: () ->
                 Text("It starts with a chat. Tell it what to watch; it proposes Routines you apply.", style = MaterialTheme.typography.bodySmall)
                 BotNameField(name, { name = it }, "newbot.name", help = null, placeholder = "deps")
                 Field(sentence, { sentence = it }, "What it does", "newbot.description", placeholder = "Keeps the app's dependencies up to date")
+                if (connected.size > 1) HostPicker(connected, host, "newbot.host") { host = it }
                 WorkspacePicker(workspaces, picked) { workspace = it }
                 Text(hint, Modifier.testTag("newbot.hint"), color = if (problem) Theme.failure else Palette.textTertiary,
                     style = MaterialTheme.typography.bodySmall)
@@ -91,9 +95,22 @@ fun NewBotSheet(model: NextModel, nav: Nav, editor: SettingsEditor, close: () ->
     )
 }
 
+/** No host is connected, so no Bot can be added. */
+@Composable
+private fun NoHostDialog(close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        modifier = Modifier.testTag("newbot.sheet"),
+        title = { Text("New Bot") },
+        text = { Text("Connect a host to add a Bot to it.") },
+        confirmButton = { LinkButton("Close", close) },
+    )
+}
+
 /** Why Create is disabled, first reason first; else the naming rule. The second value says it is a problem. */
 private fun newBotHint(editor: SettingsEditor, noWorkspaces: Boolean, name: String, taken: Boolean, workspace: String?): Pair<String, Boolean> =
     when {
+        editor.offline -> SettingsEditor.OFFLINE to true
         editor.readOnly -> "The host's settings are read only, so no Bot can be added from here." to true
         noWorkspaces && editor.loadError != null -> "The settings could not be read: ${editor.loadError}" to true
         noWorkspaces -> "Reading the host's Workspaces…" to false

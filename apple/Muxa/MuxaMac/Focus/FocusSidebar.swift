@@ -128,8 +128,9 @@ private struct RoutinesFooter: View {
     @Environment(NextNavigation.self) private var nav
 
     var body: some View {
-        let running = model.routines.filter { $0.health == .running }.count
-        let failed = model.routines.filter { $0.health == .failed }.count
+        let routines = model.hostRoutines.map(\.routine)
+        let running = routines.filter { $0.health == .running }.count
+        let failed = routines.filter { $0.health == .failed }.count
         Button {
             nav.focus = false
             nav.tab = .bots

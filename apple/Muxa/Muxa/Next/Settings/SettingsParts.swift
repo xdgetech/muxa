@@ -39,7 +39,9 @@ struct SaveError: View {
 /// A sheet that edits one thing: Cancel, Save, the server's refusal inline,
 /// and Remove for a thing that exists.
 struct SettingsEditor<Content: View>: View {
-    @Environment(NextModel.self) private var model
+    @Environment(NextModel.self) private var nextModel
+    @Environment(\.settingsHost) private var settingsHost
+    private var settings: SettingsModel { nextModel.settings(on: settingsHost) }
     @Environment(\.dismiss) private var dismiss
     let title: String
     var canSave = true
@@ -79,7 +81,7 @@ struct SettingsEditor<Content: View>: View {
                 SaveError(text: error)
             }
             .formStyle(.grouped)
-            .disabled(model.settings.readOnly)
+            .disabled(settings.readOnly)
             .navigationTitle(title)
             .inlineTitle()
             .toolbar {
@@ -88,7 +90,7 @@ struct SettingsEditor<Content: View>: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save(ops()) } }
-                        .disabled(!canSave || ops() == nil || model.settings.saving || model.settings.readOnly)
+                        .disabled(!canSave || ops() == nil || settings.saving || settings.readOnly)
                         .accessibilityIdentifier("editor.save")
                 }
             }
@@ -105,7 +107,7 @@ struct SettingsEditor<Content: View>: View {
 
     private func save(_ ops: [SettingsOp]?) async {
         guard let ops else { return }
-        error = await model.settings.save(ops)
+        error = await settings.save(ops)
         if error == nil {
             onSaved()
             dismiss()

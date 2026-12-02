@@ -76,7 +76,7 @@ struct BotHomeTab: View {
     /// not send it.
     private var itemsToday: Int? {
         let today = Date.now.formatted(.iso8601.year().month().day())
-        let count = model.inbox.bots?.first { $0.workspace == entry.workspace.name && $0.bot == entry.name }
+        let count = model.botCount(entry)
         return count?.addedToday(today).map(Int.init)
     }
 

@@ -2,7 +2,9 @@ package tech.xdge.muxa.v2
 
 /**
  * Studio, the demo's second host: a Workspace `app` of its own clone, and `site`. `t4` works in `old-site`,
- * a Workspace removed since, so `workspaces` does not list it.
+ * a Workspace removed since, so `workspaces` does not list it. Its Bots are `pr-watch` in `app`, named as
+ * the standard demo's on purpose, and `copy-review` in `site`; `link-check` is a Routine without a Bot.
+ * The Apple demo has the same.
  */
 internal fun secondContent(): DemoContent {
     val startMs = System.currentTimeMillis()
@@ -36,7 +38,13 @@ internal fun secondContent(): DemoContent {
             item("d1", ItemKind.REVIEW, "Review pr-412", "app", "task", terminal = "t3"),
             item("d2", ItemKind.TODO, "Renew the site's certificate", "site", "capture"),
         ),
-        routines = emptyList(),
+        routines = listOf(
+            Routine("site", "link-check", enabled = true, at = "08:00", timezone = "Europe/Berlin"),
+            Routine(
+                "app", "nightly-build", enabled = true, at = "03:00", timezone = "Europe/Berlin",
+                last = RoutineLast(1_764_000_000, ok = true, published = 1), bot = "pr-watch",
+            ),
+        ),
         workspaces = listOf(
             Workspace("app", "/studio", listOf("app"), agent = "claude", branches = mapOf("app" to "main")),
             Workspace("site", "/studio/site", listOf("site"), agent = "claude", branches = mapOf("site" to "main")),
@@ -44,10 +52,34 @@ internal fun secondContent(): DemoContent {
         settings = Settings(
             "1",
             workspaces = listOf(
-                SettingsWorkspace("app", "/studio", repos = listOf("app"), agent = SettingsAgent("claude")),
-                SettingsWorkspace("site", "/studio/site", repos = listOf("site"), agent = SettingsAgent("claude")),
+                SettingsWorkspace(
+                    "app", "/studio", repos = listOf("app"), agent = SettingsAgent("claude"), routinesEnabled = true,
+                    routines = listOf(
+                        SettingsRoutine(
+                            "nightly-build", at = "03:00", timezone = "Europe/Berlin", instructions = "routines/nightly-build.md",
+                            instructionsText = "Build the release bundle and say what broke.\n", bot = "pr-watch",
+                        ),
+                    ),
+                    bots = listOf(
+                        SettingsBot("pr-watch", "Watches the studio's release PRs", soulText = "I watch the release PRs of the studio.\n", memoryText = ""),
+                    ),
+                ),
+                SettingsWorkspace(
+                    "site", "/studio/site", repos = listOf("site"), agent = SettingsAgent("claude"), routinesEnabled = true,
+                    routines = listOf(
+                        SettingsRoutine(
+                            "link-check", at = "08:00", timezone = "Europe/Berlin", instructions = "routines/link-check.md",
+                            instructionsText = "List the broken links of the site.\n",
+                        ),
+                    ),
+                    bots = listOf(
+                        SettingsBot("copy-review", "Reviews the site's copy", soulText = "I review the site's copy for tone and typos.\n", memoryText = ""),
+                    ),
+                ),
             ),
         ),
+        // Its own pr-watch's counts, not the standard demo's.
+        botCounts = listOf(BotCount("app", "pr-watch", done = 1, deleted = 0)),
         host = HostInfo("de300000000000000000000000000002", "Studio"),
     )
 }

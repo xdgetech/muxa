@@ -155,6 +155,7 @@ final class NextNavigation {
 /// request is new, so asking for the same page again still moves there.
 struct BotRoute: Equatable {
     let id = UUID()
+    var host: HostRef
     var workspace: String
     var bot: String
     var terminal: String?

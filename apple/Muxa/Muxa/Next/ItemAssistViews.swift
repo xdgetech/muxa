@@ -18,9 +18,10 @@ struct ItemAssist: View {
             if live, let s = item.suggestion { suggestionCard(s) }
             if live, !askable.isEmpty { askMenu }
         }
-        // Ask a Bot lists the Workspace's Bots from the settings.
-        .task(id: item.workspace) {
-            if item.workspace != nil, model.settings.settings == nil { await model.settings.load() }
+        // Ask a Bot lists the Workspace's Bots from the item's host's settings.
+        .task(id: item.id) {
+            let settings = model.settings(on: host)
+            if item.workspace != nil, settings.settings == nil { await settings.load() }
         }
     }
 
@@ -101,10 +102,13 @@ struct ItemAssist: View {
         }
     }
 
-    /// The Bots of the item's Workspace.
+    /// The item's host: its Bots answer it (ADR 0109, addendum 2).
+    private var host: HostRef? { model.hostRef(of: item.id) }
+
+    /// The Bots of the item's Workspace on its host.
     private var askable: [String] {
         guard let workspace = item.workspace else { return [] }
-        return model.settings.workspace(workspace)?.bots.map(\.name) ?? []
+        return model.settings(on: host).workspace(workspace)?.bots.map(\.name) ?? []
     }
 
     private var askMenu: some View {
@@ -128,7 +132,7 @@ struct ItemAssist: View {
     /// A talk with the Bot whose goal is the item; it opens like any started Task.
     private func ask(_ bot: String, in workspace: String) async {
         guard let t = await model.startTalk(workspace: workspace, bot: bot, title: "Ask \(bot): \(item.title)",
-                                            goal: item.askGoal) else { return }
+                                            goal: item.askGoal, on: host) else { return }
         nav.open(t)
     }
 }
@@ -174,6 +178,7 @@ enum OpenInFocus {
 /// "Set up a Bot by talking": asks for the new Bot's name, then starts the talk.
 struct NewBotTalk: ViewModifier {
     @Environment(NextModel.self) private var model
+    @Environment(\.settingsHost) private var settingsHost
     @Environment(NextNavigation.self) private var nav
     @Environment(\.openWindow) private var openWindow
     let workspace: String
@@ -199,7 +204,7 @@ struct NewBotTalk: ViewModifier {
     private func start() async {
         let bot = Lines.trimmed(name)
         guard BotSpec.isValidName(bot) else { return }
-        guard let t = await model.startTalk(workspace: workspace, bot: bot, title: "Talk to \(bot)") else {
+        guard let t = await model.startTalk(workspace: workspace, bot: bot, title: "Talk to \(bot)", on: settingsHost) else {
             failure = model.requestError
             return
         }

@@ -29,7 +29,6 @@ import tech.xdge.muxa.v2.ReaderContent
 import tech.xdge.muxa.v2.ReaderKind
 import tech.xdge.muxa.v2.ReaderList
 import tech.xdge.muxa.v2.Routine
-import tech.xdge.muxa.v2.RoutineProblem
 import tech.xdge.muxa.v2.SettingsOp
 import tech.xdge.muxa.v2.SubscriptionUsage
 import tech.xdge.muxa.v2.Terminal
@@ -92,6 +91,12 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     /** A host not connected keeps its rows, dimmed and read-only (ADR 0109 §8). */
     fun isLive(id: String): Boolean = hostOf(id)?.isConnected == true
 
+    /** Whether the host of [key] is connected; a Bot's page is read-only while it is not. */
+    fun isLiveHost(key: String?): Boolean = connections.connection(key)?.isConnected == true
+
+    /** The Routines of [key], else of the scope host. */
+    fun routinesOf(key: String?): List<Routine> = (connections.connection(key) ?: scoped)?.routines.orEmpty()
+
     val chats: Map<Int, List<ChatEntry>> get() = connections.list.fold(emptyMap()) { all, c -> all + c.chats }
     val chatPrompts: Map<Int, ChatPrompt> get() = connections.list.fold(emptyMap()) { all, c -> all + c.chatPrompts }
     val chatEnded: Map<Int, String> get() = connections.list.fold(emptyMap()) { all, c -> all + c.chatEnded }
@@ -100,8 +105,6 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
 
     // The scope host's
 
-    val routines: List<Routine> get() = scoped?.routines.orEmpty()
-    val routineProblems: List<RoutineProblem> get() = scoped?.routineProblems.orEmpty()
     val planUsage: List<SubscriptionUsage> get() = scoped?.planUsage.orEmpty()
     val tokenUsage: TokenUsage? get() = scoped?.tokenUsage
     val hostReport: HostReport? get() = scoped?.hostReport
@@ -219,15 +222,16 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         return parsed
     }
 
-    fun runRoutine(r: Routine) = scope.launch {
-        request(scoped) { c, client ->
+    /** Runs [r] on [host], else the scope host: a Routine lives on one host. */
+    fun runRoutine(r: Routine, host: String? = null) = scope.launch {
+        request(connections.connection(host) ?: scoped) { c, client ->
             client.runRoutine(r.workspace, r.name)
             client.routines().let { (list, problems) -> c.routines = list; c.routineProblems = problems }
         }
     }
 
-    fun refreshRoutines() = scope.launch {
-        request(scoped) { c, client -> client.routines().let { (list, problems) -> c.routines = list; c.routineProblems = problems } }
+    fun refreshRoutines(host: String? = null) = scope.launch {
+        request(connections.connection(host) ?: scoped) { c, client -> client.routines().let { (list, problems) -> c.routines = list; c.routineProblems = problems } }
     }
 
     // Task actions (ADR 0072)

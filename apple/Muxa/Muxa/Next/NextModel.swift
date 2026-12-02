@@ -26,6 +26,8 @@ final class NextModel {
     /// The host Settings, Routines, Bots and Host resources show; nil is the
     /// first connected one.
     var scopeKey: HostRef?
+    /// The host New Bot used last; it defaults there (ADR 0109, addendum 2).
+    var lastBotHost: HostRef?
     /// A host key the user has not trusted yet; `trust(_:)` pins it.
     var untrustedKey: MuxaTransport.HostKey?
     /// The saved host whose key or password the user is asked about.

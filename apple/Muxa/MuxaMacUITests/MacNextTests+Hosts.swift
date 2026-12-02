@@ -46,4 +46,25 @@ extension MacNextTests {
         XCTAssertEqual(workspace.value as? String, "app")
         XCTAssertEqual(app.popUpButtons["task.host"].value as? String, "Studio")
     }
+
+    /// Bots lists every host's Bots by (Workspace, host), with no Host picker
+    /// (ADR 0109, addendum 2); Studio's pr-watch opens on Studio's settings.
+    @MainActor
+    func testBotsListEveryHostsBots() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo2"]
+        app.launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(any["item.d1@1"].waitForExistence(timeout: 10))
+        app.typeKey("b", modifierFlags: .command)
+        XCTAssertTrue(any["bot.app.pr-watch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(any["bot.app.pr-watch@1"].waitForExistence(timeout: 10), "Studio's pr-watch is its own row")
+        XCTAssertTrue(any["bot.site.copy-review@1"].exists)
+        XCTAssertTrue(any["routine.link-check@1"].exists, "Studio's Routine without a Bot is in the one section")
+        XCTAssertFalse(any["scope.host"].exists, "Bots has no Host picker")
+        any["bot.app.pr-watch@1"].click()
+        XCTAssertTrue(app.staticTexts["Watches the studio's release PRs"].waitForExistence(timeout: 5))
+        app.buttons["bots.new"].click()
+        XCTAssertTrue(any["newbot.host"].waitForExistence(timeout: 5))
+    }
 }

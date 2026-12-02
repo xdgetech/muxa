@@ -104,3 +104,16 @@ extension NextModel {
     /// scope's Settings run again on it.
     var scopeLoad: String { "\(scope?.key.stable ?? "")|\(scope?.isConnected == true)" }
 }
+
+private struct SettingsHostKey: EnvironmentKey {
+    static let defaultValue: HostRef? = nil
+}
+
+extension EnvironmentValues {
+    /// The host whose settings the editors inside read and write: a Bot's
+    /// page sets its Bot's host. Nil is the host in scope (ADR 0109, addendum 2).
+    var settingsHost: HostRef? {
+        get { self[SettingsHostKey.self] }
+        set { self[SettingsHostKey.self] = newValue }
+    }
+}

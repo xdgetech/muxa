@@ -57,6 +57,21 @@ class DemoTest {
     }
 
     @Test
+    fun theSecondHostHasItsOwnBotsRoutinesAndCounts() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            val bots = c.settings().workspaces.flatMap { w -> w.bots.map { "${w.name}/${it.name}" } }
+            // pr-watch in app collides with the first host's on purpose.
+            assertEquals(listOf("app/pr-watch", "site/copy-review"), bots)
+            val (routines, _, off) = c.routines()
+            assertEquals(listOf("site/link-check" to null, "app/nightly-build" to "pr-watch"), routines.map { it.id to it.bot })
+            assertEquals(emptyList<RoutinesOff>(), off)
+            assertEquals(listOf(BotCount("app", "pr-watch", done = 1, deleted = 0)), c.inbox().bots)
+            c.close()
+        }
+    }
+
+    @Test
     fun aTerminalShowsItsScreenAndEchoes() = runBlocking {
         withTimeout(10_000) {
             val c = open()

@@ -117,6 +117,49 @@ class NextTest {
         compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.site.Studio"))
     }
 
+    // ADR 0109 addendum 2: Bots mix every host, as Focus does; no Host picker.
+    @Test
+    fun botsListEveryHostsBotsByWorkspaceThenHostWithTheirMarks() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch@$studio"), TIMEOUT)
+        compose.onNode(hasTestTag("bots.workspace.app.mark"), useUnmergedTree = true).assert(hasText("Demo"))
+        compose.onNode(hasTestTag("bots.workspace.app@$studio.mark"), useUnmergedTree = true).assert(hasText("Studio"))
+        compose.onNodeWithTag("scope.host").assertDoesNotExist()
+        compose.onNodeWithTag("bots.list").performScrollToNode(hasTestTag("bot.site.copy-review@$studio"))
+        compose.onNodeWithTag("bots.list").performScrollToNode(hasTestTag("routine.link-check@$studio"))
+        compose.onNode(hasTestTag("routine.link-check@$studio.mark"), useUnmergedTree = true).assert(hasText("Studio"))
+    }
+
+    @Test
+    fun aSecondHostsBotOpensItsOwnPageWithItsMark() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch@$studio"), TIMEOUT)
+        compose.onNodeWithTag("bot.app.pr-watch@$studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.page"), TIMEOUT)
+        compose.onNode(hasTestTag("bot.host"), useUnmergedTree = true).assert(hasText("Studio"))
+        // Its Routines are Studio's, not the Demo's pr-watch's.
+        compose.onNodeWithTag("bot.tab.routines").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.routine.nightly-build"), TIMEOUT)
+        compose.onNodeWithTag("bot.routine.scan").assertDoesNotExist()
+    }
+
+    @Test
+    fun newBotOffersAHostAndThatHostsWorkspaces() {
+        launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bots.new"), TIMEOUT)
+        compose.onNodeWithTag("bots.new").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.host") and hasText("Host: Demo"), TIMEOUT)
+        compose.onNodeWithTag("newbot.host").performClick()
+        compose.onNodeWithTag("newbot.host.Studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.host") and hasText("Host: Studio"), TIMEOUT)
+        compose.onNodeWithTag("newbot.workspace").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.workspace.site"), TIMEOUT)
+    }
+
     @Test
     fun startTaskOffersTheHostOfItsItemAndThatHostsWorkspaces() {
         val studio = launchTwoHosts()

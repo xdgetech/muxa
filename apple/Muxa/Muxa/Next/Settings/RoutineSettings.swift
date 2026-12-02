@@ -126,7 +126,9 @@ struct RoutineDraft: Identifiable {
 
 /// Adds or changes a Routine: when it runs, who runs it, and its instructions.
 struct RoutineEditor: View {
-    @Environment(NextModel.self) private var model
+    @Environment(NextModel.self) private var nextModel
+    @Environment(\.settingsHost) private var settingsHost
+    private var settings: SettingsModel { nextModel.settings(on: settingsHost) }
     let workspace: String
     @State private var draft: RoutineDraft
 
@@ -157,7 +159,7 @@ struct RoutineEditor: View {
                 if draft.bot.isEmpty {
                     Picker("Worker", selection: $draft.worker) {
                         Text("The Workspace's agent").tag("")
-                        ForEach(model.settings.settings?.workers ?? []) { Text($0.name).tag($0.name) }
+                        ForEach(settings.settings?.workers ?? []) { Text($0.name).tag($0.name) }
                     }
                     .accessibilityIdentifier("routine.worker")
                 } else {
@@ -171,7 +173,7 @@ struct RoutineEditor: View {
             Section {
                 Picker("Bot", selection: $draft.bot) {
                     Text("None").tag("")
-                    ForEach(model.settings.workspace(workspace)?.bots ?? []) { Text($0.name).tag($0.name) }
+                    ForEach(settings.workspace(workspace)?.bots ?? []) { Text($0.name).tag($0.name) }
                 }
                 .accessibilityIdentifier("routine.bot")
                 Toggle("Read only", isOn: $draft.readOnly)

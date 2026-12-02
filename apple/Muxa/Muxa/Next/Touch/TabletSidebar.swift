@@ -31,7 +31,7 @@ struct TabletSidebar: View {
                         Button("New Bot", systemImage: "plus") { addingBot = true }
                             .labelStyle(.iconOnly)
                             .buttonStyle(RaisedIconStyle())
-                            .disabled(model.settings.settings == nil || model.settings.readOnly)
+                            .disabled(!model.canAddBot)
                             .accessibilityIdentifier("bots.new")
                     } else {
                         NewTaskButton(id: "home.newtask")

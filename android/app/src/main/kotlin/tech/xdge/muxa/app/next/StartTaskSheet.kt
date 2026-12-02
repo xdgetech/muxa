@@ -174,19 +174,19 @@ private fun defaultHost(model: NextModel, seed: TaskSeed): String? {
         ?: connected.firstOrNull()
 }
 
-/** Only connected hosts can be picked. */
+/** Only connected hosts can be picked. New Bot uses it too, with its own [tag]. */
 @Composable
-private fun HostPicker(hosts: List<HostConnection>, picked: String?, pick: (String) -> Unit) {
+fun HostPicker(hosts: List<HostConnection>, picked: String?, tag: String = "task.host", pick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val title = hosts.firstOrNull { it.key == picked }?.title.orEmpty()
     Box {
-        SecondaryButton("Host: $title", { open = true }, Modifier.fillMaxWidth().testTag("task.host"))
+        SecondaryButton("Host: $title", { open = true }, Modifier.fillMaxWidth().testTag(tag))
         DropdownMenu(open, { open = false }) {
             for (h in hosts) {
                 DropdownMenuItem({ Text(h.title) }, {
                     open = false
                     pick(h.key)
-                }, Modifier.testTag("task.host.${h.mark}"))
+                }, Modifier.testTag("$tag.${h.mark}"))
             }
         }
     }

@@ -281,11 +281,11 @@ extension NextModel {
         return qualify(t, c)
     }
 
-    /// Starts a talk with a Bot of `workspace` on the host in scope, or with
-    /// one to set up (ADR 0083).
-    func startTalk(workspace: String, bot: String, title: String, goal: String? = nil) async -> Terminal? {
+    /// Starts a talk with a Bot of `workspace` on `host` (the host in scope
+    /// when nil), or with one to set up (ADR 0083).
+    func startTalk(workspace: String, bot: String, title: String, goal: String? = nil, on host: HostRef?) async -> Terminal? {
         var started: Terminal?
-        let host = scope?.key
+        let host = host ?? scope?.key
         await run(host) { _, _ in
             started = try await self.startTask(TaskRequest(
                 workspace: workspace, title: title, goal: goal, places: [], plan: false, bot: bot, host: host))
@@ -333,29 +333,30 @@ extension NextModel {
         return parsed
     }
 
-    // MARK: Routines (the host in scope)
+    // MARK: Routines (on their own host; the host in scope when nil)
 
-    func runRoutine(_ r: Routine) async {
-        await run(nil) { c, client in
+    func runRoutine(_ r: Routine, on host: HostRef?) async {
+        await run(host) { c, client in
             try await client.runRoutine(workspace: r.workspace, name: r.name)
             (c.routines, c.routineProblems, c.routinesOff) = try await client.routines()
         }
     }
 
-    func refreshRoutines() async {
-        await run(nil) { c, client in (c.routines, c.routineProblems, c.routinesOff) = try await client.routines() }
+    func refreshRoutines(on host: HostRef?) async {
+        await run(host) { c, client in (c.routines, c.routineProblems, c.routinesOff) = try await client.routines() }
     }
 
-    /// Opens the Routines gate of `workspace` at the current settings
-    /// revision, keeping its direct writes as they are.
-    func turnOnRoutines(in workspace: String) async {
+    /// Opens the Routines gate of `workspace` on `host` at the current
+    /// settings revision, keeping its direct writes as they are.
+    func turnOnRoutines(in workspace: String, on host: HostRef?) async {
+        let settings = settings(on: host)
         if settings.settings == nil { await settings.load() }
         guard let w = settings.workspace(workspace) else {
             requestError = settings.loadError ?? "\(workspace) is not in the settings any more."
             return
         }
         let failure = await settings.save([.routinesGate(workspace: workspace, enabled: true, directWrites: w.directWrites)])
-        await refreshRoutines()
+        await refreshRoutines(on: host)
         if let failure { requestError = failure }
     }
 

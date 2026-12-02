@@ -49,4 +49,59 @@ extension NextTests {
         XCTAssertTrue(host.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(host, labelContaining: "Studio") || waitFor(host, valueContaining: "Studio"))
     }
+
+    /// Bots lists every host's Bots by (Workspace, host), with no Host picker
+    /// (ADR 0109, addendum 2): two hosts' pr-watch are two rows.
+    @MainActor
+    func testBotsListEveryHostsBots() throws {
+        let app = launchTwoHosts()
+        showBots(app)
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["bot.app.pr-watch"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["bot.app.pr-watch@1"].waitForExistence(timeout: 10), "Studio's pr-watch is its own row")
+        XCTAssertTrue(waitFor(any["bots.workspace.app@1"], labelContaining: "Studio"), "its group carries the mark")
+        XCTAssertFalse(any["scope.host"].exists, "Bots has no Host picker")
+        let copy = app.buttons["bot.site.copy-review@1"]
+        scrollBots(to: copy, in: app)
+        XCTAssertTrue(copy.exists)
+        let loose = any["routine.link-check@1"]
+        scrollBots(to: loose, in: app)
+        XCTAssertTrue(loose.exists, "Studio's Routine without a Bot is in the one section")
+    }
+
+    /// Studio's pr-watch opens on its own page: Studio's settings, its mark.
+    @MainActor
+    func testABotOfTheSecondHostOpensOnItsHost() throws {
+        let app = launchTwoHosts()
+        showBots(app)
+        let bot = app.buttons["bot.app.pr-watch@1"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 10))
+        bot.tap()
+        XCTAssertTrue(app.staticTexts["bot.title"].waitForExistence(timeout: 10))
+        let description = app.staticTexts["Watches the studio's release PRs"]
+        XCTAssertTrue(description.waitForExistence(timeout: 5), "the page reads Studio's settings")
+        app.buttons["bot.tab.routines"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["bot.routine.nightly-build"].waitForExistence(timeout: 5),
+                      "and Studio's Routines")
+    }
+
+    @MainActor
+    func testNewBotHasAHostRow() throws {
+        let app = launchTwoHosts()
+        showBots(app)
+        let new = app.buttons["bots.new"]
+        XCTAssertTrue(new.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitFor(new, enabled: true))
+        new.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["newbot.host"].waitForExistence(timeout: 5))
+    }
+
+    func scrollBots(to e: XCUIElement, in app: XCUIApplication) {
+        let list = app.descendants(matching: .any)["bots.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !(e.exists && e.isHittable) {
+            list.swipeUp()
+        }
+        XCTAssertTrue(e.waitForExistence(timeout: 5))
+    }
 }

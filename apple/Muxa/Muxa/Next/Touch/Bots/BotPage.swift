@@ -45,7 +45,7 @@ struct BotPage: View {
         .onChange(of: nav.botTabs[key]) { _, saved in if let saved, saved != tab { tab = saved } }
     }
 
-    private var key: String { "\(entry.workspace.name)/\(entry.name)" }
+    private var key: String { entry.key }
 
     /// Its live talk on Chats if it has one; else the tab it was left on in
     /// this run, else Home (ADR 0086). A page `showOnBotPage` opened keeps
@@ -58,7 +58,7 @@ struct BotPage: View {
             nav.botTabs[key] = .chats
             tab = .chats
             nav.taskView = .chat
-            nav.botRoute = BotRoute(workspace: entry.workspace.name, bot: entry.name, terminal: talk.id)
+            nav.botRoute = BotRoute(host: entry.host, workspace: entry.workspace.name, bot: entry.name, terminal: talk.id)
         } else {
             tab = nav.botTabs[key] ?? .home
             nav.botTabs[key] = tab
@@ -87,13 +87,14 @@ struct BotPage: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
+                    HostGroupMark(host: entry.host)
                 }
                 Text(entry.name).font(.system(size: 22, weight: .bold)).foregroundStyle(Palette.text)
                     .accessibilityIdentifier("bot.title")
                 if let d = entry.bot.spec.description {
                     Text(d).font(.system(size: 15)).foregroundStyle(Palette.textSecondary)
                 }
-                if model.settings.readOnly {
+                if model.settings(on: entry.host).readOnly {
                     Label(SettingsModel.lockedNotice, systemImage: "lock")
                         .font(.caption)
                         .foregroundStyle(Theme.attention)

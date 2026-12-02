@@ -65,7 +65,7 @@ fun WorkspaceSettings(
             WorkspaceTab.CONNECTIONS -> ConnectionSettings(editor, ws, usage, model)
             WorkspaceTab.MCP -> McpSettings(editor, ws, usage, model)
             WorkspaceTab.ROUTINES -> RoutineSettings(editor, ws)
-            WorkspaceTab.BOTS -> BotSettings(editor, ws, model.inbox.bots, BotTalk(model, ws.name, open))
+            WorkspaceTab.BOTS -> BotSettings(editor, ws, model.scopeInbox.bots, BotTalk(model, ws.name, open))
         }
     }
 }

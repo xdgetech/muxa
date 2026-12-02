@@ -1,8 +1,8 @@
 import MuxaV2
 import SwiftUI
 
-/// The phone's Bots tab (ADR 0086): the Bots by Workspace and the Routines
-/// without a Bot, New Bot behind "+", and a Bot's page pushed over them.
+/// The phone's Bots tab (ADR 0086): every host's Bots by Workspace and the
+/// Routines without a Bot, New Bot behind "+", and a Bot's page pushed over them.
 struct PhoneBots: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -16,7 +16,7 @@ struct PhoneBots: View {
                     Button("New Bot", systemImage: "plus") { addingBot = true }
                         .labelStyle(.iconOnly)
                         .buttonStyle(RaisedIconStyle(round: true))
-                        .disabled(model.settings.settings == nil || model.settings.readOnly)
+                        .disabled(!model.canAddBot)
                         .accessibilityIdentifier("bots.new")
                 }
                 .padding(.horizontal, 18)
@@ -37,7 +37,7 @@ struct PhoneBots: View {
     /// Another place asked for a Bot's page, or one of its terminals on it.
     private func follow(_ route: BotRoute?) {
         guard let route else { return }
-        path = [.bot(workspace: route.workspace, name: route.bot)] + (route.terminal.map { [.conversation(terminal: $0)] } ?? [])
+        path = [.bot(host: route.host, workspace: route.workspace, name: route.bot)] + (route.terminal.map { [.conversation(terminal: $0)] } ?? [])
         nav.botRoute = nil
     }
 }
@@ -49,15 +49,24 @@ struct NewBotForm: View {
     @Environment(NextNavigation.self) private var nav
     @Environment(\.dismiss) private var dismiss
     var preferredWorkspace: String?
+    var preferredHost: HostRef?
+    @State private var host: HostRef?
     @State private var draft = NewBotDraft()
     @State private var error: String?
     @State private var creating = false
 
     var body: some View {
-        let hint = draft.hint(in: model.settings)
+        let settings = model.settings(on: host)
+        let hint = draft.hint(in: settings)
         NavigationStack {
             PaletteForm {
                 Section {
+                    if model.showsMarks {
+                        Picker("Host", selection: $host) {
+                            ForEach(model.botHosts, id: \.self) { Text(model.title($0)).tag(Optional($0)) }
+                        }
+                        .accessibilityIdentifier("newbot.host")
+                    }
                     TextField("Name, e.g. deps", text: $draft.name)
                         .plainEntry()
                         .monospaced()
@@ -87,14 +96,18 @@ struct NewBotForm: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") { Task { await create() } }
-                        .disabled(!draft.valid(in: model.settings) || creating)
+                        .disabled(!draft.valid(in: settings) || creating)
                         .accessibilityIdentifier("newbot.create")
                 }
             }
         }
         .onAppear {
+            host = preferredHost ?? model.newBotHost
             draft.pick(from: workspaces, preferring: preferredWorkspace)
-            if model.settings.settings == nil { Task { await model.settings.load() } }
+        }
+        .task(id: host) {
+            let settings = model.settings(on: host)
+            if settings.settings == nil { await settings.load() }
         }
         .onChange(of: workspaces) { draft.pick(from: workspaces, preferring: preferredWorkspace) }
         .onChange(of: draft.name) { _, typed in
@@ -103,12 +116,12 @@ struct NewBotForm: View {
         }
     }
 
-    private var workspaces: [String] { model.settings.settings?.workspaces.map(\.name) ?? [] }
+    private var workspaces: [String] { model.settings(on: host).settings?.workspaces.map(\.name) ?? [] }
 
     private func create() async {
         creating = true
         defer { creating = false }
-        let made = await model.createBot(draft.spec, in: draft.workspace)
+        let made = await model.createBot(draft.spec, in: draft.workspace, on: host)
         guard let talk = made.talk else {
             error = made.error
             return

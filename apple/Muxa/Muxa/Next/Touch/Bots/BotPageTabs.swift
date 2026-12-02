@@ -154,7 +154,7 @@ struct BotChatsList: View {
         List {
             Button("New chat", systemImage: "plus") { Task { await model.newChat(with: entry, nav: nav) } }
                 .buttonStyle(FilledButtonStyle())
-                .disabled(!model.isConnected)
+                .disabled(model.isStale(entry))
                 .accessibilityIdentifier("bot.chats.new")
                 .cardRow(vertical: 8)
             Section {
@@ -211,7 +211,7 @@ struct BotRoutinesList: View {
             HStack(spacing: 10) {
                 Button("Ask in a chat") { Task { await model.newChat(with: entry, nav: nav) } }
                     .buttonStyle(FilledButtonStyle())
-                    .disabled(!model.isConnected)
+                    .disabled(model.isStale(entry))
                     .accessibilityIdentifier("bot.routines.ask")
                 Button("Add Routine") {
                     var draft = RoutineDraft()
@@ -219,7 +219,7 @@ struct BotRoutinesList: View {
                     editing = draft
                 }
                 .buttonStyle(QuietButtonStyle())
-                .disabled(model.settings.readOnly || model.settings.settings == nil)
+                .disabled(model.botReadOnly(entry) || model.settings(on: entry.host).settings == nil)
                 .accessibilityIdentifier("bot.routines.add")
             }
             .cardRow(vertical: 10)
@@ -244,17 +244,17 @@ struct BotRoutinesList: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("bot.routine.\(r.name)")
                 Spacer()
-                Toggle("On", isOn: Binding(get: { r.enabled }, set: { on in Task { await model.setRoutine(r, enabled: on) } }))
+                Toggle("On", isOn: Binding(get: { r.enabled }, set: { on in Task { await model.setRoutine(r, enabled: on, on: entry.host) } }))
                     .labelsHidden()
-                    .disabled(model.settings.readOnly || model.routineSettings(r) == nil || model.settings.saving)
+                    .disabled(model.botReadOnly(entry) || model.routineSettings(r, on: entry.host) == nil || model.settings(on: entry.host).saving)
                     .accessibilityIdentifier("bot.routine.on.\(r.name)")
             }
             HStack(spacing: 10) {
-                Button("Run now") { Task { await model.runRoutine(r) } }
-                    .disabled(!r.enabled || !entry.bot.spec.enabled || r.runningSince != nil)
+                Button("Run now") { Task { await model.runRoutine(r, on: entry.host) } }
+                    .disabled(!r.enabled || !entry.bot.spec.enabled || r.runningSince != nil || model.isStale(entry))
                     .accessibilityIdentifier("bot.routine.run.\(r.name)")
-                Button("Edit") { if let spec = model.routineSettings(r) { editing = RoutineDraft(spec) } }
-                    .disabled(model.settings.readOnly || model.routineSettings(r) == nil)
+                Button("Edit") { if let spec = model.routineSettings(r, on: entry.host) { editing = RoutineDraft(spec) } }
+                    .disabled(model.botReadOnly(entry) || model.routineSettings(r, on: entry.host) == nil)
                     .accessibilityIdentifier("bot.routine.edit.\(r.name)")
             }
             .buttonStyle(QuietButtonStyle())
@@ -287,7 +287,7 @@ struct BotFilesList: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("bot.files.soul")
                 Button("Edit Soul") { editingSoul = true }
-                    .disabled(model.settings.readOnly)
+                    .disabled(model.botReadOnly(entry))
                     .accessibilityIdentifier("bot.files.editsoul")
             } header: {
                 Text("Soul · who it is · yours to write")
@@ -303,7 +303,7 @@ struct BotFilesList: View {
                         Text("Version \(v.version) · replaced \(routineStamp(v.at))").font(.callout)
                         Spacer()
                         Button("Restore") { restoring = v }
-                            .disabled(model.settings.readOnly || model.settings.saving)
+                            .disabled(model.botReadOnly(entry) || model.settings(on: entry.host).saving)
                             .accessibilityIdentifier("bot.files.restore.\(v.version)")
                     }
                 }
@@ -322,7 +322,7 @@ struct BotFilesList: View {
             Button("Restore") {
                 guard let v = restoring else { return }
                 let op = SettingsOp.botMemoryRestore(workspace: entry.workspace.name, name: entry.name, version: v.version)
-                Task { error = await model.settings.save([op]) }
+                Task { error = await model.settings(on: entry.host).save([op]) }
             }
             .accessibilityIdentifier("bot.files.confirmrestore")
         } message: {
@@ -350,12 +350,12 @@ struct BotSettingsForm: View {
         PaletteForm {
             BotRenameSection(workspace: entry.workspace, bot: entry.bot) { to in
                 // The page follows the Bot under its new name.
-                nav.botRoute = BotRoute(workspace: entry.workspace.name, bot: to)
+                nav.botRoute = BotRoute(host: entry.host, workspace: entry.workspace.name, bot: to)
             }
             BotSettingsSections(draft: $draft, workspace: entry.workspace)
             Section {
                 Button("Save") { Task { await save() } }
-                    .disabled(draft.spec() == nil || !changed || model.settings.saving || model.settings.readOnly)
+                    .disabled(draft.spec() == nil || !changed || model.settings(on: entry.host).saving || model.botReadOnly(entry))
                     .accessibilityIdentifier("bot.settings.save")
                 if changed {
                     Button("Revert") { draft = BotDraft(entry.bot) }
@@ -391,6 +391,6 @@ struct BotSettingsForm: View {
 
     private func save() async {
         guard let spec = draft.spec() else { return }
-        error = await model.settings.save([.botUpdate(workspace: entry.workspace.name, bot: spec)])
+        error = await model.settings(on: entry.host).save([.botUpdate(workspace: entry.workspace.name, bot: spec)])
     }
 }

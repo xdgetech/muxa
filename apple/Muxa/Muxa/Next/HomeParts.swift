@@ -71,12 +71,16 @@ struct RoutineProblems: View {
     @Environment(NextModel.self) private var model
 
     var body: some View {
-        if !model.routineProblems.isEmpty {
+        let problems = model.shown.flatMap { c in c.routineProblems.map { (id: "\(c.key.stable)|\($0.workspace)", host: c.key, problem: $0) } }
+        if !problems.isEmpty {
             Section("Cannot read") {
-                ForEach(model.routineProblems, id: \.workspace) { p in
+                ForEach(problems, id: \.id) { p in
                     VStack(alignment: .leading) {
-                        Text(p.workspace)
-                        Text(p.reason).font(.caption).foregroundStyle(Palette.late)
+                        HStack(spacing: 6) {
+                            Text(p.problem.workspace)
+                            if model.showsMarks { HostMark(text: model.mark(p.host)) }
+                        }
+                        Text(p.problem.reason).font(.caption).foregroundStyle(Palette.late)
                     }
                 }
             }

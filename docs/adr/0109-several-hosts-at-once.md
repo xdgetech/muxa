@@ -90,14 +90,14 @@ The Mac Focus sidebar shows the mark on the Needs you and Recent rows and on eac
 ## Not decided
 
 1. Whether a host cap or a "connect only on Wi-Fi" switch is needed on the iPhone.
-2. ~~Whether a Bot's page lists the Bots of every host or one host at a time.~~ One host at a time; see the addendum. Addendum 2 proposes every host.
+2. ~~Whether a Bot's page lists the Bots of every host or one host at a time.~~ Every host; see addendum 2.
 
 ## Addendum (2026-12-02): as built
 
 S1a to S1e are built on the host, in MuxaKit, the iOS and Mac apps, and Android. Where the build differs from the decisions above, or settles them:
 
 1. **Qualified ids are strings.** Each host gets a number for the app's run, in the order it first connects. The first host keeps bare ids (`t3`, `i5`); the others get `t3@1`. One host looks as it always did, so the UI tests' ids hold. Chat, Reader and channel numbers get app-wide numbers too.
-2. **One host at a time for Settings, Routines, Bots, Usage and Host resources.** They show the "host in scope", with a Host picker on top while several hosts are shown. A Routine and a Bot carry no host on the wire, and a Bot lives on one host. This settles Not decided 2. Capture adds to the host in scope.
+2. **One host at a time for Settings, Routines, Bots, Usage and Host resources.** Addendum 2 replaces this for Bots and Routines. They show the "host in scope", with a Host picker on top while several hosts are shown. A Routine and a Bot carry no host on the wire, and a Bot lives on one host. This settles Not decided 2. Capture adds to the host in scope.
 3. **Marks** show while two or more connections are kept, offline ones included. An offline host's dimmed rows keep their mark.
 4. **Later** moves the item to the end of the device's order and sends `inbox-later` to its host. The merged Inbox has no separate Later section.
 5. **The same host twice** (This Mac and an SSH entry to the same daemon): the second connection steps back once `welcome.host.id` matches. Settings › Hosts says so on its row.
@@ -107,7 +107,7 @@ S1a to S1e are built on the host, in MuxaKit, the iOS and Mac apps, and Android.
 
 ## Addendum 2 (2026-12-02): Bots across hosts
 
-Status: proposed. It waits on the user's approval of the mock below.
+Status: accepted (2026-12-02). The user approved the mock below; it is built in every app.
 
 The user: "BotのページもFocusのページみたいに全Host混ぜる表示の方がいい" (the Bot page should mix every host, as Focus does). This replaces addendum 1, item 2, for Bots and Routines. Settings, Usage and Host resources keep the host in scope and its picker.
 
@@ -140,3 +140,11 @@ Bots                                (+)
 ```
 
 The Mac's Bots sidebar has the same groups with the mark on each header and no Host picker. A Bot page header reads `pr-watch · app [mini]`. The iPad and the Android tablet show the phone's list in their sidebar.
+
+As built:
+
+1. **Keys carry the host.** A Bot pick is (host, Workspace, name). A Routine's id is `workspace/name`, qualified as Task ids are (`site/link-check@1`). Accessibility ids follow the same rule: `bot.app.pr-watch` on the first host, `bot.app.pr-watch@1` on the others.
+2. **A Bot's page binds its editors to its host.** The shared settings editors (Routine, Soul, rename, remove) read and write the host the page passes down; Settings still passes the host in scope.
+3. **Routines are off** lines show per host on the Mac, each with its mark. iOS and Android show no such lines yet, as before this addendum.
+4. **The Mac's Focus foot** counts running and failed Routines across hosts.
+5. **The two-host demo** gives Studio a `pr-watch` in `app`, named as Demo's on purpose, a `copy-review` in `site`, and `link-check`, a Routine without a Bot. Studio no longer reports Demo's `pr-watch` counts.

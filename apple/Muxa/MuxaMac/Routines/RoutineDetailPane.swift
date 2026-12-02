@@ -8,10 +8,11 @@ struct RoutineDetailPane: View {
     @Environment(NextModel.self) private var model
     @Environment(MacChrome.self) private var chrome
     let routine: Routine
+    let host: HostRef
     @State private var tab = Tab.overview
 
     var body: some View {
-        let spec = model.routineSettings(routine)
+        let spec = model.routineSettings(routine, on: host)
         VStack(alignment: .leading, spacing: 0) {
             heading(spec)
             ScrollView {
@@ -39,6 +40,7 @@ struct RoutineDetailPane: View {
             HStack(spacing: 8) {
                 Badge(text: group.title, foreground: group.badgeForeground, background: group.badgeBackground)
                 Text(subtitle).font(.system(size: 12)).foregroundStyle(Palette.textSecondary)
+                HostGroupMark(host: host)
             }
             Text(routine.name)
                 .font(.system(size: 21, weight: .bold))
@@ -118,7 +120,7 @@ struct RoutineDetailPane: View {
                     Text(".muxa/\(spec.spec.instructions)").frame(maxWidth: .infinity, alignment: .leading)
                     Button("Edit") { edit(spec) }
                         .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-                        .disabled(model.settings.readOnly)
+                        .disabled((model.settings(on: host).readOnly || model.isStaleHost(host)))
                         .accessibilityIdentifier("routine.edit.brief")
                 }
                 .font(.system(size: 12))
@@ -138,25 +140,25 @@ struct RoutineDetailPane: View {
 
     private func actions(_ spec: RoutineSpec?) -> some View {
         ActionBar {
-            Button { Task { await model.runRoutine(routine) } } label: {
+            Button { Task { await model.runRoutine(routine, on: host) } } label: {
                 ActionLabel(title: "Run now", key: "⌘R", primary: true)
             }
             .buttonStyle(ActionButtonStyle(kind: .primary))
             .keyboardShortcut("r", modifiers: .command)
-            .disabled(!routine.enabled || routine.runningSince != nil)
+            .disabled(!routine.enabled || routine.runningSince != nil || model.isStaleHost(host))
             .accessibilityIdentifier("routine.run")
-            if spec != nil, !model.settings.readOnly {
+            if spec != nil, !(model.settings(on: host).readOnly || model.isStaleHost(host)) {
                 Button(routine.enabled ? "Pause" : "Resume") {
-                    Task { await model.setRoutine(routine, enabled: !routine.enabled) }
+                    Task { await model.setRoutine(routine, enabled: !routine.enabled, on: host) }
                 }
                 .buttonStyle(ActionButtonStyle(kind: .secondary))
-                .disabled(model.settings.saving)
+                .disabled(model.settings(on: host).saving)
                 .accessibilityIdentifier("routine.pause")
             }
-            if let settings = model.routineSettings(routine) {
+            if let settings = model.routineSettings(routine, on: host) {
                 Button("Edit") { edit(settings) }
                     .buttonStyle(ActionButtonStyle(kind: .secondary))
-                    .disabled(model.settings.readOnly)
+                    .disabled((model.settings(on: host).readOnly || model.isStaleHost(host)))
                     .accessibilityIdentifier("routine.edit")
             }
         }
@@ -164,6 +166,6 @@ struct RoutineDetailPane: View {
 
     /// Settings' Routine editor, over this page.
     private func edit(_ spec: SettingsRoutine) {
-        chrome.botSheet = .routine(workspace: routine.workspace, draft: RoutineDraft(spec))
+        chrome.botSheet = .routine(host: host, workspace: routine.workspace, draft: RoutineDraft(spec))
     }
 }

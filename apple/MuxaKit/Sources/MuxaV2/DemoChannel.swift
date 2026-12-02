@@ -50,6 +50,8 @@ public struct DemoContent: Sendable {
     public var history: [String: String] = [:]
     /// What `welcome` says about the host (ADR 0109).
     public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
+    /// Each Bot's count for today; the server dates them.
+    public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
     public init(terminals: [Terminal], screens: [String: String], inbox: [InboxItem], routines: [Routine], workspaces: [String],
                 taskWorkspaces: [Workspace] = [], files: [ReaderKind: [DemoFile]] = [:], chats: [String: ChatUpdate] = [:],
@@ -108,7 +110,7 @@ actor DemoServer {
         inbox = Inbox(revision: 1, items: content.inbox, done: [])
         // pr-watch has used two of its three items today, as a host counts them.
         let today = Date.now.formatted(.iso8601.year().month().day())
-        inbox.bots = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, day: today, added: 2)]
+        inbox.bots = content.botCounts.map { var c = $0; c.day = today; return c }
     }
 
     func close() { out.finish() }

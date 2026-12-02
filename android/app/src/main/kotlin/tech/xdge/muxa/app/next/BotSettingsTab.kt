@@ -30,8 +30,8 @@ fun ColumnScope.BotSettingsTab(model: NextModel, editor: SettingsEditor, e: BotE
     var d by remember(e.bot) { mutableStateOf(original) }
     var saved by remember { mutableStateOf<String?>(null) }
     val on = !editor.readOnly
-    LaunchedEffect(Unit) { model.loadPlanUsage() }
-    BotRename(editor, ws.name, e.name, ws.bots.map { it.name }) { bots.pick = BotPick(ws.name, it) }
+    LaunchedEffect(e.host) { model.loadPlanUsage(e.host) }
+    BotRename(editor, ws.name, e.name, ws.bots.map { it.name }) { bots.pick = BotPick(ws.name, it, e.ordinal) }
     Field(d.description, { d = d.copy(description = it) }, "Description", "bot.description", enabled = on, placeholder = "Watches open PRs")
     SwitchField("Enabled", "bot.enabled", d.enabled, on) { d = d.copy(enabled = it) }
     Text("Turned off, its Routines do not run.", style = MaterialTheme.typography.bodySmall)
@@ -47,7 +47,7 @@ fun ColumnScope.BotSettingsTab(model: NextModel, editor: SettingsEditor, e: BotE
     // A Bot runs on its Workspace's logins only (ADR 0103 §4): a login carries connectors and settings.
     if (ws.subscriptions.isNotEmpty()) {
         Text("Subscriptions", style = MaterialTheme.typography.titleSmall)
-        SubscriptionOrder(d.subscriptions, ws.subscriptions, model.planUsage, "bot.subs", on) { d = d.copy(subscriptions = it) }
+        SubscriptionOrder(d.subscriptions, ws.subscriptions, model.planUsageOf(e.host), "bot.subs", on) { d = d.copy(subscriptions = it) }
         Text(
             "Empty: ${ws.name}'s order. To run it on another login, add that login to ${ws.name} first.",
             style = MaterialTheme.typography.bodySmall,
