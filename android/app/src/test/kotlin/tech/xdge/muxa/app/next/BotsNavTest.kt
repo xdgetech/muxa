@@ -120,4 +120,48 @@ class BotsNavTest {
         nav.pickBot(entry(t))
         assertEquals(BotTab.CHATS to "t9", nav.tab to nav.terminal)
     }
+
+    // ADR 0109 addendum 2: every host's Bots in one list.
+    private fun hostEntries(ordinal: Int, vararg workspaces: Pair<String, List<String>>, terminals: List<Terminal> = emptyList()) =
+        botEntries(
+            Settings("1", workspaces = workspaces.map { (w, bots) -> SettingsWorkspace(w, "/w", bots = bots.map { SettingsBot(it) }) }),
+            Inbox.EMPTY, terminals, emptyList(), host = "h$ordinal", ordinal = ordinal,
+        )
+
+    @Test
+    fun twoHostsBotsOfOneNameAreTwoEntriesInGroupsByWorkspaceThenHost() {
+        val mini = hostEntries(0, "site" to listOf("copy"), "app" to listOf("pr-watch", "release"))
+        val studio = hostEntries(1, "app" to listOf("pr-watch"))
+        val groups = botGroups(mini + studio)
+        assertEquals(
+            listOf("bots.workspace.app" to listOf("bot.app.pr-watch", "bot.app.release"),
+                "bots.workspace.app@1" to listOf("bot.app.pr-watch@1"),
+                "bots.workspace.site" to listOf("bot.site.copy")),
+            groups.map { g -> g.tag to g.bots.map { it.tag } },
+        )
+        assertEquals(BotPick("app", "pr-watch", 1), studio.single().pick)
+        assertFalse(mini.any { it.pick == studio.single().pick })
+    }
+
+    @Test
+    fun oneHostsGroupsKeepItsSettingsOrder() {
+        val groups = botGroups(hostEntries(0, "site" to listOf("copy"), "app" to listOf("pr-watch")))
+        assertEquals(listOf("site", "app"), groups.map { it.workspace })
+    }
+
+    @Test
+    fun aTerminalOfAnotherHostOpensItsOwnHostsBot() {
+        val nav = BotNav()
+        nav.open(t("t7@1", "muxa.kind" to "task", "muxa.role" to "agent", "muxa.bot" to "pr-watch"))
+        assertEquals(BotPick("app", "pr-watch", 1), nav.pick)
+        val studio = hostEntries(1, "app" to listOf("pr-watch"))
+        assertEquals("the pick finds the second host's Bot, not the first's", studio.single(), studio.firstOrNull { it.pick == nav.pick })
+    }
+
+    @Test
+    fun routinesWithoutABotAcrossHostsKeepTheirHostInTheirIds() {
+        fun r(name: String, ok: Boolean? = null) = Routine("app", name, enabled = true, last = ok?.let { RoutineLast(1, it) })
+        val all = listOf(HostRoutine(r("digest", ok = true), "h0", 0), HostRoutine(r("digest"), "h1", 1), HostRoutine(r("backup", ok = false), "h1", 1))
+        assertEquals(listOf("app/backup@1", "app/digest", "app/digest@1"), routinesWithoutBotAcross(all).map { it.id })
+    }
 }

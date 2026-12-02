@@ -15,7 +15,7 @@ struct ServerTests {
         let process = Process()
         let socket: String
 
-        /// `noBackend`: a host without herdr-core (ADR 0109).
+        /// `noBackend`: a host without herdr-core (ADR 0111).
         init(noBackend: Bool = false) throws {
             socket = NSTemporaryDirectory() + "muxa-v2-\(UUID().uuidString.prefix(8)).sock"
             process.executableURL = URL(fileURLWithPath: try #require(ServerTests.program))
@@ -66,6 +66,14 @@ struct ServerTests {
         let refused = await #expect(throws: V2Error.self) { try await c.terminals() }
         guard case let .refused(code, _) = refused else { Issue.record("not refused: \(String(describing: refused))"); return }
         #expect(code == "backend")
+        await c.close()
+    }
+
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func welcomeNamesTheHost() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        #expect(await c.host == HostInfo(id: "fa4e0000000000000000000000000001", name: "fake"))
         await c.close()
     }
 

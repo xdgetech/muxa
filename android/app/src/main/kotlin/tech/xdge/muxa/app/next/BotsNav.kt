@@ -13,8 +13,11 @@ import tech.xdge.muxa.v2.SettingsOp
 import tech.xdge.muxa.v2.SettingsWorkspace
 import tech.xdge.muxa.v2.Terminal
 
-/** A Bot by its Workspace and name: a Bot's name is unique only in its Workspace. */
-data class BotPick(val workspace: String, val name: String)
+/**
+ * A Bot by its host, Workspace and name: a Bot's name is unique only in its Workspace, and a Bot lives on
+ * one host (ADR 0109 addendum 2). [host] is the host's ordinal ([HostIds]).
+ */
+data class BotPick(val workspace: String, val name: String, val host: Int = 0)
 
 /** The parts of a Bot's page (ADR 0086). */
 enum class BotTab(val title: String) { HOME("Home"), CHATS("Chats"), ROUTINES("Routines"), FILES("Files"), SETTINGS("Settings") }
@@ -35,7 +38,7 @@ class BotNav {
     /** The item open on the Bot's page. */
     var item: String? by mutableStateOf(null)
 
-    /** A Routine without a Bot, by its id. */
+    /** A Routine without a Bot, by its id qualified with its host's ordinal ([HostRoutine.id]). */
     var routine: String? by mutableStateOf(null)
 
     /** The last tab of each Bot the user picked; a Bot not in it lands by [pickBot]'s rule. */
@@ -69,7 +72,7 @@ class BotNav {
     fun open(t: Terminal) {
         val name = t.bot ?: t.lead ?: return
         val workspace = t.labels["muxa.workspace"] ?: return
-        val p = BotPick(workspace, name)
+        val p = BotPick(workspace, name, HostIds.ordinalOf(t.id))
         pick = p
         routine = null
         item = null
@@ -90,10 +93,22 @@ class BotNav {
     }
 }
 
-/** A Bot as the Bots place shows it: its settings and its work. */
-data class BotEntry(val workspace: SettingsWorkspace, val bot: SettingsBot, val work: BotWork) {
+/**
+ * A Bot as the Bots place shows it: its settings and its work, on the host [host] names by its key, with
+ * the host's [ordinal]. Its work comes from that host's lists, with qualified ids.
+ */
+data class BotEntry(
+    val workspace: SettingsWorkspace,
+    val bot: SettingsBot,
+    val work: BotWork,
+    val host: String? = null,
+    val ordinal: Int = 0,
+) {
     val name: String get() = bot.name
-    val pick: BotPick get() = BotPick(workspace.name, bot.name)
+    val pick: BotPick get() = BotPick(workspace.name, bot.name, ordinal)
+
+    /** Its test tag: bare on the first host, as Task ids are. */
+    val tag: String get() = HostIds.qualify("bot.${workspace.name}.$name", ordinal)
 
     /** Its live talks: Task agents with its `muxa.bot`. */
     val talks: List<Terminal> get() = work.terminals.filter { it.isTaskAgent && it.bot == name }
@@ -112,16 +127,50 @@ data class BotEntry(val workspace: SettingsWorkspace, val bot: SettingsBot, val 
  */
 fun liveTalk(talks: List<Terminal>): Terminal? = talks.lastOrNull { it.live }
 
-/** Every Bot of [settings], Workspace by Workspace, with its work grouped as the protocol says. */
-fun botEntries(settings: Settings?, inbox: Inbox, terminals: List<Terminal>, routines: List<Routine>): List<BotEntry> =
+/**
+ * Every Bot of one host's [settings], Workspace by Workspace, with its work grouped as the protocol says.
+ * [inbox], [terminals] and [routines] are that host's alone, so a Bot of the same name elsewhere is apart.
+ */
+fun botEntries(
+    settings: Settings?,
+    inbox: Inbox,
+    terminals: List<Terminal>,
+    routines: List<Routine>,
+    host: String? = null,
+    ordinal: Int = 0,
+): List<BotEntry> =
     settings?.workspaces.orEmpty().flatMap { w ->
-        w.bots.map { b -> BotEntry(w, b, BotWork.of(b.name, w.name, b.enabled, inbox, terminals, routines)) }
+        w.bots.map { b -> BotEntry(w, b, BotWork.of(b.name, w.name, b.enabled, inbox, terminals, routines), host, ordinal) }
     }
 
+/** The Bots of one Workspace on one host: a group of the Bots list. */
+data class BotGroup(val workspace: String, val ordinal: Int, val bots: List<BotEntry>) {
+    val tag: String get() = HostIds.qualify("bots.workspace.$workspace", ordinal)
+}
+
+/**
+ * The Bots list's groups, one per (Workspace, host), as Focus groups Tasks (ADR 0109 addendum 2): with
+ * several hosts, by Workspace name, then host order; with one, in its settings' order.
+ */
+fun botGroups(entries: List<BotEntry>): List<BotGroup> {
+    val groups = entries.groupBy { it.workspace.name to it.ordinal }.map { (k, v) -> BotGroup(k.first, k.second, v) }
+    return if (groups.map { it.ordinal }.distinct().size < 2) groups else groups.sortedWith(compareBy({ it.workspace }, { it.ordinal }))
+}
+
+/** A Routine of one host, by the host's key and ordinal. */
+data class HostRoutine(val routine: Routine, val host: String? = null, val ordinal: Int = 0) {
+    /** Its id across hosts: bare on the first host, as Task ids are. */
+    val id: String get() = HostIds.qualify(routine.id, ordinal)
+}
+
 /** Routines no Bot owns: failed or held ones first (ADR 0086). */
-fun routinesWithoutBot(routines: List<Routine>): List<Routine> {
-    val own = routines.filter { it.bot == null }
-    val first = own.filter { it.last?.ok == false || !it.enabled }
+fun routinesWithoutBot(routines: List<Routine>): List<Routine> =
+    routinesWithoutBotAcross(routines.map { HostRoutine(it) }).map { it.routine }
+
+/** Every host's Routines no Bot owns, in host order: failed or held ones first. */
+fun routinesWithoutBotAcross(routines: List<HostRoutine>): List<HostRoutine> {
+    val own = routines.filter { it.routine.bot == null }
+    val first = own.filter { it.routine.last?.ok == false || !it.routine.enabled }
     return first + (own - first.toSet())
 }
 

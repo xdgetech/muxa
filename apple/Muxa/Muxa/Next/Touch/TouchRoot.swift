@@ -5,7 +5,7 @@ import SwiftUI
 /// tablet's sidebar.
 struct ConnectedRoot: View {
     @Environment(\.horizontalSizeClass) private var size
-
+    @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
 
     var body: some View {
@@ -16,7 +16,12 @@ struct ConnectedRoot: View {
                 TabletRoot()
             }
         }
-        .onAppear { nav.openElsewhere = { [weak nav] t in nav?.showOnBotPage(t) ?? false } }
+        .onAppear {
+            nav.openElsewhere = { [weak nav, weak model] t in
+                guard let nav, let model else { return false }
+                return nav.showOnBotPage(t, model: model)
+            }
+        }
     }
 }
 

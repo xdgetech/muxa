@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The daemon from the app's bundle (ADR 0109), registered by Set Up This Mac
+<!-- The daemon from the app's bundle (ADR 0111), registered by Set Up This Mac
      with SMAppService. Same label and restart rules as `daemon install`'s. -->
 <plist version="1.0">
 <dict>

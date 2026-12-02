@@ -2,7 +2,7 @@
 import Foundation
 import NIOCore
 
-/// The first connection's password logins (ADR 0109): find the bridge and
+/// The first connection's password logins (ADR 0111): find the bridge and
 /// check the host before the key is added, or install muxa. Each call logs in
 /// once; the password is never stored. Only fixed scripts run.
 public enum FirstLogin {

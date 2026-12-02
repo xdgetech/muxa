@@ -50,6 +50,10 @@ public struct DemoContent: Sendable {
     public var history: [String: String] = [:]
     /// What `host-check` answers. A login terminal marks its agent logged in.
     public var hostCheck: HostCheck = DemoHost.check
+    /// What `welcome` says about the host (ADR 0109).
+    public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
+    /// Each Bot's count for today; the server dates them.
+    public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
     public init(terminals: [Terminal], screens: [String: String], inbox: [InboxItem], routines: [Routine], workspaces: [String],
                 taskWorkspaces: [Workspace] = [], files: [ReaderKind: [DemoFile]] = [:], chats: [String: ChatUpdate] = [:],
@@ -108,7 +112,7 @@ actor DemoServer {
         inbox = Inbox(revision: 1, items: content.inbox, done: [])
         // pr-watch has used two of its three items today, as a host counts them.
         let today = Date.now.formatted(.iso8601.year().month().day())
-        inbox.bots = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, day: today, added: 2)]
+        inbox.bots = content.botCounts.map { var c = $0; c.day = today; return c }
     }
 
     func close() { out.finish() }
@@ -158,7 +162,10 @@ actor DemoServer {
             guard (m["version"] as? NSNumber)?.intValue == 2 else {
                 return send(["type": "error", "code": "version", "message": "this server speaks protocol 2"])
             }
-            send(["type": "welcome", "version": 2, "server": "muxa demo", "backend": "demo", "token": "demo", "resumed": []])
+            var welcome: [String: Any] = ["type": "welcome", "version": 2, "server": "muxa demo", "backend": "demo",
+                                          "token": "demo", "resumed": []]
+            if let h = content.host { welcome["host"] = ["id": h.id, "name": h.name] }
+            send(welcome)
         case "terminals":
             reply(id, ["terminals": json(content.terminals.filter(\.live))])
         case "attach":
@@ -854,6 +861,7 @@ actor DemoServer {
     /// named after the title. A `loop` arms the new agent's Task Loop, as the server does.
     private func startTask(_ id: UInt64, _ m: [String: Any]) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
+        func conflict(_ message: String) { send(["type": "error", "id": id, "code": "conflict", "message": message]) }
         let title = (m["title"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return refuse("a Task needs a title") }
         let name = m["workspace"] as? String ?? ""
@@ -875,8 +883,17 @@ actor DemoServer {
         let branch = firstBranch?["branch"] as? String
         let repo = firstBranch?["repo"] as? String ?? checkout
         let dir = existing ?? branch.map { "\(repo ?? "/demo")-\($0)" } ?? "/demo/tasks/\(title)"
+        // As the server: another Workspace's Task in the place is refused, not handed over.
         if let running = content.terminals.first(where: { $0.live && $0.isTaskAgent && $0.taskDir == dir }) {
+            if let other = running.labels["muxa.workspace"], other != workspace.name {
+                return conflict(inUse(branch: branch, dir: dir, workspace: other))
+            }
             return reply(id, ["terminal": json(running), "existing": true])
+        }
+        if let other = paused.first(where: { $0.terminal.taskDir == dir })?.terminal.labels["muxa.workspace"],
+           other != workspace.name
+        {
+            return conflict(inUse(branch: branch, dir: dir, workspace: other))
         }
         var labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": dir, "muxa.workspace": workspace.name,
                       "muxa.title": title]
@@ -908,6 +925,11 @@ actor DemoServer {
         if watching { send(["type": "changed", "terminal": json(t)]) }
         // An agent in a paused Task's working place ends the pause (ADR 0104).
         if let record = paused.first(where: { $0.terminal.taskDir == dir }) { endPause(record.id, movingTo: t.id) }
+    }
+
+    private func inUse(branch: String?, dir: String, workspace: String) -> String {
+        let place = branch.map { "The branch \($0)" } ?? "The folder \(dir)"
+        return "\(place) is in use by a Task in the Workspace \(workspace). Pick another branch, or open that Task."
     }
 
     /// `ws` with its live Task agents under every connection and MCP server,

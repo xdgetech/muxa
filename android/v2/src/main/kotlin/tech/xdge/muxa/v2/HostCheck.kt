@@ -3,7 +3,7 @@ package tech.xdge.muxa.v2
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** What the host still needs before its first Task (ADR 0109), from `hostCheck()`. */
+/** What the host still needs before its first Task (ADR 0111), from `hostCheck()`. */
 @Serializable
 data class HostCheck(
     val checks: List<HostCheckItem>,
@@ -57,7 +57,7 @@ data class SuggestedRoot(
     val repos: Int,
 )
 
-/** An agent a Workspace can run (ADR 0109): its command, and the login muxa names for it as a subscription (ADR 0103). */
+/** An agent a Workspace can run (ADR 0111): its command, and the login muxa names for it as a subscription (ADR 0103). */
 enum class AgentKind(val id: String, val title: String, val command: String, val home: String) {
     CLAUDE("claude-code", "Claude Code", "claude", "~/.claude"),
     CODEX("codex", "Codex", "codex", "~/.codex"),

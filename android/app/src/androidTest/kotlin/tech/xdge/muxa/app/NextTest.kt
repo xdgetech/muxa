@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.hasText
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -38,10 +40,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import tech.xdge.muxa.app.next.HostConnections
 
 /** The app against its in-app v2 demo server (`--ez demo true`), as the iOS `NextTests`. */
 @OptIn(ExperimentalTestApi::class)
@@ -60,6 +64,116 @@ class NextTest {
         val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO, true))
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+    }
+
+    /** Both demo hosts (`--ez demo2 true`); the second host's ordinal, which qualifies its ids. */
+    private fun launchTwoHosts(): Int {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO2, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+        var ordinal = -1
+        scenario?.onActivity { ordinal = context.connections.connection(HostConnections.DEMO_SECOND)?.ordinal ?: -1 }
+        // Neither host's items have a place on this device yet: Studio's come after the Demo's,
+        // below the fold of the lazy list.
+        compose.waitUntil(TIMEOUT) {
+            runCatching {
+                compose.onNodeWithTag("inbox.list").performScrollToNode(hasTestTag("item.d1@$ordinal"))
+            }.isSuccess
+        }
+        compose.onNodeWithTag("inbox.list").performScrollToIndex(0)
+        return ordinal
+    }
+
+    /** Two ways to one host open at once (`--ez demo_twice true`): the second steps back. */
+    @Test
+    fun oneHostReachedTwiceShowsOnce() {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO_TWICE, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+        compose.waitUntil(TIMEOUT) { context.connections.connection(HostConnections.DEMO_TWICE)?.sameAs != null }
+        assertFalse("one host shown: no marks", context.connections.several)
+    }
+
+    @Test
+    fun needsYouTakesBothHostsWithTheirMarks() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("mode.focus").performClick()
+        // Both hosts' t2 wait on the user; the ids collide, the rows do not.
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2@$studio"), TIMEOUT)
+        compose.onNode(hasTestTag("terminal.t2.host"), useUnmergedTree = true).assert(hasText("Demo"))
+        compose.onNode(hasTestTag("terminal.t2@$studio.host"), useUnmergedTree = true).assert(hasText("Studio"))
+    }
+
+    @Test
+    fun twoHostsWorkspacesOfOneNameAreTwoGroups() {
+        launchTwoHosts()
+        compose.onNodeWithTag("mode.focus").performClick()
+        // A tablet keeps its state groups (ADR 0109 §7): only the phone groups by Workspace.
+        if (compose.onAllNodesWithTag("home.settings").fetchSemanticsNodes().isEmpty()) return
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspace.group.app.Demo"), TIMEOUT)
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.app.Studio"))
+        compose.onNodeWithTag("workspace.group.app.Studio").assertExists()
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.site.Studio"))
+    }
+
+    // ADR 0109 addendum 2: Bots mix every host, as Focus does; no Host picker.
+    @Test
+    fun botsListEveryHostsBotsByWorkspaceThenHostWithTheirMarks() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch@$studio"), TIMEOUT)
+        compose.onNode(hasTestTag("bots.workspace.app.mark"), useUnmergedTree = true).assert(hasText("Demo"))
+        compose.onNode(hasTestTag("bots.workspace.app@$studio.mark"), useUnmergedTree = true).assert(hasText("Studio"))
+        compose.onNodeWithTag("scope.host").assertDoesNotExist()
+        compose.onNodeWithTag("bots.list").performScrollToNode(hasTestTag("bot.site.copy-review@$studio"))
+        compose.onNodeWithTag("bots.list").performScrollToNode(hasTestTag("routine.link-check@$studio"))
+        compose.onNode(hasTestTag("routine.link-check@$studio.mark"), useUnmergedTree = true).assert(hasText("Studio"))
+    }
+
+    @Test
+    fun aSecondHostsBotOpensItsOwnPageWithItsMark() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.app.pr-watch@$studio"), TIMEOUT)
+        compose.onNodeWithTag("bot.app.pr-watch@$studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.page"), TIMEOUT)
+        compose.onNode(hasTestTag("bot.host"), useUnmergedTree = true).assert(hasText("Studio"))
+        // Its Routines are Studio's, not the Demo's pr-watch's.
+        compose.onNodeWithTag("bot.tab.routines").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.routine.nightly-build"), TIMEOUT)
+        compose.onNodeWithTag("bot.routine.scan").assertDoesNotExist()
+    }
+
+    @Test
+    fun newBotOffersAHostAndThatHostsWorkspaces() {
+        launchTwoHosts()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bots.new"), TIMEOUT)
+        compose.onNodeWithTag("bots.new").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.host") and hasText("Host: Demo"), TIMEOUT)
+        compose.onNodeWithTag("newbot.host").performClick()
+        compose.onNodeWithTag("newbot.host.Studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.host") and hasText("Host: Studio"), TIMEOUT)
+        compose.onNodeWithTag("newbot.workspace").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("newbot.workspace.site"), TIMEOUT)
+    }
+
+    @Test
+    fun startTaskOffersTheHostOfItsItemAndThatHostsWorkspaces() {
+        val studio = launchTwoHosts()
+        compose.onNodeWithTag("inbox.list").performScrollToNode(hasTestTag("item.d2@$studio"))
+        compose.onNodeWithTag("item.d2@$studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.starttask"), TIMEOUT)
+        compose.onNodeWithTag("detail.starttask").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.host") and hasText("Host: Studio"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.workspace") and hasText("Workspace: site"), TIMEOUT)
+        compose.onNodeWithTag("task.host").performClick()
+        compose.onNodeWithTag("task.host.Demo").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.host") and hasText("Host: Demo"), TIMEOUT)
+        // The demo host has no site: its first Workspace.
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.workspace") and hasText("Workspace: app"), TIMEOUT)
     }
 
     @Test
@@ -921,7 +1035,7 @@ class NextTest {
         compose.onNodeWithText("Try the Demo").assertExists()
     }
 
-    /** Get started (ADR 0109) on the demo's empty host: the first Workspace from a suggested folder, then Start Task. */
+    /** Get started (ADR 0111) on the demo's empty host: the first Workspace from a suggested folder, then Start Task. */
     @Test
     fun getStartedAddsTheFirstWorkspaceThenStartsATask() {
         launchEmpty()

@@ -418,7 +418,8 @@ final class NextTests: XCTestCase {
         app.textFields["host-user"].typeText("me")
         // Port 22 on the simulator's Mac may answer; a closed port fails at once.
         app.buttons["Connect"].tap()
-        XCTAssertTrue(app.buttons["Nowhere"].waitForExistence(timeout: 5))
+        // Each saved host is a switch that says whether the app connects to it (ADR 0109).
+        XCTAssertTrue(app.switches["host.connects.Nowhere"].firstMatch.waitForExistence(timeout: 5))
         let link = app.staticTexts["next.link"]
         XCTAssertTrue(XCTWaiter().wait(for: [expectation(
             for: NSPredicate(format: "NOT (label IN %@)", ["Connecting…", "Not connected"]), evaluatedWith: link)],

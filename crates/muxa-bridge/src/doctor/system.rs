@@ -23,7 +23,7 @@ pub struct Daemon {
 }
 
 /// `bridge` is this binary. The Mac app's copy is set up from the app, not
-/// with `daemon install` (ADR 0109).
+/// with `daemon install` (ADR 0111).
 pub fn daemon(d: &Daemon, bridge: &Path) -> Check {
     let id = "daemon";
     let this = env!("CARGO_PKG_VERSION");

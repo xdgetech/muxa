@@ -1,6 +1,6 @@
 name: release
 
-# A tag `v<version>` builds the host programs (ADR 0109) and opens a draft
+# A tag `v<version>` builds the host programs (ADR 0111) and opens a draft
 # release with them, SHA256SUMS, install.sh and the Homebrew formula. A human
 # publishes the draft; `releases/latest/download/install.sh` follows it then.
 on:

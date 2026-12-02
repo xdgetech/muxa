@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,12 +35,12 @@ import tech.xdge.muxa.v2.HostReport
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Asks the host for its resources while the calling composable is on screen (ADR 0103). */
+/** Asks [host] for its resources while the calling composable is on screen (ADR 0103, 0109 §9). */
 @Composable
-fun WatchHost(model: NextModel) {
-    DisposableEffect(model) {
-        model.watchHost()
-        onDispose { model.unwatchHost() }
+fun WatchHost(host: HostConnection) {
+    DisposableEffect(host) {
+        host.watchHost()
+        onDispose { host.unwatchHost() }
     }
 }
 
@@ -62,19 +65,42 @@ fun memoryPercent(r: HostReport): Int =
 /**
  * The host's CPU, memory and free disk in one line; a tap opens Settings › Host resources.
  * A tablet shows it as a [card] in the sidebar's footer, a phone as a chip by the host menu.
+ * With several hosts, one line per host, each with its dot and mark (ADR 0109 §9).
  */
 @Composable
 fun HostSummary(model: NextModel, open: () -> Unit, modifier: Modifier = Modifier, card: Boolean = false) {
-    WatchHost(model)
-    val r = model.hostReport ?: return
-    val values = summaryValues(r)
-    val spoken = "Host resources: " + values.joinToString(", ") { if (it.alerted) "${it.spoken}, warning" else it.spoken }
+    if (!model.several) {
+        val host = model.scoped ?: return
+        WatchHost(host)
+        val r = host.hostReport ?: return
+        return SummaryLine(r, null, open, modifier, card, "host.summary")
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (host in model.connections.list.filter { it.sameAs == null }) {
+            val pick = {
+                model.scopeKey = host.key
+                open()
+            }
+            val r = host.hostReport.takeIf { host.isConnected }
+            if (host.isConnected) WatchHost(host)
+            SummaryLine(r, host, pick, Modifier, card, "host.summary.${host.mark}")
+        }
+    }
+}
+
+/** One summary line; with [host], its dot and mark first, and its state while it has no report. */
+@Composable
+private fun SummaryLine(r: HostReport?, host: HostConnection?, open: () -> Unit, modifier: Modifier, card: Boolean, tag: String) {
+    val values = r?.let(::summaryValues).orEmpty()
+    val state = host?.let { if (it.isConnected) "" else offlineText(it) }.orEmpty()
+    val about = host?.let { "${it.title}: " } ?: "Host resources: "
+    val spoken = about + (values.joinToString(", ") { if (it.alerted) "${it.spoken}, warning" else it.spoken }.ifEmpty { state })
     val shape = RoundedCornerShape(if (card) 10.dp else 8.dp)
     val size = if (card) 12.5.sp else 11.5.sp
     val frame = if (card) Modifier.fillMaxWidth().height(48.dp) else Modifier.heightIn(min = 32.dp)
     Row(
         modifier
-            .testTag("host.summary")
+            .testTag(tag)
             .then(frame)
             .clip(shape)
             .background(Palette.raised)
@@ -89,6 +115,12 @@ fun HostSummary(model: NextModel, open: () -> Unit, modifier: Modifier = Modifie
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
+        host?.let {
+            Dot(linkColor(it.link), 7.dp)
+            Text(it.mark, color = Palette.text, fontSize = size, fontWeight = FontWeight.Medium, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+        }
+        if (values.isEmpty() && state.isNotEmpty()) Text(state, color = Palette.textTertiary, fontSize = size, maxLines = 1)
         values.forEachIndexed { i, v ->
             if (i > 0) Text("·", color = Palette.textTertiary, fontSize = size)
             SummaryText(v, size)

@@ -33,7 +33,7 @@ struct TabletRoot: View {
         .onChange(of: nav.botRoute, initial: true) { _, route in
             // Another place asked for a Bot's page, or one of its terminals on it.
             guard let route else { return }
-            selectedBot = .bot(workspace: route.workspace, name: route.bot)
+            selectedBot = .bot(host: route.host, workspace: route.workspace, name: route.bot)
             botPath = route.terminal.map { [.conversation(terminal: $0)] } ?? []
             nav.botRoute = nil
         }

@@ -9,6 +9,7 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 | Fact | Source |
 |---|---|
 | herdr-core is Apache-2.0. Its API is JSON-RPC 2.0 over a Unix socket, or over stdin and stdout with `hc connect` (also `ssh host hc connect`). `hc schema` prints it as OpenRPC. | Docs (herdr.dev/core), `hc schema` |
+| `hc machine add` links another machine. `list` and `subscribe` then return this machine's terminals, then each connected machine's as `machine/t7`, with their labels. A terminal has no field for its machine; only the address says so. `HerdrBackend` lists and touches only addresses without `/`. Otherwise a host's muxa shows another host's Tasks as its own, and could act on them. | `hc schema` (`ListResult.terminals`, `SubscribeResult.terminals`); seen on the developer's laptop with the mini added (2026-12-02) |
 | `hello` with `framed: true` switches to frames: `[channel u32 LE][kind u8][len u32 LE][payload]`. Channel 0 carries JSON-RPC. `hello` lists the features `attach` and `events`. | Script (DATA, CREDIT, CLOSE, RESIZE used) |
 | The other frame kinds are FOCUS, FACTS and AUTOMATIC_INPUT. | Docs (`schema/README.md`) |
 | `terminal.run` takes argv, `cwd`, a `name` and labels, and returns once the program runs. | Script |

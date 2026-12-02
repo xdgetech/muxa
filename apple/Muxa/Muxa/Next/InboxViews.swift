@@ -121,6 +121,7 @@ struct ItemRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 6) {
                     Text(item.origin).lineLimit(1)
+                    RowHostMark(id: item.id)
                     Text("·")
                     ItemAgeLabel(created: item.created)
                     Spacer(minLength: 0)
@@ -131,6 +132,7 @@ struct ItemRow: View {
             }
         }
         .frame(minHeight: minTouch)
+        .staleDimmed(item.id)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("item.\(item.id)")
     }

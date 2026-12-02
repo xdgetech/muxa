@@ -549,7 +549,7 @@ pub enum ClientMsg {
     Host {
         id: u64,
     },
-    /// What the host still needs before its first Task (ADR 0109).
+    /// What the host still needs before its first Task (ADR 0111).
     HostCheck {
         id: u64,
     },
@@ -1411,6 +1411,15 @@ pub struct ResumeChannel {
     pub history: u32,
 }
 
+/// Who the host is (ADR 0109): an app connects once per `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostInfo {
+    /// 32 hex digits, made at the daemon's first start and kept.
+    pub id: String,
+    /// The computer's name.
+    pub name: String,
+}
+
 /// A channel that continues after a resume.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resumed {
@@ -1433,7 +1442,7 @@ pub enum ErrorCode {
     WouldLoseWork,
     /// The host locked its settings (`--settings-read-only`).
     ReadOnly,
-    /// `muxa-bridge connect` cannot reach the daemon (ADR 0109).
+    /// `muxa-bridge connect` cannot reach the daemon (ADR 0111).
     Daemon,
 }
 
@@ -1445,10 +1454,13 @@ pub enum ServerMsg {
         version: u32,
         server: String,
         /// None while the host has no herdr-core: only `host-check` and the
-        /// Settings requests work (ADR 0109).
+        /// Settings requests work (ADR 0111).
         backend: Option<String>,
         token: String,
         resumed: Vec<Resumed>,
+        /// Absent from a server that has no identity (a test server).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<HostInfo>,
     },
     Reply {
         id: u64,
@@ -1619,6 +1631,35 @@ mod tests {
         let ack = Frame::decode(&mut buf).unwrap().unwrap();
         assert_eq!((ack.kind, ack.split_u64()), (Kind::Ack, Some((7, &[][..]))));
         assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn welcome_names_the_host_when_it_has_one() {
+        let old: ServerMsg = serde_json::from_value(json!({
+            "type": "welcome", "version": 2, "server": "muxa 0.1.0",
+            "backend": "fake", "token": "t", "resumed": []
+        }))
+        .unwrap();
+        let ServerMsg::Welcome { host, .. } = &old else {
+            panic!("not a welcome: {old:?}")
+        };
+        assert_eq!(host, &None);
+        assert!(serde_json::to_value(&old).unwrap().get("host").is_none());
+        let named = ServerMsg::Welcome {
+            version: 2,
+            server: "muxa 0.1.0".into(),
+            backend: Some("fake".into()),
+            token: "t".into(),
+            resumed: vec![],
+            host: Some(HostInfo {
+                id: "0123456789abcdef0123456789abcdef".into(),
+                name: "studio".into(),
+            }),
+        };
+        assert_eq!(
+            serde_json::to_value(&named).unwrap()["host"],
+            json!({"id": "0123456789abcdef0123456789abcdef", "name": "studio"})
+        );
     }
 
     #[test]

@@ -65,25 +65,30 @@ import tech.xdge.muxa.v2.Workspace
 /**
  * Start Task (ADR 0068, 0075): a Workspace, the title and goal, the places, plan
  * mode and an optional Task Loop. A line says which connections and MCP servers
- * the Workspace's agents get; they all get every one. Full screen
+ * the Workspace's agents get; they all get every one. With several hosts a Host row
+ * comes first, and the rest is that host's (ADR 0109 §10). Full screen
  * on a phone. `Ctrl+Enter` starts it; on success [started] gets the agent terminal.
  */
 @Composable
 fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started: (Terminal) -> Unit) {
+    val hosts = model.connections.connected
+    var host by remember { mutableStateOf(defaultHost(model, seed)) }
     var workspaces by remember { mutableStateOf<List<Workspace>?>(null) }
     var choices by remember { mutableStateOf(TaskChoices(title = seed.title, goal = seed.goal)) }
     var starting by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf<Settings?>(null) }
     val scope = rememberCoroutineScope()
     val phone = LocalPhoneLayout.current
-    LaunchedEffect(Unit) {
+    LaunchedEffect(host) {
         model.requestError = null
-        val list = model.workspaces().orEmpty()
+        workspaces = null
+        val list = model.workspaces(host).orEmpty()
         workspaces = list
-        (list.firstOrNull { it.name == seed.workspace } ?: list.firstOrNull())?.let { choices = choices.inWorkspace(it) }
+        val keep = choices.workspace.ifEmpty { seed.workspace }
+        (list.firstOrNull { it.name == keep } ?: list.firstOrNull())?.let { choices = choices.inWorkspace(it) }
         // Only for the "Runs on" line: without them the sheet still starts Tasks.
-        settings = runCatching { model.settingsHost.settings() }.getOrNull()
-        model.loadPlanUsage()
+        settings = runCatching { model.settingsHostOf(host).settings() }.getOrNull()
+        model.loadPlanUsage(host)
     }
     val ws = workspaces?.firstOrNull { it.name == choices.workspace }
 
@@ -91,7 +96,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
         if (!choices.canStart || starting) return
         scope.launch {
             starting = true
-            val t = model.startTask(choices.draft())
+            val t = model.startTask(choices.draft(), host)
             starting = false
             if (t != null) started(t)
         }
@@ -120,8 +125,12 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                 val list = workspaces
                 when {
                     list == null -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    list.isEmpty() -> Text("The host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
+                    list.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (hosts.size > 1) HostPicker(hosts, host) { host = it }
+                        Text("This host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
+                    }
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (hosts.size > 1) HostPicker(hosts, host) { host = it }
                         WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it) }
                         OutlinedTextField(
                             choices.title, { choices = choices.copy(title = it) }, Modifier.fillMaxWidth().testTag("task.title"),
@@ -133,14 +142,14 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                         )
                         if (ws != null) {
                             val logins = settings?.loginsFor(ws.name, ws.agent).orEmpty()
-                            val runsOn = settings?.runsOn(ws.name, ws.agent, model.planUsage)
+                            val runsOn = settings?.runsOn(ws.name, ws.agent, model.planUsageOf(host))
                             // Use for next Tasks (ADR 0103 §4): the Workspace's order changes on the host.
                             val use: (String) -> Unit = { name ->
                                 settings?.let { s ->
                                     val all = s.workspaces.firstOrNull { it.name == ws.name }?.subscriptions.orEmpty()
                                     scope.launch {
                                         val op = SettingsOp.WorkspaceUpdate(ws.name, subscriptions = firstIn(all, name))
-                                        runCatching { model.settingsHost.settingsUpdate(s.revision, listOf(op)) }
+                                        runCatching { model.settingsHostOf(host).settingsUpdate(s.revision, listOf(op)) }
                                             .onSuccess { settings = it }
                                             .onFailure { model.requestError = "The subscription did not change: ${it.message}" }
                                     }
@@ -150,6 +159,34 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The host a new Task starts on: the host of the place Start Task was opened from, else the host
+ * last used to start one, else the first connected host (ADR 0109 §10).
+ */
+private fun defaultHost(model: NextModel, seed: TaskSeed): String? {
+    val connected = model.connections.connected.map { it.key }
+    return listOfNotNull(seed.host, model.connections.lastStartHost, model.scoped?.key).firstOrNull { it in connected }
+        ?: connected.firstOrNull()
+}
+
+/** Only connected hosts can be picked. New Bot uses it too, with its own [tag]. */
+@Composable
+fun HostPicker(hosts: List<HostConnection>, picked: String?, tag: String = "task.host", pick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val title = hosts.firstOrNull { it.key == picked }?.title.orEmpty()
+    Box {
+        SecondaryButton("Host: $title", { open = true }, Modifier.fillMaxWidth().testTag(tag))
+        DropdownMenu(open, { open = false }) {
+            for (h in hosts) {
+                DropdownMenuItem({ Text(h.title) }, {
+                    open = false
+                    pick(h.key)
+                }, Modifier.testTag("$tag.${h.mark}"))
             }
         }
     }

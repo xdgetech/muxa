@@ -80,9 +80,10 @@ fun SettingsDialog(model: NextModel, nav: Nav, hostPage: Boolean, showHost: (Boo
  */
 @Composable
 private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage: Boolean, showHost: (Boolean) -> Unit) {
-    val editor = remember(model) { SettingsEditor(model.settingsHost) }
+    // Settings are the scope host's (ADR 0109 §11): a new scope reads that host's settings.
+    val editor = remember(model, model.scoped?.key) { SettingsEditor(model.settingsHost) }
     // Tasks that start or end change who uses what: ask again when the live terminals change.
-    val live = model.terminals.filter { it.live }.map { it.id }
+    val live = model.scopeRawTerminals.filter { it.live }.map { it.id }
     var usage by remember { mutableStateOf<List<Workspace>>(emptyList()) }
     var openWorkspace by remember { mutableStateOf<String?>(null) }
     var appearance by remember { mutableStateOf(false) }
@@ -90,7 +91,9 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
     LaunchedEffect(editor) { editor.load() }
     // A save can add a subscription, and a running agent reports new limits: read them with each revision.
     LaunchedEffect(editor.settings?.revision, live) { model.loadPlanUsage() }
-    LaunchedEffect(live) { model.workspaces()?.let { usage = it } }
+    LaunchedEffect(live, editor) { model.workspaces()?.let { usage = it } }
+    var editingHost by remember { mutableStateOf<HostDraft?>(null) }
+    editingHost?.let { HostEditor(model, it) { editingHost = null } }
 
     if (appearance) {
         Column(Modifier.padding(bottom = 16.dp)) { AppearanceSettings { appearance = false } }
@@ -112,8 +115,9 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
         val settings = editor.settings
         val ws = settings?.workspaces?.firstOrNull { it.name == openWorkspace }
         if (ws == null) {
+            ScopePicker(model)
             HostCard(model)
-            SettingsNote("Hosts are added and edited while disconnected.")
+            HostsSection(model, { editingHost = HostDraft.of(it) }) { editingHost = HostDraft.new() }
         }
         Notices(editor)
         when {
@@ -123,7 +127,7 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
             else -> {
                 WorkspaceList(editor) { openWorkspace = it }
                 SubscriptionsSection(editor, model, model.planUsage, open)
-                UsageSection(editor, model.planUsage, model.tokenUsage, model.terminals, open)
+                UsageSection(editor, model.planUsage, model.tokenUsage, model.scopeTerminals, open)
                 WorkersSection(editor, settings.workspaces.map { it.name })
                 AssistantSection(editor, model.planUsage)
                 HostRow(model) { showHost(true) }

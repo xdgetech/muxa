@@ -9,6 +9,29 @@ struct DemoTests {
         try await V2Client.open(DemoChannel(), name: "test")
     }
 
+    /// Two demo hosts say who they are, and their ids collide on purpose (ADR 0109).
+    @Test(.timeLimit(.minutes(1)))
+    func eachDemoHostNamesItself() async throws {
+        let a = try await open()
+        let b = try await V2Client.open(DemoChannel(content: .second), name: "test")
+        #expect(await a.host?.name == "Demo")
+        #expect(await b.host?.name == "Studio")
+        #expect(await a.host?.id != b.host?.id)
+        let shared = Set(try await a.terminals().map(\.id)).intersection(try await b.terminals().map(\.id))
+        #expect(shared.contains("t1"))
+    }
+
+    /// Studio has its own Bots, one named as the standard demo's, and its own counts (ADR 0109, addendum 2).
+    @Test(.timeLimit(.minutes(1)))
+    func theSecondDemoHostHasItsOwnBots() async throws {
+        let b = try await V2Client.open(DemoChannel(content: .second), name: "test")
+        let bots = try await b.settings().workspaces.flatMap { w in w.bots.map { "\(w.name)/\($0.name)" } }
+        #expect(bots == ["app/pr-watch", "site/copy-review"])
+        let routines = try await b.routines().routines
+        #expect(routines.first { $0.bot == nil }?.name == "link-check")
+        #expect(routines.first { $0.bot == "pr-watch" }?.name == "nightly-build")
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func theDemoHostIsReadyButForCodex() async throws {
         let c = try await open()
@@ -18,7 +41,7 @@ struct DemoTests {
         #expect(check.open.first?.fix?.command == "npm install -g @openai/codex")
     }
 
-    /// Get started on a new host (ADR 0109): a Workspace added in Settings is one
+    /// Get started on a new host (ADR 0111): a Workspace added in Settings is one
     /// Start Task can pick, and a login terminal marks its agent logged in.
     @Test(.timeLimit(.minutes(1)))
     func anEmptyHostGetsAWorkspaceAndAnAgentLogin() async throws {
@@ -167,6 +190,19 @@ struct DemoTests {
         let (again, running) = try await c.startTask(
             workspace: "app", title: "Fix", places: [.branch(repo: "/demo/app", branch: "fix-2")])
         #expect(running && again.id == fix.id)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aBranchAnotherWorkspacesTaskUsesIsRefused() async throws {
+        let c = try await open()
+        let fix = [PlaceSpec.branch(repo: "/demo/app", branch: "fix-2")]
+        _ = try await c.startTask(workspace: "app", title: "Fix", places: fix)
+        await #expect(throws: V2Error.refused(
+            code: "conflict",
+            message: "The branch fix-2 is in use by a Task in the Workspace app. Pick another branch, or open that Task."))
+        {
+            try await c.startTask(workspace: "Personal", title: "Fix", places: fix)
+        }
     }
 
     @Test(.timeLimit(.minutes(1)))

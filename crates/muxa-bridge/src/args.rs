@@ -11,7 +11,7 @@ pub const USAGE: &str = "usage: muxa-bridge connect [--daemon-dir DIR]
 `statusline` is the Claude Code status line muxa gives its agents: it records
 the plan limits for the subscription, then prints the login's own status line.
 
-`doctor` checks what this host still needs before its first Task (ADR 0109):
+`doctor` checks what this host still needs before its first Task (ADR 0111):
 the daemon, herdr-core, git, the agents and their logins, the folders. It
 exits 1 when a check fails. `--json` prints the apps' `host-check` reply.
 
@@ -48,7 +48,7 @@ pub enum Action {
     Daemon(Daemon),
     /// `connect [--daemon-dir DIR]`: relay a protocol v2 client to the daemon.
     Connect(Args),
-    /// `doctor [--json] [flags]`: the host check (ADR 0109).
+    /// `doctor [--json] [flags]`: the host check (ADR 0111).
     Doctor {
         args: Args,
         json: bool,

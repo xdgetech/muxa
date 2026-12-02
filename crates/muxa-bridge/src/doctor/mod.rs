@@ -1,4 +1,4 @@
-//! The host check (ADR 0109): `muxa-bridge doctor` and the daemon's
+//! The host check (ADR 0111): `muxa-bridge doctor` and the daemon's
 //! `host-check`. It reports what a host still needs before its first Task.
 //! No env value, secret or file content goes into a check.
 

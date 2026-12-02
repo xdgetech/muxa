@@ -2,7 +2,7 @@ import MuxaTransport
 import SwiftUI
 
 /// Set Up This Mac on the Connect screen, while no daemon runs here
-/// (ADR 0109): the app's own daemon, started at every login.
+/// (ADR 0111): the app's own daemon, started at every login.
 struct ThisMacSetupCard: View {
     @Environment(NextModel.self) private var model
     let host: ThisMacHost

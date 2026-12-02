@@ -1,4 +1,4 @@
-//! The backend of a host without a terminal server (ADR 0109): every call
+//! The backend of a host without a terminal server (ADR 0111): every call
 //! fails with the reason, so the server still greets a client and answers
 //! the requests that need no terminals, such as the host check.
 

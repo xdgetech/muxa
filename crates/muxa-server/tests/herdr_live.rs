@@ -36,6 +36,7 @@ fn config() -> Config {
         server: "muxa test".into(),
         backend: Some("herdr-core".into()),
         park: PARK,
+        host: None,
     }
 }
 

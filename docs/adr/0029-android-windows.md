@@ -32,3 +32,7 @@ Two bridges watching panes of the same tmux window each hold their own device se
 - A window's Disconnect ends only that window's connection.
 - Rejected: **one connection for every window** (ADR 0013's plan). It needs several watches per bridge, which is a protocol change, and one bridge would need two viewports for one tmux window. Kept for "watching several panes" in Later, if that needs it.
 - Rejected: **a model per Activity in a `ViewModel`**. A `ViewModel` dies with its Activity, so the main window's grace period and the reconnect after a recreation would need a second holder anyway.
+
+## Addendum (2026-12-02): windows share the hosts' connections
+
+ADR 0109 replaces one connection per window. The app holds one connection per host for the whole process, and every window reads it. Each window keeps its own selection, its own error line and its own host in scope. Disconnect in a window's host menu turns that host off for every window. Protocol v2 serves several attachments on one connection, so the reason for rejecting "one connection for every window" above no longer holds.

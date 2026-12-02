@@ -82,7 +82,7 @@ public enum V2Request: Sendable {
     case diskClean(paths: [String] = [], force: Bool = false, dryRun: Bool = true)
     /// The host's CPU, memory, disks and what uses them (ADR 0105).
     case host
-    /// What the host still needs before its first Task (ADR 0109).
+    /// What the host still needs before its first Task (ADR 0111).
     case hostCheck
     /// `host` notifications at once and every 10 s, until `hostUnwatch`.
     case hostWatch

@@ -104,7 +104,7 @@ sealed interface V2Request {
     /** The host's resources once (ADR 0105). */
     data object Host : V2Request
 
-    /** What the host still needs before its first Task (ADR 0109). */
+    /** What the host still needs before its first Task (ADR 0111). */
     data object HostCheck : V2Request
 
     /** A `host` notification now and every 10 s, until [HostUnwatch] or the connection ends. */

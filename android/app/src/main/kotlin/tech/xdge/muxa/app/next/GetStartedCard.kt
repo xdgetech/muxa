@@ -43,21 +43,23 @@ import tech.xdge.muxa.v2.SettingsOp
 import tech.xdge.muxa.v2.SubscriptionSpec
 
 /**
- * Get started on the Inbox (ADR 0109): what the host still needs, the first Workspace,
+ * Get started on the Inbox (ADR 0111): what the host still needs, the first Workspace,
  * its agent, then Start Task. Shown in place of the empty Inbox.
  */
 @Composable
 fun GetStartedCard(model: NextModel, nav: Nav) {
-    val editor = remember(model) { SettingsEditor(model.settingsHost) }
+    // The card acts on its own host, which need not be the one in scope.
+    val host = model.getStartedHost?.key
+    val editor = remember(model, host) { SettingsEditor(model.settingsHostOf(host)) }
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     // Back from a login terminal or a shell on the host: read the check again.
-    LaunchedEffect(model) {
+    LaunchedEffect(model, host) {
         editor.load()
         model.checkHostAgain()
     }
     val check = model.hostCheck
-    val workspace = model.workspaceList.firstOrNull()
+    val workspace = model.getStartedWorkspaces.firstOrNull()
     Column(
         Modifier.fillMaxWidth().border(1.dp, Palette.border, RoundedCornerShape(14.dp)).padding(16.dp).testTag("getstarted"),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -82,7 +84,7 @@ fun GetStartedCard(model: NextModel, nav: Nav) {
                     scope.launch {
                         error = editor.save(listOf(SettingsOp.WorkspaceAdd(name, root)))
                         if (error == null) {
-                            model.workspaces()
+                            model.workspaces(host)
                             model.checkHostAgain()
                         }
                     }
@@ -103,12 +105,12 @@ fun GetStartedCard(model: NextModel, nav: Nav) {
                             if (command == null || AgentKind.of(command) != agent.kind) {
                                 scope.launch {
                                     error = editor.save(listOf(SettingsOp.WorkspaceUpdate(workspace.name, agentCommand = Patch.Set(agent.kind.command))))
-                                    if (error == null) model.workspaces()
+                                    if (error == null) model.workspaces(host)
                                 }
                             }
                         }
                     },
-                    logIn = { scope.launch { error = logIn(model, editor, agent.kind, nav) } },
+                    logIn = { scope.launch { error = logIn(model, editor, agent.kind, nav, host) } },
                 )
             }
         }
@@ -117,7 +119,7 @@ fun GetStartedCard(model: NextModel, nav: Nav) {
             {
                 if (workspace != null) {
                     model.getStarted = false
-                    nav.newTask(TaskSeed(workspace = workspace.name))
+                    nav.newTask(TaskSeed(workspace = workspace.name, host = host))
                 }
             },
             Modifier.testTag("getstarted.start"),
@@ -131,14 +133,14 @@ fun GetStartedCard(model: NextModel, nav: Nav) {
  * Opens the agent's login terminal on its default login (ADR 0103 §7), which first becomes a
  * subscription when none names that folder. Null when it opened, else why not.
  */
-private suspend fun logIn(model: NextModel, editor: SettingsEditor, kind: AgentKind, nav: Nav): String? {
+private suspend fun logIn(model: NextModel, editor: SettingsEditor, kind: AgentKind, nav: Nav, host: String?): String? {
     val subs = editor.settings?.subscriptions.orEmpty()
     var name = subs.firstOrNull { it.agent == kind.id && it.home == kind.home }?.name
     if (name == null) {
         name = if (subs.any { it.name == kind.command }) "${kind.command}-default" else kind.command
         editor.save(listOf(SettingsOp.SubscriptionAdd(SubscriptionSpec(name, kind.id, kind.home))))?.let { return it }
     }
-    val t = model.startLogin(name) ?: return model.requestError ?: "The login terminal did not start."
+    val t = model.startLogin(name, host) ?: return model.requestError ?: "The login terminal did not start."
     nav.open(t)
     return null
 }

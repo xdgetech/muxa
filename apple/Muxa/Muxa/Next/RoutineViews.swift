@@ -76,11 +76,18 @@ extension View {
     func routineElement(_ r: Routine) -> some View {
         accessibilityElement(children: .combine).accessibilityIdentifier("routine.\(r.name)")
     }
+
+    /// `routine.<name>` on the first host, `routine.<name>@1` on the others.
+    func routineElement(_ r: HostRoutine) -> some View {
+        let n = r.id.lastIndex(of: "@").map { String(r.id[$0...]) } ?? ""
+        return accessibilityElement(children: .combine).accessibilityIdentifier("routine.\(r.routine.name)\(n)")
+    }
 }
 
 struct RoutinePane: View {
     @Environment(NextModel.self) private var model
     let routine: Routine
+    let host: HostRef
 
     var body: some View {
         Form {
@@ -110,8 +117,8 @@ struct RoutinePane: View {
                 .listRowBackground(Palette.card)
             }
             Section {
-                Button("Run Now", systemImage: "play.fill") { Task { await model.runRoutine(routine) } }
-                    .disabled(!routine.enabled || routine.runningSince != nil)
+                Button("Run Now", systemImage: "play.fill") { Task { await model.runRoutine(routine, on: host) } }
+                    .disabled(!routine.enabled || routine.runningSince != nil || model.isStaleHost(host))
                     .accessibilityIdentifier("routine.run")
                 if let error = model.requestError { Text(error).foregroundStyle(Palette.late) }
             }
@@ -162,20 +169,20 @@ struct NeedsYouBanner: View {
 }
 
 extension NextModel {
-    /// The Routine as `.muxa/routines.toml` says it; nil until Settings are read.
-    func routineSettings(_ r: Routine) -> SettingsRoutine? {
-        settings.workspace(r.workspace)?.routines.first { $0.name == r.name }
+    /// The Routine as its host's `.muxa/routines.toml` says it; nil until Settings are read.
+    func routineSettings(_ r: Routine, on host: HostRef?) -> SettingsRoutine? {
+        settings(on: host).workspace(r.workspace)?.routines.first { $0.name == r.name }
     }
 
-    /// Pauses or resumes a Routine through `routine-update`, at the current revision.
-    func setRoutine(_ r: Routine, enabled: Bool) async {
-        guard var spec = routineSettings(r)?.spec else {
+    /// Pauses or resumes a Routine through `routine-update` on its host, at the current revision.
+    func setRoutine(_ r: Routine, enabled: Bool, on host: HostRef?) async {
+        guard var spec = routineSettings(r, on: host)?.spec else {
             requestError = "The settings are not loaded yet."
             return
         }
         spec.enabled = enabled
-        let failure = await settings.save([.routineUpdate(workspace: r.workspace, routine: spec)])
-        await refreshRoutines()
+        let failure = await settings(on: host).save([.routineUpdate(workspace: r.workspace, routine: spec)])
+        await refreshRoutines(on: host)
         if let failure { requestError = failure }
     }
 }

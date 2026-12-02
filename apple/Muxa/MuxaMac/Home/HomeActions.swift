@@ -160,7 +160,7 @@ struct HomeActions: View {
     }
 
     private var seed: TaskSeed {
-        TaskSeed(title: item.title, goal: item.note, workspace: item.workspace)
+        TaskSeed(title: item.title, goal: item.note, workspace: item.workspace, host: model.hostRef(of: item.id))
     }
 
     private var losingWork: Binding<Bool> {

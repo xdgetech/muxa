@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- `make release-mac`: a Developer ID export, signed with the team in Local.xcconfig (ADR 0109). -->
+<!-- `make release-mac`: a Developer ID export, signed with the team in Local.xcconfig (ADR 0111). -->
 <plist version="1.0">
 <dict>
 	<key>method</key>

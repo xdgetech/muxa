@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the host still needs before its first Task (ADR 0109), from `hostCheck()`.
+/// What the host still needs before its first Task (ADR 0111), from `hostCheck()`.
 public struct HostCheck: Codable, Equatable, Sendable {
     public var checks: [HostCheckItem]
     /// Folders under the host's home that hold git repos, for a first Workspace.
@@ -33,7 +33,7 @@ public struct HostCheck: Codable, Equatable, Sendable {
     }
 }
 
-/// An agent a Workspace can run (ADR 0109): its command, and the login muxa
+/// An agent a Workspace can run (ADR 0111): its command, and the login muxa
 /// names for it as a subscription (ADR 0103).
 public enum AgentKind: String, CaseIterable, Sendable, Identifiable {
     case claude = "claude-code"

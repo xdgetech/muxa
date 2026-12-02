@@ -26,7 +26,7 @@ let package = Package(
                 .product(name: "Citadel", package: "Citadel"),
                 .product(name: "NIOSSH", package: "swift-nio-ssh"),
                 .product(name: "NIOCore", package: "swift-nio"),
-                // NIOConnectionError: a refused SSH port is named (ADR 0109).
+                // NIOConnectionError: a refused SSH port is named (ADR 0111).
                 .product(name: "NIOPosix", package: "swift-nio"),
             ]
         ),

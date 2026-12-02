@@ -10,7 +10,7 @@ import org.junit.Test
 import tech.xdge.muxa.transport.ByteChannel
 import tech.xdge.muxa.transport.TransportError
 
-/** What a first connection needs from `:v2` (ADR 0109). */
+/** What a first connection needs from `:v2` (ADR 0111). */
 class FirstConnectionTest {
     /** A channel that ends before any frame: with [error], or cleanly. */
     private class Failing(private val error: Exception?) : ByteChannel {

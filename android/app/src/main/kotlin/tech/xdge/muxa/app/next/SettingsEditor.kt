@@ -18,7 +18,11 @@ interface SettingsHost {
  * The Settings screen's copy of the host's settings. Each save sends its ops with the
  * revision it last read. It keeps no secret or env value: the forms hold them until a save.
  */
-class SettingsEditor(private val host: SettingsHost) {
+class SettingsEditor(
+    private val host: SettingsHost,
+    /** False while the host is not connected: its settings then stay as last read, read-only (ADR 0109 §8). */
+    private val live: () -> Boolean = { true },
+) {
     var settings: Settings? by mutableStateOf(null)
         private set
 
@@ -35,7 +39,10 @@ class SettingsEditor(private val host: SettingsHost) {
     /** The host refused an update as `read-only` since the last read. */
     private var refusedReadOnly by mutableStateOf(false)
 
-    val readOnly: Boolean get() = settings?.readOnly == true || refusedReadOnly
+    val readOnly: Boolean get() = settings?.readOnly == true || refusedReadOnly || !live()
+
+    /** The host is not connected: [readOnly] for that reason, not the host's lock. */
+    val offline: Boolean get() = !live()
 
     suspend fun load() {
         try {
@@ -52,6 +59,7 @@ class SettingsEditor(private val host: SettingsHost) {
     /** Applies [ops], all or none. Null when they were saved, else the message to show in the form. */
     suspend fun save(ops: List<SettingsOp>): String? {
         val current = settings ?: return "The settings are not loaded yet."
+        if (offline) return OFFLINE
         if (readOnly) return LOCKED
         saving = true
         try {
@@ -88,6 +96,7 @@ class SettingsEditor(private val host: SettingsHost) {
     companion object {
         const val CHANGED = "The settings changed on the host. They are shown as they are now: check them and save again."
         const val LOCKED = "The host locked its settings. They can be read here but not changed."
+        const val OFFLINE = "The host is not connected. Its settings can be changed once it is back."
         private const val CONFLICT = "conflict"
         private const val READ_ONLY = "read-only"
 

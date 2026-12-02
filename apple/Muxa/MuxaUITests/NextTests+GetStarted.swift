@@ -1,6 +1,6 @@
 import XCTest
 
-/// Get started (ADR 0109) on the demo's empty host (`-demo-empty`): the first
+/// Get started (ADR 0111) on the demo's empty host (`-demo-empty`): the first
 /// Workspace from a suggested folder, the agent's login, then Start Task.
 extension NextTests {
     @MainActor

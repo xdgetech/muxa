@@ -288,6 +288,7 @@ impl TestHost {
                         server: "test".into(),
                         backend: Some("fake".into()),
                         park: PARK,
+                        host: None,
                     };
                     let services = Services {
                         backend: &backend,

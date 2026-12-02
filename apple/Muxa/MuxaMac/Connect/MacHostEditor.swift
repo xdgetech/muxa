@@ -1,3 +1,4 @@
+import MuxaSession
 import SwiftUI
 
 /// New Host and Edit Host on the Mac, as the Connect mock: the address in one
@@ -40,6 +41,12 @@ struct MacHostEditor: View {
                 TextField("Name", text: $draft.name, prompt: Text("Mac mini").foregroundStyle(Palette.textDim))
                     .font(.system(size: 14))
                     .accessibilityIdentifier("host-name")
+            }
+            FieldRow(label: "Mark") {
+                TextField("Mark", text: $draft.mark, prompt: Text(MuxaSession.Host.mark(draft.name.isEmpty ? "mini" : draft.name)).foregroundStyle(Palette.textDim))
+                    .font(.system(size: 14))
+                    .help("Names this host on rows while several hosts are connected. Up to 8 characters.")
+                    .accessibilityIdentifier("host-mark")
             }
             FieldRow(label: "Address") {
                 TextField("Address", text: $draft.address, prompt: Text("Hostname or IP address").foregroundStyle(Palette.textDim))

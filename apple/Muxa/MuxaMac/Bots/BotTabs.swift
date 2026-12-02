@@ -20,15 +20,15 @@ struct BotRoutinesTab: View {
             HStack(spacing: 8) {
                 Button("Ask in a chat", action: newChat)
                     .buttonStyle(ActionButtonStyle(kind: .primary, compact: true))
-                    .disabled(!model.isConnected)
+                    .disabled(model.isStale(entry))
                     .accessibilityIdentifier("bot.routines.ask")
                 Button("Add Routine") {
                     var draft = RoutineDraft()
                     draft.bot = entry.name
-                    chrome.botSheet = .routine(workspace: entry.workspace.name, draft: draft)
+                    chrome.botSheet = .routine(host: entry.host, workspace: entry.workspace.name, draft: draft)
                 }
                 .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-                .disabled(model.settings.readOnly || model.settings.settings == nil)
+                .disabled(model.botReadOnly(entry) || model.settings(on: entry.host).settings == nil)
                 .accessibilityIdentifier("bot.routines.add")
             }
             .padding(.top, 6)
@@ -49,23 +49,23 @@ struct BotRoutinesTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            Toggle("On", isOn: Binding(get: { r.enabled }, set: { on in Task { await model.setRoutine(r, enabled: on) } }))
+            Toggle("On", isOn: Binding(get: { r.enabled }, set: { on in Task { await model.setRoutine(r, enabled: on, on: entry.host) } }))
                 .toggleStyle(.switch)
                 .labelsHidden()
-                .disabled(model.settings.readOnly || model.routineSettings(r) == nil || model.settings.saving)
+                .disabled(model.botReadOnly(entry) || model.routineSettings(r, on: entry.host) == nil || model.settings(on: entry.host).saving)
                 .help(r.enabled ? "Turn \(r.name) off" : "Turn \(r.name) on")
                 .accessibilityIdentifier("bot.routine.on.\(r.name)")
-            Button("Run now") { Task { await model.runRoutine(r) } }
+            Button("Run now") { Task { await model.runRoutine(r, on: entry.host) } }
                 .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-                .disabled(!r.enabled || !entry.bot.spec.enabled || r.runningSince != nil)
+                .disabled(!r.enabled || !entry.bot.spec.enabled || r.runningSince != nil || model.isStale(entry))
                 .accessibilityIdentifier("bot.routine.run.\(r.name)")
             Button("Edit") {
-                if let spec = model.routineSettings(r) {
-                    chrome.botSheet = .routine(workspace: r.workspace, draft: RoutineDraft(spec))
+                if let spec = model.routineSettings(r, on: entry.host) {
+                    chrome.botSheet = .routine(host: entry.host, workspace: r.workspace, draft: RoutineDraft(spec))
                 }
             }
             .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-            .disabled(model.settings.readOnly || model.routineSettings(r) == nil)
+            .disabled(model.botReadOnly(entry) || model.routineSettings(r, on: entry.host) == nil)
             .accessibilityIdentifier("bot.routine.edit.\(r.name)")
         }
         .padding(.horizontal, 12)
@@ -100,9 +100,9 @@ struct BotFilesTab: View {
         HStack(alignment: .top, spacing: 12) {
             panel(title: "Soul · who it is · yours to write", file: "soul.md") {
                 text(entry.bot.soulText, empty: "No soul yet.", id: "bot.files.soul")
-                Button("Edit") { chrome.botSheet = .soul(workspace: entry.workspace, bot: entry.bot) }
+                Button("Edit") { chrome.botSheet = .soul(host: entry.host, workspace: entry.workspace, bot: entry.bot) }
                     .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-                    .disabled(model.settings.readOnly)
+                    .disabled(model.botReadOnly(entry))
                     .accessibilityIdentifier("bot.files.editsoul")
             }
             panel(title: "Memory · what it learned", file: entry.bot.memoryHistory.first.map { "updated \(routineStamp($0.at))" } ?? "memory.md") {
@@ -115,7 +115,7 @@ struct BotFilesTab: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button("Restore") { restoring = v }
                                 .buttonStyle(ActionButtonStyle(kind: .secondary, compact: true))
-                                .disabled(model.settings.readOnly || model.settings.saving)
+                                .disabled(model.botReadOnly(entry) || model.settings(on: entry.host).saving)
                                 .accessibilityIdentifier("bot.files.restore.\(v.version)")
                         }
                         .font(.system(size: 12.5))
@@ -133,7 +133,7 @@ struct BotFilesTab: View {
                 actions: [DialogAction("Restore", id: "bot.files.confirmrestore") { [v = restoring] in
                     guard let v else { return }
                     let op = SettingsOp.botMemoryRestore(workspace: entry.workspace.name, name: entry.name, version: v.version)
-                    Task { error = await model.settings.save([op]) }
+                    Task { error = await model.settings(on: entry.host).save([op]) }
                 }])
     }
 

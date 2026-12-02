@@ -42,7 +42,7 @@ struct MacSettingsView: View {
         .foregroundStyle(Palette.text)
         .background(Palette.ground)
         .tint(Palette.accent)
-        .task(id: model.isConnected) { if model.isConnected { await model.settings.load() } }
+        .task(id: model.scopeLoad) { if model.scope?.isConnected == true { await model.settings.load() } }
         .onChange(of: nav.settingsRequest, initial: true) { _, place in
             // The host summary asks for its page; the window may already be open.
             guard place == .host else { return }

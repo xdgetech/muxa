@@ -108,7 +108,7 @@ fun InboxList(
     filter: InboxFilter,
     selected: String?,
     reordering: Boolean,
-    /** Get started (ADR 0109), above the items while the host is new. */
+    /** Get started (ADR 0111), above the items while the host is new. */
     getStarted: (@Composable () -> Unit)? = null,
     select: (String) -> Unit,
 ) {
@@ -127,11 +127,12 @@ fun InboxList(
         getStarted?.let { card -> item(key = "getstarted") { card() } }
         items(visible, key = { it.id }) { item ->
             val at = model.inbox.items.indexOfFirst { it.id == item.id }
+            val live = model.isLive(item.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SwipeRow(model, item, Modifier.weight(1f)) {
-                    ItemRow(item, selected = item.id == selected) { select(item.id) }
-                }
-                if (reordering && !filter.narrows) {
+                val row = @Composable { ItemRow(item, selected = item.id == selected, mark = model.markOf(item.id), live = live) { select(item.id) } }
+                // A host not connected keeps its rows read-only (ADR 0109 §8).
+                if (live) SwipeRow(model, item, Modifier.weight(1f)) { row() } else Box(Modifier.weight(1f)) { row() }
+                if (reordering && !filter.narrows && live) {
                     IconButton({ model.inbox(V2Request.InboxMove(item.id, at - 1)) }, enabled = at > 0) {
                         Icon(Icons.moveUp, "Move Up")
                     }
@@ -152,7 +153,7 @@ fun InboxList(
         if (filter.showDone && model.inbox.done.isNotEmpty()) {
             item { SectionHeader("Done", Palette.textTertiary, model.inbox.done.size) }
             items(model.inbox.done, key = { "done-" + it.id }) { item ->
-                ItemRow(item, selected = item.id == selected) { select(item.id) }
+                ItemRow(item, selected = item.id == selected, mark = model.markOf(item.id), live = model.isLive(item.id)) { select(item.id) }
             }
         }
     }

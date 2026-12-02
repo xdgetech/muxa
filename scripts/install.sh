@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs muxa on a host (ADR 0109):
+# Installs muxa on a host (ADR 0111):
 #
 #   curl -fsSL https://github.com/xdgetech/muxa/releases/latest/download/install.sh | sh
 #

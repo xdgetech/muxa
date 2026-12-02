@@ -177,7 +177,7 @@ struct BotEditor: View {
     }
 
     private func startTalk(_ bot: String) async {
-        guard let t = await model.startTalk(workspace: workspace.name, bot: bot, title: "Talk to \(bot)") else {
+        guard let t = await model.startTalk(workspace: workspace.name, bot: bot, title: "Talk to \(bot)", on: nil) else {
             talkError = model.requestError
             return
         }
@@ -355,7 +355,9 @@ struct BotSoulEditor: View {
 /// Remove for a Bot with Routines: they move to another Bot or to none,
 /// then the Bot goes, in one settings-update.
 struct BotRemovalSection: View {
-    @Environment(NextModel.self) private var model
+    @Environment(NextModel.self) private var nextModel
+    @Environment(\.settingsHost) private var settingsHost
+    private var settings: SettingsModel { nextModel.settings(on: settingsHost) }
     let workspace: SettingsWorkspace
     let bot: SettingsBot
     let onRemoved: () -> Void
@@ -373,7 +375,7 @@ struct BotRemovalSection: View {
     }
 
     var body: some View {
-        let current = model.settings.workspace(workspace.name) ?? workspace
+        let current = settings.workspace(workspace.name) ?? workspace
         let owned = Self.owned(bot.name, in: current)
         Section {
             if !owned.isEmpty {
@@ -389,7 +391,7 @@ struct BotRemovalSection: View {
                 }
             }
             Button("Remove", role: .destructive) { confirm = true }
-                .disabled(model.settings.readOnly || model.settings.saving)
+                .disabled(settings.readOnly || settings.saving)
                 .accessibilityIdentifier("editor.remove")
             SaveError(text: error, id: "bot.remove.error")
         } header: {
@@ -403,7 +405,7 @@ struct BotRemovalSection: View {
                 actionSheet: true, actions: [DialogAction("Remove \(bot.name)", role: .destructive, id: "editor.confirmremove") {
                     let ops = current.botRemoval(bot.name, movingRoutinesTo: moveTo.isEmpty ? nil : moveTo)
                     Task {
-                        error = await model.settings.save(ops)
+                        error = await settings.save(ops)
                         if error == nil { onRemoved() }
                     }
                 }])
@@ -413,7 +415,9 @@ struct BotRemovalSection: View {
 /// A Bot's name with Rename (ADR 0089): one `bot-rename` moves its Routines,
 /// teams, folder and Inbox items to the new name.
 struct BotRenameSection: View {
-    @Environment(NextModel.self) private var model
+    @Environment(NextModel.self) private var nextModel
+    @Environment(\.settingsHost) private var settingsHost
+    private var settings: SettingsModel { nextModel.settings(on: settingsHost) }
     let workspace: SettingsWorkspace
     let bot: SettingsBot
     /// After the host renamed it, with the new name.
@@ -437,7 +441,7 @@ struct BotRenameSection: View {
                     .plainEntry()
                     .accessibilityIdentifier("bot.rename.name")
                 Button("Rename") { Task { await rename() } }
-                    .disabled(problem != nil || trimmed == bot.name || model.settings.saving || model.settings.readOnly)
+                    .disabled(problem != nil || trimmed == bot.name || settings.saving || settings.readOnly)
                     .accessibilityIdentifier("bot.rename")
             }
             SaveError(text: error, id: "bot.rename.error")
@@ -461,14 +465,14 @@ struct BotRenameSection: View {
     private var problem: String? {
         guard trimmed != bot.name else { return nil }
         if !BotSpec.isValidName(trimmed) { return "A name is 1 to 64 lowercase letters, digits, - and _." }
-        let current = model.settings.workspace(workspace.name) ?? workspace
+        let current = settings.workspace(workspace.name) ?? workspace
         if current.bots.contains(where: { $0.name == trimmed }) { return "\(workspace.name) has a Bot named \(trimmed)." }
         return nil
     }
 
     private func rename() async {
         let to = trimmed
-        error = await model.settings.save([.botRename(workspace: workspace.name, from: bot.name, to: to)])
+        error = await settings.save([.botRename(workspace: workspace.name, from: bot.name, to: to)])
         if error == nil { onRenamed(to) }
     }
 }

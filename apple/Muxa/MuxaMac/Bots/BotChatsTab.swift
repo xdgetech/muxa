@@ -46,7 +46,7 @@ struct BotChatsTab: View {
                 Button(action: newChat) { ActionLabel(title: "New chat", key: Shortcut.newChat.display, primary: true) }
                     .buttonStyle(ActionButtonStyle(kind: .primary, compact: true))
                     .keyboardShortcut("t", modifiers: .command)
-                    .disabled(!model.isConnected)
+                    .disabled(model.isStale(entry))
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 6)
                     .accessibilityIdentifier("bot.chats.new")

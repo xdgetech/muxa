@@ -1,4 +1,4 @@
-# 0109: First run and host setup
+# 0111: First run and host setup
 
 Status: accepted (2026-12-02; proposed 2026-12-01). It extends ADR 0067 (herdr-core), ADR 0070 (the Mac app) and ADR 0074 (Settings from the apps).
 
@@ -113,6 +113,8 @@ A new user cannot set up either pattern without reading the source (checked 2026
        - "Log in" opens the login terminal of ADR 0103. That terminal belongs to a subscription, so the agent's default login (`~/.claude` or `~/.codex`) first becomes a subscription named `claude` or `codex`, unless one already has that folder. A Workspace without `subscriptions` still runs on the default login.
        - The choice sets `[workspace.agent] command`.
        - "Start your first Task" opens Start Task with that Workspace picked and closes Get started. A Close button also closes it; it opens again on the next connection while the host has no Workspace.
+
+    With several hosts connected (ADR 0109), each host keeps its own Get started. The card shows the first connected host that needs it, acts on that host's settings and Workspaces, and opens Start Task on it.
 
     The Workspace's settings get the same Claude Code / Codex / Custom picker in place of the free-text command. Android's Start Task text matches iOS.
 

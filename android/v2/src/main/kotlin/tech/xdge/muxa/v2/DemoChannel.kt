@@ -75,6 +75,8 @@ data class DemoContent(
     val tokenUsage: TokenUsage = TokenUsage(""),
     /** What `host-check` answers. A login terminal marks its agent logged in. */
     val hostCheck: HostCheck = DemoHost.check,
+    /** What `welcome` names as the host (ADR 0109); null sends none, as an older host does. */
+    val host: HostInfo? = null,
 ) {
     companion object {
         /**
@@ -85,11 +87,17 @@ data class DemoContent(
          */
         val STANDARD: DemoContent = standardContent()
 
-        /** A host just set up (ADR 0109): no Workspace, Task or Inbox item, and Claude Code not logged in. */
+        /** A host just set up (ADR 0111): no Workspace, Task or Inbox item, and Claude Code not logged in. */
         val EMPTY_HOST: DemoContent = DemoContent(
             terminals = emptyList(), screens = emptyMap(), inbox = emptyList(), routines = emptyList(),
             workspaces = emptyList(), hostCheck = DemoHost.emptyCheck,
         )
+
+        /**
+         * A second host, Studio (ADR 0109). Its ids collide with [STANDARD]'s on purpose (`t1`, `d1`), and one of
+         * its Workspaces is also named `app`. Its Task `t2` waits on the user.
+         */
+        val SECOND: DemoContent = secondContent()
     }
 }
 
@@ -113,6 +121,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val tokenUsage = content.tokenUsage
     private var inbox = Inbox(1, content.inbox, emptyList(), content.botCounts)
     private val paused = content.paused.toMutableList()
+    private val host = content.host
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
     private val uploads = mutableSetOf<String>()
@@ -177,6 +186,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 send(buildJsonObject {
                     put("type", "welcome"); put("version", 2); put("server", "muxa demo"); put("backend", "demo")
                     put("token", "demo"); put("resumed", buildJsonArray {})
+                    host?.let { put("host", enc(it)) }
                 })
             }
             "terminals" -> reply(id, "terminals" to enc(terminals.filter { it.live }))
@@ -386,8 +396,14 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val adopted = specs.firstOrNull { it.str("kind") == "existing" }?.str("path")
             ?: checkout?.let { "${workspace?.root ?: "/demo"}/$it" }
         val dir = adopted ?: if (branch != null) "${repo ?: "/demo"}-$branch" else "/demo/tasks/$title"
+        // As the server: another Workspace's Task in the place is refused, not handed over.
         terminals.firstOrNull { it.live && it.isTaskAgent && it.taskDir == dir }?.let {
+            val other = it.labels["muxa.workspace"]
+            if (other != null && other != wsName) return send(error(id, "conflict", inUse(branch, dir, other)))
             return reply(id, "terminal" to enc(it), "existing" to JsonPrimitive(true))
+        }
+        paused.firstOrNull { it.terminal.taskDir == dir }?.terminal?.labels?.get("muxa.workspace")?.let { other ->
+            if (other != wsName) return send(error(id, "conflict", inUse(branch, dir, other)))
         }
         val labels = buildMap {
             put("muxa.kind", "task"); put("muxa.role", "agent"); put("muxa.dir", dir); put("muxa.workspace", wsName)
@@ -411,6 +427,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         // An agent in a paused Task's place ends the pause (ADR 0104).
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
+    }
+
+    private fun inUse(branch: String?, dir: String, workspace: String): String {
+        val place = if (branch != null) "The branch $branch" else "The folder $dir"
+        return "$place is in use by a Task in the Workspace $workspace. Pick another branch, or open that Task."
     }
 
     /** [ws] with its live Task agents under every connection and MCP server, as the server answers (ADR 0075). */
@@ -1046,6 +1067,7 @@ private fun standardContent(): DemoContent {
         ),
         subscriptions = demoUsage(System.currentTimeMillis() / 1000),
         tokenUsage = demoTokens(LocalDate.now().toString()),
+        host = HostInfo("de300000000000000000000000000001", "Demo"),
     )
 }
 

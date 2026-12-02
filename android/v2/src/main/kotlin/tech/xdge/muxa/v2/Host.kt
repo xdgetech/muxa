@@ -3,6 +3,10 @@ package tech.xdge.muxa.v2
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Which host a server is (ADR 0109): [id] is 32 hex digits the daemon keeps, [name] the computer's name. */
+@Serializable
+data class HostInfo(val id: String, val name: String)
+
 /** The host's resources (ADR 0103); sizes in bytes, `cpu` in percent of all cores. */
 @Serializable
 data class HostReport(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the Homebrew cask of the Mac app (ADR 0109), from its notarized DMG:
+# Prints the Homebrew cask of the Mac app (ADR 0111), from its notarized DMG:
 #   scripts/brew-cask.sh 0.2.0 build/release/mac/Muxa-0.2.0.dmg > muxa-cask.rb
 # `make release-mac` writes it; a human copies it into the tap as Casks/muxa.rb.
 set -euo pipefail

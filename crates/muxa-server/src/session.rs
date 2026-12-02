@@ -43,10 +43,12 @@ pub const PARK: Duration = Duration::from_secs(10 * 60);
 pub struct Config {
     /// `muxa 0.1.0`, sent in `welcome`.
     pub server: String,
-    /// `herdr-core 0.1.21`, sent in `welcome`; None without one (ADR 0109).
+    /// `herdr-core 0.1.21`, sent in `welcome`; None without one (ADR 0111).
     pub backend: Option<String>,
     /// [`PARK`], shorter in tests.
     pub park: Duration,
+    /// The host's identity, sent in `welcome` (ADR 0109).
+    pub host: Option<v2::HostInfo>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -177,6 +179,7 @@ where
             backend: config.backend.clone(),
             token: token.clone(),
             resumed,
+            host: config.host.clone(),
         },
     );
     session.start(starts);
@@ -961,8 +964,12 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
     async fn adopted_agent(&self, spec: &TaskSpec) -> Result<Option<TerminalInfo>, BackendError> {
         let wanted: Box<dyn Fn(&TerminalInfo) -> bool + Send> = if let Some(path) = spec.existing()
         {
-            let path = path.to_owned();
-            Box::new(move |t| t.labels.get(tasks::DIR) == Some(&path))
+            let (path, ws) = (path.to_owned(), spec.workspace.clone());
+            // Another Workspace's agent in the folder is not this Task's.
+            Box::new(move |t| {
+                t.labels.get(tasks::DIR) == Some(&path)
+                    && t.labels.get(tasks::WORKSPACE).is_none_or(|w| *w == ws)
+            })
         } else if let Some(repo) = spec.checkout() {
             let (repo, ws) = (repo.to_owned(), spec.workspace.clone());
             Box::new(move |t| {
@@ -1020,7 +1027,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     },
                 );
             }
-            Err(e) => self.error(Some(id), code_of(&e), e.to_string()),
+            Err(e) => self.error(Some(id), start_code(&e), e.to_string()),
         }
     }
 
@@ -1407,6 +1414,13 @@ fn bad_message(payload: &[u8], e: &serde_json::Error) -> String {
             format!("bad message: {kind} does not match protocol/PROTOCOL-v2.md")
         }
         _ => format!("bad message: {text}"),
+    }
+}
+
+pub(crate) fn start_code(e: &tasks::StartError) -> ErrorCode {
+    match e {
+        tasks::StartError::Backend(b) => code_of(b),
+        tasks::StartError::InUse(_) => ErrorCode::Conflict,
     }
 }
 

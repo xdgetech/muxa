@@ -69,7 +69,7 @@ fun WorkspaceGeneral(editor: SettingsEditor, ws: SettingsWorkspace, plans: List<
     save.Error()
 }
 
-/** Claude Code, Codex or a command typed in (ADR 0109). Claude Code and Codex save at once; Custom waits for its command. */
+/** Claude Code, Codex or a command typed in (ADR 0111). Claude Code and Codex save at once; Custom waits for its command. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AgentPicker(ws: SettingsWorkspace, on: Boolean, save: (Patch<String>) -> Unit) {

@@ -1,6 +1,6 @@
 //! `muxa-bridge`: `connect` relays protocol v2 clients to the daemon,
 //! `muxa-bridge daemon ...` runs and manages the daemon, which serves
-//! protocol v2 on herdr-core (ADR 0067), and `doctor` checks the host (ADR 0109).
+//! protocol v2 on herdr-core (ADR 0067), and `doctor` checks the host (ADR 0111).
 
 mod agents;
 mod args;
@@ -75,7 +75,7 @@ pub struct Setup {
 impl Setup {
     pub fn new(args: args::Args) -> Self {
         // HOME, else the password database's: the Mac app's LaunchAgent
-        // (ADR 0109) gets no environment of `daemon install`'s.
+        // (ADR 0111) gets no environment of `daemon install`'s.
         let home = std::env::home_dir();
         let xdg_state = std::env::var_os("XDG_STATE_HOME");
         let config = config::Config {

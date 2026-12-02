@@ -1,4 +1,4 @@
-//! The host check (ADR 0109): what a host still needs before its first Task.
+//! The host check (ADR 0111): what a host still needs before its first Task.
 //! `muxa-bridge doctor --json` prints it, and `host-check` answers it.
 
 use serde::{Deserialize, Serialize};

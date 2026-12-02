@@ -4,7 +4,7 @@ import Testing
 
 @testable import MuxaV2
 
-/// What a first connection needs from MuxaV2 (ADR 0109).
+/// What a first connection needs from MuxaV2 (ADR 0111).
 struct FirstConnectionTests {
     @Test func aTransportErrorBeforeTheWelcomeReachesOpenAsItself() async {
         await #expect(throws: TransportError.bridgeMissing) {

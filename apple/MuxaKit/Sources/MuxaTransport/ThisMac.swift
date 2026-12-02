@@ -1,4 +1,4 @@
-/// This Mac as a host (ADR 0109): what the Mac app's Connect screen offers.
+/// This Mac as a host (ADR 0111): what the Mac app's Connect screen offers.
 /// The app reads the facts; this decides. No i/o, so it is tested anywhere.
 public enum ThisMac: Equatable, Sendable {
     /// The daemon's socket exists: connect to it.

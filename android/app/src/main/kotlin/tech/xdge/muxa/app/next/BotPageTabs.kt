@@ -46,10 +46,10 @@ fun ColumnScope.BotRoutines(model: NextModel, editor: SettingsEditor, e: BotEntr
     val own = e.workspace.routines.filter { it.bot == e.name }
     if (own.isEmpty()) Quiet("No Routines yet. Ask ${e.name} for one in a chat; it proposes it for you to apply.")
     for (r in own) {
-        val live = model.routines.firstOrNull { it.workspace == e.workspace.name && it.name == r.name }
-        RoutineCard(r, live, !editor.readOnly, { on ->
-            save.run(listOf(SettingsOp.RoutineUpdate(e.workspace.name, r.spec.copy(enabled = on)))) { model.refreshRoutines() }
-        }, { live?.let(model::runRoutine) }) { editing = RoutineDraft.of(r) }
+        val live = model.routinesOf(e.host).firstOrNull { it.workspace == e.workspace.name && it.name == r.name }
+        RoutineCard(r, live, !editor.readOnly, model.isLiveHost(e.host), { on ->
+            save.run(listOf(SettingsOp.RoutineUpdate(e.workspace.name, r.spec.copy(enabled = on)))) { model.refreshRoutines(e.host) }
+        }, { live?.let { model.runRoutine(it, e.host) } }) { editing = RoutineDraft.of(r) }
     }
     save.Error()
     SecondaryButton("Add Routine", { editing = RoutineDraft(isNew = true, bot = e.name) }, Modifier.testTag("bot.routine.add"), enabled = !editor.readOnly)
@@ -63,6 +63,7 @@ private fun RoutineCard(
     r: SettingsRoutine,
     live: Routine?,
     canEdit: Boolean,
+    canRun: Boolean,
     toggle: (Boolean) -> Unit,
     run: () -> Unit,
     edit: () -> Unit,
@@ -82,7 +83,7 @@ private fun RoutineCard(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(
                 "Run Now", run, Modifier.testTag("bot.routine.${r.name}.run"),
-                enabled = live != null && live.enabled && live.runningSince == null,
+                enabled = canRun && live != null && live.enabled && live.runningSince == null,
             )
             SecondaryButton("Edit", edit, Modifier.testTag("bot.routine.${r.name}.edit"), enabled = canEdit)
         }

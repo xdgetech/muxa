@@ -31,7 +31,7 @@ struct TabletSidebar: View {
                         Button("New Bot", systemImage: "plus") { addingBot = true }
                             .labelStyle(.iconOnly)
                             .buttonStyle(RaisedIconStyle())
-                            .disabled(model.settings.settings == nil || model.settings.readOnly)
+                            .disabled(!model.canAddBot)
                             .accessibilityIdentifier("bots.new")
                     } else {
                         NewTaskButton(id: "home.newtask")
@@ -249,6 +249,7 @@ private struct SidebarTaskRow: View {
                     Text(terminal.title).font(.system(size: 14)).foregroundStyle(Palette.text).lineLimit(2)
                 }
                 Spacer(minLength: 0)
+                RowHostMark(id: terminal.id).padding(.top, 1)
                 if let stateLabel {
                     Text(stateLabel).font(.system(size: 12)).foregroundStyle(color).padding(.top, 1)
                 }
@@ -260,6 +261,7 @@ private struct SidebarTaskRow: View {
         }
         .buttonStyle(.plain)
         .opacity(model.pausedRecord(terminal.id) != nil ? 0.6 : 1)
+        .staleDimmed(terminal.id)
         .accessibilityElement(children: .combine)
         .accessibilityValue(model.pausedRecord(terminal.id) != nil ? "paused" : "")
         .accessibilityIdentifier("terminal.\(terminal.id)")

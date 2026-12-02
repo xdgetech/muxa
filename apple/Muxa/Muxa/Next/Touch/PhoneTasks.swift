@@ -2,13 +2,20 @@ import MuxaV2
 import SwiftUI
 
 extension NextModel {
-    /// Tasks by Workspace, in name order; Tasks without one last. Inside a
-    /// Workspace, the newest state change first (ADR 0106). A Bot's talks are
-    /// on its page instead (ADR 0086).
-    func tasksByWorkspace(_ tasks: [Terminal]) -> [(name: String, tasks: [Terminal])] {
-        let groups = Dictionary(grouping: TaskOrder.newestFirst(tasks)) { $0.workspace ?? "" }
-        return groups.keys.sorted { a, b in a.isEmpty ? false : b.isEmpty ? true : a < b }
-            .map { (name: $0.isEmpty ? "Other Tasks" : $0, tasks: groups[$0] ?? []) }
+    /// Tasks by host and Workspace (ADR 0109), in name order, then the user's
+    /// host order; Tasks without a Workspace last. Inside a Workspace, the
+    /// newest state change first (ADR 0106). A Bot's talks are on its page
+    /// instead (ADR 0086).
+    func tasksByWorkspace(_ tasks: [Terminal]) -> [WorkspaceTasks] {
+        let groups = Dictionary(grouping: TaskOrder.newestFirst(tasks)) { t in
+            WorkspaceTasks.Key(workspace: t.workspace ?? "", host: hostRef(of: t.id))
+        }
+        return groups.keys
+            .sorted { a, b in
+                if a.workspace.isEmpty != b.workspace.isEmpty { return b.workspace.isEmpty }
+                return (a.workspace, shownRank(a.host)) < (b.workspace, shownRank(b.host))
+            }
+            .map { WorkspaceTasks(key: $0, tasks: groups[$0] ?? []) }
     }
 
     /// Tasks by what their agents report, in the mocks' order; paused last.
@@ -19,6 +26,22 @@ extension NextModel {
             return list.isEmpty ? nil : (state: state, tasks: list)
         }
     }
+}
+
+/// One host's Workspace and its Tasks.
+struct WorkspaceTasks: Identifiable {
+    struct Key: Hashable {
+        /// Empty for Tasks without a Workspace.
+        let workspace: String
+        let host: HostRef?
+    }
+
+    let key: Key
+    let tasks: [Terminal]
+
+    var id: Key { key }
+    var name: String { key.workspace.isEmpty ? "Other Tasks" : key.workspace }
+    var workspace: String? { key.workspace.isEmpty ? nil : key.workspace }
 }
 
 /// The phone's Workspaces tab (PhoneSpaces mock): the Tasks by Workspace,
@@ -47,8 +70,8 @@ struct PhoneTasks: View {
                         TaskCard(name: "Recent", tasks: order.recent, idPrefix: "recent")
                     }
                     // A Recent Task stays in its Workspace too, so each card shows all its work.
-                    ForEach(model.tasksByWorkspace(order.recent + order.rest), id: \.name) { group in
-                        WorkspaceCard(name: group.name, tasks: group.tasks, workspace: group.tasks.first?.workspace)
+                    ForEach(model.tasksByWorkspace(order.recent + order.rest)) { group in
+                        WorkspaceCard(group: group)
                     }
                     if !model.focusOthers.isEmpty {
                         OtherTerminalsCard(terminals: model.focusOthers)
@@ -72,15 +95,18 @@ struct PhoneTasks: View {
 
 /// One Workspace's Tasks in a card, as the PhoneSpaces mock.
 private struct WorkspaceCard: View {
+    @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
-    let name: String
-    let tasks: [Terminal]
-    let workspace: String?
+    let group: WorkspaceTasks
+
+    private var tasks: [Terminal] { group.tasks }
 
     var body: some View {
+        let stale = model.isStaleHost(group.key.host)
         VStack(spacing: 0) {
-            HStack {
-                Text(name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text)
+            HStack(spacing: 6) {
+                Text(group.name).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text)
+                if let host = group.key.host { HostGroupMark(host: host) }
                 Spacer()
                 Text("\(tasks.count) Task\(tasks.count == 1 ? "" : "s")")
                     .font(.system(size: 12))
@@ -93,8 +119,9 @@ private struct WorkspaceCard: View {
                 Divider().overlay(Palette.divider)
                 TaskRow(terminal: t) { nav.open(t) }
             }
+            .opacity(stale ? 0.55 : 1)
             Divider().overlay(Palette.divider)
-            Button { nav.newTask = TaskSeed(workspace: workspace) } label: {
+            Button { nav.newTask = TaskSeed(workspace: group.workspace, host: group.key.host) } label: {
                 Label("New Task", systemImage: "plus")
                     .font(.system(size: 14))
                     .frame(maxWidth: .infinity, minHeight: minTouch, alignment: .leading)
@@ -103,6 +130,7 @@ private struct WorkspaceCard: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Palette.accent)
+            .disabled(stale)
         }
         .card(border: true)
     }
@@ -126,7 +154,7 @@ private struct TaskCard: View {
             .padding(.bottom, 8)
             ForEach(tasks) { t in
                 Divider().overlay(Palette.divider)
-                TaskRow(terminal: t, showsWorkspace: true, idPrefix: idPrefix) { nav.open(t) }
+                TaskRow(terminal: t, showsWorkspace: true, marked: true, idPrefix: idPrefix) { nav.open(t) }
             }
         }
         .card(border: true)
@@ -161,7 +189,7 @@ private struct OtherTerminalsCard: View {
             if open {
                 ForEach(terminals) { t in
                     Divider().overlay(Palette.divider)
-                    TaskRow(terminal: t) { nav.open(t) }
+                    TaskRow(terminal: t, marked: true) { nav.open(t) }
                 }
             }
         }
@@ -176,6 +204,8 @@ private struct TaskRow: View {
     let terminal: Terminal
     /// Outside a Workspace card the row says the Workspace too.
     var showsWorkspace = false
+    /// Outside a host's Workspace card the row says the host too (ADR 0109).
+    var marked = false
     var idPrefix = "terminal"
     var open: () -> Void
 
@@ -192,6 +222,7 @@ private struct TaskRow: View {
                 }
                 .padding(.vertical, 6)
                 Spacer()
+                if marked { RowHostMark(id: terminal.id) }
                 if terminal.status != nil || state == .paused {
                     Text(state.title.lowercased()).font(.system(size: 12.5)).foregroundStyle(state.color)
                 }
@@ -205,6 +236,7 @@ private struct TaskRow: View {
         }
         .buttonStyle(.plain)
         .opacity(state == .paused ? 0.6 : 1)
+        .staleDimmed(terminal.id)
         .accessibilityElement(children: .combine)
         .accessibilityValue(state == .paused ? "paused" : "")
         .accessibilityIdentifier("\(idPrefix).\(terminal.id)")

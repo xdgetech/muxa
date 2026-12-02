@@ -185,20 +185,38 @@ fun HostMenu(model: NextModel, settings: () -> Unit) {
                 menu = false
                 settings()
             }, leadingIcon = { Icon(Icons.settings, null) }, modifier = Modifier.testTag("home.host.settings"))
-            DropdownMenuItem({ Text("Disconnect") }, {
-                menu = false
-                model.disconnect()
-            }, leadingIcon = { Icon(Icons.disconnect, null) }, modifier = Modifier.testTag("home.disconnect"))
+            if (!model.several) {
+                DropdownMenuItem({ Text("Disconnect") }, {
+                    menu = false
+                    model.disconnect()
+                }, leadingIcon = { Icon(Icons.disconnect, null) }, modifier = Modifier.testTag("home.disconnect"))
+            } else {
+                // Disconnect clears that host's flag only (ADR 0109 §4).
+                for (c in model.connections.list) {
+                    DropdownMenuItem({ Text("Disconnect ${c.title}") }, {
+                        menu = false
+                        model.disconnect(c.key)
+                    }, leadingIcon = { Icon(Icons.disconnect, null) }, modifier = Modifier.testTag("home.disconnect.${c.mark}"))
+                }
+            }
         }
     }
 }
 
-fun hostName(model: NextModel): String = if (model.demo) "Demo" else model.currentHost?.title ?: "Host"
+fun hostName(model: NextModel): String = model.scoped?.title ?: "Host"
 
-fun hostLine(model: NextModel): String = hostName(model) + " · " + when (model.link) {
-    NextModel.Link.Connected -> "connected"
-    is NextModel.Link.Reconnecting -> "reconnecting"
-    else -> "offline"
+/** "mini · connected", or "2 hosts · 1 reconnecting" with several (ADR 0109 §9). */
+fun hostLine(model: NextModel): String {
+    val all = model.connections.list.filter { it.sameAs == null }
+    if (model.several) {
+        val down = all.count { !it.isConnected }
+        return "${all.size} hosts" + if (down > 0) " · $down reconnecting" else ""
+    }
+    return hostName(model) + " · " + when (model.scoped?.link) {
+        HostConnection.Link.Connected -> "connected"
+        is HostConnection.Link.Reconnecting -> "reconnecting"
+        else -> "offline"
+    }
 }
 
 /**

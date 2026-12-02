@@ -1,4 +1,4 @@
-//! The daemon's `PATH` at start (ADR 0109): the one `daemon install`
+//! The daemon's `PATH` at start (ADR 0111): the one `daemon install`
 //! recorded, plus what the user's login shell adds now. A program installed
 //! later in a new folder (Homebrew, `~/.local/bin`) is found after a restart.
 

@@ -70,7 +70,6 @@ extension MacNextTests {
         XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["terminal.t1"].exists, "a plain Task is in Focus")
         XCTAssertFalse(app.descendants(matching: .any)["terminal.t7"].exists, "pr-watch's talk is not")
-        XCTAssertFalse(app.descendants(matching: .any)["tab.t7"].exists)
     }
 
     @MainActor

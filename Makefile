@@ -121,7 +121,7 @@ MAC_SIGNING = CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS= DEVELOPMENT_TEAM=
 endif
 MAC_XCODEBUILD = xcodebuild -project apple/Muxa/Muxa.xcodeproj -scheme MuxaMac -skipPackagePluginValidation \
 	-destination 'platform=macOS' $(MAC_SIGNING)
-# muxa-bridge (and hc from MUXA_HELPER_HC) for the app's Contents/Helpers (ADR 0109).
+# muxa-bridge (and hc from MUXA_HELPER_HC) for the app's Contents/Helpers (ADR 0111).
 mac-helpers:
 	scripts/mac-helpers.sh build
 

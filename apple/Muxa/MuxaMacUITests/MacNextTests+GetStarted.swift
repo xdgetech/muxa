@@ -1,6 +1,6 @@
 import XCTest
 
-/// Get started (ADR 0109) on Home, against the demo's empty host (`-demo-empty`).
+/// Get started (ADR 0111) on Home, against the demo's empty host (`-demo-empty`).
 extension MacNextTests {
     @MainActor
     func testGetStartedAddsTheFirstWorkspaceThenStartsATask() throws {

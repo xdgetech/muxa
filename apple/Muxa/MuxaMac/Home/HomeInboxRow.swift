@@ -33,6 +33,7 @@ struct HomeInboxRow: View {
                         .lineLimit(1)
                     HStack(spacing: 4) {
                         Text(item.origin).lineLimit(1)
+                        RowHostMark(id: item.id)
                         Text("·")
                         ItemAgeLabel(created: item.created)
                     }
@@ -47,6 +48,7 @@ struct HomeInboxRow: View {
         .padding(.leading, 6)
         .padding(.trailing, 8)
         .selectableRow(selected)
+        .staleDimmed(item.id)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)

@@ -13,7 +13,7 @@ use muxa_protocol::v2::{ErrorCode, InboxItem, ItemKind, LoopSpec, Place, PlaceKi
 
 use crate::on_purpose::EndedOnPurpose;
 use crate::paused;
-use crate::session::{code_of, task_code};
+use crate::session::{code_of, start_code, task_code};
 use crate::shells;
 use crate::task_items::is_agent;
 use crate::tasks::{self, DIR, Host, PLACES};
@@ -400,7 +400,7 @@ async fn restart_agent<B: SessionBackend, H: Host>(
     let prepared = host.restart(ended).await.map_err(refused)?;
     let (started, existing) = tasks::start(backend, host, prepared)
         .await
-        .map_err(|e| (code_of(&e), e.to_string()))?;
+        .map_err(|e| (start_code(&e), e.to_string()))?;
     tracing::info!(ended = %ended.id, terminal = %started.id, existing, "task agent restarted");
     paused::end_pauses(host, inbox, &started).await;
     remove_terminal(backend, &ended.id).await;

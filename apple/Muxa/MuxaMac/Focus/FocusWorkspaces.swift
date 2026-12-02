@@ -20,7 +20,7 @@ struct FocusWorkspaces: View {
         HStack {
             SectionLabel(title: "Workspaces")
             Spacer()
-            Button { nav.newTask = TaskSeed(workspace: model.workspaceList.first?.name) } label: {
+            Button { nav.newTask = newTaskSeed } label: {
                 Image(systemName: "plus").font(.system(size: 13, weight: .medium))
             }
             .buttonStyle(.plain)
@@ -41,6 +41,14 @@ struct FocusWorkspaces: View {
         }
     }
 
+    /// A new Task starts in the open Task's Workspace on its host (ADR 0109),
+    /// else in the first Workspace.
+    private var newTaskSeed: TaskSeed {
+        let open = model.terminals.first { $0.id == selected } ?? model.pausedRecord(selected)?.terminal
+        guard let open, let workspace = open.workspace else { return TaskSeed(workspace: model.workspaceList.first?.name) }
+        return TaskSeed(workspace: workspace, host: model.hostRef(of: open.id))
+    }
+
     private func header(_ g: WorkspaceGroup) -> some View {
         let open = !folded.contains(g.id)
         return Button {
@@ -52,6 +60,7 @@ struct FocusWorkspaces: View {
                     .foregroundStyle(Palette.textTertiary)
                     .rotationEffect(.degrees(open ? 0 : -90))
                 Text(g.workspace.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.text)
+                if let host = g.host { HostGroupMark(host: host) }
                 Spacer()
                 Text("\(g.count)").font(.system(size: 11)).foregroundStyle(Palette.textTertiary)
             }
@@ -71,7 +80,7 @@ struct FocusWorkspaces: View {
         let more = g.repos.filter { !$0.inUse }
         let showMore = allRepos.contains(g.id)
         ForEach(showMore ? g.repos : used) { repo in
-            repoRow(repo, in: g.workspace)
+            repoRow(repo, in: g)
             ForEach(repo.tasks) { task($0, style: .task) }
         }
         if !more.isEmpty {
@@ -103,8 +112,9 @@ struct FocusWorkspaces: View {
         }
     }
 
-    private func repoRow(_ repo: WorkspaceGroup.Repo, in ws: Workspace) -> some View {
-        let key = "\(ws.name).\(repo.name)"
+    private func repoRow(_ repo: WorkspaceGroup.Repo, in g: WorkspaceGroup) -> some View {
+        let ws = g.workspace
+        let key = "\(g.id).\(repo.name)"
         return HStack(spacing: 8) {
             Image(systemName: "arrow.triangle.branch")
                 .font(.system(size: 11))
@@ -127,7 +137,8 @@ struct FocusWorkspaces: View {
             if let agent = repo.checkout {
                 OpenPill { nav.open(agent) }.accessibilityIdentifier("repo.open.\(key)")
             } else {
-                StartButton(busy: starting.contains(key)) { start(repo.name, in: ws, key: key) }
+                StartButton(busy: starting.contains(key)) { start(repo.name, in: ws, on: g.host, key: key) }
+                    .disabled(model.isStaleHost(g.host))
                     .accessibilityIdentifier("repo.start.\(key)")
             }
         }
@@ -146,10 +157,10 @@ struct FocusWorkspaces: View {
         }
     }
 
-    private func start(_ repo: String, in ws: Workspace, key: String) {
+    private func start(_ repo: String, in ws: Workspace, on host: HostRef?, key: String) {
         starting.insert(key)
         Task {
-            let agent = await model.startCheckout(workspace: ws, repo: repo)
+            let agent = await model.startCheckout(workspace: ws, repo: repo, on: host)
             starting.remove(key)
             if let agent { nav.open(agent) }
         }

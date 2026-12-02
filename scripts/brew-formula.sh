@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prints the Homebrew formula of one release (ADR 0109), from its SHA256SUMS:
+# Prints the Homebrew formula of one release (ADR 0111), from its SHA256SUMS:
 #   scripts/brew-formula.sh 0.2.0 SHA256SUMS > muxa.rb
 # The release workflow attaches muxa.rb; a human copies it into the tap.
 set -euo pipefail

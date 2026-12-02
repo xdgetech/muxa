@@ -68,8 +68,12 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     /** The channels the server resumed, from `welcome`. */
     var resumed: List<Int> = emptyList()
         private set
-    /** The terminal server; null when the host has none, and only the host check and Settings work (ADR 0109). */
+    /** The terminal server; null when the host has none, and only the host check and Settings work (ADR 0111). */
     var backend: String? = null
+        private set
+
+    /** Which host this is, from `welcome`; null from a server without an identity. */
+    var host: HostInfo? = null
         private set
 
     /** What a new client needs to resume this one. */
@@ -243,7 +247,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
 
     suspend fun host(): HostReport = field("host", request(V2Request.Host))
 
-    /** What the host still needs before its first Task (ADR 0109). */
+    /** What the host still needs before its first Task (ADR 0111). */
     suspend fun hostCheck(): HostCheck = field("host_check", request(V2Request.HostCheck))
 
     /** Sends [V2Event.Host] now and every 10 s, until [hostUnwatch] or the connection ends. */
@@ -390,6 +394,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
             "welcome" -> {
                 st = st.copy(token = msg.str("token"))
                 backend = msg.str("backend")
+                host = (msg["host"] as? JsonObject)?.let { runCatching { json.decodeFromJsonElement<HostInfo>(it) }.getOrNull() }
                 resumed(msg["resumed"] as? JsonArray ?: JsonArray(emptyList()))
                 hello.complete(msg)
             }

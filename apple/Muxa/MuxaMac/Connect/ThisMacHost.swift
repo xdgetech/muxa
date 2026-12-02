@@ -3,7 +3,7 @@ import MuxaTransport
 import Observation
 import ServiceManagement
 
-/// Set Up This Mac (ADR 0109): the daemon from the app's `Contents/Helpers`,
+/// Set Up This Mac (ADR 0111): the daemon from the app's `Contents/Helpers`,
 /// started at login by the LaunchAgent in `Contents/Library/LaunchAgents`.
 @MainActor @Observable
 final class ThisMacHost {

@@ -48,14 +48,17 @@ The client's first frame is `hello`. The server answers `welcome`, or `error` an
 
 ```json
 {"type":"hello","version":2,"client":"muxa-ios 1.3","resume":null}
-{"type":"welcome","version":2,"server":"muxa 0.1.0","backend":"herdr-core 0.1.21","token":"…","resumed":[]}
+{"type":"welcome","version":2,"server":"muxa 0.1.0","backend":"herdr-core 0.1.21","token":"…","resumed":[],
+ "host":{"id":"3f9c…","name":"studio"}}
 ```
 
 `token` identifies the client's session for a resume.
 
-`backend` is `null` when the host has no herdr-core (ADR 0109). The server then answers `host-check` and the Settings requests; every request that needs terminals gets `error` with code `backend`. The next connection tries herdr-core again.
+`backend` is `null` when the host has no herdr-core (ADR 0111). The server then answers `host-check` and the Settings requests; every request that needs terminals gets `error` with code `backend`. The next connection tries herdr-core again.
 
 When `muxa-bridge connect` cannot reach the daemon, it writes `{"type":"error","id":null,"code":"daemon","message"}` instead of `welcome`, then exits with 1.
+
+`host` says which host this is (ADR 0109). `id` is 32 hex digits, made at the daemon's first start and kept in `<daemon dir>/host-id`. `name` is the computer's name. A client connects once per `id`: two saved entries that reach the same daemon are one host. A server without an identity leaves `host` out.
 
 ### Resume
 
@@ -140,6 +143,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 - `{"kind":"checkout","repo"}`: the repo's own main checkout as the working place, as it is (ADR 0077). Like `existing`, it comes without a folder or a branch place, nothing is made, and the same busy check and `--continue` apply. On `muxa.places` it is a `checkout` place with the branch the checkout had. The agent gets `muxa.checkout` = the `repo` as the request gave it, and `muxa.repo`; a second `start-task` with the same Workspace and `repo` returns the running agent with `existing: true`. Approve never removes it.
 - `{"kind":"all-read"}`: every repo of the Workspace (the scan of its root and the listed repos), each as a `read` place. A repo already named by another place is not added twice. With no folder or branch, the server adds the folder as usual.
 
+One working place belongs to one Workspace. Two Workspaces with one repo get one worktree per branch. When a live or paused Task of another Workspace works in the place, `start-task` is `conflict` and names that Workspace. It is never handed the other Workspace's agent. A Task without `muxa.workspace`, from an older host, matches any Workspace.
+
 A `repo` is absolute, or relative to the Workspace's root. The working place is the folder, else the first branch; with neither, the server adds a folder, so no `places` means one folder. A Task has at most one folder and one place per repo. The working place gets `.muxa/TASK.md` with the title, the goal and every place with its mode. A restarted Task keeps its own. A new agent starts working on its own: its first message, on its launch line, tells it to read `.muxa/TASK.md` and do the Task, to plan it in plan mode, or to continue it in an `existing` or `checkout` place and on a restart (ADR 0098). Only Claude Code and Codex get it, and a talk with a Bot gets none. Claude Code also gets the other places as additional directories, with edits denied in the read-only ones (`--settings .muxa/claude-settings.json`). Read only is a rule for the agent, not a boundary.
 
 An `existing` path is absolute. With its symlinks resolved, it is a folder inside the Workspace's root, or a linked worktree of one of the Workspace's repos; else `bad-request`. A worktree on a branch is a `branch` place with that branch on `muxa.places`, so Approve closes it as below; any other path is a `folder` place. `.muxa/TASK.md` is written only when it is missing, and `.muxa/` goes into the repo's `info/exclude`. When muxa's agent already runs there (`muxa.dir` is the path), the reply has it with `existing: true`. When another `claude` or `codex` process works in the folder, the request is `conflict` and nothing is written. Claude Code gets `--continue` when its config dir holds a conversation for the folder.
@@ -218,7 +223,7 @@ ADR 0104. A paused Task keeps its places and its open Inbox items, but no agent 
 
 - `pause-task` takes a Task's agent (`muxa.kind` = `task`, `muxa.role` = `agent`), live or ended; another terminal is `bad-request`, one that is gone `not-found`. The host keeps the record in `<state dir>/paused.json` first. Then a live loop stops with reason `user`, the agent is killed and its terminal removed, and its shells end. A kill makes no Failed item. Then the host stops what the Task left running in its places (step 2 of `inbox-approve`). Places, branches and items stay.
 - `resume-task` runs the Workspace's agent again in the same places, with the same labels and title, as `inbox-retry` does for an ended agent: the continue prompt (ADR 0098), none for a talk, and no plan mode. Claude Code also gets `--continue` when its config dir holds a conversation for the working place. Another `claude` or `codex` process there is `conflict`. A working place that is gone is `bad-request`, and the Task stays paused. A loop that was active is armed again with its attempts kept. An id that is not paused is `not-found`.
-- Any agent that starts in a paused Task's working place (`resume-task`, `start-task` with an `existing` place, `inbox-retry`) ends the pause: the record goes, and open items with the paused id move to the new agent.
+- Any agent of the same Workspace that starts in a paused Task's working place (`resume-task`, `start-task` with an `existing` place, `inbox-retry`) ends the pause: the record goes, and open items with the paused id move to the new agent.
 - `close-task` with a paused id closes it as a live Task: the places are checked, what still runs there is stopped, and the places are removed (steps 1 to 3 of `inbox-approve`), the open items are Done, and the record goes. A removal that fails keeps the record, so Close can run again.
 - A `paused` notification follows each change.
 
@@ -450,7 +455,7 @@ ADR 0105. `HostReport`:
 
 ### Host check
 
-ADR 0109. `muxa-bridge doctor --json` prints the same `HostCheck`. An older server answers `bad-request`.
+ADR 0111. `muxa-bridge doctor --json` prints the same `HostCheck`. An older server answers `bad-request`.
 
 ```json
 {"checks":[{"id":"hc","state":"ok","title":"Terminal engine 0.1.21","detail":"The version muxa was tested with."},

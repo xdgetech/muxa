@@ -38,7 +38,7 @@ class DemoTest {
         }
     }
 
-    /** Get started on a new host (ADR 0109): a Workspace added in Settings is one Start Task can pick, and a login terminal marks its agent logged in. */
+    /** Get started on a new host (ADR 0111): a Workspace added in Settings is one Start Task can pick, and a login terminal marks its agent logged in. */
     @Test
     fun anEmptyHostGetsAWorkspaceAndAnAgentLogin() = runBlocking {
         withTimeout(10_000) {
@@ -65,11 +65,56 @@ class DemoTest {
     }
 
     @Test
+    fun welcomeNamesEachDemoHostAndNoneWithoutAnIdentity() = runBlocking {
+        withTimeout(10_000) {
+            val first = open()
+            assertEquals(HostInfo("de300000000000000000000000000001", "Demo"), first.host)
+            first.close()
+            val second = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            assertEquals(HostInfo("de300000000000000000000000000002", "Studio"), second.host)
+            second.close()
+            val older = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(host = null)), "test")
+            assertEquals(null, older.host)
+            older.close()
+        }
+    }
+
+    @Test
+    fun theSecondHostHasItsOwnAppWorkspaceAndCollidingIds() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            assertEquals(listOf("app", "site"), c.workspaces().map { it.name })
+            val tasks = c.terminals()
+            assertEquals(listOf("t1", "t2", "t3", "t4"), tasks.map { it.id })
+            // t4's Workspace was removed: the list lacks it, its label keeps it.
+            assertEquals("old-site", tasks.last().labels["muxa.workspace"])
+            assertEquals(listOf("t2"), tasks.filter { it.status?.state == "blocked" }.map { it.id })
+            assertEquals(listOf("d1", "d2"), c.inbox().items.map { it.id })
+            c.close()
+        }
+    }
+
+    @Test
     fun anAgentKindComesFromTheCommandsProgram() {
         assertEquals(AgentKind.CLAUDE, AgentKind.of("claude --verbose"))
         assertEquals(AgentKind.CODEX, AgentKind.of("/opt/homebrew/bin/codex"))
         assertEquals(null, AgentKind.of("aider"))
         assertEquals(null, AgentKind.of(null))
+    }
+
+    @Test
+    fun theSecondHostHasItsOwnBotsRoutinesAndCounts() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.SECOND), "test")
+            val bots = c.settings().workspaces.flatMap { w -> w.bots.map { "${w.name}/${it.name}" } }
+            // pr-watch in app collides with the first host's on purpose.
+            assertEquals(listOf("app/pr-watch", "site/copy-review"), bots)
+            val (routines, _, off) = c.routines()
+            assertEquals(listOf("site/link-check" to null, "app/nightly-build" to "pr-watch"), routines.map { it.id to it.bot })
+            assertEquals(emptyList<RoutinesOff>(), off)
+            assertEquals(listOf(BotCount("app", "pr-watch", done = 1, deleted = 0)), c.inbox().bots)
+            c.close()
+        }
     }
 
     @Test
@@ -190,6 +235,18 @@ class DemoTest {
             assertEquals(first.id to true, again.id to running)
             val (looped, _) = c.startTask("app", "Lint", loop = LoopSpec("make lint", 5))
             assertEquals(listOf(Triple(looped.id, "make lint", 5)), c.loops().map { Triple(it.terminal, it.check, it.maxAttempts) })
+            c.close()
+        }
+    }
+
+    @Test
+    fun aBranchAnotherWorkspacesTaskUsesIsRefused() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val fix = listOf(PlaceSpec.Branch("/demo/app", "fix-2"))
+            c.startTask("app", "Fix", places = fix)
+            val refused = runCatching { c.startTask("Personal", "Fix", places = fix) }.exceptionOrNull()
+            assertEquals("conflict", (refused as? V2Error.Refused)?.code)
             c.close()
         }
     }

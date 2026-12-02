@@ -1,7 +1,7 @@
 import MuxaTransport
 import SwiftUI
 
-/// muxa is not on the host the user is setting up (ADR 0109).
+/// muxa is not on the host the user is setting up (ADR 0111).
 struct InstallNeeded: Identifiable, Equatable {
     /// The host's id.
     let id: UUID

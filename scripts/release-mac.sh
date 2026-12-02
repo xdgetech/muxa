@@ -1,6 +1,6 @@
 #!/bin/bash
 # Humans only (`make release-mac`): the Mac app with its helpers, signed with
-# Developer ID, notarized and stapled, as a DMG, and its Homebrew cask (ADR 0109).
+# Developer ID, notarized and stapled, as a DMG, and its Homebrew cask (ADR 0111).
 #
 # Needs:
 #   - DEVELOPMENT_TEAM in apple/Muxa/Config/Local.xcconfig;

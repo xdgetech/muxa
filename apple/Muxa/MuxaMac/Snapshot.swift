@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Debug builds only: with `-demo`, `MUXA_SNAPSHOT=<png>` and optionally
 /// `MUXA_THEME=<theme id>` and
-/// `MUXA_SCREEN=home|focus|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-tab-hidden|focus-select|focus-link` in the environment, the app
+/// `MUXA_SCREEN=home|focus|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
 /// draws its main window into the PNG and quits, so a change can be compared
 /// with the mocks without screen-recording permission. `focus-select` and
 /// `focus-link` Option-drag over, or ⌘-hover, the URL in `MUXA_TERMINAL`
@@ -25,31 +25,26 @@ enum Snapshot {
         case "bots-landing-chat":
             // The landing rule picks the tab: scout has a live talk.
             nav.tab = .bots
-            chrome.botPick = .bot(workspace: "app", name: "scout")
+            chrome.botPick = .bot(host: .demo(1), workspace: "app", name: "scout")
         case "bots-landing-done", "bots-landing-left-home":
             // pr-watch's talk reported `done`; "left-home" was last left on Home. Both land on the talk.
             nav.tab = .bots
             chrome.botTab = .home
-            if env["MUXA_SCREEN"] == "bots-landing-left-home" { chrome.botTabs[.bot(workspace: "app", name: "pr-watch")] = .home }
-            chrome.botPick = .bot(workspace: "app", name: "pr-watch")
+            if env["MUXA_SCREEN"] == "bots-landing-left-home" { chrome.botTabs[.bot(host: .demo(1), workspace: "app", name: "pr-watch")] = .home }
+            chrome.botPick = .bot(host: .demo(1), workspace: "app", name: "pr-watch")
         case "bots-landing-run":
             // An Inbox item's run opens on its Bot's page and stays there, not on the talk.
             for _ in 0..<30 where model.terminals.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
-            if let run = model.terminals.first(where: { $0.id == "t8" }) { _ = chrome.showOnBotPage(run, nav: nav) }
-        case "focus-tab-hidden":
-            // t1's tab was closed: t1 still runs in the sidebar, t2 is open.
-            nav.focus = true
-            nav.terminal = "t2"
-            chrome.hiddenTabs = ["t1"]
+            if let run = model.terminals.first(where: { $0.id == "t8" }) { _ = chrome.showOnBotPage(run, nav: nav, model: model) }
         case let screen? where screen.hasPrefix("bots"):
             nav.tab = .bots
-            chrome.botPick = .bot(workspace: "app", name: "pr-watch")
+            chrome.botPick = .bot(host: .demo(1), workspace: "app", name: "pr-watch")
             let tabs: [String: BotTab] = ["bots-chat": .chats, "bots-run": .chats, "bots-routines": .routines,
                                           "bots-files": .files, "bots-settings": .settings, "bots-routine-edit": .routines, "bots-soul-edit": .files]
             chrome.botTab = tabs[screen] ?? .home
-            chrome.botTabs[.bot(workspace: "app", name: "pr-watch")] = chrome.botTab
+            chrome.botTabs[.bot(host: .demo(1), workspace: "app", name: "pr-watch")] = chrome.botTab
             // The screen picks the tab, not the landing rule.
-            chrome.botRoutedTo = .bot(workspace: "app", name: "pr-watch")
+            chrome.botRoutedTo = .bot(host: .demo(1), workspace: "app", name: "pr-watch")
             chrome.botTerminal = screen == "bots-run" ? "t8" : "t7"
             chrome.botView = screen == "bots-run" ? .terminal : .chat
             chrome.showNewBot = screen == "bots-new"
@@ -87,9 +82,9 @@ enum Snapshot {
         for _ in 0..<30 where model.settings.workspace("app") == nil { try? await Task.sleep(for: .milliseconds(100)) }
         guard let app = model.settings.workspace("app") else { return }
         if screen == "bots-soul-edit", let bot = app.bots.first(where: { $0.name == "pr-watch" }) {
-            chrome.botSheet = .soul(workspace: app, bot: bot)
+            chrome.botSheet = .soul(host: .demo(1), workspace: app, bot: bot)
         } else if let scan = app.routines.first(where: { $0.name == "scan" }) {
-            chrome.botSheet = .routine(workspace: "app", draft: RoutineDraft(scan))
+            chrome.botSheet = .routine(host: .demo(1), workspace: "app", draft: RoutineDraft(scan))
         }
     }
 

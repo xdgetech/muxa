@@ -27,6 +27,32 @@ impl HerdrBackend {
     }
 }
 
+/// A terminal of this machine. herdr-core also lists the terminals of the
+/// machines added to it (`hc machine add`) as `machine/t7`; those belong to
+/// that machine's muxa, so this backend neither lists nor touches them.
+fn is_local(address: &str) -> bool {
+    !address.contains('/')
+}
+
+/// Refuses another machine's terminal before herdr-core would act on it.
+fn local(id: &TerminalId) -> Result<&str> {
+    let address = id.as_str();
+    if is_local(address) {
+        Ok(address)
+    } else {
+        Err(BackendError::NotFound(format!(
+            "{address} is another machine's terminal"
+        )))
+    }
+}
+
+fn local_infos(all: Vec<Terminal>) -> Vec<TerminalInfo> {
+    all.into_iter()
+        .filter(|t| is_local(&t.address))
+        .map(info)
+        .collect()
+}
+
 fn err(op: &'static str) -> impl Fn(Error) -> BackendError {
     move |e| match e {
         Error::Closed => BackendError::Closed,
@@ -84,12 +110,12 @@ impl SessionBackend for HerdrBackend {
 
     async fn list(&self) -> Result<Vec<TerminalInfo>> {
         let all = self.client.list(false).await.map_err(err("list"))?;
-        Ok(all.into_iter().map(info).collect())
+        Ok(local_infos(all))
     }
 
     async fn get(&self, id: &TerminalId) -> Result<TerminalInfo> {
         self.client
-            .get(id.as_str())
+            .get(local(id)?)
             .await
             .map(info)
             .map_err(err("get"))
@@ -121,7 +147,7 @@ impl SessionBackend for HerdrBackend {
 
     async fn attach(&self, id: &TerminalId, size: Size, history: u32) -> Result<HerdrStream> {
         let spec = AttachSpec {
-            terminal: id.as_str().to_owned(),
+            terminal: local(id)?.to_owned(),
             cols: size.cols,
             rows: size.rows,
             history,
@@ -133,21 +159,21 @@ impl SessionBackend for HerdrBackend {
 
     async fn read(&self, id: &TerminalId, lines: u32) -> Result<String> {
         self.client
-            .read(id.as_str(), lines)
+            .read(local(id)?, lines)
             .await
             .map_err(err("read"))
     }
 
     async fn kill(&self, id: &TerminalId) -> Result<()> {
         self.client
-            .kill(id.as_str())
+            .kill(local(id)?)
             .await
             .map(drop)
             .map_err(err("kill"))
     }
 
     async fn remove(&self, id: &TerminalId) -> Result<()> {
-        self.client.remove(id.as_str()).await.map_err(err("remove"))
+        self.client.remove(local(id)?).await.map_err(err("remove"))
     }
 
     async fn subscribe(&self, labels: &Labels) -> Result<(Vec<TerminalInfo>, HerdrChanges)> {
@@ -160,10 +186,7 @@ impl SessionBackend for HerdrBackend {
             .subscribe(&filter)
             .await
             .map_err(err("subscribe"))?;
-        Ok((
-            terminals.into_iter().map(info).collect(),
-            HerdrChanges { events },
-        ))
+        Ok((local_infos(terminals), HerdrChanges { events }))
     }
 }
 
@@ -214,12 +237,11 @@ impl ChangeStream for HerdrChanges {
 }
 
 /// Maps one herdr-core event; `None` for kinds muxa does not use (turn,
-/// title, labels, foreground, heartbeat, ...).
+/// title, labels, foreground, heartbeat, ...) and for other machines'
+/// terminals.
 fn change(event: Event) -> Option<Result<Change>> {
     match event {
-        Event::Missed { terminals, .. } => Some(Ok(Change::Resync(
-            terminals.into_iter().map(info).collect(),
-        ))),
+        Event::Missed { terminals, .. } => Some(Ok(Change::Resync(local_infos(terminals)))),
         Event::Heartbeat { .. } => None,
         Event::Change {
             kind,
@@ -227,7 +249,7 @@ fn change(event: Event) -> Option<Result<Change>> {
             data,
             ..
         } => {
-            let id = TerminalId::new(terminal?);
+            let id = TerminalId::new(terminal.filter(|t| is_local(t))?);
             let change = match kind.as_str() {
                 "created" | "restarted" => match serde_json::from_value::<Terminal>(data) {
                     Ok(t) => Change::Created(info(t)),
@@ -319,6 +341,52 @@ mod tests {
                 }
             }
         );
+    }
+
+    fn terminal(address: &str) -> Terminal {
+        serde_json::from_value(json!({
+            "address": address, "state": "live", "labels": {"muxa.kind": "task"},
+            "argv": ["sh"], "cwd": "/", "created_ms": 1, "cols": 80, "rows": 24
+        }))
+        .unwrap()
+    }
+
+    /// A machine added to herdr-core (`hc machine add`) lists its terminals
+    /// as `machine/t7`. They are that machine's muxa's, never this one's.
+    #[test]
+    fn another_machines_terminals_are_left_out() {
+        let listed = local_infos(vec![terminal("t9"), terminal("mac-mini/t9")]);
+        assert_eq!(
+            listed.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            ["t9"]
+        );
+
+        let remote = Event::Change {
+            seq: 1,
+            kind: "status".into(),
+            terminal: Some("mac-mini/t21".into()),
+            data: json!({"status": {"state": "working"}}),
+        };
+        assert!(change(remote).is_none());
+        let missed = Event::Missed {
+            seq: 2,
+            terminals: vec![terminal("mac-mini/t3"), terminal("t4")],
+        };
+        match change(missed) {
+            Some(Ok(Change::Resync(all))) => {
+                assert_eq!(
+                    all.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+                    ["t4"]
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+
+        assert!(matches!(
+            local(&TerminalId::new("mac-mini/t9")),
+            Err(BackendError::NotFound(_))
+        ));
+        assert_eq!(local(&TerminalId::new("t1b")).unwrap(), "t1b");
     }
 
     #[test]

@@ -44,7 +44,7 @@ flowchart LR
    - Mac: `make install-mac` builds it with its own `muxa-bridge`, puts it in `/Applications` and opens it. It connects to "This Mac" without SSH, after Set Up This Mac when no daemon runs there yet.
    - Android: install Android Studio, then `make build-android` and `adb install android/app/build/outputs/apk/debug/app-debug.apk`.
    To look around first, tap **Try the Demo**: a built-in server with sample Tasks, Inbox items and Routines, no host needed.
-4. In the app, add a host with its address and user. Under "First Connection", enter your password once. The app logs in with it, finds `muxa-bridge` and checks the host, adds its own key to `~/.ssh/authorized_keys` (restricted to that `muxa-bridge`), and forgets the password. When muxa is not on the host yet, the app offers to install it with the line from step 1.
+4. In the app, add a host with its address and user. Add more hosts the same way: the app connects to every host whose switch is on, at once, and shows their Inbox and Tasks in one list, each row marked with its host. Under "First Connection", enter your password once. The app logs in with it, finds `muxa-bridge` and checks the host, adds its own key to `~/.ssh/authorized_keys` (restricted to that `muxa-bridge`), and forgets the password. When muxa is not on the host yet, the app offers to install it with the line from step 1.
 5. When asked, compare the host key fingerprint with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` before you trust it.
 
 ## Using it

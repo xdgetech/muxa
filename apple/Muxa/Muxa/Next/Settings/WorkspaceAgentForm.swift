@@ -140,7 +140,7 @@ struct WorkspaceAgentForm: View {
     }
 }
 
-/// The agent picker's choices (ADR 0109).
+/// The agent picker's choices (ADR 0111).
 enum AgentChoice: String, CaseIterable, Identifiable {
     case claude, codex, custom
 

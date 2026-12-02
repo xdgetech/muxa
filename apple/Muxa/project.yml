@@ -68,7 +68,7 @@ targets:
       - Muxa/Fonts
       - path: MuxaMac
         excludes: [LaunchAgents/**]
-      # The daemon's LaunchAgent, registered by Set Up This Mac (ADR 0109).
+      # The daemon's LaunchAgent, registered by Set Up This Mac (ADR 0111).
       - path: MuxaMac/LaunchAgents
         buildPhase:
           copyFiles:

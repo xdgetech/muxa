@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// Get started on the Inbox (ADR 0109): what the host still needs, the first
+/// Get started on the Inbox (ADR 0111): what the host still needs, the first
 /// Workspace, its agent, then Start Task. The phone, the tablet and the Mac's
 /// Home show it in place of the empty Inbox.
 struct GetStartedCard: View {
@@ -13,7 +13,7 @@ struct GetStartedCard: View {
     @State private var error: String?
 
     private var check: HostCheck? { model.hostCheck }
-    private var workspace: Workspace? { model.workspaceList.first }
+    private var workspace: Workspace? { model.getStartedWorkspaces.first }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -109,7 +109,7 @@ struct GetStartedCard: View {
                     error = await model.addFirstWorkspace(name: Lines.trimmed(name), root: Lines.trimmed(root))
                 }
             }
-            .disabled(Lines.optional(name) == nil || Lines.optional(root) == nil || model.settings.saving)
+            .disabled(Lines.optional(name) == nil || Lines.optional(root) == nil || (model.getStartedHost?.settings.saving ?? false))
             .accessibilityIdentifier("getstarted.add")
         }
     }
@@ -132,7 +132,7 @@ struct GetStartedCard: View {
     /// The Workspace's agent; unset runs Claude Code.
     private var picked: AgentKind? {
         guard let workspace else { return nil }
-        let command = model.settings.workspace(workspace.name)?.agent.command
+        let command = model.getStartedHost?.settings.workspace(workspace.name)?.agent.command
         return command == nil ? .claude : AgentKind.of(command: command)
     }
 

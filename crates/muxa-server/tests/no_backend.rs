@@ -1,4 +1,4 @@
-//! A host without herdr-core (ADR 0109): the client is still greeted, the
+//! A host without herdr-core (ADR 0111): the client is still greeted, the
 //! host check works, and terminal requests fail with `backend`.
 
 use muxa_backend::absent::Absent;
@@ -64,6 +64,7 @@ async fn a_host_without_herdr_core_greets_and_answers_the_host_check() {
             server: "muxa test".into(),
             backend: None,
             park: PARK,
+            host: None,
         };
         serve(&services, r, w, &config).await
     });

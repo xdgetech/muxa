@@ -85,7 +85,7 @@ extension NextModel {
         switch link {
         case .offline: "Not connected"
         case .connecting: addingKey ? "Adding this device's key…" : "Connecting…"
-        case .connected: demo ? "Connected to the demo" : "Connected"
+        case .connected: shown.allSatisfy(\.key.isDemo) ? "Connected to the demo" : "Connected"
         case .reconnecting(let why): "Reconnecting: \(why)"
         case .failed(let why): why
         }

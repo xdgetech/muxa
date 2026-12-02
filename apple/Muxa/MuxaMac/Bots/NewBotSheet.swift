@@ -10,22 +10,34 @@ struct NewBotSheet: View {
     @Environment(MacChrome.self) private var chrome
     @Environment(\.dismiss) private var dismiss
     @State private var draft = NewBotDraft()
+    @State private var host: HostRef?
     @State private var error: String?
     @State private var creating = false
 
     var body: some View {
-        let hint = draft.hint(in: model.settings)
+        let settings = model.settings(on: host)
+        let hint = draft.hint(in: settings)
         SheetScaffold(
             title: "New Bot",
             lead: "It starts with a chat. Tell it what to watch; it proposes Routines you apply.",
             primary: "Create and Chat",
-            primaryDisabled: !draft.valid(in: model.settings) || creating,
+            primaryDisabled: !draft.valid(in: settings) || creating,
             primaryID: "newbot.create",
             cancel: { dismiss() },
             confirm: { Task { await create() } }
         ) {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(spacing: 0) {
+                    if model.showsMarks {
+                        FieldRow(label: "Host") {
+                            Picker("Host", selection: $host) {
+                                ForEach(model.botHosts, id: \.self) { Text(model.title($0)).tag(Optional($0)) }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            .accessibilityIdentifier("newbot.host")
+                        }
+                    }
                     FieldRow(label: "Name") {
                         TextField("Name", text: $draft.name, prompt: Text("deps").foregroundStyle(Palette.textDim))
                             .font(.system(size: 14, design: .monospaced))
@@ -61,9 +73,14 @@ struct NewBotSheet: View {
             }
         }
         .onAppear {
+            // The picked Bot's host, else the host last used.
+            host = model.botEntry(chrome.botPick)?.host ?? model.newBotHost
             pickWorkspace()
+        }
+        .task(id: host) {
             // The Bots page may show before the settings are read; the Workspace list needs them.
-            if model.settings.settings == nil { Task { await model.settings.load() } }
+            let settings = model.settings(on: host)
+            if settings.settings == nil { await settings.load() }
         }
         .onChange(of: workspaces) { pickWorkspace() }
         .onChange(of: draft.name) { _, typed in
@@ -75,19 +92,19 @@ struct NewBotSheet: View {
     /// The picked Bot's Workspace, else the first, once the settings are read.
     private func pickWorkspace() {
         var preferred: String?
-        if case let .bot(w, _)? = chrome.botPick { preferred = w }
+        if let e = model.botEntry(chrome.botPick), e.host == host { preferred = e.workspace.name }
         draft.pick(from: workspaces, preferring: preferred)
     }
 
-    private var workspaces: [String] { model.settings.settings?.workspaces.map(\.name) ?? [] }
+    private var workspaces: [String] { model.settings(on: host).settings?.workspaces.map(\.name) ?? [] }
 
     /// `bot-add`, then the first talk; a talk that cannot start leaves the Bot added.
     private func create() async {
         creating = true
         defer { creating = false }
         let spec = draft.spec
-        let made = await model.createBot(spec, in: draft.workspace)
-        if made.added { chrome.botPick = .bot(workspace: draft.workspace, name: spec.name) }
+        let made = await model.createBot(spec, in: draft.workspace, on: host)
+        if made.added, let host { chrome.botPick = .bot(host: host, workspace: draft.workspace, name: spec.name) }
         guard let talk = made.talk else {
             error = made.error
             return

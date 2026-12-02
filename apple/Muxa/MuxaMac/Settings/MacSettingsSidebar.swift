@@ -12,6 +12,7 @@ struct MacSettingsSidebar: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
+                ScopeHostPicker().labelsHidden().padding(.horizontal, 6).padding(.top, 6)
                 label("Workspaces", top: 6)
                 ForEach(model.settings.settings?.workspaces ?? []) { w in
                     row(w.name, meta: Self.meta(w), place: .workspace(w.name), id: "settings.workspace.\(w.name)")

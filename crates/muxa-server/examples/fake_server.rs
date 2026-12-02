@@ -11,11 +11,12 @@
 //! [`start_settings`], revision `1`, and `settings-update` applies ops in
 //! memory (`muxa_server::memory_settings`). `host` is a fixed sample with
 //! memory pressure past its limit, the live Tasks first and a simulator.
+//! `welcome` names the host `fake`, with a fixed id (ADR 0109).
 //! `host-check` is a fixed report: Claude Code is not logged in, Codex is
 //! not installed, and `~/Projects` holds 12 repos.
 //!
 //! Usage: `fake_server SOCKET [--no-backend]`. It runs until killed. With
-//! `--no-backend` it is a host without herdr-core (ADR 0109): `welcome` has
+//! `--no-backend` it is a host without herdr-core (ADR 0111): `welcome` has
 //! no backend and terminal requests fail with `backend`.
 
 use std::path::Path;
@@ -32,9 +33,9 @@ use muxa_protocol::settings::{
     SettingsWorkspace, SubscriptionSpec, WorkerSpec,
 };
 use muxa_protocol::v2::{
-    ChatUpdate, HostCpu, HostDisk, HostMemory, HostReport, HostSwap, LoopChecks, LoopInfo,
-    LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList, UsageGroup,
-    UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
+    ChatUpdate, HostCpu, HostDisk, HostInfo, HostMemory, HostReport, HostSwap, LoopChecks,
+    LoopInfo, LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList,
+    UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
 };
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
@@ -638,6 +639,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 server: "muxa fake".into(),
                 backend: (!no_backend).then(|| "fake".into()),
                 park: PARK,
+                host: Some(HostInfo {
+                    id: "fa4e0000000000000000000000000001".into(),
+                    name: "fake".into(),
+                }),
             };
             if no_backend {
                 let absent = Absent::new("herdr-core is not installed");

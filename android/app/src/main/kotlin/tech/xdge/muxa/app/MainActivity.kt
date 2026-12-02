@@ -14,18 +14,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
-import kotlinx.coroutines.launch
+
 import tech.xdge.muxa.app.next.NextModel
 import tech.xdge.muxa.app.next.NextRoot
 import tech.xdge.muxa.app.ui.AppTheme
 import tech.xdge.muxa.app.ui.MuxaTheme
 import tech.xdge.muxa.app.ui.ThemeStore
 import tech.xdge.muxa.session.ThemeToken
-import tech.xdge.muxa.v2.DemoContent
 
 /**
- * One app window on protocol v2: Home and Focus (ADR 0066, 0067). Each window has
- * its own [NextModel], so its own connection (ADR 0029).
+ * One app window on protocol v2: Home and Focus (ADR 0066, 0067). Each window has its own
+ * [NextModel] over the app's connections, one per host (ADR 0029, 0109).
  */
 class MainActivity : ComponentActivity() {
     private val app: MuxaApplication get() = application as MuxaApplication
@@ -37,14 +36,16 @@ class MainActivity : ComponentActivity() {
         follow(ThemeStore.current)
         windowId = app.windows.claim(savedInstanceState?.getString(KEY_WINDOW) ?: intent.getStringExtra(EXTRA_WINDOW))
         model = app.windows.model(windowId)
-        // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`.
-        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false)) {
-            model.startDemo()
-        } else if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)) {
-            model.startDemo(DemoContent.EMPTY_HOST)
+        // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
+        // hosts, `demo_twice` for one host reached two ways, or `demo-empty` for a host just set up.
+        val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
+        val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
+        val empty = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)
+        if (demo2 || twice || empty || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice, empty = empty)
         } else {
-            // The app's start or a new window: connect to the host last used.
-            model.scope.launch { model.resumeOrLastHost() }
+            // The app's start or a new window: every host with its flag (ADR 0109).
+            app.connections.connectAll()
         }
         setContent {
             // Automatic follows the system's mode while the app runs (ADR 0091 Amendment 1).
@@ -103,6 +104,8 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WINDOW = "window"
         private const val KEY_WINDOW = "window"
         const val EXTRA_DEMO = "demo"
+        const val EXTRA_DEMO2 = "demo2"
+        const val EXTRA_DEMO_TWICE = "demo_twice"
 
         /** The demo as a host just set up, for Get started's UI tests. */
         const val EXTRA_DEMO_EMPTY = "demo-empty"

@@ -128,7 +128,7 @@ struct MacConnectView: View {
     }
 
     private func connecting(_ host: MuxaSession.Host) -> Bool {
-        model.link == .connecting && model.currentHost?.id == host.id
+        model.connections[.saved(host.id)]?.link == .connecting
     }
 }
 

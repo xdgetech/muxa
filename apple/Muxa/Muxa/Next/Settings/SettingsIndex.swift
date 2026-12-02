@@ -30,6 +30,9 @@ struct SettingsIndex: View {
 
     var body: some View {
         List {
+            if model.showsMarks {
+                Section { ScopeHostPicker() }.listRowBackground(Palette.card)
+            }
             if model.isConnected { host }
             if model.link != .offline {
                 Section("Connection") {
@@ -53,7 +56,7 @@ struct SettingsIndex: View {
         .sheet(isPresented: $addingWorkspace) { WorkspaceAddSheet() }
         .sheet(item: $editingHost) { NextHostEditor(draft: $0) }
         .refreshable { await model.settings.load() }
-        .task(id: model.isConnected) { if model.isConnected { await model.settings.load() } }
+        .task(id: model.scopeLoad) { if model.scope?.isConnected == true { await model.settings.load() } }
     }
 
     @ViewBuilder

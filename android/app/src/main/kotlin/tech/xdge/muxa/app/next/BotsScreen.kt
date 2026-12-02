@@ -25,11 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -47,32 +49,41 @@ import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.StateColors
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.BotWork
-import tech.xdge.muxa.v2.Routine
 
 /**
- * Bots (ADR 0086): a main place in place of Routines. Bots by Workspace, then the Routines without a
- * Bot; a phone shows the list or one Bot's page, a tablet both. It reads the host's settings itself,
- * and again when the Inbox changes, since an applied proposal changes them.
+ * Bots (ADR 0086): a main place in place of Routines. Every shown host's Bots by (Workspace, host), then
+ * the Routines without a Bot (ADR 0109 addendum 2); a phone shows the list or one Bot's page, a tablet
+ * both. It reads each connected host's settings itself, and again when that host's Inbox changes, since
+ * an applied proposal changes them. A host not connected keeps its Bots as last read, dimmed and read-only.
  */
 @Composable
 fun BotsScreen(model: NextModel, nav: Nav) {
-    val editor = remember(model, model.hostId) { SettingsEditor(model.settingsHost) }
-    LaunchedEffect(editor, model.inbox.revision) { editor.load() }
-    LaunchedEffect(Unit) { model.refreshRoutines() }
+    val hosts = model.connections.list.filter { it.sameAs == null }
+    // By connection, not key: a host connected again is a new connection with its own client.
+    val editors = remember(model) { mutableMapOf<HostConnection, SettingsEditor>() }
+    for (c in hosts) {
+        val editor = editors.getOrPut(c) { SettingsEditor(model.settingsHostOf(c.key)) { c.isConnected } }
+        key(c.key) {
+            LaunchedEffect(editor, c.isConnected, c.inbox.revision) { if (c.isConnected) editor.load() }
+            LaunchedEffect(c, c.isConnected) { if (c.isConnected) model.refreshRoutines(c.key) }
+        }
+    }
+    val editorOf = { key: String? -> hosts.firstOrNull { it.key == key }?.let { editors[it] } }
     var creating by remember { mutableStateOf(false) }
-    val entries = botEntries(editor.settings, model.inbox, model.terminals, model.routines)
+    val entries = hosts.flatMap { c -> botEntries(editors[c]?.settings, c.qInbox, c.qTerminals, c.routines, c.key, c.ordinal) }
+    val routines = hosts.flatMap { c -> c.routines.map { HostRoutine(it, c.key, c.ordinal) } }
     val bots = nav.bots
     val entry = entries.firstOrNull { it.pick == bots.pick }
-    val routine = model.routines.firstOrNull { it.id == bots.routine }
+    val routine = routines.firstOrNull { it.id == bots.routine }
     // A talk that sets up a Bot not added yet (ADR 0083) has no page; it shows on its own.
     val loneTalk = model.terminals.firstOrNull { it.id == bots.terminal && it.live }?.takeIf { entry == null }
-    val list: @Composable () -> Unit = { BotList(model, editor, entries, bots) { creating = true } }
+    val list: @Composable () -> Unit = { BotList(model, hosts, editors, entries, routines, bots) { creating = true } }
     val detail: @Composable (Modifier) -> Unit = { m ->
         Box(m) {
             when {
-                entry != null -> BotPage(model, nav, editor, entry)
+                entry != null -> BotPage(model, nav, editorOf(entry.host) ?: return@Box, entry)
                 loneTalk != null && bots.pick != null -> BotConversation(model, bots.pick ?: return@Box, loneTalk) { bots.back() }
-                routine != null -> RoutinePane(model, routine)
+                routine != null -> RoutinePane(model, routine.routine, routine.host)
                 // A Bot just added shows once the settings are read again.
                 bots.pick != null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else -> Empty("Select a Bot")
@@ -108,45 +119,78 @@ fun BotsScreen(model: NextModel, nav: Nav) {
         Row(Modifier.fillMaxSize()) {
             Sidebar(model, nav, actions = {
                 BoxedIconButton(Icons.bots, "New Bot", { creating = true }, Modifier.testTag("bots.new"))
-            }) { Box(Modifier.weight(1f)) { list() } }
+            }) {
+                Box(Modifier.weight(1f)) { list() }
+            }
             detail(Modifier.weight(1f).fillMaxHeight())
         }
     }
-    if (creating) NewBotSheet(model, nav, editor) { creating = false }
+    if (creating) NewBotSheet(model, nav, newBotHost(model, entries, bots), editorOf) { creating = false }
 }
 
-/** The Bots by Workspace, then the Routines without a Bot, failed or held ones first. */
+/** New Bot's host: the picked Bot's, else the host last used to start a Task, else the scope host. */
+private fun newBotHost(model: NextModel, entries: List<BotEntry>, bots: BotNav): String? {
+    val connected = model.connections.connected.map { it.key }
+    val picked = entries.firstOrNull { it.pick == bots.pick }?.host
+    return listOfNotNull(picked, model.connections.lastStartHost, model.scoped?.key).firstOrNull { it in connected }
+        ?: connected.firstOrNull()
+}
+
+/** The Bots by (Workspace, host), then every host's Routines without a Bot, failed or held ones first. */
 @Composable
-private fun BotList(model: NextModel, editor: SettingsEditor, entries: List<BotEntry>, bots: BotNav, create: () -> Unit) {
+private fun BotList(
+    model: NextModel,
+    hosts: List<HostConnection>,
+    editors: Map<HostConnection, SettingsEditor>,
+    entries: List<BotEntry>,
+    routines: List<HostRoutine>,
+    bots: BotNav,
+    create: () -> Unit,
+) {
     val phone = LocalPhoneLayout.current
-    val loose = routinesWithoutBot(model.routines)
+    val loose = routinesWithoutBotAcross(routines)
+    val byOrdinal = hosts.associateBy { it.ordinal }
+    val markOf = { ordinal: Int -> if (model.several) byOrdinal[ordinal]?.mark else null }
     LazyColumn(
         Modifier.fillMaxSize().testTag("bots.list"),
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (phone) 96.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        for (c in hosts) {
+            val e = editors[c] ?: continue
+            val error = e.loadError?.takeIf { e.settings == null } ?: continue
+            item(key = "error-${c.key}") { SettingsNote(if (model.several) "${c.title}: $error" else error) }
+        }
         when {
-            editor.settings == null && editor.loadError != null -> item { SettingsNote(editor.loadError.orEmpty()) }
-            editor.settings == null -> item {
+            hosts.isNotEmpty() && hosts.all { editors[it]?.settings == null && editors[it]?.loadError == null } -> item {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
-            entries.isEmpty() -> item { NoBots(create) }
+            entries.isEmpty() && hosts.any { editors[it]?.settings != null } -> item { NoBots(create) }
         }
-        for ((workspace, group) in entries.groupBy { it.workspace.name }) {
-            item(key = "ws-$workspace") { GroupTitle(workspace, "bots.workspace.$workspace") }
-            items(group, key = { "bot-${it.workspace.name}-${it.name}" }) { e ->
-                BotCard(e, e.pick == bots.pick) { bots.pickBot(e) }
+        for (g in botGroups(entries)) {
+            val c = byOrdinal[g.ordinal]
+            val live = c?.isConnected == true
+            item(key = "ws-${g.tag}") { GroupTitle(g.workspace, g.tag, markOf(g.ordinal), c?.takeIf { !live }?.let(::offlineText)) }
+            items(g.bots, key = { "bot-${it.tag}" }) { e ->
+                BotCard(e, e.pick == bots.pick, live) { bots.pickBot(e) }
             }
         }
         if (loose.isNotEmpty()) {
             item(key = "loose") { GroupTitle("Routines without a Bot", "bots.routines") }
-            items(loose, key = { "routine-${it.id}" }) { r -> LooseRoutine(r, r.id == bots.routine) { bots.routine = r.id; bots.pick = null } }
+            items(loose, key = { "routine-${it.id}" }) { r ->
+                val live = byOrdinal[r.ordinal]?.isConnected == true
+                LooseRoutine(r, markOf(r.ordinal), live, r.id == bots.routine) { bots.routine = r.id; bots.pick = null }
+            }
         }
-        if (model.routineProblems.isNotEmpty()) {
+        val problems = hosts.flatMap { c -> c.routineProblems.map { c to it } }
+        if (problems.isNotEmpty()) {
             item { GroupTitle("Cannot read", "bots.problems") }
-            items(model.routineProblems, key = { "problem-" + it.workspace }) { p ->
+            items(problems, key = { (c, p) -> "problem-${c.key}-${p.workspace}" }) { (c, p) ->
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    Text(p.workspace)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(p.workspace)
+                        markOf(c.ordinal)?.let { HostMark(it) }
+                    }
                     Text(p.reason, color = Theme.failure, style = MaterialTheme.typography.labelMedium)
                 }
             }
@@ -154,12 +198,18 @@ private fun BotList(model: NextModel, editor: SettingsEditor, entries: List<BotE
     }
 }
 
+/** A group's title, with its host's mark while several hosts are shown, and why its host is not live. */
 @Composable
-private fun GroupTitle(title: String, tag: String) {
-    Text(
-        title, Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp).testTag(tag),
-        style = MaterialTheme.typography.titleSmall, color = Palette.textSecondary,
-    )
+private fun GroupTitle(title: String, tag: String, mark: String? = null, offline: String? = null) {
+    Row(
+        Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, Modifier.testTag(tag), style = MaterialTheme.typography.titleSmall, color = Palette.textSecondary)
+        mark?.let { HostMark(it, Modifier.testTag("$tag.mark")) }
+        offline?.let { Text(it, Modifier.testTag("$tag.offline"), color = Palette.textTertiary, fontSize = 12.sp, maxLines = 1) }
+    }
 }
 
 @Composable
@@ -175,19 +225,23 @@ private fun NoBots(create: () -> Unit) {
     }
 }
 
-/** A Bot as a card: its glyph, name and state, and how much needs you. */
+/**
+ * A Bot as a card: its glyph, name and state, and how much needs you. A Bot of a host not connected is
+ * dimmed and counts nothing, since what waits on its host is not known now.
+ */
 @Composable
-private fun BotCard(e: BotEntry, picked: Boolean, onClick: () -> Unit) {
-    val count = e.work.needsYou.size
+private fun BotCard(e: BotEntry, picked: Boolean, live: Boolean, onClick: () -> Unit) {
+    val count = if (live) e.work.needsYou.size else 0
     Row(
         Modifier
             .fillMaxWidth()
+            .alpha(if (live) 1f else OFFLINE_ALPHA)
             .clip(CARD)
             .background(if (picked) Palette.picked else Palette.raised)
             .semantics { selected = picked }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .testTag("bot.${e.workspace.name}.${e.name}"),
+            .testTag(e.tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -201,7 +255,7 @@ private fun BotCard(e: BotEntry, picked: Boolean, onClick: () -> Unit) {
         if (count > 0) {
             Text(
                 "$count", Modifier.background(StateColors.needsYouBackground, RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 2.dp)
-                    .testTag("bot.${e.workspace.name}.${e.name}.count"),
+                    .testTag("${e.tag}.count"),
                 color = StateColors.needsYou, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             )
         }
@@ -239,8 +293,17 @@ fun BotGlyph(name: String, enabled: Boolean, size: Int) {
 }
 
 @Composable
-private fun LooseRoutine(r: Routine, picked: Boolean, onClick: () -> Unit) {
-    RoutineRow(r, Modifier.clip(CARD).background(if (picked) Palette.picked else Palette.raised).semantics { selected = picked }.clickable(onClick = onClick))
+private fun LooseRoutine(r: HostRoutine, mark: String?, live: Boolean, picked: Boolean, onClick: () -> Unit) {
+    RoutineRow(
+        r.routine,
+        Modifier.alpha(if (live) 1f else OFFLINE_ALPHA).clip(CARD).background(if (picked) Palette.picked else Palette.raised)
+            .semantics { selected = picked }.clickable(onClick = onClick),
+        tag = HostIds.qualify("routine.${r.routine.name}", r.ordinal),
+        mark = mark,
+    )
 }
 
 private val CARD = RoundedCornerShape(16.dp)
+
+/** As Tasks of a host not connected are dimmed (ADR 0109 §8). */
+private const val OFFLINE_ALPHA = 0.55f

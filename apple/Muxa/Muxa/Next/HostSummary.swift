@@ -14,24 +14,43 @@ struct HostSummary: View {
     @Environment(\.openSettings) private var openSettings
     #endif
     let look: Look
+    /// One host's line; nil shows every connected host, one line each, with
+    /// its mark while several are shown (ADR 0109).
+    var key: HostRef?
 
     var body: some View {
-        let parts = HostSummaryPart.parts(model.host)
-        Button(action: open) { label(parts) }
+        if let key {
+            summary(key)
+        } else if model.showsMarks {
+            let stack = ForEach(model.shown.filter(\.isConnected), id: \.key) { c in
+                HostSummary(look: look, key: c.key)
+            }
+            switch look {
+            case .strip, .chip: HStack(spacing: 8) { stack }
+            case .sidebarFoot, .card: VStack(spacing: look == .card ? 6 : 0) { stack }
+            }
+        } else if let only = model.scope?.key {
+            summary(only)
+        }
+    }
+
+    private func summary(_ key: HostRef) -> some View {
+        let parts = HostSummaryPart.parts(model.connections[key]?.report)
+        return Button { open(key) } label: { label(parts, mark: model.showsMarks ? model.mark(key) : nil) }
             .buttonStyle(.plain)
             .accessibilityLabel(HostSummaryPart.spoken(parts))
             .accessibilityHint("Opens Settings, Host resources")
             .accessibilityIdentifier("host.summary")
-            .watchesHost()
+            .watchesHost(key)
     }
 
     @ViewBuilder
-    private func label(_ parts: [HostSummaryPart]) -> some View {
+    private func label(_ parts: [HostSummaryPart], mark: String?) -> some View {
         switch look {
         case .sidebarFoot:
             HStack(spacing: 8) {
                 Image(systemName: Icon.host).font(.system(size: 12, weight: .medium))
-                line(parts)
+                line(parts, mark: mark)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 11))
@@ -39,10 +58,10 @@ struct HostSummary: View {
             .padding(.vertical, 7)
             .contentShape(Rectangle())
         case .strip:
-            line(parts).font(.system(size: 12)).contentShape(Rectangle())
+            line(parts, mark: mark).font(.system(size: 12)).contentShape(Rectangle())
         case .card:
             HStack(spacing: 8) {
-                line(parts)
+                line(parts, mark: mark)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.textTertiary)
             }
@@ -54,7 +73,7 @@ struct HostSummary: View {
             .contentShape(Rectangle())
         case .chip:
             HStack(spacing: 6) {
-                line(parts)
+                line(parts, mark: mark)
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.textTertiary)
             }
             .font(.system(size: 12))
@@ -66,8 +85,9 @@ struct HostSummary: View {
         }
     }
 
-    private func line(_ parts: [HostSummaryPart]) -> some View {
+    private func line(_ parts: [HostSummaryPart], mark: String?) -> some View {
         HStack(spacing: 5) {
+            if let mark { HostMark(text: mark) }
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                 if i > 0 { Text("·").foregroundStyle(Palette.textTertiary) }
                 if part.alert {
@@ -86,7 +106,8 @@ struct HostSummary: View {
         .monospacedDigit()
     }
 
-    private func open() {
+    private func open(_ key: HostRef) {
+        model.scopeKey = key
         nav.settingsRequest = .host
         #if os(macOS)
         openSettings()
@@ -162,16 +183,25 @@ enum HostFormat {
 }
 
 extension View {
-    /// Keeps `NextModel.host` current while this view is on screen.
-    func watchesHost() -> some View { modifier(WatchesHost()) }
+    /// Keeps `key`'s host report current while this view is on screen; nil
+    /// watches the host in scope as it is when the view appears.
+    func watchesHost(_ key: HostRef? = nil) -> some View { modifier(WatchesHost(key: key)) }
 }
 
 private struct WatchesHost: ViewModifier {
     @Environment(NextModel.self) private var model
+    let key: HostRef?
+    @State private var watched: HostRef?
 
     func body(content: Content) -> some View {
         content
-            .onAppear { model.watchHost() }
-            .onDisappear { model.unwatchHost() }
+            .onAppear {
+                watched = key ?? model.scope?.key
+                model.watchHost(watched)
+            }
+            .onDisappear {
+                if let watched { model.unwatchHost(watched) }
+                watched = nil
+            }
     }
 }

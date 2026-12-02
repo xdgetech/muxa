@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Mac app's helpers (ADR 0109): muxa-bridge and hc in Contents/Helpers.
+# The Mac app's helpers (ADR 0111): muxa-bridge and hc in Contents/Helpers.
 #
 #   mac-helpers.sh build     muxa-bridge for this Mac (debug) into build/mac-helpers;
 #                            hc too when MUXA_HELPER_HC names one

@@ -41,6 +41,7 @@ use std::time::Duration;
 use muxa_backend::SessionBackend;
 use muxa_backend::absent::Absent;
 use muxa_herdr::{Client, HerdrBackend};
+use muxa_protocol::v2::HostInfo;
 use muxa_server::{Config, Host, Inbox, PARK, Services, Sessions};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::net::{UnixListener, UnixStream};
@@ -71,6 +72,7 @@ pub struct Herdr {
     sessions: Sessions,
     host: BridgeHost,
     inbox: Arc<Inbox>,
+    identity: Option<HostInfo>,
 }
 
 impl Herdr {
@@ -82,7 +84,14 @@ impl Herdr {
             sessions: Sessions::new(),
             host,
             inbox,
+            identity: None,
         }
+    }
+
+    /// The host's identity for `welcome` (ADR 0109).
+    pub fn with_identity(mut self, identity: Option<HostInfo>) -> Self {
+        self.identity = identity;
+        self
     }
 
     fn services<'a, B>(&'a self, backend: &'a B) -> Services<'a, B, BridgeHost> {
@@ -240,14 +249,26 @@ pub async fn accept(listener: UnixListener, herdr: Arc<Herdr>) {
                     match herdr.backend().await {
                         Ok(backend) => {
                             let name = format!("herdr-core {}", backend.client().version());
-                            serve(stream, &herdr.services(&backend), Some(name)).await;
+                            serve(
+                                stream,
+                                &herdr.services(&backend),
+                                Some(name),
+                                herdr.identity.clone(),
+                            )
+                            .await;
                         }
                         // Still greet the client: the host check and Settings
-                        // say what is missing (ADR 0109).
+                        // say what is missing (ADR 0111).
                         Err(e) => {
                             tracing::warn!(error = %e, "no herdr-core for a v2 client");
                             let backend = Absent::new(format!("herdr-core is not available: {e}"));
-                            serve(stream, &herdr.services(&backend), None).await;
+                            serve(
+                                stream,
+                                &herdr.services(&backend),
+                                None,
+                                herdr.identity.clone(),
+                            )
+                            .await;
                         }
                     }
                 });
@@ -265,12 +286,14 @@ pub async fn serve<B: SessionBackend, H: Host>(
     stream: UnixStream,
     services: &Services<'_, B, H>,
     backend_name: Option<String>,
+    identity: Option<HostInfo>,
 ) {
     let (r, w) = stream.into_split();
     let config = Config {
         server: format!("muxa {}", env!("CARGO_PKG_VERSION")),
         backend: backend_name,
         park: PARK,
+        host: identity,
     };
     match muxa_server::serve(services, r, w, &config).await {
         Ok(()) => tracing::info!("a v2 client left"),
@@ -280,7 +303,7 @@ pub async fn serve<B: SessionBackend, H: Host>(
 
 /// `muxa-bridge connect`: relays stdin and stdout to the server's socket.
 /// Without a daemon, the client gets an `error` frame with code `daemon`
-/// before the connection closes, so the app can say why (ADR 0109).
+/// before the connection closes, so the app can say why (ADR 0111).
 pub async fn connect(dir: &Path) -> Result<(), String> {
     let mut stdout = tokio::io::stdout();
     match relay(tokio::io::stdin(), &mut stdout, &path(dir)?).await {
@@ -389,7 +412,7 @@ mod tests {
                 sessions: &sessions,
                 inbox: &inbox,
             };
-            serve(stream, &services, Some("fake".into())).await;
+            serve(stream, &services, Some("fake".into()), None).await;
         });
 
         // The client's side of SSH: what it writes, and what it reads back.

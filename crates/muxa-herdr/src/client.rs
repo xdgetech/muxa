@@ -17,7 +17,7 @@ use crate::{Error, Terminal};
 /// The herdr-core protocol generation this client speaks.
 pub const PROTOCOL_GENERATION: u64 = 1;
 
-/// The herdr-core release muxa is tested with (ADR 0067, 0109). Another
+/// The herdr-core release muxa is tested with (ADR 0067, 0111). Another
 /// version is a warning in the host check, not a refusal.
 pub const TESTED_VERSION: &str = "0.1.21";
 

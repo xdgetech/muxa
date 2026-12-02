@@ -20,7 +20,7 @@ import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.transport.FirstLogin
 
-/** "Install muxa on <host>": the install line, Install for Me, Copy and Check Again (ADR 0109). */
+/** "Install muxa on <host>": the install line, Install for Me, Copy and Check Again (ADR 0111). */
 @Composable
 fun InstallDialog(model: NextModel, sheet: InstallNeeded) {
     val context = LocalContext.current

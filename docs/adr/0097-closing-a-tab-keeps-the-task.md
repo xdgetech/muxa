@@ -1,6 +1,6 @@
 # 0097: Closing a tab keeps its Task
 
-Status: accepted (2026-11-24). It changes ADR 0079 decision 3 for the Mac's tab strip.
+Status: accepted (2026-11-24). It changes ADR 0079 decision 3 for the Mac's tab strip. Superseded by the addendum: the tab strip is gone.
 
 ## Context
 
@@ -25,3 +25,13 @@ Status: accepted (2026-11-24). It changes ADR 0079 decision 3 for the Mac's tab 
 
 - **Keep the close on the tab and add Hide to its menu**: the button that looks harmless would still be the one that stops the agent.
 - **Remove the × from the tabs**: the user asked to keep closing tabs, as a view change.
+
+## Addendum (2026-12-02): the tab strip is gone
+
+The developer: "MacのうえのTABが全く意味をなしてないから消していいと思う" (the tabs at the top of the Mac app mean nothing; remove them). The sidebar already lists every Task.
+
+1. Focus's header has no tabs. It keeps the start, the Home/Focus switch, Go to Task and the Inbox button.
+2. Hidden tabs are gone with the strip.
+3. New Task stays in the sidebar's "+" and `⌘⇧N`. The sidebar's "+" now starts in the open Task's Workspace on its host (ADR 0109), as the strip's "+" did; with no open Task, in the first Workspace.
+4. Next and Previous Task (`⌃Tab`, `⌃⇧Tab`) already follow the sidebar's order. They stay.
+5. Decision 4 stands: a Task closes only by Close Task, after the user confirms.

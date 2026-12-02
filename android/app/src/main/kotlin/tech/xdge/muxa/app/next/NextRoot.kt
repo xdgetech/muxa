@@ -94,7 +94,7 @@ fun NextRoot(model: NextModel) {
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().then(modeKeys)) {
                 when (model.link) {
-                    NextModel.Link.Connected, is NextModel.Link.Reconnecting -> {
+                    HostConnection.Link.Connected, is HostConnection.Link.Reconnecting -> {
                         // A tablet has no Settings tab: the host in its sidebar's footer opens Settings as a sheet.
                         val shown = if (layout != WindowLayout.Phone && section == Section.SETTINGS) Section.INBOX else section
                         val nav = Nav(shown, { section = it }, { newTask = it }, ::open, bots) {
@@ -156,9 +156,9 @@ private fun Hosts(model: NextModel) {
 }
 
 private fun status(model: NextModel): String = when (val link = model.link) {
-    NextModel.Link.Offline -> "Not connected"
-    NextModel.Link.Connecting -> if (model.addingKey) "Adding this device's key…" else "Connecting…"
-    NextModel.Link.Connected -> if (model.demo) "Connected to the demo" else "Connected"
-    is NextModel.Link.Reconnecting -> "Reconnecting: ${link.why}"
-    is NextModel.Link.Failed -> link.why
+    HostConnection.Link.Offline -> "Not connected"
+    HostConnection.Link.Connecting -> if (model.addingKey) "Adding this device's key…" else "Connecting…"
+    HostConnection.Link.Connected -> if (model.demo) "Connected to the demo" else "Connected"
+    is HostConnection.Link.Reconnecting -> "Reconnecting: ${link.why}"
+    is HostConnection.Link.Failed -> link.why
 }
