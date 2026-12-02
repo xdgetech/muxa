@@ -9,7 +9,6 @@ What is built but not verified, and what is left after the F phases and their fo
   - make the listing text say that a host is needed and link to the README's Setup.
 - **Set Up This Mac** (ADR 0111, K5): never run. On a Mac without muxa, install the notarized DMG, choose Set Up This Mac, and check that Login Items lists Muxa, the Connect screen connects, and the daemon starts again after a restart. Then on a Mac with `muxa-bridge daemon install`'s LaunchAgent, stopped: Set Up replaces it. Also unknown: whether `SMAppService` registers from an ad-hoc signed build (`make build-mac-app` without `MAC_SIGNED=1`).
 - **Mac UI tests** (`make test-mac-app`): macOS times out with "Timed out while enabling automation mode". Allow UI automation once (`automationmodetool`), then run them.
-- **`make test-herdr`**: the live herdr-core suite, humans only.
 - **App name**: `store/*/name.txt` and `title.txt` still say "AI agents in tmux". The rest of the store text is current.
 - **Store screenshots** of Home and Focus: none exist; take them by hand (`store/RELEASE.md`, Screenshots). The captions in `apple/Muxa/Art/frame-screenshots.swift` still describe the v1 screens.
 - **Install**: `make install`, then `muxa-bridge daemon install` to rewrite the service file without the old tmux flags.
