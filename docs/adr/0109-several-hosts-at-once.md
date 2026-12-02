@@ -90,7 +90,7 @@ The Mac Focus sidebar shows the mark on the Needs you and Recent rows and on eac
 ## Not decided
 
 1. Whether a host cap or a "connect only on Wi-Fi" switch is needed on the iPhone.
-2. ~~Whether a Bot's page lists the Bots of every host or one host at a time.~~ One host at a time; see the addendum.
+2. ~~Whether a Bot's page lists the Bots of every host or one host at a time.~~ One host at a time; see the addendum. Addendum 2 proposes every host.
 
 ## Addendum (2026-12-02): as built
 
@@ -104,3 +104,39 @@ S1a to S1e are built on the host, in MuxaKit, the iOS and Mac apps, and Android.
 6. **Layouts.** The phone groups Tasks by (Workspace, host), in name order, then the user's host order. The tablet keeps its state groups, with a mark on each row. The Mac's Focus sidebar shows one group per (Workspace, host).
 7. **Try the Demo on Android** replaces the saved hosts for the session; their switches stay on. `-demo2` (iOS and Mac) and `--ez demo2 true` (Android) start two demo hosts, "Demo" and "Studio", whose ids collide on purpose.
 8. **The host editor** has a Mark field (8 characters at most) and keeps the host's switch when it saves.
+
+## Addendum 2 (2026-12-02): Bots across hosts
+
+Status: proposed. It waits on the user's approval of the mock below.
+
+The user: "BotのページもFocusのページみたいに全Host混ぜる表示の方がいい" (the Bot page should mix every host, as Focus does). This replaces addendum 1, item 2, for Bots and Routines. Settings, Usage and Host resources keep the host in scope and its picker.
+
+1. **One list.** Bots lists the Bots of every shown host. It groups by (Workspace, host) in name order, then the user's host order, as Focus does. Group headers carry the mark, and two hosts' `pr-watch` in `app` are two rows.
+2. **A Bot lives on one host.** Its page carries that host, not the scope. Its header shows the mark. Its chats, runs, Routines, Talk and settings come from that host and go to it.
+3. **Routines without a Bot** are one section across hosts, each row with its mark. "Routines are off" lines show per host.
+4. **New Bot** has a Host row, defaulting to the group's host or the host last used. Ask a Bot from an item and Talk use the item's or the Bot's host.
+5. **A host that is not connected** keeps its Bots dimmed and read-only with "as of", as its Tasks do. Its Bots do not count in the dots.
+6. **Opening a Bot's terminal** from Focus, Needs you or an item picks the Bot by (host, Workspace, name).
+7. **The picker leaves Bots.** To list every host's Bots, the app reads `settings` and `routines` from each connected host when Bots opens, not only from the scope host.
+
+The mock: the iPhone Bots tab, with `studio` reconnecting:
+
+```
+Bots                                (+)
+┌ app [mini] ────────────────── 2 Bots┐
+│ ● pr-watch     1 needs you      ›   │
+│ ○ release      next 09:00       ›   │
+└─────────────────────────────────────┘
+┌ app [studio] ──────────────── 1 Bot ┐  dimmed, read-only
+│ ○ pr-watch     as of 10:42      ›   │
+└─────────────────────────────────────┘
+┌ site [studio] ─────────────── 1 Bot ┐  dimmed, read-only
+│ ○ copy-review  as of 10:42      ›   │
+└─────────────────────────────────────┘
+┌ Routines without a Bot ─────────── 2┐
+│ ● nightly-backup [mini]    failed   │
+│ ○ dependency-digest [studio] 08:00  │
+└─────────────────────────────────────┘
+```
+
+The Mac's Bots sidebar has the same groups with the mark on each header and no Host picker. A Bot page header reads `pr-watch · app [mini]`. The iPad and the Android tablet show the phone's list in their sidebar.
