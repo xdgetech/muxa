@@ -1,6 +1,6 @@
 # 0114: Bots and Routines on Codex
 
-Status: proposed (2026-12-04). It amends ADR 0082 ("Codex Bots are refused, as Codex Routines are") and ADR 0113 §5. It needs ADR 0112's slice L0 and its Codex delivery (L3).
+Status: accepted and built (2026-12-05); proposed 2026-12-04. It amends ADR 0082 ("Codex Bots are refused, as Codex Routines are") and ADR 0113 §5. It needs ADR 0112's slice L0 and its Codex delivery (L3).
 
 ## Context
 
@@ -27,11 +27,11 @@ L0 checked three sources (`docs/findings/shared-library.md`). **The first one wo
    - This works only for unattended one-turn runs. A Bot talk must stay interactive, so it needs signal 1 or 2.
    - With `exec`, the user cannot answer anything in the pane. `approval_policy = "never"` (§2) makes that safe: a step that needs approval fails instead of waiting.
 
-So R1 needs no new signal. `runs_codex` stops refusing Codex. The refusal stays for an agent that is neither Claude Code nor Codex.
+So R1 needs no new signal. L0 (T2) showed that Codex sends OSC 7501 by itself, so `runs_codex` and its refusal go. An agent that is neither Claude Code nor Codex was never refused and still is not; its run ends only if it sends OSC 7501.
 
 ### 2. A Bot's rules become a Codex policy
 
-A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c` options. The Codex side may only be stricter than the Claude side, with the one exception in the consequences.
+A pure function in `records/bot_codex.rs` maps the Workspace's Bot rules to Codex `-c` options. The Codex side may only be stricter than the Claude side, with the one exception in the consequences.
 
 | Claude rule | Codex option |
 |---|---|
@@ -46,7 +46,11 @@ A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c
 | `mcp__claude_ai_*` (claude.ai connectors) | Nothing. Codex has no claude.ai connectors |
 | `Bash(…)` allowed | Nothing. Codex runs shell commands inside the sandbox |
 
-**When a Bot can run on Codex.** It can when its Workspace does not set `claude_connectors`, and none of its allow rules name a claude.ai connector. Otherwise it would lose tools it relies on, so it stays on Claude and waits. Settings › Bots › the Bot shows "On Codex" with the mapped policy and the rules that do not apply.
+**When a Bot can run on Codex.** It can when its Workspace does not set `claude_connectors`. Otherwise it would lose tools it relies on, so it stays on Claude and waits. Without `claude_connectors`, a rule that names a claude.ai connector allows nothing on Claude either (`--strict-mcp-config`), so it does not keep a Bot on Claude. The default Bot rules (ADR 0090) name connectors, so this matters. The answer depends on the Workspace only, so Settings shows it on the Workspace as "Bots on Codex", with the rules that do not apply.
+
+**A talk asks.** A talk's user is there to answer, so a talk on Codex gets `approval_policy = "on-request"`. Runs and team members get `never`.
+
+**A Routine run without a Bot** gets `--sandbox workspace-write --ask-for-approval on-request`, unless its command sets its own sandbox or approvals. muxa relies on these flags to skip Codex's trust question in a new folder. That is not verified yet (`docs/findings/shared-library.md`, T4).
 
 ### 3. Connections and MCP servers for Codex, without writing into the login
 
@@ -54,6 +58,8 @@ A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c
 - **Secrets stay in the env.** A stdio server gets `env_vars = ["<VAR>", …]`, which forwards those names from the agent's env, where connections already put the values (ADR 0069). An HTTP server gets `bearer_token_env_var`. The command line carries names, never values (invariant 5).
 - **The Workspace's servers only, like `--strict-mcp-config`.** muxa reads the server names (not their env) from the login's `config.toml` and turns each one off with `-c mcp_servers.<name>.enabled=false`. Reading `config.toml` is not reading a credential.
 - **Why not write `config.toml` in `CODEX_HOME`.** That folder is the login's (ADR 0112 §1). One login serves several Workspaces, and a file written for one Workspace would reach the others. L0 showed that `-c` carries server tables, `env_vars` and per-tool approval (X4, X7), so muxa writes no file in a login folder.
+- An SSE server cannot reach Codex. The start is refused, and so is `fallback` beside one.
+- A header that is exactly `${VAR}`, or `Bearer ${VAR}` for `Authorization`, names its variable. Any other `${…}` header is refused, because Codex would send it as written.
 - This also lifts the MCP refusal for Codex Tasks (ADR 0113 §1).
 
 ### 4. What already works
@@ -79,7 +85,7 @@ The rest of ADR 0113 holds:
 
 | Slice | What |
 |---|---|
-| R1 | The done signal L0 picked. `runs_codex` refuses only other agents. Routine runs on Codex |
+| R1 | The done signal L0 picked. `runs_codex` and its refusal go. Routine runs on Codex |
 | R2 | The rules-to-Codex mapping and Bots on Codex. Settings' "On Codex" view |
 | R3 | MCP servers through `-c`. The MCP refusal goes, also for Tasks |
 | R4 | Fallback for Bots and Routines. The wire and both demo servers. The Bot's and the Routine's agent in the apps |

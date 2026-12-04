@@ -1,6 +1,6 @@
 # 0112: One Library for instructions, rules, skills and memory, across logins, agents and hosts
 
-Status: proposed (2026-12-04). It builds on ADR 0103 (subscriptions), ADR 0109 (several hosts) and ADR 0110 (spreading work). It changes ADR 0110 §2 for the Library only. It answers the open item "cross-host memory" of ADR 0053 §5.
+Status: accepted and built (2026-12-05); proposed 2026-12-04. It builds on ADR 0103 (subscriptions), ADR 0109 (several hosts) and ADR 0110 (spreading work). It changes ADR 0110 §2 for the Library only. It answers the open item "cross-host memory" of ADR 0053 §5.
 
 ## Context
 
