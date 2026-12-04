@@ -84,6 +84,8 @@ impl Host for FakeHost {
             bot: spec.bot.clone(),
             subscription: None,
             chrome: spec.chrome.unwrap_or(false),
+            agent: None,
+            fallback: None,
         })
     }
 
@@ -537,6 +539,8 @@ fn start_settings() -> Settings {
             hidden_repos: vec!["docs".into()],
             park_after: None,
             agent: SettingsAgent {
+                fallback: None,
+                fallback_command: None,
                 command: Some("claude".into()),
                 env: vec![EnvKey {
                     key: "CLAUDE_CONFIG_DIR".into(),

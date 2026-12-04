@@ -279,6 +279,7 @@ fn workspace(name: &str) -> (PathBuf, Workspace) {
         switch_subscriptions: true,
         build: Default::default(),
         library: Default::default(),
+        fallback: None,
     };
     (dir, ws)
 }

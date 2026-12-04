@@ -71,6 +71,7 @@ fn ws(root: &Path) -> Workspace {
         switch_subscriptions: true,
         build: Default::default(),
         library: Default::default(),
+        fallback: None,
     }
 }
 

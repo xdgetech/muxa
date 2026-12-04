@@ -398,7 +398,20 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 task_loop,
                 bot,
                 chrome,
+                agent,
             } => {
+                let stay_on_claude = match agent.as_deref() {
+                    None => false,
+                    Some("claude-code") => true,
+                    Some(other) => {
+                        self.error(
+                            Some(id),
+                            ErrorCode::BadRequest,
+                            format!("agent {other:?}: only \"claude-code\" may be asked for"),
+                        );
+                        return;
+                    }
+                };
                 let spec = TaskSpec {
                     workspace,
                     title,
@@ -409,6 +422,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     plan,
                     bot,
                     chrome,
+                    stay_on_claude,
                 };
                 self.start_task(id, &spec, task_loop).await;
             }

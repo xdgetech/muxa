@@ -70,8 +70,20 @@ pub fn apply(
             switch_subscriptions,
             library,
             shared_memory,
+            fallback,
+            fallback_command,
         } => {
             let t = find_ws(workspaces, &workspace)?;
+            if fallback.is_some() || fallback_command.is_some() {
+                let agent = sub_table(t, "agent")?;
+                if let Some(on) = fallback {
+                    set_str(agent, "fallback", on.as_deref());
+                }
+                if let Some(command) = fallback_command {
+                    set_str(agent, "fallback_command", command.as_deref());
+                }
+                drop_empty(t, "agent");
+            }
             if let Some(folder) = library {
                 set_str(t, "library", folder.as_deref());
             }

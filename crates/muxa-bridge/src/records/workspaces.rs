@@ -92,6 +92,9 @@ pub struct Workspace {
     pub build: WorkspaceBuild,
     /// Its part of the Library (ADR 0112).
     pub library: WorkspaceLibrary,
+    /// The Codex command new Tasks start with while every Claude login is
+    /// full; None: off (ADR 0113).
+    pub fallback: Option<String>,
 }
 
 /// The configured workspaces, in file order.
@@ -270,11 +273,23 @@ impl Workspaces {
                 .map_err(|r| invalid(format!("workspace {:?}: root {r}", w.name)))?;
             let (repos, missing_repos) = resolve_repos(&w.name, &w.repos, home)
                 .map_err(|r| invalid(format!("workspace {:?}: repo {r}", w.name)))?;
-            let agent = match w.agent {
-                Some(a) => a
-                    .check(home)
-                    .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?,
-                None => None,
+            let (agent, fallback) = match w.agent {
+                Some(mut a) => {
+                    let at = |r: String| invalid(format!("workspace {:?}: {r}", w.name));
+                    let fallback = a.take_fallback().map_err(at)?;
+                    if fallback.is_some()
+                        && let Some(c) = a.command()
+                        && !crate::launch::is_claude_code(&super::workers::LaunchCommand::Shell(
+                            c.to_owned(),
+                        ))
+                    {
+                        return Err(at(
+                            "agent fallback is for a Claude Code Workspace; its agent command must start claude".into(),
+                        ));
+                    }
+                    (a.check(home).map_err(at)?, fallback)
+                }
+                None => (None, None),
             };
             let loop_checks = w
                 .loop_table
@@ -314,6 +329,10 @@ impl Workspaces {
                     w.name
                 )));
             }
+            if fallback.is_some() {
+                check_fallback(&w.subscriptions, &subscriptions, !mcp.is_empty())
+                    .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
+            }
             let bot_rules = w
                 .bots
                 .unwrap_or_default()
@@ -342,6 +361,7 @@ impl Workspaces {
                 switch_subscriptions: w.switch_subscriptions.unwrap_or(true),
                 build,
                 library: ws_library,
+                fallback,
             });
         }
         let codex_threads = raw.codex.is_some_and(|c| c.owned_threads);
@@ -610,6 +630,21 @@ pub fn slug(title: &str) -> String {
     } else {
         trimmed.to_owned()
     }
+}
+
+/// Fallback needs a Codex login in the Workspace's list (ADR 0113 §1).
+fn check_fallback(names: &[String], all: &[Subscription], has_mcp: bool) -> Result<(), String> {
+    let codex = names.iter().any(|n| {
+        all.iter()
+            .any(|s| &s.name == n && s.agent == super::workers::WorkerAgent::Codex)
+    });
+    if !codex {
+        return Err("agent fallback needs a Codex subscription in its subscriptions".into());
+    }
+    if has_mcp {
+        return Err("agent fallback: Codex gets no MCP servers yet; remove the Workspace's MCP servers or the fallback".into());
+    }
+    Ok(())
 }
 
 fn check_name(name: &str) -> Result<(), &'static str> {

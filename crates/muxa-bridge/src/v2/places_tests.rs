@@ -63,6 +63,7 @@ fn workspace(name: &str) -> Workspace {
         switch_subscriptions: true,
         build: Default::default(),
         library: Default::default(),
+        fallback: None,
     }
 }
 

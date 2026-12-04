@@ -55,9 +55,44 @@ pub(super) struct RawAgent {
     command: Option<String>,
     #[serde(default)]
     env: BTreeMap<String, String>,
+    /// `"codex"`: new Tasks start on Codex while Claude is full (ADR 0113).
+    fallback: Option<String>,
+    fallback_command: Option<String>,
 }
 
+/// The Codex command a fallback start uses unless `fallback_command` says.
+pub const FALLBACK_COMMAND: &str = "codex";
+
 impl RawAgent {
+    /// The fallback's Codex command line, taken out of the table; None when
+    /// fallback is off.
+    pub(super) fn take_fallback(&mut self) -> Result<Option<String>, String> {
+        let command = self.fallback_command.take();
+        match self.fallback.take().as_deref() {
+            None if command.is_some() => {
+                Err("agent fallback_command needs fallback = \"codex\"".into())
+            }
+            None => Ok(None),
+            Some("codex") => {
+                let line = command.unwrap_or_else(|| FALLBACK_COMMAND.to_owned());
+                if line.trim().is_empty() || line.chars().any(char::is_control) {
+                    return Err("agent fallback_command must be one line".into());
+                }
+                let launch = super::workers::LaunchCommand::Shell(line.clone());
+                if !crate::launch::is_codex(&launch) {
+                    return Err("agent fallback_command must start codex".into());
+                }
+                Ok(Some(line))
+            }
+            Some(_) => Err("agent fallback must be \"codex\"".into()),
+        }
+    }
+
+    /// The agent command as written, before [`RawAgent::check`].
+    pub(super) fn command(&self) -> Option<&str> {
+        self.command.as_deref()
+    }
+
     /// Checks the table; `home` expands a leading `~/` in values. The error
     /// names the key, never the value.
     pub(super) fn check(self, home: Option<&Path>) -> Result<Option<AgentSettings>, String> {

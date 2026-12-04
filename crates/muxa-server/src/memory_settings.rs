@@ -130,7 +130,14 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             switch_subscriptions,
             library,
             shared_memory,
+            fallback,
+            fallback_command,
         } => {
+            if let Some(Some(f)) = &fallback
+                && f != "codex"
+            {
+                return Err("fallback must be \"codex\"".into());
+            }
             if let Some(names) = &subscriptions {
                 known_subscriptions(s, names)?;
             }
@@ -140,6 +147,12 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             }
             if let Some(on) = shared_memory {
                 w.shared_memory = on;
+            }
+            if let Some(f) = fallback {
+                w.agent.fallback = f;
+            }
+            if let Some(c) = fallback_command {
+                w.agent.fallback_command = c;
             }
             if let Some(names) = subscriptions {
                 w.subscriptions = names;

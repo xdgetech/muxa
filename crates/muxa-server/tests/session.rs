@@ -104,6 +104,8 @@ impl Host for FakeTasks {
             bot: None,
             subscription: None,
             chrome: spec.chrome.unwrap_or(false),
+            agent: None,
+            fallback: None,
         })
     }
 

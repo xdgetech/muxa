@@ -334,6 +334,10 @@ pub enum ClientMsg {
         /// an adopted place, the choice of its paused record.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chrome: Option<bool>,
+        /// `claude-code`: start on Claude even when the Workspace would fall
+        /// back to Codex (ADR 0113). Absent: the host picks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        agent: Option<String>,
     },
     /// Asks for `changed`, `removed`, `resync` and `inbox` notifications.
     Watch {

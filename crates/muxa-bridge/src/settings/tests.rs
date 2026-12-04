@@ -1063,3 +1063,48 @@ fn library_ops_create_it_set_instructions_and_name_a_workspace_part() {
         "{problems:?}"
     );
 }
+
+#[test]
+fn fallback_is_set_and_cleared_in_the_agent_table() {
+    let file = "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"/tmp/w\"\n\
+         [[subscription]]\nname = \"gpt\"\nagent = \"codex\"\nhome = \"/tmp/g\"\n\
+         [[workspace]]\nname = \"Home\"\nroot = \"ROOT/home\"\nsubscriptions = [\"work\", \"gpt\"]\n";
+    let h = host_with("fallback", file, false, None);
+    let s = h.store.view().unwrap();
+    let s = h
+        .store
+        .update(
+            &s.revision,
+            vec![op(
+                json!({"op": "workspace-update", "workspace": "Home", "fallback": "codex"}),
+            )],
+        )
+        .unwrap();
+    assert_eq!(s.workspaces[0].agent.fallback.as_deref(), Some("codex"));
+    assert!(
+        text(&h).contains("[workspace.agent]\nfallback = \"codex\"\n"),
+        "{}",
+        text(&h)
+    );
+    let s = h
+        .store
+        .update(
+            &s.revision,
+            vec![op(
+                json!({"op": "workspace-update", "workspace": "Home", "fallback": null}),
+            )],
+        )
+        .unwrap();
+    assert_eq!(s.workspaces[0].agent.fallback, None);
+    assert!(!text(&h).contains("[workspace.agent]"), "{}", text(&h));
+    // The loader's rule: no Codex login, no fallback.
+    let s2 = h.store.view().unwrap();
+    let refused = h.store.update(
+        &s2.revision,
+        vec![
+            op(json!({"op": "workspace-update", "workspace": "Home", "subscriptions": ["work"]})),
+            op(json!({"op": "workspace-update", "workspace": "Home", "fallback": "codex"})),
+        ],
+    );
+    assert!(matches!(refused, Err(SettingsError::Invalid(m)) if m.contains("Codex subscription")));
+}

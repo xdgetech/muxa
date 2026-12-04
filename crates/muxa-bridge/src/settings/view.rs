@@ -130,6 +130,8 @@ struct FileBotRules {
 #[derive(Deserialize)]
 struct FileAgent {
     command: Option<String>,
+    fallback: Option<String>,
+    fallback_command: Option<String>,
     /// Values are read only to be dropped.
     #[serde(default)]
     env: BTreeMap<String, toml::Value>,
@@ -384,6 +386,8 @@ pub fn workspace(
         .agent
         .map_or_else(SettingsAgent::default, |a| SettingsAgent {
             command: a.command,
+            fallback: a.fallback,
+            fallback_command: a.fallback_command,
             env: a
                 .env
                 .into_keys()

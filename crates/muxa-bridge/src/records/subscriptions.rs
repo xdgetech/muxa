@@ -282,6 +282,16 @@ pub fn wait_until(
     earliest
 }
 
+/// Pure. When a new start falls back from Claude to Codex (ADR 0113 §2): every
+/// Claude login in `names` is full, with current data, and a Codex login
+/// there has room. The time Claude is full until; None: stay on Claude.
+pub fn fallback_until(all: &[Subscription], names: &[String], limits: &Snapshot) -> Option<u64> {
+    let until = wait_until(all, names, WorkerAgent::ClaudeCode, limits)?;
+    of_kind(all, names, WorkerAgent::Codex)
+        .any(|s| limits.full_until(&s.name).is_none())
+        .then_some(until)
+}
+
 #[cfg(test)]
 #[path = "subscriptions_tests.rs"]
 mod tests;

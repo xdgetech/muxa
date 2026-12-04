@@ -289,3 +289,100 @@ fn with_switching_off_the_first_login_of_its_kind_stays_until_the_user_moves_one
     let on = load(&home, "subscriptions = ['work']\n", "", "").unwrap();
     assert!(on.get("Company").unwrap().switch_subscriptions);
 }
+
+/// ADR 0113 §2: a new start falls back to Codex only while every Claude login
+/// it may use is full and a Codex login has room.
+#[test]
+fn a_new_start_falls_back_to_codex_only_while_claude_is_full() {
+    let home = temp("fallback");
+    let all = load(&home, "", "", "").unwrap();
+    let subs = all.subscriptions();
+    let names: Vec<String> = ["work", "spare", "chatgpt"].map(String::from).to_vec();
+    let now = 1_800_000_000;
+    let used = |pct: f64, resets_at: u64| {
+        crate::limits::merge(
+            &Default::default(),
+            &[crate::limits::Window {
+                minutes: 300,
+                used_percent: pct,
+                resets_at,
+            }],
+            now,
+        )
+    };
+    let snapshot = |records: Vec<(&str, f64)>| {
+        crate::thresholds::Snapshot::new(
+            records
+                .into_iter()
+                .map(|(n, p)| (n.to_owned(), used(p, now + 600)))
+                .collect(),
+            now,
+        )
+    };
+    let both = snapshot(vec![("work", 97.0), ("spare", 99.0)]);
+    assert_eq!(fallback_until(subs, &names, &both), Some(now + 600));
+    let one_free = snapshot(vec![("work", 97.0), ("spare", 40.0)]);
+    assert_eq!(fallback_until(subs, &names, &one_free), None);
+    let no_data = snapshot(vec![("work", 97.0)]);
+    assert_eq!(
+        fallback_until(subs, &names, &no_data),
+        None,
+        "no data is not full"
+    );
+    let codex_full = snapshot(vec![("work", 97.0), ("spare", 99.0), ("chatgpt", 96.0)]);
+    assert_eq!(fallback_until(subs, &names, &codex_full), None);
+    let no_codex: Vec<String> = ["work", "spare"].map(String::from).to_vec();
+    assert_eq!(fallback_until(subs, &no_codex, &both), None);
+}
+
+#[test]
+fn fallback_needs_a_codex_login_a_claude_agent_and_no_mcp_yet() {
+    let home = temp("fallback-load");
+    let ok = load(
+        &home,
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\n",
+        "",
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        ok.get("Company").unwrap().fallback.as_deref(),
+        Some("codex")
+    );
+    let own = load(
+        &home,
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\nfallback_command = 'codex -m gpt-5'\n",
+        "",
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        own.get("Company").unwrap().fallback.as_deref(),
+        Some("codex -m gpt-5")
+    );
+    let refused = |extra: &str, why: &str| {
+        let err = load(&home, extra, "", "").unwrap_err();
+        assert!(err.contains(why), "{extra}: {err}");
+    };
+    refused(
+        "subscriptions = ['work']\n[workspace.agent]\nfallback = 'codex'\n",
+        "needs a Codex subscription",
+    );
+    refused(
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\ncommand = 'codex'\nfallback = 'codex'\n",
+        "must start claude",
+    );
+    refused(
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'gemini'\n",
+        "must be \"codex\"",
+    );
+    refused(
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\nfallback_command = 'claude'\n",
+        "must start codex",
+    );
+    refused(
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\n\
+         [[workspace.mcp]]\nname = 'docs'\ncommand = 'docs-mcp'\n",
+        "no MCP servers yet",
+    );
+}

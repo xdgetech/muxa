@@ -42,6 +42,11 @@ pub const BOT: &str = "muxa.bot";
 /// The subscription, a named login, the agent runs on (ADR 0103). A restart
 /// keeps it: the conversation lives in that login's folder.
 pub const SUBSCRIPTION: &str = "muxa.subscription";
+/// The agent: `claude-code` or `codex` (ADR 0113).
+pub const AGENT: &str = "muxa.agent";
+/// Unix seconds: the Task fell back to Codex while every Claude login was
+/// full until then (ADR 0113).
+pub const FALLBACK: &str = "muxa.fallback";
 /// Claude Code runs with `--chrome` (ADR 0107): [`CHROME_ON`], or no label.
 pub const CHROME: &str = "muxa.chrome";
 pub const CHROME_ON: &str = "on";
@@ -63,6 +68,8 @@ pub struct TaskSpec {
     /// Claude in Chrome (ADR 0107). `None`: off, or an adopted place's paused
     /// choice.
     pub chrome: Option<bool>,
+    /// Start on Claude even when the Workspace falls back to Codex (ADR 0113).
+    pub stay_on_claude: bool,
 }
 
 impl TaskSpec {
@@ -117,6 +124,10 @@ pub struct Prepared {
     pub subscription: Option<String>,
     /// The agent runs with `--chrome` (ADR 0107).
     pub chrome: bool,
+    /// `claude-code` or `codex`; None for any other agent (ADR 0113).
+    pub agent: Option<String>,
+    /// Unix seconds Claude is full until, when the Task fell back to Codex.
+    pub fallback: Option<u64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -528,6 +539,12 @@ fn labels(p: &Prepared) -> Labels {
     }
     if p.chrome {
         labels.insert(CHROME.to_owned(), CHROME_ON.to_owned());
+    }
+    if let Some(agent) = &p.agent {
+        labels.insert(AGENT.to_owned(), agent.clone());
+    }
+    if let Some(until) = p.fallback {
+        labels.insert(FALLBACK.to_owned(), until.to_string());
     }
     if let Ok(places) = serde_json::to_string(&p.places) {
         labels.insert(PLACES.to_owned(), places);

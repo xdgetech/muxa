@@ -96,6 +96,8 @@ impl Host for WorkTasks {
             bot: None,
             subscription: None,
             chrome: spec.chrome.unwrap_or(false),
+            agent: None,
+            fallback: None,
         })
     }
 
