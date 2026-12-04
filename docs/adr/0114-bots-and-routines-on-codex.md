@@ -16,7 +16,7 @@ Status: proposed (2026-12-04). It amends ADR 0082 ("Codex Bots are refused, as C
 
 ### 1. The done signal for Codex
 
-Three sources are possible. L0 checks each one. muxa takes the first one that works, in this order:
+L0 checked three sources (`docs/findings/shared-library.md`). **The first one works, so muxa uses it.** Codex sends `state=done:app=codex` at a turn's end (T2), and `notify` fires in the TUI and in `exec` (T1, X9). The other two stay as fallbacks if a later Codex stops sending OSC 7501:
 
 1. **OSC 7501 from Codex itself.** If herdr-core shows `status.state = done` for a Codex terminal after a turn, the runner works as it does for Claude, with no new code.
 2. **Codex `notify`.** The run gets `-c 'notify=["<muxa-bridge>","agent-done","--run","<run id>"]'`. Codex runs that program when a turn completes.
@@ -27,7 +27,7 @@ Three sources are possible. L0 checks each one. muxa takes the first one that wo
    - This works only for unattended one-turn runs. A Bot talk must stay interactive, so it needs signal 1 or 2.
    - With `exec`, the user cannot answer anything in the pane. `approval_policy = "never"` (§2) makes that safe: a step that needs approval fails instead of waiting.
 
-`runs_codex` stops refusing once one of these is in place. The refusal stays for an agent that is neither Claude Code nor Codex.
+So R1 needs no new signal. `runs_codex` stops refusing Codex. The refusal stays for an agent that is neither Claude Code nor Codex.
 
 ### 2. A Bot's rules become a Codex policy
 

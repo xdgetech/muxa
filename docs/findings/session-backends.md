@@ -30,7 +30,7 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 | An agent run through a `/bin/sh -c '…'` wrapper does not end on the signal when killed: the wrapper exits with code 129 (128 + SIGHUP), so the exit has a code, not a signal. muxa marks the agents it ends itself (pause, close) and makes no Failed item for them. | Seen on the developer's host: every pause made a Failed item "exited with code 129" (2026-11-29) |
 | herdr-core has no panes or splits. The Herdr app groups terminals by the labels `herdr.space` and `herdr.tab`. | Docs (Herdr app) |
 
-Not checked: programs surviving `hc server restart` (the docs say "programs keep running"), what survives a reboot, two viewers changing the size in turn, and whether Codex sends OSC 7501 by itself.
+Not checked: programs surviving `hc server restart` (the docs say "programs keep running"), what survives a reboot, and two viewers changing the size in turn. Codex sends OSC 7501 by itself, `done` included (`docs/findings/shared-library.md`, T2, 2026-12-04).
 
 The script uses the user's own herdr-core. It adds two labelled terminals and removes them. Run it by hand with `MUXA_REPRO_HERDR=1`; CI skips it.
 
