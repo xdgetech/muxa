@@ -36,11 +36,11 @@ A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c
 | Claude rule | Codex option |
 |---|---|
 | `dontAsk`: a tool without an allow rule is refused | `approval_policy = "never"`: an action that needs approval fails |
-| A run may write its run folder and its places | `sandbox_mode = "workspace-write"`, cwd the run folder, `sandbox_workspace_write.writable_roots` = the places that are not read-only |
+| A run may write its run folder and its places | `sandbox_mode = "workspace-write"`, cwd the run folder, `sandbox_workspace_write.writable_roots` = the places that are not read-only, with `exclude_tmpdir_env_var` and `exclude_slash_tmp` (L0: `$TMPDIR` is writable otherwise) |
 | `read_only = true` (ADR 0082 §5): `Edit` denied everywhere | The same sandbox with no writable roots but the run folder, since `output.json` goes there. The shell cannot write elsewhere either, which is stricter than Claude |
 | `WebSearch` allowed | `web_search = "live"`; otherwise web search is off |
 | `WebFetch` allowed | Nothing. Codex has no fetch tool. `sandbox_workspace_write.network_access` stays `false`, because a shell with network can send as well as read |
-| `mcp__<server>__<tool>` allowed | `mcp_servers.<server>.enabled_tools` lists the tool |
+| `mcp__<server>__<tool>` allowed | `mcp_servers.<server>.enabled_tools` lists the tool, and `mcp_servers.<server>.tools.<tool>.approval_mode = "approve"` lets it run under `approval_policy = "never"` (L0: without it the call fails) |
 | `mcp__<server>__<prefix>*` | Kept only if L0 shows that `enabled_tools` takes a pattern. Otherwise it does not apply on Codex, and Settings says so |
 | A deny rule on a tool | `disabled_tools` on its server. A deny on a path leaves that path out of `writable_roots` |
 | `mcp__claude_ai_*` (claude.ai connectors) | Nothing. Codex has no claude.ai connectors |

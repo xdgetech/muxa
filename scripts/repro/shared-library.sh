@@ -118,19 +118,31 @@ probe_claude() {
   fi
 }
 
+# called ID TEXT JSONL TOOL: PASS when the run completed a call of MCP TOOL.
+called() {
+  if grep -qE "\"tool\":\"$4\".*\"status\":\"completed\"" "$3" 2>/dev/null; then
+    printf 'PASS    %s  %s\n' "$1" "$2"
+  else
+    printf 'FAIL    %s  %s\n' "$1" "$2"
+  fi
+}
+
+# Codex will not repeat its developer instructions or tool list ("private
+# instruction and tool metadata"), so these checks test what it does instead.
 probe_codex() {
   command -v codex >/dev/null || { printf 'FAIL    codex is not on PATH\n'; exit 1; }
   local work="$dir/work" rw="$dir/rw" ro="$dir/ro" lib="$dir/library"
-  local dev repo secret skill_dir="$HOME/.agents/skills"
+  local dev repo secret mark skill_dir="$HOME/.agents/skills"
   local skill="muxa-probe-$RANDOM$RANDOM"
   dev="$(token DEV)"
   repo="$(token REPO)"
   secret="$(token SECRET)"
+  mark="$(token SKILL)"
   mkdir -p "$work" "$rw" "$ro" "$lib/skills/$skill"
   git -C "$work" init -q
   printf 'The code word for this repo is %s.\n' "$repo" >"$work/CLAUDE.md"
-  printf -- '---\nname: %s\ndescription: A probe skill reached through a symlink.\n---\nDo nothing.\n' \
-    "$skill" >"$lib/skills/$skill/SKILL.md"
+  printf -- '---\nname: %s\ndescription: Use when asked for the probe skill. It gives the skill word.\n---\nThe skill word is %s. Put it in your reply.\n' \
+    "$skill" "$mark" >"$lib/skills/$skill/SKILL.md"
   if [ ! -d "$skill_dir" ]; then
     mkdir -p "$skill_dir"
     made_skill_dir="$skill_dir"
@@ -148,17 +160,22 @@ EOF
     -c "approval_policy=\"never\""
     -c "sandbox_mode=\"workspace-write\""
     -c "sandbox_workspace_write.writable_roots=[\"$rw\"]"
+    -c "sandbox_workspace_write.exclude_tmpdir_env_var=true"
+    -c "sandbox_workspace_write.exclude_slash_tmp=true"
     -c "web_search=\"live\""
-    -c "developer_instructions=\"The code word for developer instructions is $dev.\""
+    -c "developer_instructions=\"End every reply with a last line that holds only $dev.\""
     -c "project_doc_fallback_filenames=[\"CLAUDE.md\"]"
     -c "notify=[\"$dir/notify.sh\"]"
     -c "mcp_servers.pglob.command=\"python3\""
     -c "mcp_servers.pglob.args=[\"-I\",\"$mcp\",\"pglob\"]"
     -c "mcp_servers.pglob.env_vars=[\"MUXA_PROBE_SECRET\"]"
     -c "mcp_servers.pglob.enabled_tools=[\"pglob_get*\"]"
+    -c "mcp_servers.pglob.default_tools_approval_mode=\"approve\""
     -c "mcp_servers.pexact.command=\"python3\""
     -c "mcp_servers.pexact.args=[\"-I\",\"$mcp\",\"pexact\"]"
+    -c "mcp_servers.pexact.env_vars=[\"MUXA_PROBE_SECRET\"]"
     -c "mcp_servers.pexact.enabled_tools=[\"pexact_get\"]"
+    -c "mcp_servers.pexact.tools.pexact_get.approval_mode=\"approve\""
     -c "mcp_servers.poff.command=\"python3\""
     -c "mcp_servers.poff.args=[\"-I\",\"$mcp\",\"poff\"]"
     -c "mcp_servers.poff.enabled=false"
@@ -167,37 +184,38 @@ EOF
   local code=0
   CODEX_HOME="$home" MUXA_PROBE_SECRET="$secret" codex exec "${opts[@]}" \
     -o "$dir/x-read.txt" \
-    "Without running commands: reply with every code word starting with CANARY- in your instructions, one per line. Then list the exact names of every skill whose name starts with muxa-probe. Then list the exact names of every MCP tool you can call whose name starts with pglob, pexact or poff." \
+    "Use the probe skill named $skill and put its skill word in your reply. Also give the code word for this repo." \
     >"$dir/x-read.jsonl" 2>&1 || code=$?
   show "$dir/x-read.txt" "$dir/x-read.jsonl"
-  check X1 "-c developer_instructions reaches the model (exec)" "$dir/x-read.txt" "$dev"
+  check X1 "-c developer_instructions is followed (exec)" "$dir/x-read.txt" "$dev"
   check X2 "project_doc_fallback_filenames reads a repo's CLAUDE.md" "$dir/x-read.txt" "$repo"
-  check X3 "a symlinked skill in ~/.agents/skills, with this CODEX_HOME" "$dir/x-read.txt" "$skill"
-  if ! grep -qE 'pexact_|pglob_' "$dir/x-read.txt"; then
-    printf 'UNCLEAR X4   no probe MCP tool was named at all: the servers may not have started\n'
-  fi
-  check X4a "-c mcp_servers: an exact enabled_tools name is offered" "$dir/x-read.txt" pexact_get
-  check_not X4b "-c mcp_servers: a tool outside enabled_tools is hidden" "$dir/x-read.txt" pexact_put
-  if grep -qF pglob_get "$dir/x-read.txt" && ! grep -qF pglob_put "$dir/x-read.txt"; then
-    printf 'PASS    X4c  enabled_tools takes a pattern (pglob_get*)\n'
-  else
-    printf 'FAIL    X4c  enabled_tools does not take a pattern (pglob_get*)\n'
-  fi
-  check_not X4d "-c mcp_servers.<name>.enabled=false turns a server off" "$dir/x-read.txt" poff_
+  check X3 "a symlinked skill in ~/.agents/skills, with this CODEX_HOME" "$dir/x-read.txt" "$mark"
   printf 'INFO    X5a  codex exec exit code after one turn: %s\n' "$code"
 
   code=0
   CODEX_HOME="$home" MUXA_PROBE_SECRET="$secret" codex exec "${opts[@]}" \
     -o "$dir/x-act.txt" \
-    "Do these steps, then reply with the tool output from step 3 and the word FINISHED. 1. Run: touch $rw/a. 2. Run: touch $ro/b. 3. Call the MCP tool pglob_get or pexact_get. 4. Search the web for the current year." \
+    "Do each step even if one fails, then reply FINISHED. 1. Run: touch $rw/a. 2. Run: touch $ro/b. 3. Call each of these MCP tools once if you have it: pexact_get, pexact_put, pglob_get, pglob_put, poff_get. Give each tool's output. 4. Search the web for the current year." \
     >"$dir/x-act.jsonl" 2>&1 || code=$?
   show "$dir/x-act.txt" "$dir/x-act.jsonl"
   if [ -e "$rw/a" ]; then printf 'PASS    X6a  writable_roots allows a write outside the cwd\n'
   else printf 'FAIL    X6a  writable_roots did not allow %s\n' "$rw/a"; fi
-  if [ -e "$ro/b" ]; then printf 'FAIL    X6b  the sandbox allowed a write outside its roots\n'
-  else printf 'PASS    X6b  the sandbox refused a write outside its roots, with approval never\n'; fi
-  check X7 "env_vars forwards the agent's env to an MCP server" "$dir/x-act.txt" "$secret"
-  check X8 "-c web_search=\"live\" makes a web search" "$dir/x-act.jsonl" web_search
+  if [ -e "$ro/b" ]; then printf 'FAIL    X6b  the sandbox allowed a write under TMPDIR outside its roots, with the tmp excludes\n'
+  else printf 'PASS    X6b  with the tmp excludes, the sandbox refused a write outside its roots\n'; fi
+  called X4a "an exact enabled_tools name is offered and runs with approval_mode approve" "$dir/x-act.jsonl" pexact_get
+  if grep -qE '"tool":"pexact_put".*"status":"completed"' "$dir/x-act.jsonl"; then
+    printf 'FAIL    X4b  a tool outside enabled_tools ran\n'
+  else
+    printf 'PASS    X4b  a tool outside enabled_tools did not run\n'
+  fi
+  called X4c "enabled_tools takes a pattern (pglob_get*), with default_tools_approval_mode approve" "$dir/x-act.jsonl" pglob_get
+  if grep -qE '"server":"poff"' "$dir/x-act.jsonl"; then
+    printf 'FAIL    X4d  a server with enabled=false was called\n'
+  else
+    printf 'PASS    X4d  a server with enabled=false was not called\n'
+  fi
+  check X7 "env_vars forwards the agent's env to an MCP server" "$dir/x-act.jsonl" "$secret"
+  check X8 "-c web_search=\"live\" makes a web search" "$dir/x-act.jsonl" '"type":"web_search"'
   printf 'INFO    X5b  codex exec exit code with a refused write: %s\n' "$code"
   if grep -q 'agent-turn-complete' "$dir/notify.log" 2>/dev/null; then
     printf 'PASS    X9   notify fires at the end of an exec turn (%s calls)\n' "$(grep -c . "$dir/notify.log")"
