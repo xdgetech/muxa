@@ -15,6 +15,7 @@ use super::bots::Bot;
 use super::build::{self, BuildDisk, HostBuild, RawHostBuild, RawWorkspaceBuild, WorkspaceBuild};
 use super::connections::{self, Connection, RawConnection};
 use super::is_valid_id;
+use super::library::{self, LibrarySettings, RawLibrary, WorkspaceLibrary};
 use super::loops::{Checks, command_shape};
 use super::mcp::{self, McpServer, RawMcp};
 use super::routines::{self, Routine, RoutineGate, RoutineProblem};
@@ -89,6 +90,8 @@ pub struct Workspace {
     pub switch_subscriptions: bool,
     /// `[workspace.build]` (ADR 0102).
     pub build: WorkspaceBuild,
+    /// Its part of the Library (ADR 0112).
+    pub library: WorkspaceLibrary,
 }
 
 /// The configured workspaces, in file order.
@@ -107,6 +110,8 @@ pub struct Workspaces {
     subscriptions: Vec<Subscription>,
     /// `[build]` (ADR 0102).
     build: HostBuild,
+    /// `[library]` (ADR 0112).
+    library: LibrarySettings,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +131,7 @@ struct RawConfig {
     assistant: Option<toml::Value>,
     codex: Option<RawCodex>,
     build: Option<RawHostBuild>,
+    library: Option<RawLibrary>,
 }
 
 /// `[codex]`: the host's switch for Codex threads that muxa owns (ADR 0028).
@@ -161,9 +167,13 @@ struct RawWorkspace {
     subscriptions: Vec<String>,
     switch_subscriptions: Option<bool>,
     build: Option<RawWorkspaceBuild>,
-    /// `[workspace.assistant]` and `memory` of the removed assistant layer
-    /// (ADR 0066): read so an older file still loads, not used.
+    /// The folder of its part of the Library (ADR 0112).
+    library: Option<String>,
+    /// `[workspace.assistant]` of the removed assistant layer (ADR 0066):
+    /// read so an older file still loads, not used.
     assistant: Option<toml::Value>,
+    /// Shared memory on or off (ADR 0112 §5); a table is the removed
+    /// assistant's and is ignored.
     memory: Option<toml::Value>,
 }
 
@@ -285,9 +295,11 @@ impl Workspaces {
                 .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             let mcp = mcp::check_all(w.mcp, &connections)
                 .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
-            if w.assistant.is_some() || w.memory.is_some() {
-                tracing::warn!(workspace = %w.name, "[workspace.assistant] and memory are no longer used; remove them");
+            if w.assistant.is_some() {
+                tracing::warn!(workspace = %w.name, "[workspace.assistant] is no longer used; remove it");
             }
+            let ws_library = library::workspace(&w.name, w.library, w.memory)
+                .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             subscriptions::check_list(&w.subscriptions, &subscriptions)
                 .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             if !w.subscriptions.is_empty()
@@ -329,10 +341,16 @@ impl Workspaces {
                 subscriptions: w.subscriptions,
                 switch_subscriptions: w.switch_subscriptions.unwrap_or(true),
                 build,
+                library: ws_library,
             });
         }
         let codex_threads = raw.codex.is_some_and(|c| c.owned_threads);
         let host_build = raw.build.unwrap_or_default().check(home).map_err(invalid)?;
+        let library = raw
+            .library
+            .unwrap_or_default()
+            .check(home)
+            .map_err(invalid)?;
         let mut worker_names = HashSet::new();
         let mut workers = Vec::with_capacity(raw.worker.len());
         for raw_worker in raw.worker {
@@ -370,7 +388,12 @@ impl Workspaces {
             assistant,
             subscriptions,
             build: host_build,
+            library,
         })
+    }
+
+    pub fn library(&self) -> &LibrarySettings {
+        &self.library
     }
 
     pub fn subscriptions(&self) -> &[Subscription] {

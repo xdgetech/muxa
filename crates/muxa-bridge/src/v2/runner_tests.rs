@@ -101,7 +101,7 @@ async fn a_run_starts_its_agent_in_its_folder_with_the_prompt() {
     assert_eq!(launch.argv[..2], ["/bin/sh", "-c"]);
     let dir = launch.cwd.clone().unwrap();
     // A workspace without [[workspace.mcp]]: the agent keeps its own login's servers.
-    assert_eq!(launch.argv[2], "claude 'Read .muxa/TASK.md and start.'");
+    assert_eq!(launch.argv[2], "claude -- 'Read .muxa/TASK.md and start.'");
     assert!(!dir.join(".muxa/mcp.json").exists());
     assert!(
         dir.starts_with(h.base.join("root/routines")),
@@ -270,7 +270,11 @@ fn a_worker_gets_the_prompt_as_its_last_argument() {
         program: "claude",
         args: vec!["--agent".into(), "reviewer".into()],
     };
-    assert_eq!(argv(&native, "go"), ["claude", "--agent", "reviewer", "go"]);
+    // `--` ends Claude Code's options, so a list flag cannot take the prompt.
+    assert_eq!(
+        argv(&native, "go"),
+        ["claude", "--agent", "reviewer", "--", "go"]
+    );
     assert_eq!(
         argv(&LaunchCommand::Shell("c".into()), "it's"),
         ["/bin/sh", "-c", "c 'it'\\''s'"]
@@ -290,7 +294,7 @@ async fn a_run_gets_every_mcp_server_of_its_workspace_whatever_it_names() {
     let launch = &backend.launches()[0];
     let dir = launch.cwd.clone().unwrap();
     assert!(
-        launch.argv[2].contains("--strict-mcp-config 'Read .muxa/TASK.md and start.'"),
+        launch.argv[2].contains("--strict-mcp-config -- 'Read .muxa/TASK.md and start.'"),
         "{}",
         launch.argv[2]
     );

@@ -278,6 +278,7 @@ fn workspace(name: &str) -> (PathBuf, Workspace) {
         subscriptions: Vec::new(),
         switch_subscriptions: true,
         build: Default::default(),
+        library: Default::default(),
     };
     (dir, ws)
 }

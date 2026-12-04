@@ -11,6 +11,7 @@ mod daemon;
 mod docs;
 mod doctor;
 mod launch;
+mod library;
 mod limits;
 mod loops;
 mod records;

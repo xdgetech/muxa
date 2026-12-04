@@ -50,11 +50,24 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-/// Blocking. `command` with muxa's status line in its Claude Code settings:
-/// merged into the `.muxa/claude-settings.json` it already passes, else in a
-/// new one. A command that passes settings of its own is left as it is,
-/// since a second `--settings` could hide them.
+/// Blocking. `command` with muxa's status line in its Claude Code settings
+/// (see [`merge`]).
 pub fn add(command: LaunchCommand, dir: &Path, hook: &Hook) -> Result<LaunchCommand, String> {
+    let line = hook.command_line();
+    merge(command, dir, move |settings| {
+        settings["statusLine"] = json!({"type": "command", "command": line});
+    })
+}
+
+/// Blocking. `command` with `set` applied to its Claude Code settings: merged
+/// into the `.muxa/claude-settings.json` it already passes, else in a new
+/// one. A command that passes settings of its own is left as it is, since a
+/// second `--settings` could hide them. Any other agent is left as it is.
+pub fn merge(
+    command: LaunchCommand,
+    dir: &Path,
+    set: impl FnOnce(&mut Value),
+) -> Result<LaunchCommand, String> {
     if !crate::launch::is_claude_code(&command) {
         return Ok(command);
     }
@@ -71,7 +84,7 @@ pub fn add(command: LaunchCommand, dir: &Path, hook: &Hook) -> Result<LaunchComm
         Some(_) => return Ok(command),
         None => json!({}),
     };
-    settings["statusLine"] = json!({"type": "command", "command": hook.command_line()});
+    set(&mut settings);
     let mut text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
     text.push('\n');
     let path = crate::v2::git::write_file(dir, SETTINGS_FILE, &text)?;

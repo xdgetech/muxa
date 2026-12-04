@@ -62,6 +62,7 @@ fn workspace(root: &Path, repos: Vec<PathBuf>) -> Workspace {
         subscriptions: Vec::new(),
         switch_subscriptions: true,
         build: Default::default(),
+        library: Default::default(),
     }
 }
 

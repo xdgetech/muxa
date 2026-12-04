@@ -251,6 +251,9 @@ fn launch(
         Some(h) => crate::status_line::add(command, &dir, h)?,
         None => command,
     };
+    // The user's part of the Library only: the assistant has no Workspace.
+    let library = crate::library::deliver::prepare(config, None);
+    let command = crate::library::deliver::command(command, &dir, library.as_ref(), None)?;
     let mut labels = Labels::from([
         ("muxa.kind".to_owned(), KIND.to_owned()),
         ("muxa.role".to_owned(), "agent".to_owned()),
@@ -259,6 +262,7 @@ fn launch(
         (STARTED.to_owned(), now().to_string()),
     ]);
     let mut env = BTreeMap::new();
+    env.extend(library.map(|d| d.env(&command)).unwrap_or_default());
     if let Some(l) = login {
         env.extend(l.env);
         labels.insert(muxa_server::tasks::SUBSCRIPTION.to_owned(), l.name);

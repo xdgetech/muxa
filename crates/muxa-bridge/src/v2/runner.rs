@@ -17,6 +17,7 @@ use muxa_protocol::RoutineFailure;
 
 use super::git as brief;
 use super::{bot_run, mcp};
+use crate::library::deliver::Delivery;
 use crate::loops::CheckEnd;
 use crate::records::routines::Routine;
 use crate::records::subscriptions;
@@ -464,6 +465,7 @@ fn made(
     brief::write_file(&dir, "TASK.md", &text)?;
     brief::write_file(&dir, STEP_FILE, &extra.step.max(1).to_string())?;
     crate::routines::prepare_at(config, &routine.workspace, &routine.name, &dir)?;
+    let library = crate::library::deliver::prepare(config, Some(ws));
     let mut rules = bot_run::deny_rules(ws, &routine, &dir);
     rules.extend(extra.read_dirs.iter().map(|d| bot_run::deny(d)));
     // A Bot's run is Claude Code with its Workspace's Bot rules (ADR 0087).
@@ -486,7 +488,10 @@ fn made(
                 &rules,
                 &allow,
                 &extra.read_dirs,
-                hook.as_ref(),
+                Extras {
+                    hook: hook.as_ref(),
+                    library: library.as_ref(),
+                },
             )?,
             login,
         )
@@ -501,7 +506,10 @@ fn made(
                 &rules,
                 &[],
                 &extra.read_dirs,
-                hook.as_ref(),
+                Extras {
+                    hook: hook.as_ref(),
+                    library: library.as_ref(),
+                },
             )?,
             login,
         )
@@ -641,9 +649,13 @@ pub(crate) fn agent_in(
     rules: &[String],
     allow: &[String],
     read_dirs: &[PathBuf],
-    hook: Option<&crate::status_line::Hook>,
+    extras: Extras<'_>,
 ) -> Result<Agent, String> {
-    let start = Start { bot: false, hook };
+    let start = Start {
+        bot: false,
+        hook: extras.hook,
+        library: extras.library,
+    };
     agent_with(ws, command, dir, rules, allow, read_dirs, start)
 }
 
@@ -657,17 +669,31 @@ pub(crate) fn bot_agent_in(
     rules: &[String],
     allow: &[String],
     read_dirs: &[PathBuf],
-    hook: Option<&crate::status_line::Hook>,
+    extras: Extras<'_>,
 ) -> Result<Agent, String> {
-    let start = Start { bot: true, hook };
+    let start = Start {
+        bot: true,
+        hook: extras.hook,
+        library: extras.library,
+    };
     agent_with(ws, command, dir, rules, allow, read_dirs, start)
 }
 
+/// What a background agent gets beside its access: the status line that
+/// records its login's usage (ADR 0103), and the Library (ADR 0112).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Extras<'a> {
+    pub hook: Option<&'a crate::status_line::Hook>,
+    pub library: Option<&'a Delivery>,
+}
+
 /// How a background agent starts beyond its command and access: as a Bot,
-/// and with the status line that records its login's usage (ADR 0103).
+/// with the status line that records its login's usage (ADR 0103), and with
+/// the Library (ADR 0112).
 struct Start<'a> {
     bot: bool,
     hook: Option<&'a crate::status_line::Hook>,
+    library: Option<&'a Delivery>,
 }
 
 fn agent_with(
@@ -679,7 +705,7 @@ fn agent_with(
     read_dirs: &[PathBuf],
     start: Start<'_>,
 ) -> Result<Agent, String> {
-    let Start { bot, hook } = start;
+    let Start { bot, hook, library } = start;
     let servers = mcp::chosen(ws);
     let command = if !mcp::managed(ws) && !(bot && !ws.claude_connectors) {
         command
@@ -691,31 +717,46 @@ fn agent_with(
         command
     };
     let command = if crate::launch::is_claude_code(&command) {
-        bot_run::with_permissions(command, dir, rules, allow, read_dirs)?
+        let mut allow = allow.to_vec();
+        if bot && let Some(d) = library {
+            allow.extend(d.bot_allow());
+        }
+        bot_run::with_permissions(command, dir, rules, &allow, read_dirs)?
     } else {
         command
     };
-    // Last, so it joins the settings file the steps above wrote.
+    // Last, so they join the settings file the steps above wrote.
     let command = match hook {
         Some(h) => crate::status_line::add(command, dir, h)?,
         None => command,
     };
+    let command = crate::library::deliver::command(command, dir, library, None)?;
+    let mut env = crate::connections::env(ws)?;
+    env.extend(library.map(|d| d.env(&command)).unwrap_or_default());
     Ok(Agent {
         argv: argv(&command, START_PROMPT),
-        env: crate::connections::env(ws)?,
+        env,
     })
 }
 
-/// Pure. The agent with its first prompt as the last argument.
+/// Pure. The agent with its first prompt as the last argument. Claude Code
+/// gets `--` before it: a list flag such as `--add-dir` would take the
+/// prompt as one more item (docs/findings/claude-code-input.md).
 pub(crate) fn argv(command: &LaunchCommand, prompt: &str) -> Vec<String> {
+    let end = crate::launch::is_claude_code(command).then_some("--");
     match command {
         LaunchCommand::Shell(line) => vec![
             "/bin/sh".into(),
             "-c".into(),
-            format!("{line} '{}'", prompt.replace('\'', "'\\''")),
+            format!(
+                "{line}{} '{}'",
+                end.map_or(String::new(), |e| format!(" {e}")),
+                prompt.replace('\'', "'\\''")
+            ),
         ],
         LaunchCommand::Native { program, args } => std::iter::once((*program).to_owned())
             .chain(args.iter().cloned())
+            .chain(end.map(str::to_owned))
             .chain(std::iter::once(prompt.to_owned()))
             .collect(),
     }

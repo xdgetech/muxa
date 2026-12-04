@@ -19,6 +19,7 @@ use super::paused::PausedStore;
 use super::places;
 use super::runner::Runner;
 use super::task_loop::TaskLoops;
+use crate::library::deliver::{self, Delivery};
 use crate::records::Workspace;
 use crate::records::mcp::McpServer;
 use crate::records::subscriptions::{self, Login};
@@ -161,6 +162,27 @@ impl BridgeHost {
         let Some(hook) = hook else { return Ok(line) };
         let dir = dir.to_owned();
         blocking(move || crate::status_line::add_to_line(line, &dir, &hook)).await
+    }
+
+    /// The Library for an agent of `ws` (ADR 0112); None without one.
+    async fn library(&self, ws: &Workspace) -> Option<Delivery> {
+        let (records, ws) = (Arc::clone(&self.records), ws.clone());
+        tokio::task::spawn_blocking(move || deliver::prepare(&records, Some(&ws)))
+            .await
+            .ok()
+            .flatten()
+    }
+
+    /// `line` with the Library; last before plan mode and the prompt, so
+    /// it joins the settings file the steps before wrote.
+    async fn with_library(
+        &self,
+        line: String,
+        dir: &Path,
+        delivery: Option<&Delivery>,
+    ) -> Result<String, TaskError> {
+        let (dir, delivery) = (dir.to_owned(), delivery.cloned());
+        blocking(move || deliver::line(line, &dir, delivery.as_ref(), None)).await
     }
 
     /// The login an agent started with `line` runs on (ADR 0103): a talk's
@@ -481,6 +503,13 @@ fn prepared(
     }
 }
 
+/// The env the Library needs beside the agent's flags.
+fn library_env(prepared: &mut Prepared, delivery: Option<&Delivery>) {
+    let Some(d) = delivery else { return };
+    let line = prepared.argv.last().cloned().unwrap_or_default();
+    prepared.env.extend(d.env(&LaunchCommand::Shell(line)));
+}
+
 async fn paused_blocking(
     f: impl FnOnce() -> Result<(), TaskError> + Send + 'static,
 ) -> Result<(), TaskError> {
@@ -651,8 +680,12 @@ impl Host for BridgeHost {
         if adopts && self.resumes(&ws, &line, made.working(), login.as_ref()) {
             line.push_str(" --continue");
         }
-        let mut line = self
+        let line = self
             .with_status_line(line, made.working(), login.as_ref())
+            .await?;
+        let library = self.library(&ws).await;
+        let mut line = self
+            .with_library(line, made.working(), library.as_ref())
             .await?;
         if spec.plan {
             line = crate::launch::plan_line(&line);
@@ -662,6 +695,7 @@ impl Host for BridgeHost {
         }
         tracing::info!(workspace = %ws.name, places = made.places.len(), "task places ready");
         let mut prepared = prepared(ws, title, made, line, given, login);
+        library_env(&mut prepared, library.as_ref());
         prepared.checkout = spec.checkout().map(str::to_owned);
         prepared.bot = spec.bot.clone();
         prepared.chrome = chrome;
@@ -705,8 +739,12 @@ impl Host for BridgeHost {
         if self.resumes(&ws, &line, made.working(), login.as_ref()) {
             line.push_str(" --continue");
         }
-        let mut line = self
+        let line = self
             .with_status_line(line, made.working(), login.as_ref())
+            .await?;
+        let library = self.library(&ws).await;
+        let mut line = self
+            .with_library(line, made.working(), library.as_ref())
             .await?;
         if !is_talk {
             line = crate::launch::prompt_line(&line, CONTINUE_PROMPT);
@@ -719,6 +757,7 @@ impl Host for BridgeHost {
             .or_else(|| made.branch.clone())
             .unwrap_or_else(|| "Task".into());
         let mut prepared = prepared(ws, &title, made, line, given, login);
+        library_env(&mut prepared, library.as_ref());
         prepared.checkout = ended.labels.get(CHECKOUT).cloned();
         prepared.bot = ended.labels.get(BOT).cloned();
         prepared.chrome = chrome;

@@ -70,6 +70,7 @@ fn ws(root: &Path) -> Workspace {
         subscriptions: Vec::new(),
         switch_subscriptions: true,
         build: Default::default(),
+        library: Default::default(),
     }
 }
 

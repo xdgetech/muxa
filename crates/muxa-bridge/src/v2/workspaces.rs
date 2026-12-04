@@ -147,6 +147,7 @@ mod tests {
             subscriptions: Vec::new(),
             switch_subscriptions: true,
             build: Default::default(),
+            library: Default::default(),
         }
     }
 

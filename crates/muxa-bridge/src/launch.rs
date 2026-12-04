@@ -18,6 +18,11 @@ pub fn is_claude_code(command: &LaunchCommand) -> bool {
     program(command) == Some(CLAUDE)
 }
 
+/// Whether `command` starts Codex, read as [`is_claude_code`] does.
+pub fn is_codex(command: &LaunchCommand) -> bool {
+    program(command) == Some(CODEX)
+}
+
 /// The file name of the program `command` starts, read as [`is_claude_code`] does.
 pub fn program(command: &LaunchCommand) -> Option<&str> {
     match command {

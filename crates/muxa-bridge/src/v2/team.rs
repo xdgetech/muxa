@@ -261,7 +261,19 @@ fn member_launch(
     let command = bot_run::dont_ask(bot_run::as_bot(resolved.command));
     let login = runner::login_for(config, workspaces, ws, Some(member), &command);
     let hook = runner::hook_for(config, login.as_ref());
-    let agent = runner::bot_agent_in(ws, command, &dir, &rules, &allow, &[], hook.as_ref())?;
+    let library = crate::library::deliver::prepare(config, Some(ws));
+    let agent = runner::bot_agent_in(
+        ws,
+        command,
+        &dir,
+        &rules,
+        &allow,
+        &[],
+        runner::Extras {
+            hook: hook.as_ref(),
+            library: library.as_ref(),
+        },
+    )?;
     crate::connections::merge(&mut resolved.environment.env, agent.env);
     resolved
         .environment

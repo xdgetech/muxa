@@ -8,6 +8,7 @@ pub mod build;
 pub mod build_access;
 pub mod connections;
 pub mod cron;
+pub mod library;
 pub mod lock;
 pub mod loops;
 pub mod mcp;
