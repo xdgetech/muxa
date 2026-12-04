@@ -15,7 +15,19 @@ data class SubscriptionUsage(
     val windows: List<UsageWindow> = emptyList(),
     /** Unix seconds of the last report; null before the first. */
     @SerialName("as_of") val asOf: Long? = null,
-)
+) {
+    /**
+     * Until when it takes no new agents: the latest reset among its windows at [FULL_PERCENT] or more that
+     * have not reset. Null below it or without current data, as the host reads it (ADR 0103 §9).
+     */
+    fun fullUntil(nowSeconds: Long): Long? =
+        windows.filter { !it.hasReset(nowSeconds) && it.usedPercent >= FULL_PERCENT }.maxOfOrNull { it.resetsAt }
+
+    companion object {
+        /** From this percent of a window, new agents take the next login of their kind. */
+        const val FULL_PERCENT = 95
+    }
+}
 
 /** One plan window, such as 5 hours (300 minutes) or a week (10080). */
 @Serializable

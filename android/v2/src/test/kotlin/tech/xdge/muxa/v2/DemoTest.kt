@@ -943,7 +943,8 @@ class DemoTest {
             val c = open()
             val before = c.settings()
             assertEquals(listOf("claude-personal", "claude-spare", "chatgpt"), before.subscriptions.map { it.name })
-            assertEquals(listOf("claude-personal", "claude-spare"), before.workspaces[1].subscriptions)
+            // Personal lists chatgpt for its Codex fallback (ADR 0113).
+            assertEquals(listOf("claude-personal", "claude-spare", "chatgpt"), before.workspaces[1].subscriptions)
             val s = c.settingsUpdate(
                 "1",
                 listOf(

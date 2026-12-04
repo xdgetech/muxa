@@ -317,6 +317,15 @@ data class Terminal(
     /** Claude Code runs with Claude in Chrome (ADR 0107). */
     val chrome: Boolean get() = labels["muxa.chrome"] == "on"
 
+    /** [CLAUDE_CODE] or [CODEX] (ADR 0113); null for any other agent and from an older host. */
+    val agent: String? get() = labels["muxa.agent"]
+
+    /** The agent runs Codex: its Workspace's, or a fallback while Claude was full. */
+    val onCodex: Boolean get() = agent == CODEX
+
+    /** Unix seconds: it started on Codex because every Claude login was full until then (ADR 0113). */
+    val fallbackUntil: Long? get() = labels["muxa.fallback"]?.toLongOrNull()
+
     /** The team lead a member's run works for (ADR 0086). */
     val lead: String? get() = labels["muxa.lead"]
 
@@ -332,6 +341,12 @@ data class Terminal(
     /** A Task's places, the working place first; empty for other terminals. */
     val places: List<Place>
         get() = labels["muxa.places"]?.let { runCatching { json.decodeFromString<List<Place>>(it) }.getOrNull() } ?: emptyList()
+
+    companion object {
+        /** The `muxa.agent` and `start-task` `agent` values. */
+        const val CLAUDE_CODE = "claude-code"
+        const val CODEX = "codex"
+    }
 }
 
 /**

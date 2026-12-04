@@ -30,6 +30,8 @@ data class TaskDraft(
     val bot: String? = null,
     /** Claude Code with Claude in Chrome (ADR 0107); only for a Claude Code Workspace or a Bot. */
     val chrome: Boolean = false,
+    /** [Terminal.CLAUDE_CODE]: start on Claude even while the Workspace would fall back to Codex (ADR 0113). */
+    val agent: String? = null,
 ) {
     companion object {
         /** Talk to [bot], or set up a Bot of that name by talking. */
@@ -93,6 +95,8 @@ data class TaskChoices(
     /** The Workspace runs Claude Code, so Claude in Chrome is offered. */
     val offersChrome: Boolean = false,
     val chrome: Boolean = false,
+    /** Start on Claude anyway, while the Workspace would fall back to Codex (ADR 0113). */
+    val stayOnClaude: Boolean = false,
     val loop: Boolean = false,
     val check: String = "",
     val maxAttempts: Int = DEFAULT_ATTEMPTS,
@@ -103,7 +107,7 @@ data class TaskChoices(
     /** A new Workspace keeps the title and the goal; its repo, Claude in Chrome and loop start over. */
     fun inWorkspace(ws: Workspace): TaskChoices = copy(
         workspace = ws.name, repo = null, readOnly = false, branch = "",
-        offersChrome = ws.agent == CLAUDE_PROGRAM, chrome = false,
+        offersChrome = ws.agent == CLAUDE_PROGRAM, chrome = false, stayOnClaude = false,
         loop = false,
         check = (ws.loop?.checks as? LoopChecks.List)?.commands?.firstOrNull().orEmpty(),
     )
@@ -121,6 +125,7 @@ data class TaskChoices(
             places = places,
             plan = plan,
             chrome = chrome && offersChrome,
+            agent = Terminal.CLAUDE_CODE.takeIf { stayOnClaude && offersChrome },
             loop = if (loop) LoopSpec(check = check.trim().ifEmpty { null }, maxAttempts = maxAttempts) else null,
         )
     }

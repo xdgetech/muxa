@@ -32,6 +32,8 @@ data class Settings(
     @SerialName("found_logins") val foundLogins: List<FoundLogin> = emptyList(),
     /** The build disk (ADR 0102); null from an older server. */
     val build: SettingsBuild? = null,
+    /** The Library (ADR 0112); null from an older server. */
+    val library: SettingsLibrary? = null,
 )
 
 /**
@@ -120,7 +122,16 @@ data class SettingsWorkspace(
     val bots: List<SettingsBot> = emptyList(),
     /** Why `.muxa/routines.toml` cannot be used as it is now. */
     @SerialName("routines_problem") val routinesProblem: String? = null,
-)
+    /** Its folder in the Library when not its name (ADR 0112). */
+    val library: String? = null,
+    /** Claude's auto memory goes to the Library; false keeps each login's own. */
+    @SerialName("shared_memory") val sharedMemory: Boolean = true,
+    /** Whether its Bots fall back to Codex (ADR 0114); null from an older server. */
+    @SerialName("bots_on_codex") val botsOnCodex: BotsOnCodex? = null,
+) {
+    /** Its folder under the Library's `workspaces/`. */
+    val libraryFolder: String get() = library ?: name
+}
 
 /** Claude Code permission rules, such as `Bash` or `mcp__claude_ai_Gmail`. */
 @Serializable
@@ -128,7 +139,18 @@ data class BotRules(val allow: List<String> = emptyList(), val deny: List<String
 
 /** `[workspace.agent]`. [command] null: the daemon's `--task-command`. */
 @Serializable
-data class SettingsAgent(val command: String? = null, val env: List<EnvKey> = emptyList())
+data class SettingsAgent(
+    val command: String? = null,
+    val env: List<EnvKey> = emptyList(),
+    /** [FALLBACK_CODEX]: new Tasks start on Codex while every Claude login is full (ADR 0113). Null: off. */
+    val fallback: String? = null,
+    /** The Codex command of a fallback start; null: `codex`. */
+    @SerialName("fallback_command") val fallbackCommand: String? = null,
+) {
+    companion object {
+        const val FALLBACK_CODEX = "codex"
+    }
+}
 
 /** An env variable's key; its value never leaves the host. */
 @Serializable

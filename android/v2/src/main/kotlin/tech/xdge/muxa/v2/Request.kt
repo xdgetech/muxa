@@ -28,6 +28,8 @@ sealed interface V2Request {
         val bot: String? = null,
         /** Runs Claude Code with Claude in Chrome (ADR 0107); sent only when true. */
         val chrome: Boolean = false,
+        /** [Terminal.CLAUDE_CODE]: start on Claude even when the Workspace would fall back to Codex (ADR 0113). Null: the host picks. */
+        val agent: String? = null,
     ) : V2Request
     data object Watch : V2Request
     data object GetInbox : V2Request
@@ -151,6 +153,7 @@ sealed interface V2Request {
                 if (r.loop != null) put("loop", json.encodeToJsonElement(r.loop))
                 opt("bot", r.bot)
                 if (r.chrome) put("chrome", true)
+                opt("agent", r.agent)
             }
             Watch -> type("watch")
             GetInbox -> type("inbox")

@@ -129,6 +129,7 @@ private fun SubscriptionDialog(
             Text("Used by", style = MaterialTheme.typography.titleSmall)
             Text(settings.usersOf(name).joinToString(", ").ifEmpty { "Nothing lists it yet." }, Modifier.testTag("sub.usedby"),
                 color = Palette.textSecondary, fontSize = 13.sp)
+            LibraryShare(editor, name)
         }
     }
 }

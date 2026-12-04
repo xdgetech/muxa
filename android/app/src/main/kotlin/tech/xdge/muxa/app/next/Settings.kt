@@ -76,7 +76,7 @@ fun SettingsDialog(model: NextModel, nav: Nav, hostPage: Boolean, showHost: (Boo
 
 /**
  * The host, then its settings (ADR 0074): the Workspaces list or one Workspace, the workers and the
- * Capture assistant, Host resources (ADR 0105) and the build disk (ADR 0102); last, this device's Appearance (ADR 0091). A talk with a Bot opens its Task with [open].
+ * Capture assistant, the Library (ADR 0112), Host resources (ADR 0105) and the build disk (ADR 0102); last, this device's Appearance (ADR 0091). A talk with a Bot opens its Task with [open].
  */
 @Composable
 private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage: Boolean, showHost: (Boolean) -> Unit) {
@@ -88,6 +88,7 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
     var openWorkspace by remember { mutableStateOf<String?>(null) }
     var appearance by remember { mutableStateOf(false) }
     var buildPage by remember { mutableStateOf(false) }
+    var libraryPage by remember { mutableStateOf(false) }
     LaunchedEffect(editor) { editor.load() }
     // A save can add a subscription, and a running agent reports new limits: read them with each revision.
     LaunchedEffect(editor.settings?.revision, live) { model.loadPlanUsage() }
@@ -111,6 +112,14 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
         }
         return
     }
+    val library = editor.settings?.library
+    if (libraryPage && library != null) {
+        Column(Modifier.padding(bottom = 16.dp)) {
+            Notices(editor)
+            LibrarySettings(editor, library) { libraryPage = false }
+        }
+        return
+    }
     Column(Modifier.padding(bottom = 16.dp)) {
         val settings = editor.settings
         val ws = settings?.workspaces?.firstOrNull { it.name == openWorkspace }
@@ -130,6 +139,7 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
                 UsageSection(editor, model.planUsage, model.tokenUsage, model.scopeTerminals, open)
                 WorkersSection(editor, settings.workspaces.map { it.name })
                 AssistantSection(editor, model.planUsage)
+                LibraryRow(editor) { libraryPage = true }
                 HostRow(model) { showHost(true) }
                 BuildRow(editor) { buildPage = true }
             }

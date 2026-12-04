@@ -226,7 +226,7 @@ private fun WorkspaceRow(
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Text(t.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                t.bot?.let { TalkChip(it, Modifier.testTag("$tag.${t.id}.bot")) }
+                TaskChips(t, "$tag.${t.id}")
                 PlaceLine(detail, mark, "$tag.${t.id}.host")
                 loop?.let { LoopBadge(it) }
             }
@@ -346,7 +346,7 @@ private fun StateRow(
                     mark?.let { HostMark(it, Modifier.testTag("terminal.${t.id}.host")) }
                 }
                 Text(t.title, fontSize = 14.sp, lineHeight = 19.sp, color = Palette.text)
-                t.bot?.let { TalkChip(it, Modifier.testTag("terminal.${t.id}.bot")) }
+                TaskChips(t, "terminal.${t.id}")
                 loop?.let { LoopBadge(it) }
             }
             if (showsState && state != TaskState.UNKNOWN) {

@@ -57,6 +57,14 @@ sealed class SettingsOp(val op: String) {
         val subscriptions: List<String>? = null,
         /** Whether a full login gives way to the next of its kind (ADR 0103 §4); null keeps it. */
         val switchSubscriptions: Boolean? = null,
+        /** Its folder in the Library (ADR 0112). Cleared: the Workspace's name. */
+        val library: Patch<String> = Patch.Keep,
+        /** Whether Claude's auto memory goes to the Library; null keeps it. */
+        val sharedMemory: Boolean? = null,
+        /** `codex` starts new Tasks on Codex while every Claude login is full (ADR 0113). Cleared: off. */
+        val fallback: Patch<String> = Patch.Keep,
+        /** The Codex command of a fallback start. Cleared: `codex`. */
+        val fallbackCommand: Patch<String> = Patch.Keep,
     ) : SettingsOp("workspace-update")
 
     /** Also removes the Keychain secrets of its connections; its folder and `.muxa/` stay. */
@@ -152,6 +160,22 @@ sealed class SettingsOp(val op: String) {
     data class WorkerUpdate(val worker: WorkerSpec) : SettingsOp("worker-update")
     data class WorkerRemove(val name: String) : SettingsOp("worker-remove")
 
+    /** `[library]` (ADR 0112). Cleared [path]: the default. [create] makes the folder. */
+    data class LibraryUpdate(
+        val path: Patch<String> = Patch.Keep,
+        val remoteSync: Boolean? = null,
+        val create: Boolean = false,
+    ) : SettingsOp("library-update")
+
+    /** Replaces the user's `INSTRUCTIONS.md`, or [workspace]'s in its Library folder. At most 16 KiB. */
+    data class LibraryInstructionsSet(val workspace: String?, val text: String) : SettingsOp("library-instructions-set")
+
+    /** Copies a login's memory, skills, rules and instructions into the Library, once. The login is not changed. */
+    data class LibraryImport(val subscription: String) : SettingsOp("library-import")
+
+    /** Sync now: commit memory, pull, push. */
+    data object LibrarySync : SettingsOp("library-sync")
+
     /** The Workspace this op changes; null for a worker, assistant or build op. */
     val workspaceName: String?
         get() = when (this) {
@@ -180,6 +204,8 @@ sealed class SettingsOp(val op: String) {
             is SubscriptionAdopt -> workspace
             is AssistantUpdate, is BuildUpdate, is WorkerAdd, is WorkerUpdate, is WorkerRemove,
             is SubscriptionAdd, is SubscriptionUpdate, is SubscriptionRemove -> null
+            // The Library's files, not the Workspace's table.
+            is LibraryUpdate, is LibraryInstructionsSet, is LibraryImport, LibrarySync -> null
         }
 
     fun json(): JsonObject = buildJsonObject {
@@ -197,6 +223,10 @@ sealed class SettingsOp(val op: String) {
                 o.botRules?.let { put("bot_rules", enc(it)) }
                 o.subscriptions?.let { put("subscriptions", enc(it)) }
                 o.switchSubscriptions?.let { put("switch_subscriptions", it) }
+                patch("library", o.library)
+                o.sharedMemory?.let { put("shared_memory", it) }
+                patch("fallback", o.fallback)
+                patch("fallback_command", o.fallbackCommand)
             }
             is WorkspaceRemove -> put("workspace", o.workspace)
             is EnvSet -> { put("workspace", o.workspace); put("key", o.key); put("value", o.value) }
@@ -241,6 +271,14 @@ sealed class SettingsOp(val op: String) {
             is WorkerAdd -> put("worker", enc(o.worker))
             is WorkerUpdate -> put("worker", enc(o.worker))
             is WorkerRemove -> put("name", o.name)
+            is LibraryUpdate -> {
+                patch("path", o.path)
+                o.remoteSync?.let { put("remote_sync", it) }
+                if (o.create) put("create", true)
+            }
+            is LibraryInstructionsSet -> { o.workspace?.let { put("workspace", it) }; put("text", o.text) }
+            is LibraryImport -> put("subscription", o.subscription)
+            LibrarySync -> {}
         }
     }
 
@@ -265,7 +303,8 @@ sealed class SettingsOp(val op: String) {
                 "workspace-update" -> WorkspaceUpdate(
                     ws(), s("root"), strings("repos"), patch("agent_command"), patch("park_after"), strings("hidden_repos"),
                     bool("claude_connectors"), o["bot_rules"]?.let { opsJson.decodeFromJsonElement<BotRules>(it) },
-                    strings("subscriptions"), bool("switch_subscriptions"),
+                    strings("subscriptions"), bool("switch_subscriptions"), patch("library"), bool("shared_memory"),
+                    patch("fallback"), patch("fallback_command"),
                 )
                 "workspace-remove" -> WorkspaceRemove(ws())
                 "env-set" -> EnvSet(ws(), req("key"), req("value"))
@@ -301,6 +340,10 @@ sealed class SettingsOp(val op: String) {
                 "worker-add" -> WorkerAdd(obj("worker") { opsJson.decodeFromJsonElement(it) })
                 "worker-update" -> WorkerUpdate(obj("worker") { opsJson.decodeFromJsonElement(it) })
                 "worker-remove" -> WorkerRemove(req("name"))
+                "library-update" -> LibraryUpdate(patch("path"), bool("remote_sync"), bool("create") ?: false)
+                "library-instructions-set" -> LibraryInstructionsSet(s("workspace"), req("text"))
+                "library-import" -> LibraryImport(req("subscription"))
+                "library-sync" -> LibrarySync
                 else -> null
             }
         }

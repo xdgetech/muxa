@@ -168,8 +168,9 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         loop: LoopSpec? = null,
         bot: String? = null,
         chrome: Boolean = false,
+        agent: String? = null,
     ): Pair<Terminal, Boolean> {
-        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome))
+        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
     }
 

@@ -55,6 +55,8 @@ fun WorkspaceGeneral(editor: SettingsEditor, ws: SettingsWorkspace, plans: List<
     }
     SettingsHeader("Agent")
     SettingsCard { AgentPicker(ws, on) { save.run(listOf(SettingsOp.WorkspaceUpdate(ws.name, agentCommand = it))) } }
+    WorkspaceFallback(editor, ws) { save.run(it) }
+    WorkspaceLibrary(editor, ws) { save.run(it) }
     WorkspaceLogins(editor, ws, plans) { save.run(it) }
     SettingsHeader("Task Loop checks")
     SettingsCard { LoopChecksEditor(ws, on) { save.run(listOf(SettingsOp.SetLoopChecks(ws.name, it))) } }

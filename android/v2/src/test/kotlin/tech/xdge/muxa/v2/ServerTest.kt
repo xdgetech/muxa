@@ -441,6 +441,11 @@ class ServerTest {
                 subscriptions = listOf(SubscriptionSpec("claude-work", "claude-code", "~/.claude-work", plan = "Max 20x")),
                 foundLogins = listOf(FoundLogin("claude-code", workspace = "Personal")),
                 build = SettingsBuild(dir = "/ssd/build", dropAfter = null, dirFound = true),
+                library = SettingsLibrary(
+                    SettingsLibrary.DEFAULT_PATH, exists = true, instructions = "Answer briefly.\n",
+                    skills = listOf(LibrarySkill("spec-qa", "Check acceptance criteria in the running app")),
+                    workspaces = listOf(LibraryWorkspace("Personal", "", memoryFiles = 2, memoryBytes = 812, memoryLines = 4)),
+                ),
             )
             assertEquals(expected, c.settings())
             val ops = listOf(
@@ -460,6 +465,17 @@ class ServerTest {
                 ),
             )
             assertEquals(SettingsBuild(dir = null, dropAfter = "12h", dirFound = false, extraPaths = listOf("out")), build.build)
+            val library = c.settingsUpdate(
+                build.revision,
+                listOf(
+                    SettingsOp.LibraryInstructionsSet("Personal", "Plan in May.\n"),
+                    SettingsOp.WorkspaceUpdate("Personal", fallback = Patch.Set("codex"), sharedMemory = false),
+                    SettingsOp.LibrarySync,
+                ),
+            )
+            assertEquals("Plan in May.\n", library.library?.workspace("Personal")?.instructions)
+            val personal = library.workspaces.single()
+            assertEquals(SettingsAgent.FALLBACK_CODEX to false, personal.agent.fallback to personal.sharedMemory)
             val text = json.encodeToString(Settings.serializer(), after)
             assertTrue(text, "s3cret" !in text && "bar" !in text)
             try {

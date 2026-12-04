@@ -396,6 +396,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val adopted = specs.firstOrNull { it.str("kind") == "existing" }?.str("path")
             ?: checkout?.let { "${workspace?.root ?: "/demo"}/$it" }
         val dir = adopted ?: if (branch != null) "${repo ?: "/demo"}-$branch" else "/demo/tasks/$title"
+        val asked = m.str("agent")
+        if (asked != null && asked != Terminal.CLAUDE_CODE) return send(error(id, "bad-request", "agent is claude-code or absent"))
+        val agent = agentOf(workspace, wsName, bot, stayOnClaude = chrome || adopted != null || asked != null)
         // As the server: another Workspace's Task in the place is refused, not handed over.
         terminals.firstOrNull { it.live && it.isTaskAgent && it.taskDir == dir }?.let {
             val other = it.labels["muxa.workspace"]
@@ -415,9 +418,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             if (servers.isNotEmpty()) put("muxa.mcp", enc(servers).toString())
             if (bot != null) put("muxa.bot", bot)
             if (chrome) put("muxa.chrome", "on")
+            agent.first?.let { put("muxa.agent", it) }
+            agent.second?.let { put("muxa.fallback", it.claudeFullUntil.toString()) }
         }
         val t = Terminal(
-            newTerminalId(), title, live = true, status = TerminalStatus("working", "claude-code"),
+            newTerminalId(), title, live = true, status = TerminalStatus("working", agent.first ?: Terminal.CLAUDE_CODE),
             labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
         )
         terminals += t
@@ -427,6 +432,19 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         // An agent in a paused Task's place ends the pause (ADR 0104).
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
+    }
+
+    /**
+     * The `muxa.agent` of a new Task, and its fallback when it starts on Codex while Claude is full (ADR 0113).
+     * A talk with a Bot falls back too, unless its Workspace loads claude.ai connectors (ADR 0114).
+     */
+    private fun agentOf(workspace: Workspace?, name: String, bot: String?, stayOnClaude: Boolean): Pair<String?, CodexFallback?> {
+        val claude = bot != null || workspace?.agent == CLAUDE
+        if (!claude) return (if (workspace?.agent == Terminal.CODEX) Terminal.CODEX else null) to null
+        val connectors = settings.current.workspaces.firstOrNull { it.name == name }?.claudeConnectors == true
+        if (stayOnClaude || (bot != null && connectors)) return Terminal.CLAUDE_CODE to null
+        val fallback = settings.current.codexFallback(name, subscriptions, now())
+        return (if (fallback != null) Terminal.CODEX else Terminal.CLAUDE_CODE) to fallback
     }
 
     private fun inUse(branch: String?, dir: String, workspace: String): String {
@@ -596,7 +614,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private fun relaunch(id: Long, record: Paused, labels: Map<String, String>) {
         val old = record.terminal
         val t = old.copy(
-            id = newTerminalId(), live = true, status = TerminalStatus("working", "claude-code"), labels = labels, stateSinceMs = nowMs(),
+            id = newTerminalId(), live = true, status = TerminalStatus("working", labels["muxa.agent"] ?: Terminal.CLAUDE_CODE), labels = labels,
+            stateSinceMs = nowMs(),
         )
         terminals += t
         screens[t.id] = "Resuming the agent for ${old.taskTitle ?: old.name.orEmpty()}…\r\n"
@@ -915,9 +934,11 @@ private fun standardContent(): DemoContent {
             Terminal(
                 "t5", "plan-the-trip", live = true, status = TerminalStatus("done", "claude-code"), cols = 80, rows = 24,
                 stateSinceMs = minutesAgo(12),
+                // It started on Codex while Personal's Claude logins were full (ADR 0113).
                 labels = mapOf(
                     "muxa.kind" to "task", "muxa.role" to "agent", "muxa.workspace" to "Personal",
                     "muxa.title" to "Plan the trip", "muxa.dir" to PERSONAL_TASK_DIR,
+                    "muxa.agent" to "codex", "muxa.fallback" to PAUSED_AT.toString(),
                     "muxa.places" to """[{"kind":"folder","path":"$PERSONAL_TASK_DIR"}]""",
                 ),
             ),
@@ -1159,6 +1180,25 @@ private fun demoUsage(now: Long): List<SubscriptionUsage> {
     )
 }
 
+/** The demo's Library (ADR 0112): one skill of the user's and one of app's, Personal's memory, and one commit to push. */
+private val DEMO_LIBRARY = SettingsLibrary(
+    SettingsLibrary.DEFAULT_PATH,
+    exists = true,
+    remoteSync = true,
+    remote = "git@example.com:me/library.git",
+    lastSync = PAUSED_AT,
+    ahead = 1,
+    instructions = "Answer briefly.\n",
+    skills = listOf(
+        LibrarySkill("spec-qa", "Check acceptance criteria in the running app"),
+        LibrarySkill("release-notes", "Write the release notes of a tag", workspace = "app", codex = LibrarySkill.INDEX),
+    ),
+    workspaces = listOf(
+        LibraryWorkspace("Personal", instructions = "", memoryFiles = 2, memoryBytes = 812, memoryLines = 4),
+        LibraryWorkspace("app", instructions = "Run make check before a commit.\n", memoryFiles = 5, memoryBytes = 14_200, memoryLines = 212),
+    ),
+)
+
 /** The demo's `workspaces.toml` and `routines.toml`, as `settings` shows them; the secret is only "set". */
 private val DEMO_SETTINGS = Settings(
     revision = "1",
@@ -1166,6 +1206,7 @@ private val DEMO_SETTINGS = Settings(
         SettingsWorkspace(
             "app", "/demo", listOf("app", "docs"),
             agent = SettingsAgent("claude", listOf(EnvKey("CLAUDE_CONFIG_DIR", true))),
+            botsOnCodex = BotsOnCodex(runs = false, why = "the Workspace has no Codex fallback"),
             loop = WorkspaceLoop(LoopChecks.List(listOf("make test", "make lint"))),
             routinesEnabled = true,
             botRules = BotRules(allow = listOf("WebSearch", "WebFetch"), deny = listOf("Bash")),
@@ -1195,14 +1236,15 @@ private val DEMO_SETTINGS = Settings(
             ),
         ),
         SettingsWorkspace(
-            "Personal", "/demo/personal", agent = SettingsAgent("claude"),
+            "Personal", "/demo/personal", agent = SettingsAgent("claude", fallback = SettingsAgent.FALLBACK_CODEX),
             routines = listOf(
                 SettingsRoutine(
                     "weekly-review", at = "18:00", timezone = "Europe/Berlin", instructions = "routines/weekly-review.md",
                     instructionsText = "Sum up the week's Done items.\n",
                 ),
             ),
-            subscriptions = listOf("claude-personal", "claude-spare"),
+            subscriptions = listOf("claude-personal", "claude-spare", "chatgpt"),
+            botsOnCodex = BotsOnCodex(runs = true),
         ),
     ),
     workers = listOf(WorkerSpec("reviewer", "Reviews diffs", "claude-code")),
@@ -1219,7 +1261,9 @@ private val DEMO_SETTINGS = Settings(
     // app's env names its own Claude login: onboarding offers to adopt it.
     foundLogins = listOf(FoundLogin("claude-code", workspace = "app")),
     build = SettingsBuild(dir = "/Volumes/Build/muxa", dirFound = true, extraPaths = listOf("out")),
+    library = DEMO_LIBRARY,
 )
+
 private const val MAX_SHELLS = 3
 
 // The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome.

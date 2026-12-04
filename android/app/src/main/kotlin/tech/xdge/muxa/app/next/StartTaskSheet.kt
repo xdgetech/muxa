@@ -142,7 +142,12 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                         )
                         if (ws != null) {
                             val logins = settings?.loginsFor(ws.name, ws.agent).orEmpty()
-                            val runsOn = settings?.runsOn(ws.name, ws.agent, model.planUsageOf(host))
+                            val usage = model.planUsageOf(host)
+                            val now = System.currentTimeMillis() / 1000
+                            // While every Claude login is full, the host starts it on Codex (ADR 0113).
+                            val fallback = settings?.taskFallback(ws.name, usage, choices.chrome, now)
+                            val runsOn = if (fallback != null && !choices.stayOnClaude) fallbackLine(fallback, usage, now) { clock(it * 1000) }
+                            else settings?.runsOn(ws.name, ws.agent, usage)
                             // Use for next Tasks (ADR 0103 §4): the Workspace's order changes on the host.
                             val use: (String) -> Unit = { name ->
                                 settings?.let { s ->
@@ -155,7 +160,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                                     }
                                 }
                             }
-                            TaskOptions(ws, runsOn, logins.drop(1), use, choices) { choices = it }
+                            TaskOptions(ws, runsOn, logins.drop(1), use, fallback != null, choices) { choices = it }
                         }
                     }
                 }
@@ -215,6 +220,8 @@ private fun TaskOptions(
     runsOn: String?,
     others: List<String>,
     use: (String) -> Unit,
+    /** The Task would start on Codex: Change offers to keep it on Claude. */
+    fallback: Boolean,
     choices: TaskChoices,
     change: (TaskChoices) -> Unit,
 ) {
@@ -224,7 +231,8 @@ private fun TaskOptions(
     runsOn?.let {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(it, Modifier.weight(1f).testTag("task.subscription"), color = Palette.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            if (others.isNotEmpty()) ChangeLogin(others, use)
+            val stay = choices.stayOnClaude
+            if (others.isNotEmpty() || fallback) ChangeLogin(others, use, fallback, stay) { change(choices.copy(stayOnClaude = it)) }
         }
     }
     SwitchRow("Plan mode", "task.plan", choices.plan) { change(choices.copy(plan = it)) }
@@ -304,13 +312,25 @@ private fun SwitchRow(title: String, tag: String, on: Boolean, change: (Boolean)
 private const val SHEET_WIDTH = 560
 private const val SHEET_HEIGHT = 720
 
-/** Another login of the Workspace for this Task and the next ones. */
+/**
+ * Another login of the Workspace for this Task and the next ones. While the Task would fall back to Codex,
+ * first the choice to keep this one Task on Claude, or to let it go to Codex again.
+ */
 @Composable
-private fun ChangeLogin(others: List<String>, use: (String) -> Unit) {
+private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: Boolean, stayOnClaude: Boolean, stay: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         LinkButton("Change", { open = true }, Modifier.testTag("task.subscription.change"))
         DropdownMenu(open, { open = false }) {
+            if (fallback) {
+                val title = if (stayOnClaude) "Start on Codex" else "Start on Claude anyway"
+                DropdownMenuItem({ Text(title) }, {
+                    open = false
+                    stay(!stayOnClaude)
+                }, Modifier.testTag(if (stayOnClaude) "task.agent.codex" else "task.agent.claude"))
+            }
+            // All Claude logins are full while it goes to Codex: another one changes nothing.
+            if (fallback && !stayOnClaude) return@DropdownMenu
             for (n in others) {
                 DropdownMenuItem({ Text(n) }, {
                     open = false

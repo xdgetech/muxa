@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import tech.xdge.muxa.app.ui.KindPalette
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.v2.ItemLink
 import tech.xdge.muxa.v2.ItemProposal
+import tech.xdge.muxa.v2.Terminal
 
 // What a Bot's item carries besides its note (ADR 0082): links, a proposal, and the Bot.
 
@@ -36,6 +38,22 @@ fun BotChip(bot: String, modifier: Modifier = Modifier) {
 @Composable
 fun TalkChip(bot: String, modifier: Modifier = Modifier) {
     Chip("with $bot", KindPalette.todo, modifier)
+}
+
+/** The agent runs Codex: its Workspace's, or a fallback while every Claude login was full (ADR 0113). */
+@Composable
+fun CodexChip(modifier: Modifier = Modifier) {
+    Chip("Codex", KindPalette.todo, modifier)
+}
+
+/** A Task row's chips: the Bot it talks with, and Codex. [tag] is the row's. */
+@Composable
+fun TaskChips(t: Terminal, tag: String) {
+    if (t.bot == null && !t.onCodex) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        t.bot?.let { TalkChip(it, Modifier.testTag("$tag.bot")) }
+        if (t.onCodex) CodexChip(Modifier.testTag("$tag.codex"))
+    }
 }
 
 /** The pages the item is about; each opens in the browser. */

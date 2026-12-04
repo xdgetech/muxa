@@ -104,8 +104,11 @@ internal class DemoSettings(initial: Settings) {
             ),
         )
         }
+        is SettingsOp.LibraryUpdate, is SettingsOp.LibraryInstructionsSet, is SettingsOp.LibraryImport, SettingsOp.LibrarySync ->
+            DemoLibrary.apply(s, op)
         else -> {
             if (op is SettingsOp.WorkspaceUpdate) {
+                (op.fallback as? Patch.Set)?.let { require(it.value == SettingsAgent.FALLBACK_CODEX) { "fallback must be \"codex\"" } }
                 op.subscriptions?.firstOrNull { n -> s.subscriptions.none { it.name == n } }?.let {
                     throw IllegalArgumentException("subscriptions: $it is not a [[subscription]]")
                 }
@@ -124,12 +127,18 @@ internal class DemoSettings(initial: Settings) {
             repos = op.repos ?: w.repos,
             hiddenRepos = op.hiddenRepos ?: w.hiddenRepos,
             parkAfter = patched(w.parkAfter, op.parkAfter),
-            agent = w.agent.copy(command = patched(w.agent.command, op.agentCommand)),
+            agent = w.agent.copy(
+                command = patched(w.agent.command, op.agentCommand),
+                fallback = patched(w.agent.fallback, op.fallback),
+                fallbackCommand = patched(w.agent.fallbackCommand, op.fallbackCommand),
+            ),
+            library = patched(w.library, op.library),
+            sharedMemory = op.sharedMemory ?: w.sharedMemory,
             claudeConnectors = op.claudeConnectors ?: w.claudeConnectors,
             botRules = op.botRules ?: w.botRules,
             subscriptions = op.subscriptions ?: w.subscriptions,
             switchSubscriptions = op.switchSubscriptions ?: w.switchSubscriptions,
-        )
+        ).let { it.copy(botsOnCodex = botsOnCodex(it)) }
         is SettingsOp.EnvSet -> w.copy(
             agent = w.agent.copy(env = (w.agent.env.filter { it.key != op.key } + EnvKey(op.key, true)).sortedBy { it.key }),
         )
@@ -219,6 +228,13 @@ internal class DemoSettings(initial: Settings) {
             w
         }
         else -> throw IllegalArgumentException("not a Workspace op")
+    }
+
+    /** As the host shows it (ADR 0114): Bots follow the fallback unless the Workspace loads claude.ai connectors. */
+    private fun botsOnCodex(w: SettingsWorkspace): BotsOnCodex = when {
+        w.agent.fallback == null -> BotsOnCodex(why = "the Workspace has no Codex fallback")
+        w.claudeConnectors -> BotsOnCodex(why = "its Workspace loads claude.ai connectors, which Codex does not have")
+        else -> BotsOnCodex(runs = true, notApplied = w.botsOnCodex?.notApplied.orEmpty())
     }
 
     /** As the server checks `on` (ADR 0084): only `review`, and then no time. */

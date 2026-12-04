@@ -197,6 +197,7 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
                     Text(terminal.title, Modifier.weight(1f, fill = false), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TalkChip(bot.name, Modifier.testTag("bot.conversation.bot"))
+                    if (terminal.onCodex) CodexChip(Modifier.testTag("bot.conversation.codex"))
                 }
             }
         }
