@@ -50,6 +50,75 @@ pub struct Settings {
     /// from an older server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<SettingsBuild>,
+    /// The Library (ADR 0112). Absent from an older server.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<SettingsLibrary>,
+}
+
+/// The host's Library (ADR 0112): instructions, rules, skills and memory
+/// every login and agent gets.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingsLibrary {
+    /// As written, `~/` included; the default when the file names none.
+    pub path: String,
+    /// The folder exists. Without it the Library is off.
+    #[serde(default)]
+    pub exists: bool,
+    /// The daemon syncs memory with the Library's git remote.
+    #[serde(default)]
+    pub remote_sync: bool,
+    /// The remote's URL, credentials left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<String>,
+    /// Unix seconds of the last sync that finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sync: Option<u64>,
+    #[serde(default)]
+    pub ahead: u32,
+    #[serde(default)]
+    pub behind: u32,
+    /// What to fix: a stopped sync, skills in the old folder, a login skill
+    /// that hides a Library skill.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
+    /// The user's `INSTRUCTIONS.md`; None when it cannot be read.
+    #[serde(default)]
+    pub instructions: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<LibrarySkill>,
+    /// Per Workspace with a part in the Library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub workspaces: Vec<LibraryWorkspace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibrarySkill {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    /// None: the user's, for every Workspace.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    /// How Codex gets it: `linked` (its skill list) or `index` (its
+    /// instructions name the file). Claude Code always loads it.
+    pub codex: String,
+}
+
+/// A Workspace's part of the Library.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibraryWorkspace {
+    pub workspace: String,
+    /// Its `INSTRUCTIONS.md`; None when it cannot be read.
+    #[serde(default)]
+    pub instructions: Option<String>,
+    /// Files in its memory folder.
+    #[serde(default)]
+    pub memory_files: u32,
+    #[serde(default)]
+    pub memory_bytes: u64,
+    /// Lines of `MEMORY.md`; agents read the first 200.
+    #[serde(default)]
+    pub memory_lines: u32,
 }
 
 /// A login muxa found without opening a file: a default folder that exists,
@@ -167,6 +236,12 @@ pub struct SettingsWorkspace {
     /// Why `.muxa/routines.toml` cannot be used as it is now.
     #[serde(default)]
     pub routines_problem: Option<String>,
+    /// Its folder in the Library when not its name (ADR 0112).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    /// Claude's auto memory goes to the Library; off keeps each login's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub shared_memory: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -429,6 +504,15 @@ pub enum SettingsOp {
         subscriptions: Option<Vec<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         switch_subscriptions: Option<bool>,
+        /// `null` goes back to the Workspace's name.
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        library: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shared_memory: Option<bool>,
     },
     WorkspaceRemove {
         workspace: String,
@@ -591,6 +675,32 @@ pub enum SettingsOp {
     WorkerRemove {
         name: String,
     },
+    /// `[library]` (ADR 0112). `create` makes the folder.
+    LibraryUpdate {
+        /// `null` goes back to the default.
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        path: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remote_sync: Option<bool>,
+        #[serde(default, skip_serializing_if = "is_no")]
+        create: bool,
+    },
+    /// Replaces the user's `INSTRUCTIONS.md`, or a Workspace's.
+    LibraryInstructionsSet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workspace: Option<String>,
+        text: String,
+    },
+    /// Copies a login's memory, skills, rules and instructions in, once.
+    LibraryImport {
+        subscription: String,
+    },
+    /// Sync now: commit memory, pull, push.
+    LibrarySync {},
 }
 
 impl SettingsOp {
@@ -628,6 +738,10 @@ impl SettingsOp {
             Self::WorkerAdd { .. } => "worker-add",
             Self::WorkerUpdate { .. } => "worker-update",
             Self::WorkerRemove { .. } => "worker-remove",
+            Self::LibraryUpdate { .. } => "library-update",
+            Self::LibraryInstructionsSet { .. } => "library-instructions-set",
+            Self::LibraryImport { .. } => "library-import",
+            Self::LibrarySync {} => "library-sync",
         }
     }
 
@@ -664,7 +778,11 @@ impl SettingsOp {
             | Self::BuildUpdate { .. }
             | Self::WorkerAdd { .. }
             | Self::WorkerUpdate { .. }
-            | Self::WorkerRemove { .. } => None,
+            | Self::WorkerRemove { .. }
+            | Self::LibraryUpdate { .. }
+            | Self::LibraryInstructionsSet { .. }
+            | Self::LibraryImport { .. }
+            | Self::LibrarySync {} => None,
         }
     }
 }
@@ -675,6 +793,10 @@ fn yes() -> bool {
 
 fn is_yes(v: &bool) -> bool {
     *v
+}
+
+fn is_no(v: &bool) -> bool {
+    !*v
 }
 
 #[cfg(test)]

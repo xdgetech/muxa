@@ -985,3 +985,81 @@ fn a_workspaces_switching_is_written_only_when_off() {
             .contains("switch_subscriptions")
     );
 }
+
+#[test]
+fn library_ops_create_it_set_instructions_and_name_a_workspace_part() {
+    let h = host("library");
+    let s = h.store.view().unwrap();
+    let lib = s.library.unwrap();
+    assert_eq!(lib.path, "~/.config/muxa/library");
+    assert!(!lib.exists);
+    let refused = h.store.update(
+        &s.revision,
+        vec![op(json!({"op": "library-instructions-set", "text": "Hi."}))],
+    );
+    assert!(matches!(refused, Err(SettingsError::Invalid(m)) if m.contains("create it first")));
+
+    let s = h.store.view().unwrap();
+    let s = h
+        .store
+        .update(
+            &s.revision,
+            vec![
+                op(json!({"op": "library-update", "create": true, "remote_sync": true})),
+                op(json!({"op": "library-instructions-set", "text": "Hi.\n"})),
+                op(json!({"op": "library-instructions-set", "workspace": "Work", "text": "Work.\n"})),
+                op(json!({"op": "workspace-update", "workspace": "Home", "shared_memory": false, "library": "home-part"})),
+            ],
+        )
+        .unwrap();
+    let lib = s.library.unwrap();
+    assert!(lib.exists && lib.remote_sync);
+    assert_eq!(lib.instructions.as_deref(), Some("Hi.\n"));
+    let work = lib
+        .workspaces
+        .iter()
+        .find(|w| w.workspace == "Work")
+        .unwrap();
+    assert_eq!(work.instructions.as_deref(), Some("Work.\n"));
+    let root = h.dir.join(".config/muxa/library");
+    assert_eq!(
+        fs::read_to_string(root.join("workspaces/Work/INSTRUCTIONS.md")).unwrap(),
+        "Work.\n"
+    );
+    let home = s.workspaces.iter().find(|w| w.name == "Home").unwrap();
+    assert!(!home.shared_memory);
+    assert_eq!(home.library.as_deref(), Some("home-part"));
+    let written = text(&h);
+    assert!(
+        written.contains("[library]\nremote_sync = true\n"),
+        "{written}"
+    );
+    assert!(written.contains("memory = false"), "{written}");
+
+    // An edit of the instructions changes the revision.
+    fs::write(root.join("INSTRUCTIONS.md"), "Changed on the host.\n").unwrap();
+    assert_ne!(h.store.view().unwrap().revision, s.revision);
+
+    // Sync now on a Library that is no git repo: the problem shows.
+    let state = h.dir.join("state");
+    fs::create_dir_all(&state).unwrap();
+    let store = SettingsStore::new(
+        Some(h.file.clone()),
+        Some(h.dir.clone()),
+        false,
+        Box::new(Shared(Arc::clone(&h.secrets))),
+    )
+    .with_sync_place(library::SyncPlace {
+        state_dir: Some(state),
+        host: "test-host".into(),
+    });
+    let s = store.view().unwrap();
+    let s = store
+        .update(&s.revision, vec![op(json!({"op": "library-sync"}))])
+        .unwrap();
+    let problems = s.library.unwrap().problems;
+    assert!(
+        problems.iter().any(|p| p.contains("not a git repo")),
+        "{problems:?}"
+    );
+}

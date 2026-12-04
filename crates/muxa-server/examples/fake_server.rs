@@ -591,6 +591,8 @@ fn start_settings() -> Settings {
             }],
             bots: Vec::new(),
             routines_problem: None,
+            library: None,
+            shared_memory: true,
         }],
         assistant: None,
         build: Some(SettingsBuild {
@@ -598,6 +600,25 @@ fn start_settings() -> Settings {
             drop_after: None,
             dir_found: true,
             extra_paths: Vec::new(),
+        }),
+        library: Some(muxa_protocol::settings::SettingsLibrary {
+            path: "~/.config/muxa/library".into(),
+            exists: true,
+            instructions: Some("Answer briefly.\n".into()),
+            skills: vec![muxa_protocol::settings::LibrarySkill {
+                name: "spec-qa".into(),
+                description: "Check acceptance criteria in the running app".into(),
+                workspace: None,
+                codex: "linked".into(),
+            }],
+            workspaces: vec![muxa_protocol::settings::LibraryWorkspace {
+                workspace: "Personal".into(),
+                instructions: Some(String::new()),
+                memory_files: 2,
+                memory_bytes: 812,
+                memory_lines: 4,
+            }],
+            ..Default::default()
         }),
     }
 }

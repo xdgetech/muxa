@@ -5,6 +5,7 @@
 
 pub mod edit;
 pub mod files;
+pub mod library;
 pub mod secrets;
 pub mod view;
 
@@ -62,6 +63,8 @@ pub struct SettingsStore {
     secrets: Box<dyn Secrets>,
     /// One update at a time.
     writing: Mutex<()>,
+    /// Where Sync now keeps its state, and the host's name (ADR 0112).
+    sync_place: library::SyncPlace,
 }
 
 /// For the revision only: it never asks the Keychain.
@@ -145,7 +148,12 @@ impl SettingsStore {
             read_only,
             secrets,
             writing: Mutex::new(()),
+            sync_place: library::SyncPlace::default(),
         }
+    }
+
+    pub fn with_sync_place(self, sync_place: library::SyncPlace) -> Self {
+        SettingsStore { sync_place, ..self }
     }
 
     fn path(&self) -> Result<&Path, SettingsError> {
@@ -204,6 +212,12 @@ impl SettingsStore {
         }
         let assistant = view::assistant(config.assistant.as_ref(), path, &mut revision);
         let build = view::build(config.build, home);
+        let library = library::view(
+            config.library,
+            loaded.as_ref().ok(),
+            &self.sync_place,
+            &mut revision,
+        );
         Ok(Settings {
             revision: revision.finish(),
             read_only: self.read_only,
@@ -214,6 +228,7 @@ impl SettingsStore {
             subscriptions: config.subscription,
             found_logins,
             build: Some(build),
+            library: Some(library),
         })
     }
 
@@ -341,6 +356,7 @@ impl SettingsStore {
     fn write(&self, path: &Path, original: &str, plan: &Plan) -> Result<(), SettingsError> {
         let (doc, changed, effects, all) = (&plan.doc, &plan.changed, &plan.effects, &plan.current);
         let failed = |e: String| SettingsError::Failed(e);
+        library::check(&effects.library, all).map_err(SettingsError::Invalid)?;
         // All or none: a memory that cannot come back stops the whole update.
         for (name, bot, version) in &effects.memory_restores {
             let kept = all
@@ -414,6 +430,7 @@ impl SettingsStore {
         for (name, bot, version) in &effects.memory_restores {
             restore_memory(all, name, bot, *version).map_err(failed)?;
         }
+        library::apply(&effects.library, all, &self.sync_place).map_err(failed)?;
         for account in &effects.forget {
             if let Err(e) = self.secrets.delete(account) {
                 tracing::warn!(account = %account, error = %e, "a removed connection's secret stays in the Keychain");

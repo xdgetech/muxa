@@ -6,11 +6,13 @@
 use std::sync::Mutex;
 
 use muxa_protocol::settings::{
-    EnvKey, SecretState, Settings, SettingsAgent, SettingsBot, SettingsConnection, SettingsLoop,
-    SettingsOp, SettingsRoutine, SettingsWorkspace,
+    EnvKey, LibraryWorkspace, SecretState, Settings, SettingsAgent, SettingsBot,
+    SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine, SettingsWorkspace,
 };
 
 use crate::TaskError;
+
+const DEFAULT_LIBRARY: &str = "~/.config/muxa/library";
 
 pub struct MemorySettings {
     current: Mutex<Settings>,
@@ -110,6 +112,8 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
                 routines: Vec::new(),
                 bots: Vec::new(),
                 routines_problem: None,
+                library: None,
+                shared_memory: true,
             };
             put(&mut s.workspaces, fresh, true, |w| &w.name)
         }
@@ -124,11 +128,19 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             bot_rules,
             subscriptions,
             switch_subscriptions,
+            library,
+            shared_memory,
         } => {
             if let Some(names) = &subscriptions {
                 known_subscriptions(s, names)?;
             }
             let w = workspace(s, &name)?;
+            if let Some(folder) = library {
+                w.library = folder;
+            }
+            if let Some(on) = shared_memory {
+                w.shared_memory = on;
+            }
             if let Some(names) = subscriptions {
                 w.subscriptions = names;
             }
@@ -457,6 +469,53 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
         SettingsOp::WorkerAdd { worker } => put(&mut s.workers, worker, true, |w| &w.name),
         SettingsOp::WorkerUpdate { worker } => put(&mut s.workers, worker, false, |w| &w.name),
         SettingsOp::WorkerRemove { name } => remove(&mut s.workers, &name, |w| &w.name),
+        SettingsOp::LibraryUpdate {
+            path,
+            remote_sync,
+            create,
+        } => {
+            let lib = s.library.get_or_insert_with(Default::default);
+            if let Some(path) = path {
+                lib.path = path.unwrap_or_else(|| DEFAULT_LIBRARY.to_owned());
+            }
+            if let Some(on) = remote_sync {
+                lib.remote_sync = on;
+            }
+            lib.exists |= create;
+            Ok(())
+        }
+        SettingsOp::LibraryInstructionsSet { workspace, text } => {
+            let lib = s
+                .library
+                .as_mut()
+                .filter(|l| l.exists)
+                .ok_or("this host has no Library folder; create it first")?;
+            match workspace {
+                None => lib.instructions = Some(text),
+                Some(name) => match lib.workspaces.iter_mut().find(|w| w.workspace == name) {
+                    Some(w) => w.instructions = Some(text),
+                    None => lib.workspaces.push(LibraryWorkspace {
+                        workspace: name,
+                        instructions: Some(text),
+                        ..Default::default()
+                    }),
+                },
+            }
+            Ok(())
+        }
+        SettingsOp::LibraryImport { subscription } => {
+            if !s.subscriptions.iter().any(|x| x.name == subscription) {
+                return Err(format!("no subscription named {subscription:?}"));
+            }
+            Ok(())
+        }
+        SettingsOp::LibrarySync {} => {
+            let lib = s.library.as_mut().ok_or("this host has no Library")?;
+            lib.ahead = 0;
+            lib.behind = 0;
+            lib.problems.clear();
+            Ok(())
+        }
     }
 }
 

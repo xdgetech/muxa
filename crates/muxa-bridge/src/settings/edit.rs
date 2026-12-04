@@ -29,6 +29,8 @@ pub struct Effects {
     pub assistant_soul: Option<String>,
     /// Workspace, old and new name of each renamed Bot, for its folder.
     pub bot_renames: Vec<(String, String, String)>,
+    /// What the Library ops do beside the file (ADR 0112).
+    pub library: super::library::LibraryEffects,
 }
 
 pub fn account(workspace: &str, name: &str) -> String {
@@ -66,8 +68,21 @@ pub fn apply(
             bot_rules,
             subscriptions,
             switch_subscriptions,
+            library,
+            shared_memory,
         } => {
             let t = find_ws(workspaces, &workspace)?;
+            if let Some(folder) = library {
+                set_str(t, "library", folder.as_deref());
+            }
+            if let Some(on) = shared_memory {
+                // On is the default, so only off is written.
+                if on {
+                    t.remove("memory");
+                } else {
+                    t.insert("memory", value(false));
+                }
+            }
             if let Some(names) = subscriptions {
                 set_list(t, "subscriptions", &names);
             }
@@ -474,6 +489,39 @@ pub fn apply(
                 set_list(t, "extra_paths", &paths);
             }
             drop_empty(workspaces.as_table_mut(), "build");
+            Ok(())
+        }
+        SettingsOp::LibraryUpdate {
+            path,
+            remote_sync,
+            create,
+        } => {
+            let t = workspaces
+                .as_table_mut()
+                .entry("library")
+                .or_insert_with(|| Item::Table(Table::new()))
+                .as_table_like_mut()
+                .ok_or("library is not a table; edit it by hand")?;
+            if let Some(path) = path {
+                set_str(t, "path", path.as_deref());
+            }
+            if let Some(on) = remote_sync {
+                set_bool(t, "remote_sync", on, false);
+            }
+            drop_empty(workspaces.as_table_mut(), "library");
+            effects.library.create |= create;
+            Ok(())
+        }
+        SettingsOp::LibraryInstructionsSet { workspace, text } => {
+            effects.library.instructions.push((workspace, text));
+            Ok(())
+        }
+        SettingsOp::LibraryImport { subscription } => {
+            effects.library.imports.push(subscription);
+            Ok(())
+        }
+        SettingsOp::LibrarySync {} => {
+            effects.library.sync = true;
             Ok(())
         }
         SettingsOp::WorkerAdd { worker } => {

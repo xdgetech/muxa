@@ -177,12 +177,29 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         Arc::clone(&inbox),
     ));
     let chats = Arc::new(crate::v2::chat::Chats::new(Arc::clone(&setup.agents)));
-    let settings = Arc::new(crate::settings::SettingsStore::new(
-        config.workspaces.clone(),
-        config.home.clone(),
-        setup.settings_read_only,
-        Box::new(crate::settings::secrets::Keychain),
-    ));
+    let identity = match setup.daemon_dir.as_deref().map(identity::load) {
+        Some(Ok(info)) => Some(info),
+        None => None,
+        Some(Err(e)) => {
+            tracing::warn!(error = %e, "no host id; apps key this host by their saved entry");
+            None
+        }
+    };
+    let host_name = identity
+        .as_ref()
+        .map_or_else(|| "host".to_owned(), |i| i.name.clone());
+    let settings = Arc::new(
+        crate::settings::SettingsStore::new(
+            config.workspaces.clone(),
+            config.home.clone(),
+            setup.settings_read_only,
+            Box::new(crate::settings::secrets::Keychain),
+        )
+        .with_sync_place(crate::settings::library::SyncPlace {
+            state_dir: config.state_dir.clone(),
+            host: host_name.clone(),
+        }),
+    );
     let talks = Arc::new(crate::v2::talk::Talks::new(
         Arc::clone(&config),
         Arc::clone(&settings),
@@ -203,14 +220,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         .with_inbox(Arc::clone(&inbox));
     crate::v2::feed::spawn(Arc::clone(&inbox), Arc::clone(&config));
     crate::thresholds::spawn(Arc::clone(&inbox), Arc::clone(&config));
-    let identity = match setup.daemon_dir.as_deref().map(identity::load) {
-        Some(Ok(info)) => Some(info),
-        None => None,
-        Some(Err(e)) => {
-            tracing::warn!(error = %e, "no host id; apps key this host by their saved entry");
-            None
-        }
-    };
+    crate::library::sync::spawn(Arc::clone(&config), host_name);
     let herdr = Arc::new(crate::v2::Herdr::new(program, host, inbox).with_identity(identity));
     crate::v2::spawn_task_watch(Arc::clone(&herdr));
     crate::v2::spawn_review_runs(Arc::clone(&herdr), Arc::clone(&runner));

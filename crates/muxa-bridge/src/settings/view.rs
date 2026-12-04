@@ -29,6 +29,7 @@ pub struct FileConfig {
     #[serde(default)]
     pub subscription: Vec<SubscriptionSpec>,
     pub build: Option<FileBuild>,
+    pub library: Option<super::library::FileLibrary>,
 }
 
 /// `[build]` as written (ADR 0102).
@@ -64,6 +65,9 @@ pub struct FileWorkspace {
     #[serde(default)]
     subscriptions: Vec<String>,
     switch_subscriptions: Option<bool>,
+    library: Option<String>,
+    /// A boolean; a table is the removed assistant's (ADR 0066).
+    memory: Option<toml::Value>,
 }
 
 impl FileWorkspace {
@@ -425,6 +429,8 @@ pub fn workspace(
         routines: list,
         bots: bot_list,
         routines_problem: problem,
+        library: w.library,
+        shared_memory: !matches!(w.memory, Some(toml::Value::Boolean(false))),
     }
 }
 
