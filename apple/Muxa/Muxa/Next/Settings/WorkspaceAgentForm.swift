@@ -63,6 +63,9 @@ struct WorkspaceAgentForm: View {
                 : "Its Tasks run \(workspace.agent.command ?? "").")
         }
         logins
+        // The host refuses a fallback beside an agent other than Claude Code.
+        if choice == .claude || workspace.agent.fallsBackToCodex { WorkspaceFallbackSection(workspace: workspace) }
+        WorkspaceLibrarySection(workspace: workspace)
         environment
         SaveError(text: error, id: "settings.error")
         LoopChecksSection(workspace: workspace)

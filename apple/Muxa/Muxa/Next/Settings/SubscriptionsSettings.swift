@@ -175,6 +175,7 @@ private struct SubscriptionEditor: View {
             if let name = draft.existing {
                 limits(name)
                 login(name)
+                SubscriptionLibrarySection(name: name)
                 usedBy(name)
             }
         }

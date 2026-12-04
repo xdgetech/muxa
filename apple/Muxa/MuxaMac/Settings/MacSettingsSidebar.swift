@@ -35,6 +35,9 @@ struct MacSettingsSidebar: View {
                     row("Subscriptions", meta: SettingsIndex.subscriptionsSummary(model.settings.settings),
                         place: .subscriptions, id: "settings.subscriptions")
                     row("Usage", meta: PlanWindow.line(model.settings.planUsage.first), place: .usage, id: "settings.usage")
+                    if let library = model.settings.settings?.library {
+                        row("Library", meta: LibraryText.summary(library), place: .library, id: "settings.library")
+                    }
                     if let build = model.settings.settings?.build {
                         row("Build disk", meta: SettingsIndex.summary(build), place: .build, id: "settings.build")
                     }

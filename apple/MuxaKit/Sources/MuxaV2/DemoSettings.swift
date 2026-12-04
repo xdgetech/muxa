@@ -33,7 +33,8 @@ extension Settings {
             guard !workspaces.contains(where: { $0.name == name }) else { throw refusal("\(name) exists") }
             workspaces.append(SettingsWorkspace(name: name, root: root, repos: repos))
         case let .workspaceUpdate(workspace, root, repos, agentCommand, parkAfter, hiddenRepos, claudeConnectors, botRules,
-                                  subscriptions, switchSubscriptions):
+                                  subscriptions, switchSubscriptions, library, sharedMemory, fallback, fallbackCommand):
+            try checkFallback(workspace, fallback, subscriptions)
             if let missing = subscriptions?.first(where: { name in !self.subscriptions.contains { $0.name == name } }) {
                 throw refusal("subscriptions: \(missing) is not a [[subscription]]")
             }
@@ -47,6 +48,10 @@ extension Settings {
                 if let hiddenRepos { w.hiddenRepos = hiddenRepos }
                 w.agent.command = agentCommand.applied(to: w.agent.command)
                 w.parkAfter = parkAfter.applied(to: w.parkAfter)
+                w.library = library.applied(to: w.library)
+                if let sharedMemory { w.sharedMemory = sharedMemory }
+                w.agent.fallback = fallback.applied(to: w.agent.fallback)
+                w.agent.fallbackCommand = fallbackCommand.applied(to: w.agent.fallbackCommand)
             }
         case let .workspaceRemove(workspace):
             _ = try index(workspace)
@@ -186,6 +191,18 @@ extension Settings {
             workers[try find(workers, worker.name, \.name)] = worker
         case let .workerRemove(name):
             workers.remove(at: try find(workers, name, \.name))
+        case .libraryUpdate, .libraryInstructionsSet, .libraryImport, .librarySync:
+            try demoApplyLibrary(op)
+        }
+    }
+
+    /// As the host: only `codex`, and only with a Codex login in the list the Workspace will have.
+    private func checkFallback(_ workspace: String, _ fallback: FieldChange<String>, _ names: [String]?) throws {
+        guard case let .set(value) = fallback else { return }
+        guard value == SettingsAgent.codexFallback else { throw refusal("fallback must be \"codex\"") }
+        let list = names ?? workspaces.first { $0.name == workspace }?.subscriptions ?? []
+        guard list.contains(where: { n in subscriptions.contains { $0.name == n && $0.agent == "codex" } }) else {
+            throw refusal("fallback needs a Codex subscription in the Workspace's list")
         }
     }
 

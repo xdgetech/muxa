@@ -252,7 +252,12 @@ struct ServerTests {
             subscriptions: [SubscriptionSpec(name: "claude-work", agent: "claude-code", home: "~/.claude-work",
                                              plan: "Max 20x")],
             foundLogins: [FoundLogin(agent: "claude-code", workspace: "Personal")],
-            build: SettingsBuild(dir: "/ssd/build", dirFound: true)))
+            build: SettingsBuild(dir: "/ssd/build", dirFound: true),
+            library: SettingsLibrary(
+                exists: true, instructions: "Answer briefly.\n",
+                skills: [LibrarySkill(name: "spec-qa", description: "Check acceptance criteria in the running app")],
+                workspaces: [LibraryWorkspace(workspace: "Personal", instructions: "", memoryFiles: 2, memoryBytes: 812,
+                                              memoryLines: 4)])))
         await c.close()
     }
 

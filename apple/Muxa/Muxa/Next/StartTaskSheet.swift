@@ -46,7 +46,7 @@ struct StartTaskSheet: View {
                     task(ws)
                     TaskAgentSection(draft: $draft, workspace: ws)
                     TaskPlacesSection(draft: $draft, workspace: ws)
-                    TaskToolsSection(workspace: ws)
+                    TaskToolsSection(draft: $draft, workspace: ws)
                 } else if workspaces?.isEmpty == true {
                     Text("The host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
                         .foregroundStyle(Palette.textSecondary)

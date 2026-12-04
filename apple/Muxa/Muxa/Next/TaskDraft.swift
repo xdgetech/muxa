@@ -23,6 +23,9 @@ struct TaskRequest: Equatable {
     var bot: String? = nil
     /// Claude Code runs with Claude in Chrome (ADR 0107).
     var chrome = false
+    /// `claude-code`: start on Claude even where the Workspace would fall back
+    /// to Codex (ADR 0113). Nil lets the host pick.
+    var agent: String? = nil
     /// The host that runs it; nil is the host in scope.
     var host: HostRef? = nil
 }
@@ -44,6 +47,8 @@ struct TaskDraft {
     var branch = ""
     var plan = false
     var chrome = false
+    /// "Start on Claude anyway": the Workspace would fall back to Codex (ADR 0113).
+    var onClaude = false
     var loop = false
     var check = ""
     var attempts = 3
@@ -60,6 +65,7 @@ struct TaskDraft {
         mode = .branch
         branch = ""
         chrome = false
+        onClaude = false
         loop = false
         if case .list(let checks)? = ws.loop?.checks { check = checks.first ?? "" } else { check = "" }
     }
@@ -85,7 +91,7 @@ struct TaskDraft {
             plan: plan,
             loop: loop && ws.loop != nil
                 ? LoopSpec(check: trimmed(check).isEmpty ? nil : trimmed(check), maxAttempts: UInt32(attempts)) : nil,
-            chrome: chrome && ws.takesChrome)
+            chrome: chrome && ws.takesChrome, agent: onClaude ? "claude-code" : nil)
     }
 
     private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }

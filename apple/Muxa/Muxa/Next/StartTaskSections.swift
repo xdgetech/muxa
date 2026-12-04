@@ -92,10 +92,13 @@ struct TaskPlacesSection: View {
 /// What every agent of the Workspace gets (ADR 0075); Settings changes it.
 struct TaskToolsSection: View {
     @Environment(NextModel.self) private var model
+    @Binding var draft: TaskDraft
     let workspace: Workspace
 
     var body: some View {
-        let login = Self.login(for: workspace, settings: model.settings)
+        let fallback = Self.fallback(for: workspace, settings: model.settings, draft: draft)
+        let login = fallback.map { Self.line($0, usage: model.settings.limits($0.codex)) }
+            ?? Self.login(for: workspace, settings: model.settings)
         if Self.line(for: workspace) != nil || login != nil {
             Section {
                 if let line = Self.line(for: workspace) {
@@ -111,7 +114,7 @@ struct TaskToolsSection: View {
                             .foregroundStyle(Palette.textSecondary)
                             .accessibilityIdentifier("task.subscription")
                         Spacer()
-                        change
+                        change(fallback)
                     }
                 }
             } footer: {
@@ -121,24 +124,52 @@ struct TaskToolsSection: View {
     }
 
     /// The Workspace's other logins of this agent's kind. Picking one makes
-    /// it Current for this Task and the next ones (ADR 0103 §4).
+    /// it Current for this Task and the next ones (ADR 0103 §4). Where the
+    /// Task would fall back to Codex, Claude can still be picked (ADR 0113).
     @ViewBuilder
-    private var change: some View {
+    private func change(_ fallback: CodexFallback.Pick?) -> some View {
         let names = Self.names(for: workspace, settings: model.settings)
-        if names.count > 1, let all = model.settings.workspace(workspace.name)?.subscriptions {
+        let canFallBack = Self.fallback(for: workspace, settings: model.settings, draft: draft, ignoringChoice: true) != nil
+        if canFallBack || names.count > 1, let all = model.settings.workspace(workspace.name)?.subscriptions {
             Menu("Change") {
-                ForEach(names.dropFirst(), id: \.self) { name in
-                    Button(name) {
-                        let op = SettingsOp.workspaceUpdate(workspace: workspace.name,
-                                                            subscriptions: SubscriptionOrder.first(name, in: all))
-                        Task { _ = await model.settings.save([op]) }
+                if fallback != nil {
+                    Button("Start on Claude anyway") { draft.onClaude = true }
+                        .accessibilityIdentifier("task.subscription.claude")
+                } else {
+                    if canFallBack {
+                        Button("Start on Codex") { draft.onClaude = false }
+                            .accessibilityIdentifier("task.subscription.codex")
                     }
-                    .accessibilityIdentifier("task.subscription.use.\(name)")
+                    ForEach(names.dropFirst(), id: \.self) { name in
+                        Button(name) {
+                            let op = SettingsOp.workspaceUpdate(workspace: workspace.name,
+                                                                subscriptions: SubscriptionOrder.first(name, in: all))
+                            Task { _ = await model.settings.save([op]) }
+                        }
+                        .accessibilityIdentifier("task.subscription.use.\(name)")
+                    }
                 }
             }
             .disabled(model.settings.readOnly || model.settings.saving)
             .accessibilityIdentifier("task.subscription.change")
         }
+    }
+
+    /// The Codex login a new Task would start on, by the host's rule. Claude
+    /// in Chrome and "Start on Claude anyway" keep it on Claude.
+    static func fallback(for ws: Workspace, settings: SettingsModel, draft: TaskDraft,
+                         ignoringChoice: Bool = false) -> CodexFallback.Pick? {
+        guard !draft.chrome, ignoringChoice || !draft.onClaude, ws.agent?.hasSuffix("codex") != true,
+              let s = settings.settings, let sw = settings.workspace(ws.name) else { return nil }
+        return CodexFallback.pick(for: sw, in: s, usage: settings.planUsage)
+    }
+
+    /// "Codex · chatgpt 12% — Claude logins full until 14:00" (ADR 0113 §4).
+    static func line(_ pick: CodexFallback.Pick, usage: SubscriptionUsage?, now: Date = Date()) -> String {
+        let window = usage?.windows.first.flatMap { $0.hasReset(now: now) ? nil : $0 }
+        let login = window.map { "\(pick.codex) \($0.usedPercent)%" } ?? pick.codex
+        let until = pick.claudeFullUntil.formatted(PlanMeter.resetStyle(pick.claudeFullUntil, now: now))
+        return "Codex · \(login) — Claude logins full until \(until)"
     }
 
     /// The Workspace's subscriptions of its agent's kind, in order.

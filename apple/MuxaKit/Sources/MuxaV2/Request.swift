@@ -10,9 +10,12 @@ public enum V2Request: Sendable {
     /// Workspace's connections and MCP servers (ADR 0075). `bot` makes it a talk
     /// with that Bot of the Workspace, or one to set up (ADR 0083). `chrome`
     /// runs Claude Code with Claude in Chrome; nil leaves it to the server (ADR 0107).
+    /// `agent` `claude-code` starts on Claude even where the Workspace would fall
+    /// back to Codex; nil lets the host pick (ADR 0113).
     case startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
-        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil)
+        mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,
+        agent: String? = nil)
     case watch
     case inbox
     /// `today` is the device's local date, `YYYY-MM-DD`.
@@ -103,10 +106,10 @@ public enum V2Request: Sendable {
         case let .attach(terminal, cols, rows, history):
             set("attach", ["terminal": terminal, "cols": cols, "rows": rows, "history": history])
         case let .detach(channel): set("detach", ["channel": channel])
-        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome):
+        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent):
             set("start-task", ["workspace": workspace, "title": title, "goal": goal,
                                "places": places.map(\.json), "connections": connections, "mcp": mcp,
-                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome])
+                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome, "agent": agent])
         case .watch: set("watch", [:])
         case .inbox: set("inbox", [:])
         case let .parseCapture(text, today): set("parse-capture", ["text": text, "today": today])

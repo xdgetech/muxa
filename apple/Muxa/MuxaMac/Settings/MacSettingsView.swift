@@ -9,6 +9,7 @@ enum MacSettingsPlace: Hashable {
     case assistant
     case subscriptions
     case usage
+    case library
     case build
     case host
     case connection
@@ -60,6 +61,7 @@ struct MacSettingsView: View {
         case .assistant where model.settings.settings != nil: return .assistant
         case .subscriptions where model.settings.settings != nil: return .subscriptions
         case .usage where model.settings.settings != nil: return .usage
+        case .library where model.settings.settings?.library != nil: return .library
         case .build where model.settings.settings?.build != nil: return .build
         case .host where model.isConnected: return .host
         case .connection: return .connection
@@ -111,6 +113,11 @@ struct MacSettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 MacPaneTitle(title: "Usage", subtitle: "How much of each plan's limits its agents last reported.")
                 PlanUsageView().frame(maxWidth: MacSettingsLayout.formWidth).padding(.horizontal, 8)
+            }
+        case .library:
+            VStack(alignment: .leading, spacing: 0) {
+                MacPaneTitle(title: "Library", subtitle: "Instructions, skills and memory every login and agent shares.")
+                LibrarySettings().frame(maxWidth: MacSettingsLayout.formWidth).padding(.horizontal, 8)
             }
         case .build:
             VStack(alignment: .leading, spacing: 0) {

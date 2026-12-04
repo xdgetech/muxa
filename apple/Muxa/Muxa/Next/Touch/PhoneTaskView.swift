@@ -50,6 +50,7 @@ struct PhoneTaskView: View {
                 HStack(spacing: 6) {
                     Text(terminal.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text).lineLimit(1)
                     if let bot = terminal.bot { BotChip(bot: bot, label: "talks with", id: "task.bot").font(.caption) }
+                    AgentTag(terminal: terminal)
                 }
             }
             Spacer(minLength: 4)

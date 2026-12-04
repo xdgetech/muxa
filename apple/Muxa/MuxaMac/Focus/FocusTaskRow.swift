@@ -72,6 +72,7 @@ struct FocusTaskRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                AgentTag(terminal: terminal)
                 if style == .needsYou || style == .recent || style == .other { RowHostMark(id: terminal.id) }
                 // The close button takes the state's place while the pointer is on the row.
                 if let state, !closable {

@@ -529,7 +529,7 @@ struct DemoTests {
         let c = try await open()
         let before = try await c.settings()
         #expect(before.subscriptions.map(\.name) == ["claude-personal", "claude-spare", "chatgpt"])
-        #expect(before.workspaces[1].subscriptions == ["claude-personal", "claude-spare"])
+        #expect(before.workspaces[1].subscriptions == ["claude-personal", "claude-spare", "chatgpt"])
         let after = try await c.settingsUpdate(revision: "1", ops: [
             .subscriptionAdd(subscription: SubscriptionSpec(name: "claude-work", agent: "claude-code",
                                                             home: "~/.claude-work")),

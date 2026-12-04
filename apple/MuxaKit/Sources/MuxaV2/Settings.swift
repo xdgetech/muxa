@@ -22,10 +22,13 @@ public struct Settings: Codable, Equatable, Sendable {
     public var foundLogins: [FoundLogin]
     /// The build disk (ADR 0102); nil from an older server.
     public var build: SettingsBuild?
+    /// The Library (ADR 0112); nil from an older server.
+    public var library: SettingsLibrary?
 
     public init(revision: String, readOnly: Bool = false, problem: String? = nil, workspaces: [SettingsWorkspace] = [],
                 workers: [WorkerSpec] = [], assistant: SettingsAssistant? = nil, subscriptions: [SubscriptionSpec] = [],
-                foundLogins: [FoundLogin] = [], build: SettingsBuild? = nil) {
+                foundLogins: [FoundLogin] = [], build: SettingsBuild? = nil, library: SettingsLibrary? = nil) {
+        self.library = library
         self.subscriptions = subscriptions
         self.foundLogins = foundLogins
         self.build = build
@@ -38,7 +41,7 @@ public struct Settings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case revision, problem, workspaces, workers, assistant, subscriptions, build
+        case revision, problem, workspaces, workers, assistant, subscriptions, build, library
         case readOnly = "read_only"
         case foundLogins = "found_logins"
     }
@@ -54,6 +57,7 @@ public struct Settings: Codable, Equatable, Sendable {
         subscriptions = try c.decode(.subscriptions, or: [])
         foundLogins = try c.decode(.foundLogins, or: [])
         build = try c.decodeIfPresent(SettingsBuild.self, forKey: .build)
+        library = try c.decodeIfPresent(SettingsLibrary.self, forKey: .library)
     }
 }
 
@@ -208,15 +212,27 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
     public var bots: [SettingsBot] = []
     /// Why `.muxa/routines.toml` cannot be used as it is now.
     public var routinesProblem: String?
+    /// Its folder in the Library when not its name (ADR 0112).
+    public var library: String?
+    /// Claude's auto memory goes to the Library; false keeps each login's own.
+    public var sharedMemory: Bool = true
+    /// Whether its Bots start on Codex while Claude is full (ADR 0114); read only.
+    public var botsOnCodex: BotsOnCodex?
 
     public var id: String { name }
+    /// The Workspace's folder name under the Library's `workspaces/`.
+    public var libraryFolder: String { library ?? name }
 
     public init(name: String, root: String, repos: [String] = [], parkAfter: String? = nil, agent: SettingsAgent = SettingsAgent(),
                 loop: WorkspaceLoop? = nil, routinesEnabled: Bool = false, directWrites: Bool = false,
                 connections: [SettingsConnection] = [], mcp: [McpSpec] = [], routines: [SettingsRoutine] = [],
                 routinesProblem: String? = nil, foundRepos: [String] = [], hiddenRepos: [String] = [],
                 botRules: BotRules = BotRules(), bots: [SettingsBot] = [], claudeConnectors: Bool = false,
-                subscriptions: [String] = [], switchSubscriptions: Bool = true) {
+                subscriptions: [String] = [], switchSubscriptions: Bool = true, library: String? = nil,
+                sharedMemory: Bool = true, botsOnCodex: BotsOnCodex? = nil) {
+        self.library = library
+        self.sharedMemory = sharedMemory
+        self.botsOnCodex = botsOnCodex
         self.subscriptions = subscriptions
         self.switchSubscriptions = switchSubscriptions
         self.bots = bots
@@ -239,7 +255,9 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, root, repos, agent, loop, connections, mcp, routines, bots, subscriptions
+        case name, root, repos, agent, loop, connections, mcp, routines, bots, subscriptions, library
+        case sharedMemory = "shared_memory"
+        case botsOnCodex = "bots_on_codex"
         case parkAfter = "park_after"
         case routinesEnabled = "routines_enabled"
         case directWrites = "direct_writes"
@@ -272,6 +290,9 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
         routines = try c.decode(.routines, or: [])
         bots = try c.decode(.bots, or: [])
         routinesProblem = try c.decodeIfPresent(String.self, forKey: .routinesProblem)
+        library = try c.decodeIfPresent(String.self, forKey: .library)
+        sharedMemory = try c.decode(.sharedMemory, or: true)
+        botsOnCodex = try c.decodeIfPresent(BotsOnCodex.self, forKey: .botsOnCodex)
     }
 }
 
@@ -303,18 +324,33 @@ public struct SettingsAgent: Codable, Equatable, Sendable {
     public var command: String?
     /// The variables' keys; a value never comes back from the host.
     public var env: [EnvKey]
+    /// `codex`: new Tasks start on Codex while every Claude login is full (ADR 0113). Nil: off.
+    public var fallback: String?
+    /// The Codex command of a fallback start; nil: `codex`.
+    public var fallbackCommand: String?
 
-    public init(command: String? = nil, env: [EnvKey] = []) {
+    public init(command: String? = nil, env: [EnvKey] = [], fallback: String? = nil, fallbackCommand: String? = nil) {
         self.command = command
         self.env = env
+        self.fallback = fallback
+        self.fallbackCommand = fallbackCommand
     }
 
-    enum CodingKeys: String, CodingKey { case command, env }
+    /// The only fallback the host knows.
+    public static let codexFallback = "codex"
+    public var fallsBackToCodex: Bool { fallback == Self.codexFallback }
+
+    enum CodingKeys: String, CodingKey {
+        case command, env, fallback
+        case fallbackCommand = "fallback_command"
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         command = try c.decodeIfPresent(String.self, forKey: .command)
         env = try c.decode(.env, or: [])
+        fallback = try c.decodeIfPresent(String.self, forKey: .fallback)
+        fallbackCommand = try c.decodeIfPresent(String.self, forKey: .fallbackCommand)
     }
 }
 

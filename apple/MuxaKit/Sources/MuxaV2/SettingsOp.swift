@@ -15,7 +15,9 @@ public enum SettingsOp: Equatable, Sendable {
     case workspaceUpdate(workspace: String, root: String? = nil, repos: [String]? = nil,
                          agentCommand: FieldChange<String> = .keep, parkAfter: FieldChange<String> = .keep,
                          hiddenRepos: [String]? = nil, claudeConnectors: Bool? = nil, botRules: BotRules? = nil,
-                         subscriptions: [String]? = nil, switchSubscriptions: Bool? = nil)
+                         subscriptions: [String]? = nil, switchSubscriptions: Bool? = nil,
+                         library: FieldChange<String> = .keep, sharedMemory: Bool? = nil,
+                         fallback: FieldChange<String> = .keep, fallbackCommand: FieldChange<String> = .keep)
     /// Also removes the Keychain secrets of its connections; its folder stays.
     case workspaceRemove(workspace: String)
     case envSet(workspace: String, key: String, value: String)
@@ -65,6 +67,14 @@ public enum SettingsOp: Equatable, Sendable {
     /// Replaces the worker named `worker.name`.
     case workerUpdate(worker: WorkerSpec)
     case workerRemove(name: String)
+    /// `[library]` (ADR 0112); `clear` goes back to the default path. `create` makes the folder.
+    case libraryUpdate(path: FieldChange<String> = .keep, remoteSync: Bool? = nil, create: Bool = false)
+    /// Replaces the user's `INSTRUCTIONS.md`, or a Workspace's; at most 16 KiB.
+    case libraryInstructionsSet(workspace: String? = nil, text: String)
+    /// Copies a login's memory, skills, rules and instructions into the Library, once.
+    case libraryImport(subscription: String)
+    /// Commits memory, pulls and pushes now.
+    case librarySync
 
     /// The `op` on the wire.
     public var name: String {
@@ -100,6 +110,10 @@ public enum SettingsOp: Equatable, Sendable {
         case .workerAdd: "worker-add"
         case .workerUpdate: "worker-update"
         case .workerRemove: "worker-remove"
+        case .libraryUpdate: "library-update"
+        case .libraryInstructionsSet: "library-instructions-set"
+        case .libraryImport: "library-import"
+        case .librarySync: "library-sync"
         }
     }
 
@@ -114,6 +128,10 @@ extension SettingsOp: Codable {
         case from, to
         case op, name, root, repos, workspace, key, value, checks, enabled, connection, secret, mcp, routine, worker, bot, dir
         case subscription, subscriptions, agent, plan
+        case library, fallback, path, create, text
+        case sharedMemory = "shared_memory"
+        case fallbackCommand = "fallback_command"
+        case remoteSync = "remote_sync"
         case dropAfter = "drop_after"
         case extraPaths = "extra_paths"
         case claudeConnectors = "claude_connectors"
@@ -137,8 +155,12 @@ extension SettingsOp: Codable {
             try c.encode(root, forKey: .root)
             try c.encode(repos, forKey: .repos)
         case let .workspaceUpdate(workspace, root, repos, agentCommand, parkAfter, hiddenRepos, claudeConnectors, botRules,
-                                  subscriptions, switchSubscriptions):
+                                  subscriptions, switchSubscriptions, library, sharedMemory, fallback, fallbackCommand):
             try c.encode(workspace, forKey: .workspace)
+            try c.encode(library, forKey: .library)
+            try c.encodeIfPresent(sharedMemory, forKey: .sharedMemory)
+            try c.encode(fallback, forKey: .fallback)
+            try c.encode(fallbackCommand, forKey: .fallbackCommand)
             try c.encodeIfPresent(subscriptions, forKey: .subscriptions)
             try c.encodeIfPresent(switchSubscriptions, forKey: .switchSubscriptions)
             try c.encodeIfPresent(botRules, forKey: .botRules)
@@ -217,6 +239,17 @@ extension SettingsOp: Codable {
             try c.encode(worker, forKey: .worker)
         case let .workerRemove(name):
             try c.encode(name, forKey: .name)
+        case let .libraryUpdate(path, remoteSync, create):
+            try c.encode(path, forKey: .path)
+            try c.encodeIfPresent(remoteSync, forKey: .remoteSync)
+            if create { try c.encode(true, forKey: .create) }
+        case let .libraryInstructionsSet(workspace, text):
+            try c.encodeIfPresent(workspace, forKey: .workspace)
+            try c.encode(text, forKey: .text)
+        case let .libraryImport(subscription):
+            try c.encode(subscription, forKey: .subscription)
+        case .librarySync:
+            break
         }
     }
 
@@ -237,7 +270,10 @@ extension SettingsOp: Codable {
                 claudeConnectors: try c.decodeIfPresent(Bool.self, forKey: .claudeConnectors),
                 botRules: try c.decodeIfPresent(BotRules.self, forKey: .botRules),
                 subscriptions: try c.decodeIfPresent([String].self, forKey: .subscriptions),
-                switchSubscriptions: try c.decodeIfPresent(Bool.self, forKey: .switchSubscriptions))
+                switchSubscriptions: try c.decodeIfPresent(Bool.self, forKey: .switchSubscriptions),
+                library: try FieldChange(c, .library),
+                sharedMemory: try c.decodeIfPresent(Bool.self, forKey: .sharedMemory),
+                fallback: try FieldChange(c, .fallback), fallbackCommand: try FieldChange(c, .fallbackCommand))
         case "workspace-remove": self = .workspaceRemove(workspace: try ws())
         case "env-set": self = .envSet(workspace: try ws(), key: try s(.key), value: try s(.value))
         case "env-unset": self = .envUnset(workspace: try ws(), key: try s(.key))
@@ -294,6 +330,15 @@ extension SettingsOp: Codable {
         case "worker-add": self = .workerAdd(worker: try c.decode(WorkerSpec.self, forKey: .worker))
         case "worker-update": self = .workerUpdate(worker: try c.decode(WorkerSpec.self, forKey: .worker))
         case "worker-remove": self = .workerRemove(name: try s(.name))
+        case "library-update":
+            self = .libraryUpdate(path: try FieldChange(c, .path),
+                                  remoteSync: try c.decodeIfPresent(Bool.self, forKey: .remoteSync),
+                                  create: try c.decode(.create, or: false))
+        case "library-instructions-set":
+            self = .libraryInstructionsSet(workspace: try c.decodeIfPresent(String.self, forKey: .workspace),
+                                           text: try s(.text))
+        case "library-import": self = .libraryImport(subscription: try s(.subscription))
+        case "library-sync": self = .librarySync
         default:
             throw DecodingError.dataCorruptedError(forKey: .op, in: c, debugDescription: "unknown op")
         }
@@ -330,14 +375,16 @@ extension SettingsOp: CustomStringConvertible, CustomDebugStringConvertible, Cus
         switch self {
         case let .workspaceAdd(name, root, repos): "\(self.name)(\(name), root: \(root), repos: \(repos))"
         case let .workspaceUpdate(workspace, root, repos, agentCommand, parkAfter, hiddenRepos, claudeConnectors, botRules,
-                                  subscriptions, switchSubscriptions):
+                                  subscriptions, switchSubscriptions, library, sharedMemory, fallback, fallbackCommand):
             "\(name)(\(workspace), root: \(root ?? "keep"), repos: \(repos.map { "\($0)" } ?? "keep"), "
                 + "agent_command: \(agentCommand), park_after: \(parkAfter), "
                 + "hidden_repos: \(hiddenRepos.map { "\($0)" } ?? "keep"), "
                 + "claude_connectors: \(claudeConnectors.map { "\($0)" } ?? "keep"), "
                 + "bot_rules: \(botRules.map { "\($0.allow.count) allow, \($0.deny.count) deny" } ?? "keep"), "
                 + "subscriptions: \(subscriptions.map { "\($0)" } ?? "keep"), "
-                + "switch_subscriptions: \(switchSubscriptions.map { "\($0)" } ?? "keep"))"
+                + "switch_subscriptions: \(switchSubscriptions.map { "\($0)" } ?? "keep"), "
+                + "library: \(library), shared_memory: \(sharedMemory.map { "\($0)" } ?? "keep"), "
+                + "fallback: \(fallback), fallback_command: \(fallbackCommand))"
         case let .workspaceRemove(workspace): "\(name)(\(workspace))"
         case let .envSet(workspace, key, _): "\(name)(\(workspace), \(key)=\(Self.hidden))"
         case let .envUnset(workspace, key): "\(name)(\(workspace), \(key))"
@@ -369,6 +416,12 @@ extension SettingsOp: CustomStringConvertible, CustomDebugStringConvertible, Cus
             "\(name)(dir: \(dir), drop_after: \(dropAfter), extra_paths: \(extraPaths.map { "\($0)" } ?? "keep"))"
         case let .workerAdd(worker), let .workerUpdate(worker): "\(name)(\(worker))"
         case let .workerRemove(n): "\(name)(\(n))"
+        case let .libraryUpdate(path, remoteSync, create):
+            "\(name)(path: \(path), remote_sync: \(remoteSync.map { "\($0)" } ?? "keep"), create: \(create))"
+        case let .libraryInstructionsSet(workspace, text):
+            "\(name)(\(workspace ?? "user"), \(text.utf8.count) bytes)"
+        case let .libraryImport(subscription): "\(name)(\(subscription))"
+        case .librarySync: name
         }
     }
 

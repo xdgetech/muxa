@@ -18,7 +18,7 @@ extension DemoContent {
             Terminal(
                 id: id, name: branch, live: true, status: TerminalStatus(state: state, app: app),
                 labels: ["muxa.kind": "task", "muxa.role": "agent", "muxa.branch": branch, "muxa.workspace": "app",
-                         "muxa.repo": "/demo/app", "muxa.dir": "/demo/app-\(branch)"],
+                         "muxa.repo": "/demo/app", "muxa.dir": "/demo/app-\(branch)", Terminal.agentLabel: app],
                 cols: 80, rows: 24, stateSinceMs: now - minutesAgo * 60_000)
         }
         func item(_ id: String, _ kind: ItemKind, _ title: String, note: String? = nil, workspace: String? = "app",
@@ -318,16 +318,19 @@ extension DemoContent {
                     SettingsBot(
                         spec: BotSpec(name: "scout", description: "Looks into the questions I hand it"),
                         soulText: "I answer one question at a time and cite where I found it.\n", memoryText: ""),
-                ]),
+                ],
+                botsOnCodex: BotsOnCodex(runs: false, why: "the Workspace has no Codex fallback")),
             SettingsWorkspace(
-                name: "Personal", root: "/demo/personal", agent: SettingsAgent(command: "claude"),
+                name: "Personal", root: "/demo/personal", agent: SettingsAgent(command: "claude", fallback: "codex"),
                 routines: [
                     SettingsRoutine(
                         spec: RoutineSpec(name: "weekly-review", at: "18:00", timezone: "Europe/Berlin",
                                           instructions: "routines/weekly-review.md"),
                         instructionsText: "Sum up the week's Done items.\n"),
                 ],
-                subscriptions: ["claude-personal", "claude-spare"]),
+                // Falls back to Codex while both Claude logins are full (ADR 0113).
+                subscriptions: ["claude-personal", "claude-spare", "chatgpt"],
+                botsOnCodex: BotsOnCodex(runs: true, notApplied: ["WebFetch: Codex has no fetch tool"])),
         ],
         workers: [WorkerSpec(name: "reviewer", description: "Reviews diffs", agent: "claude-code")],
         assistant: SettingsAssistant(
@@ -341,7 +344,24 @@ extension DemoContent {
         ],
         // app's env names its own Claude login: onboarding offers to adopt it.
         foundLogins: [FoundLogin(agent: "claude-code", workspace: "app")],
-        build: SettingsBuild(dir: "/Volumes/Build/muxa", dirFound: true, extraPaths: ["out"]))
+        build: SettingsBuild(dir: "/Volumes/Build/muxa", dirFound: true, extraPaths: ["out"]),
+        library: library)
+
+    /// The Library (ADR 0112): one skill of the user's, and Personal's memory.
+    private static let library = SettingsLibrary(
+        exists: true, remoteSync: true, remote: "git@github.com:me/library.git",
+        lastSync: Date().addingTimeInterval(-600), ahead: 1,
+        instructions: "Answer briefly. Name the file and line you mean.\n",
+        skills: [
+            LibrarySkill(name: "spec-qa", description: "Check acceptance criteria in the running app"),
+            LibrarySkill(name: "release-notes", description: "Write the release notes from merged PRs",
+                         workspace: "app", codex: "index"),
+        ],
+        workspaces: [
+            LibraryWorkspace(workspace: "Personal", instructions: "", memoryFiles: 2, memoryBytes: 812, memoryLines: 4),
+            LibraryWorkspace(workspace: "app", instructions: "Run make check before you say done.\n",
+                             memoryFiles: 5, memoryBytes: 14_300, memoryLines: 186),
+        ])
 
     private static let plan = """
         # Plan

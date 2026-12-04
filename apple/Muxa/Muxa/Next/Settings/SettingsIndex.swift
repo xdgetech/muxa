@@ -11,6 +11,8 @@ enum SettingsPlace: Hashable {
     case subscriptions
     /// The plan limits of each subscription.
     case usage
+    /// Instructions, skills and memory every login shares (ADR 0112).
+    case library
     /// The build disk (ADR 0102).
     case build
     /// The host's CPU, memory and disks, and what uses them (ADR 0105).
@@ -88,6 +90,11 @@ struct SettingsIndex: View {
             row(.usage, id: "settings.usage") {
                 LabeledContent("Usage", value: PlanWindow.line(s.planUsage.first))
             }
+            if let library = s.settings?.library {
+                row(.library, id: "settings.library") {
+                    LabeledContent("Library", value: LibraryText.summary(library))
+                }
+            }
         } header: {
             Text("Subscriptions")
         }
@@ -157,6 +164,7 @@ struct SettingsDetail: View {
         case .assistant: AssistantSettings()
         case .subscriptions: SubscriptionsSettings()
         case .usage: PlanUsageView()
+        case .library: LibrarySettings()
         case .build: BuildSettings()
         case .host: HostSettings()
         case .terminal: TerminalSettingsForm().navigationTitle("Appearance")

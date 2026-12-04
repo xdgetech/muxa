@@ -215,7 +215,10 @@ private struct TaskRow: View {
             HStack(spacing: 10) {
                 StateDot(color: state.color)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(terminal.title).foregroundStyle(Palette.text).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(terminal.title).foregroundStyle(Palette.text).lineLimit(1)
+                        AgentTag(terminal: terminal)
+                    }
                     if let place = showsWorkspace ? terminal.pathText : terminal.placeText {
                         Text(place).font(.system(size: 12)).foregroundStyle(Palette.textTertiary)
                     }

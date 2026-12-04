@@ -246,7 +246,10 @@ private struct SidebarTaskRow: View {
                 StateDot(color: color).padding(.top, 5)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(terminal.pathText).font(.system(size: 12)).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                    Text(terminal.title).font(.system(size: 14)).foregroundStyle(Palette.text).lineLimit(2)
+                    HStack(spacing: 6) {
+                        Text(terminal.title).font(.system(size: 14)).foregroundStyle(Palette.text).lineLimit(2)
+                        AgentTag(terminal: terminal)
+                    }
                 }
                 Spacer(minLength: 0)
                 RowHostMark(id: terminal.id).padding(.top, 1)
