@@ -686,3 +686,56 @@ async fn a_full_login_is_skipped_and_scheduled_runs_wait_when_all_are_full() {
         "work"
     );
 }
+
+/// ADR 0114 §5: while every Claude login is full and a Codex login has
+/// room, a Workspace with a fallback starts a Bot's scheduled run on Codex
+/// instead of waiting, with its policy and the agent labels.
+#[tokio::test]
+async fn a_bot_run_falls_back_to_codex_while_claude_is_full() {
+    let h = Host::with(
+        "fallback",
+        "[[routine]]\nname = \"Watch\"\ninstructions = \"brief.md\"\nenabled = true\nbot = \"triage\"\n\
+         [[bot]]\nname = \"triage\"\nenabled = true\n",
+    );
+    let home = |n: &str| h.base.join(n).to_string_lossy().into_owned();
+    std::fs::write(
+        h.base.join("workspaces.toml"),
+        format!(
+            "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"{}\"\n\
+             [[subscription]]\nname = \"chatgpt\"\nagent = \"codex\"\nhome = \"{}\"\n\
+             [[workspace]]\nname = \"w\"\nroot = \"{}\"\nsubscriptions = [\"work\", \"chatgpt\"]\n\
+             [workspace.agent]\nfallback = \"codex\"\n\
+             [workspace.routines]\nenabled = true\n",
+            home(".claude-work"),
+            home(".codex"),
+            h.base.join("root").display()
+        ),
+    )
+    .unwrap();
+    let at = now();
+    let w = crate::limits::Window {
+        minutes: 300,
+        used_percent: 97.0,
+        resets_at: at + 3600,
+    };
+    crate::limits::record(&h.base.join("state"), "work", &[w], at).unwrap();
+    let backend = FakeBackend::new();
+    let slot = jiff::civil::date(2026, 11, 25).at(9, 0, 0, 0);
+    h.runner
+        .start(&backend, "w", "Watch", When::Scheduled(slot))
+        .await
+        .unwrap();
+    let launch = backend.launches().pop().unwrap();
+    assert_eq!(launch.labels[AGENT], "codex");
+    assert_eq!(launch.labels[FALLBACK], (at + 3600).to_string());
+    assert_eq!(launch.labels[SUBSCRIPTION], "chatgpt");
+    assert_eq!(launch.env.get("CODEX_HOME"), Some(&home(".codex")));
+    let line = &launch.argv[2];
+    assert!(line.starts_with("codex "), "{line}");
+    assert!(
+        line.contains("--sandbox workspace-write --ask-for-approval never"),
+        "{line}"
+    );
+    assert!(line.contains("exclude_tmpdir_env_var=true"), "{line}");
+    assert!(!line.contains("dontAsk"), "{line}");
+}

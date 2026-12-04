@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::bot_run;
 use super::runner::{self, RunExtra, Runner};
 use crate::records::subscriptions;
-use crate::records::workers::{WorkerAgent, WorkerChoice};
+use crate::records::workers::{LaunchCommand, WorkerAgent, WorkerChoice};
 use crate::records::{Workspaces, now};
 use crate::routines::brief::MAX_STEPS;
 use crate::routines::check::{self, HANDOFFS, RunAt};
@@ -258,7 +258,16 @@ fn member_launch(
         &dir,
         &[],
     );
-    let command = bot_run::dont_ask(bot_run::as_bot(resolved.command));
+    // A member picks its agent at its start, as a run does (ADR 0114 §5).
+    let limits = runner::limits_of(config, workspaces);
+    let over = runner::run_fallback(workspaces, ws, Some(member), &limits);
+    let until = over.as_ref().map(|(_, u)| *u);
+    let own = std::mem::replace(&mut resolved.command, LaunchCommand::Shell(String::new()));
+    let command = match over {
+        Some((codex, _)) => LaunchCommand::Shell(codex),
+        None => bot_run::dont_ask(bot_run::as_bot(own)),
+    };
+    let kind = subscriptions::agent_of(&command);
     let login = runner::login_for(config, workspaces, ws, Some(member), &command);
     let hook = runner::hook_for(config, login.as_ref());
     let library = crate::library::deliver::prepare(config, Some(ws));
@@ -291,6 +300,12 @@ fn member_launch(
     ]);
     if let Some(l) = login {
         labels.insert(muxa_server::tasks::SUBSCRIPTION.to_owned(), l.name);
+    }
+    if let Some(kind) = kind {
+        labels.insert(muxa_server::tasks::AGENT.to_owned(), kind.id().to_owned());
+    }
+    if let Some(until) = until {
+        labels.insert(muxa_server::tasks::FALLBACK.to_owned(), until.to_string());
     }
     Ok(Launch {
         argv: agent.argv,
@@ -526,7 +541,8 @@ fn lead_run_dirs(config: &crate::config::Config) -> Vec<(String, PathBuf)> {
 }
 
 /// Pure. When a step's members may start, while one member's Claude
-/// logins are all full (ADR 0103 §9): the last such reset.
+/// logins are all full (ADR 0103 §9): the last such reset. A member that
+/// can fall back to Codex does not wait (ADR 0114 §5).
 fn members_wait(
     workspaces: &Workspaces,
     workspace: &str,
@@ -538,6 +554,9 @@ fn members_wait(
         .iter()
         .filter_map(|h| {
             let member = workspaces.bot(workspace, &h.to);
+            if runner::run_fallback(workspaces, ws, member, limits).is_some() {
+                return None;
+            }
             subscriptions::wait_until(
                 workspaces.subscriptions(),
                 &runner::names_for(workspaces, ws, member),

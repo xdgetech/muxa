@@ -183,18 +183,20 @@ impl BridgeHost {
         line: String,
         ws: &Workspace,
         login: Option<&Login>,
+        talk: Option<CodexTools>,
     ) -> Result<String, TaskError> {
         let home = login
             .map(|l| l.home.clone())
             .or_else(|| super::mcp_codex::codex_home(None, self.records.home.as_deref()));
         let ws = ws.clone();
         blocking(move || {
+            let own = talk.is_some();
             let command = super::mcp_codex::command(
                 LaunchCommand::Shell(line),
                 &ws,
                 home.as_deref(),
-                &Default::default(),
-                false,
+                &talk.unwrap_or_default(),
+                own,
             )?;
             match command {
                 LaunchCommand::Shell(line) => Ok(line),
@@ -204,14 +206,17 @@ impl BridgeHost {
         .await
     }
 
+    /// `talk`: a Codex talk gets its Bot prompt in its instructions.
     async fn with_library(
         &self,
         line: String,
         dir: &Path,
         delivery: Option<&Delivery>,
+        talk: bool,
     ) -> Result<String, TaskError> {
         let (dir, delivery) = (dir.to_owned(), delivery.cloned());
-        blocking(move || deliver::line(line, &dir, delivery.as_ref(), None)).await
+        let extra = talk.then_some(super::talk_check::START_PROMPT);
+        blocking(move || deliver::line(line, &dir, delivery.as_ref(), extra)).await
     }
 
     /// The login an agent started with `line` runs on (ADR 0103): a talk's
@@ -250,21 +255,26 @@ impl BridgeHost {
         .await
     }
 
-    /// The Codex command and how long Claude is full, when a new Task of
-    /// `ws` starts on Codex now (ADR 0113); None: on its own agent.
-    async fn fallback(&self, ws: &Workspace) -> Result<Option<(String, u64)>, TaskError> {
-        let Some(command) = ws.fallback.clone() else {
+    /// The Codex command a new start of `ws` falls back to, and until when
+    /// Claude is full (ADR 0113 §2); a talk uses its Bot's list (ADR 0114).
+    async fn fallback(
+        &self,
+        ws: &Workspace,
+        bot: Option<&str>,
+    ) -> Result<Option<(String, u64)>, TaskError> {
+        if ws.fallback.is_none() {
             return Ok(None);
-        };
-        let (records, ws) = (Arc::clone(&self.records), ws.clone());
+        }
+        let (records, ws, bot) = (
+            Arc::clone(&self.records),
+            ws.clone(),
+            bot.map(str::to_owned),
+        );
         blocking(move || {
             let all = records.load_workspaces()?;
-            let names = super::runner::names_for(&all, &ws, None);
+            let bot = bot.and_then(|b| all.bot(&ws.name, &b));
             let limits = super::runner::limits_of(&records, &all);
-            Ok(
-                subscriptions::fallback_until(all.subscriptions(), &names, &limits)
-                    .map(|until| (command, until)),
-            )
+            Ok(super::runner::run_fallback(&all, &ws, bot, &limits))
         })
         .await
     }
@@ -416,10 +426,12 @@ async fn talk_line(
     dir: &Path,
     line: String,
     commands: Vec<String>,
-) -> Result<String, TaskError> {
+    memory: Option<PathBuf>,
+) -> Result<(String, Option<CodexTools>), TaskError> {
     let launch = LaunchCommand::Shell(line.clone());
-    if !crate::launch::is_claude_code(&launch) {
-        return Ok(line);
+    let codex = crate::launch::is_codex(&launch);
+    if !codex && !crate::launch::is_claude_code(&launch) {
+        return Ok((line, None));
     }
     let (ws, dir) = (ws.clone(), dir.to_owned());
     blocking(move || {
@@ -427,17 +439,32 @@ async fn talk_line(
             .unwrap_or_else(|| ws.root.join(crate::records::routines::WORKSPACE_DIR));
         let (rules, allow) =
             super::bot_run::bot_rules(&ws, &commands, vec![super::bot_run::deny(&muxa)], &dir, &[]);
+        if codex {
+            // The user is there to answer: a talk asks (ADR 0114 §2).
+            let p =
+                crate::records::bot_codex::policy(&allow, &rules, &dir, memory.as_deref(), false);
+            return match super::mcp_codex::with(launch, &p.flags, &p.options) {
+                LaunchCommand::Shell(line) => Ok((line, Some(p.tools))),
+                LaunchCommand::Native { .. } => Ok((line, None)),
+            };
+        }
         let prompt = super::talk_check::START_PROMPT;
         match super::bot_run::with_permissions(launch, &dir, &rules, &allow, &[])? {
-            LaunchCommand::Shell(line) => Ok(format!(
-                "{line} --append-system-prompt '{}'",
-                prompt.replace('\'', "'\\''")
+            LaunchCommand::Shell(line) => Ok((
+                format!(
+                    "{line} --append-system-prompt '{}'",
+                    prompt.replace('\'', "'\\''")
+                ),
+                None,
             )),
-            LaunchCommand::Native { .. } => Ok(line),
+            LaunchCommand::Native { .. } => Ok((line, None)),
         }
     })
     .await
 }
+
+/// A Codex talk's MCP tools, from its Bot rules (ADR 0114 §2).
+type CodexTools = std::collections::BTreeMap<String, super::mcp_codex::ToolFilter>;
 
 /// The places of an ended agent from its labels; its working place must
 /// still be there.
@@ -698,12 +725,14 @@ impl Host for BridgeHost {
         }
         let servers = mcp::chosen(&ws);
         let adopts = spec.existing().is_some() || spec.checkout().is_some();
-        // Only a new Task's start falls back; a talk is its Bot and Chrome
-        // needs Claude (ADR 0113 §2, §4).
-        let fallback = if spec.bot.is_some() || chrome || spec.stay_on_claude || adopts {
+        // Only a new start falls back; Chrome needs Claude (ADR 0113 §2,
+        // §4), and so does a talk whose Bot relies on claude.ai (ADR 0114).
+        let bot_stays =
+            spec.bot.is_some() && crate::records::bot_codex::stays_on_claude(&ws).is_some();
+        let fallback = if bot_stays || chrome || spec.stay_on_claude || adopts {
             None
         } else {
-            self.fallback(&ws).await?
+            self.fallback(&ws, spec.bot.as_deref()).await?
         };
         let over = fallback.as_ref().map(|(c, _)| c.clone());
         let launch = LaunchCommand::Shell(over.clone().unwrap_or_else(|| self.agent_command(&ws)));
@@ -741,12 +770,15 @@ impl Host for BridgeHost {
         let (made, mut line) = self
             .agent_line(&ws, made, Some(servers), talk.is_some(), chrome, over)
             .await?;
+        let library = self.library(&ws).await;
+        let mut tools = None;
         if talk.is_some() {
             let commands = match &spec.bot {
                 Some(bot) => self.bot_commands(&ws, bot).await?,
                 None => Vec::new(),
             };
-            line = talk_line(&ws, made.working(), line, commands).await?;
+            let memory = library.as_ref().and_then(|d| d.view.memory.clone());
+            (line, tools) = talk_line(&ws, made.working(), line, commands, memory).await?;
         }
         let adopted = adopts.then(|| made.working().to_owned());
         let login = self
@@ -758,10 +790,11 @@ impl Host for BridgeHost {
         let line = self
             .with_status_line(line, made.working(), login.as_ref())
             .await?;
-        let line = self.with_codex_mcp(line, &ws, login.as_ref()).await?;
-        let library = self.library(&ws).await;
+        let line = self
+            .with_codex_mcp(line, &ws, login.as_ref(), tools)
+            .await?;
         let mut line = self
-            .with_library(line, made.working(), library.as_ref())
+            .with_library(line, made.working(), library.as_ref(), talk.is_some())
             .await?;
         if spec.plan {
             line = crate::launch::plan_line(&line);
@@ -806,12 +839,15 @@ impl Host for BridgeHost {
         let (made, mut line) = self
             .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk, chrome, over)
             .await?;
+        let library = self.library(&ws).await;
+        let mut tools = None;
         if is_talk {
             let commands = match ended.labels.get(BOT) {
                 Some(bot) => self.bot_commands(&ws, bot).await?,
                 None => Vec::new(),
             };
-            line = talk_line(&ws, made.working(), line, commands).await?;
+            let memory = library.as_ref().and_then(|d| d.view.memory.clone());
+            (line, tools) = talk_line(&ws, made.working(), line, commands, memory).await?;
         }
         // The conversation lives in the ended agent's login (ADR 0103 §5).
         let keep = ended.labels.get(SUBSCRIPTION).cloned();
@@ -827,10 +863,11 @@ impl Host for BridgeHost {
         let line = self
             .with_status_line(line, made.working(), login.as_ref())
             .await?;
-        let line = self.with_codex_mcp(line, &ws, login.as_ref()).await?;
-        let library = self.library(&ws).await;
+        let line = self
+            .with_codex_mcp(line, &ws, login.as_ref(), tools)
+            .await?;
         let mut line = self
-            .with_library(line, made.working(), library.as_ref())
+            .with_library(line, made.working(), library.as_ref(), is_talk)
             .await?;
         if !is_talk {
             line = crate::launch::prompt_line(&line, CONTINUE_PROMPT);
@@ -1736,6 +1773,36 @@ mod tests {
             ..task("Chrome")
         };
         assert!(host.prepare(&chrome).await.unwrap().argv[2].starts_with("claude "));
+
+        // A talk falls back too: its Bot asks the user, and its prompt goes
+        // into Codex's instructions (ADR 0114).
+        let talk_host = BridgeHost::new(
+            "claude".into(),
+            Arc::new(crate::config::Config {
+                state_dir: Some(state.clone()),
+                workspaces: Some(base.join("workspaces.toml")),
+                home: None,
+            }),
+        )
+        .with_settings(Arc::new(crate::settings::SettingsStore::new(
+            Some(base.join("workspaces.toml")),
+            None,
+            false,
+            Box::<crate::settings::secrets::Fake>::default(),
+        )));
+        let talk = TaskSpec {
+            bot: Some("scout".into()),
+            ..task("Talk")
+        };
+        let p = talk_host.prepare(&talk).await.unwrap();
+        let line = &p.argv[2];
+        assert!(
+            line.starts_with("codex --sandbox workspace-write --ask-for-approval on-request "),
+            "{line}"
+        );
+        assert!(line.contains("developer_instructions="), "{line}");
+        assert!(!line.contains("--append-system-prompt"), "{line}");
+        assert_eq!(p.agent.as_deref(), Some("codex"));
 
         // A restart keeps Codex while Claude has room again.
         let codex_task = host.prepare(&task("Kept")).await.unwrap();

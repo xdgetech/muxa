@@ -34,7 +34,7 @@ const RUN: &str = "muxa.run";
 const ROUTINE: &str = "muxa.routine";
 const OCCURRENCE: &str = "muxa.occurrence";
 const BOT: &str = "muxa.bot";
-use muxa_server::tasks::SUBSCRIPTION;
+use muxa_server::tasks::{AGENT, FALLBACK, SUBSCRIPTION};
 pub(crate) const START_PROMPT: &str = "Read .muxa/TASK.md and start.";
 /// A run that has not published by then fails and its agent ends.
 const RUN_LIMIT: u64 = 2 * 60 * 60;
@@ -78,6 +78,10 @@ struct Ready {
     mcp: Vec<String>,
     /// The subscription the agent runs on (ADR 0103).
     subscription: Option<String>,
+    /// `claude-code` or `codex`; None for another agent.
+    agent: Option<&'static str>,
+    /// Claude was full until then, so the run started on Codex (ADR 0114 §5).
+    fallback: Option<u64>,
 }
 
 impl Runner {
@@ -465,13 +469,21 @@ fn made(
         .bot
         .as_deref()
         .and_then(|n| workspaces.bot(&routine.workspace, n));
-    let (agent, login) = if let Some(name) = routine.bot.as_deref() {
+    let over = run_fallback(workspaces, ws, bot, &limits_of(config, workspaces))
+        .filter(|_| routine.bot.is_some() || crate::launch::is_claude_code(&resolved.command));
+    let until = over.as_ref().map(|(_, u)| *u);
+    let own = std::mem::replace(&mut resolved.command, LaunchCommand::Shell(String::new()));
+    let (agent, login, kind) = if let Some(name) = routine.bot.as_deref() {
         let commands = bot.map(|b| b.commands.clone()).unwrap_or_default();
         let (rules, allow) = bot_run::bot_rules(ws, &commands, rules, &dir, &extra.read_dirs);
-        let command = bot_run::dont_ask(bot_run::as_bot(resolved.command));
+        let command = match over {
+            Some((codex, _)) => LaunchCommand::Shell(codex),
+            None => bot_run::dont_ask(bot_run::as_bot(own)),
+        };
         let login = login_for(config, workspaces, ws, bot, &command);
         let hook = hook_for(config, login.as_ref());
         tracing::debug!(bot = name, "bot run prepared");
+        let kind = subscriptions::agent_of(&command);
         (
             bot_agent_in(
                 ws,
@@ -487,14 +499,20 @@ fn made(
                 },
             )?,
             login,
+            kind,
         )
     } else {
-        let login = login_for(config, workspaces, ws, None, &resolved.command);
+        let command = match over {
+            Some((codex, _)) => LaunchCommand::Shell(codex),
+            None => own,
+        };
+        let login = login_for(config, workspaces, ws, None, &command);
         let hook = hook_for(config, login.as_ref());
+        let kind = subscriptions::agent_of(&command);
         (
             agent_in(
                 ws,
-                resolved.command,
+                command,
                 &dir,
                 &rules,
                 &[],
@@ -506,6 +524,7 @@ fn made(
                 },
             )?,
             login,
+            kind,
         )
     };
     crate::connections::merge(&mut resolved.environment.env, agent.env);
@@ -525,6 +544,8 @@ fn made(
         run,
         dir,
         subscription: login.map(|l| l.name),
+        agent: kind.map(WorkerAgent::id),
+        fallback: until,
     })
 }
 
@@ -543,8 +564,9 @@ pub(crate) fn unattended(when: When, extra: Option<&RunExtra>) -> bool {
     matches!(when, When::Scheduled(_)) || extra.is_some_and(|e| e.step > 1)
 }
 
-/// Pure. When `routine` may start again, while every Claude subscription it
-/// may use is full (ADR 0103 §9). Routines run Claude Code only.
+/// Pure. When `routine` may start again, while every subscription of its
+/// agent it may use is full (ADR 0103 §9). A run that can fall back to
+/// Codex does not wait (ADR 0114 §5).
 pub(crate) fn run_wait(
     workspaces: &Workspaces,
     routine: &Routine,
@@ -555,12 +577,54 @@ pub(crate) fn run_wait(
         .bot
         .as_deref()
         .and_then(|b| workspaces.bot(&routine.workspace, b));
+    let kind = if bot.is_none() && on_codex(workspaces, ws, routine) {
+        WorkerAgent::Codex
+    } else {
+        WorkerAgent::ClaudeCode
+    };
+    if kind == WorkerAgent::ClaudeCode && run_fallback(workspaces, ws, bot, limits).is_some() {
+        return None;
+    }
     subscriptions::wait_until(
         workspaces.subscriptions(),
         &names_for(workspaces, ws, bot),
-        WorkerAgent::ClaudeCode,
+        kind,
         limits,
     )
+}
+
+/// Pure. Whether a Routine without a Bot runs Codex by its own choice: a
+/// Codex worker, or a Workspace command whose program is `codex`.
+fn on_codex(workspaces: &Workspaces, ws: &crate::records::Workspace, routine: &Routine) -> bool {
+    match &routine.worker {
+        Some(name) => workspaces
+            .worker(name)
+            .is_some_and(|w| w.agent == WorkerAgent::Codex),
+        None => ws
+            .agent
+            .as_ref()
+            .and_then(|a| a.command.clone())
+            .is_some_and(|c| crate::launch::is_codex(&LaunchCommand::Shell(c))),
+    }
+}
+
+/// Pure. The Codex command a background Claude agent of `ws` starts on
+/// instead, and until when Claude is full (ADR 0114 §5): the Workspace
+/// falls back, a Bot can run on Codex, every Claude login in its list is
+/// full and a Codex login there has room. None: it starts as it is.
+pub(crate) fn run_fallback(
+    workspaces: &Workspaces,
+    ws: &crate::records::Workspace,
+    bot: Option<&crate::records::bots::Bot>,
+    limits: &Snapshot,
+) -> Option<(String, u64)> {
+    let command = ws.fallback.clone()?;
+    if bot.is_some() && crate::records::bot_codex::stays_on_claude(ws).is_some() {
+        return None;
+    }
+    let names = names_for(workspaces, ws, bot);
+    subscriptions::fallback_until(workspaces.subscriptions(), &names, limits)
+        .map(|until| (command, until))
 }
 
 /// Blocking. The due Routines in `listed` that wait for a limit reset, by
@@ -827,6 +891,12 @@ fn labels(r: &Ready) -> Labels {
     }
     if let Some(name) = &r.subscription {
         labels.insert(SUBSCRIPTION.to_owned(), name.clone());
+    }
+    if let Some(agent) = r.agent {
+        labels.insert(AGENT.to_owned(), agent.to_owned());
+    }
+    if let Some(until) = r.fallback {
+        labels.insert(FALLBACK.to_owned(), until.to_string());
     }
     labels
 }

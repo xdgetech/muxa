@@ -128,6 +128,19 @@ fn header(at: &str, server: &str, name: &str, value: &str) -> Result<String, Str
     Ok(format!("{at}.http_headers.{name}={}", toml_string(value)))
 }
 
+/// Pure. `word` for `sh`, quoted only when it must be.
+fn shell_word(word: &str) -> String {
+    let plain = !word.is_empty()
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_=./".contains(&b));
+    if plain {
+        word.to_owned()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
+}
+
 /// Pure. The options as shell words.
 pub fn shell_words(options: &[String]) -> Vec<String> {
     options
@@ -159,11 +172,7 @@ pub fn with(command: LaunchCommand, flags: &[String], options: &[String]) -> Lau
     match command {
         LaunchCommand::Shell(line) => LaunchCommand::Shell(
             std::iter::once(line)
-                .chain(
-                    flags
-                        .iter()
-                        .map(|f| format!("'{}'", f.replace('\'', "'\\''"))),
-                )
+                .chain(flags.iter().map(|f| shell_word(f)))
                 .chain(shell_words(options))
                 .collect::<Vec<_>>()
                 .join(" "),

@@ -24,22 +24,23 @@ pub struct CodexPolicy {
     pub not_applied: Vec<String>,
 }
 
-/// Why a Bot stays on Claude; None: it can run on Codex. It would lose
-/// claude.ai connectors it relies on.
-fn claude_only(connectors: bool, allow: &[String]) -> Option<String> {
-    if connectors {
-        return Some("its Workspace loads claude.ai connectors, which Codex does not have".into());
-    }
-    allow
-        .iter()
-        .find(|r| r.starts_with(CLAUDE_AI))
-        .map(|r| format!("its rule {r} names a claude.ai connector, which Codex does not have"))
+/// Why a Bot of `ws` stays on Claude; None: it can run on Codex.
+pub fn stays_on_claude(ws: &super::Workspace) -> Option<String> {
+    claude_only(ws.claude_connectors)
+}
+
+/// Why a Bot stays on Claude; None: it can run on Codex. It would lose the
+/// claude.ai connectors its Workspace loads. Without them, rules that name
+/// a connector allow nothing, on either agent.
+fn claude_only(connectors: bool) -> Option<String> {
+    connectors
+        .then(|| "its Workspace loads claude.ai connectors, which Codex does not have".to_owned())
 }
 
 /// Pure. What Settings shows of a Workspace's Bots on Codex.
 pub fn view(fallback: bool, connectors: bool, allow: &[String], deny: &[String]) -> BotsOnCodex {
     let why = if fallback {
-        claude_only(connectors, allow)
+        claude_only(connectors)
     } else {
         Some("the Workspace has no Codex fallback".into())
     };
@@ -97,6 +98,8 @@ pub fn policy(
         } else if rule == "WebFetch" {
             out.not_applied
                 .push(format!("{rule}: Codex has no fetch tool"));
+        } else if rule.starts_with(CLAUDE_AI) {
+            // Inert: a Bot on Codex has no claude.ai connectors.
         } else if let Some(rest) = rule.strip_prefix("mcp__") {
             mcp_allow(&mut out, rule, rest, unattended);
         }
@@ -230,10 +233,13 @@ mod tests {
         assert!(!view(false, false, &[], &[]).runs);
         let off = view(true, true, &[], &[]);
         assert!(!off.runs && off.why.unwrap().contains("connectors"));
-        let named = view(true, false, &s(&["mcp__claude_ai_Slack__send"]), &[]);
-        assert!(named.why.unwrap().contains("mcp__claude_ai_Slack__send"));
-        let on = view(true, false, &s(&["WebFetch"]), &[]);
+        let on = view(
+            true,
+            false,
+            &s(&["WebFetch", "mcp__claude_ai_Slack__slack_read_*"]),
+            &[],
+        );
         assert!(on.runs);
-        assert_eq!(on.not_applied.len(), 1);
+        assert_eq!(on.not_applied.len(), 1, "{:?}", on.not_applied);
     }
 }
