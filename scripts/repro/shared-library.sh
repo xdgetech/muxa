@@ -239,23 +239,31 @@ show() {
 record() {
   local file="$1"
   shift
+  # Flush each write: a killed script loses its last 4 KiB block otherwise.
   if [ "$(uname)" = Darwin ]; then
-    script -q "$file" "$@"
+    script -q -F "$file" "$@"
   else
-    script -q -c "$(printf '%q ' "$@")" "$file"
+    script -q -f -c "$(printf '%q ' "$@")" "$file"
   fi
 }
 
-# watch FILE PATTERN MARKER SECS: ends the process whose command line holds
-# MARKER once PATTERN shows in FILE, or after SECS.
+# watch FILE PATTERN MARKER SECS SETTLE: ends the process whose command line
+# holds MARKER SETTLE seconds after PATTERN shows in FILE, or after SECS.
 watch_then_stop() {
-  local file="$1" pattern="$2" marker="$3" left="$4"
+  local file="$1" pattern="$2" marker="$3" left="$4" settle="$5"
   while [ "$left" -gt 0 ]; do
-    if grep -qaF -- "$pattern" "$file" 2>/dev/null; then sleep 3; break; fi
+    if grep -qaF -- "$pattern" "$file" 2>/dev/null; then sleep "$settle"; break; fi
     sleep 2
     left=$((left - 2))
   done
   pkill -f -- "$marker" 2>/dev/null || true
+}
+
+# states ID FILE: the OSC 7501 states in FILE, in order, without their msg.
+states() {
+  local seq
+  seq="$(LC_ALL=C grep -aoE "$(printf '\033')\\]7501;state=[a-z]+" "$2" | sed 's/.*state=//' | tr '\n' ' ' || true)"
+  printf 'INFO    %s   OSC 7501 states in order: %s\n' "$1" "${seq:-none}"
 }
 
 probe_tui() {
@@ -273,7 +281,7 @@ EOF
   marker="$(token TUI)"
   printf 'Codex opens for one turn and closes by itself within 2 minutes.\n'
   printf 'If it asks whether to trust the folder, answer yes.\n'
-  watch_then_stop "$dir/notify.log" agent-turn-complete "$marker" 120 &
+  watch_then_stop "$dir/notify.log" agent-turn-complete "$marker" 120 8 &
   (cd "$work" && record "$dir/codex-tui.log" env "CODEX_HOME=$home" \
     codex -c "notify=[\"$dir/notify.sh\"]" "Reply with the word READY. $marker") || true
   wait
@@ -283,6 +291,7 @@ EOF
   else
     printf 'FAIL    T2   Codex sent no OSC 7501 outside herdr-core\n'
   fi
+  states T2 "$dir/codex-tui.log"
   [ $# -ge 1 ] && [ -d "$1" ] || { printf 'SKIP    T3   no Claude login given for the control\n'; return; }
   local claude_home
   claude_home="$(cd "$1" && pwd)"
@@ -290,10 +299,11 @@ EOF
   printf 'Claude Code opens for one turn and closes by itself within 2 minutes.\n'
   printf 'If it asks whether to trust the folder, answer yes.\n'
   claude_env "$claude_home"
-  watch_then_stop "$dir/claude-tui.log" "$osc" "$marker" 120 &
+  watch_then_stop "$dir/claude-tui.log" "state=working:app=claude-code" "$marker" 120 20 &
   (cd "$work" && record "$dir/claude-tui.log" "${cenv[@]}" \
     claude "Reply with the word READY. $marker") || true
   wait
+  states T3 "$dir/claude-tui.log"
   if grep -qaF -- "$osc" "$dir/claude-tui.log"; then
     printf 'PASS    T3   control: Claude Code sends OSC 7501 outside herdr-core, so T2 holds\n'
   else

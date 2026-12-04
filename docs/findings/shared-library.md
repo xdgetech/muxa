@@ -33,6 +33,6 @@ Checked without a login (codex-cli 0.172.0, an empty `CODEX_HOME`, `codex featur
 | X7 | `env_vars` forwards the agent's env to a stdio MCP server | PASS (run 3): `pexact_get` returned the env's canary |
 | X8 | `-c web_search="live"` makes a web search | PASS: two `web_search` events (2026-12-04) |
 | X9 | `notify` fires at the end of an exec turn | PASS: `agent-turn-complete` once per turn, two exec turns (2026-12-04) |
-| T1 | `notify` fires at the end of a turn in the Codex TUI | not run yet |
-| T2 | Codex sends OSC 7501 by itself | not run yet |
-| T3 | The control: Claude Code sends OSC 7501 outside herdr-core. If it does not, check T2 under herdr-core | not run yet |
+| T1 | `notify` fires at the end of a turn in the Codex TUI | PASS (2026-12-04): `agent-turn-complete` in the Codex TUI |
+| T2 | Codex sends OSC 7501 by itself | PASS in part (2026-12-04, codex-cli 0.172.0): Codex sends OSC 7501 by itself with no query first: `state=idle:app=codex` at start, then `state=working:app=codex`. The log ended there, because `script` lost its last unflushed block when the probe stopped it. Which state follows a turn (`idle` or `done`) is not known yet; the runner waits for `done`. The probe now flushes each write and prints the states in order |
+| T3 | The control: Claude Code sends OSC 7501 outside herdr-core. If it does not, check T2 under herdr-core | Not settled (2026-12-04): the probe stopped Claude Code on its first report, before the turn. It saw `?` (a query), `blocked` (the trust question), `clear`, `idle`, then `working`. The probe now waits for `working`, then 20 seconds |
