@@ -22,7 +22,7 @@ Status: proposed (2026-12-04). It amends ADR 0103 §4, "a Claude agent never fal
    - The loader refuses `fallback` in three cases, each with its reason:
      - The Workspace's `subscriptions` list has no Codex subscription.
      - The Workspace's agent is not Claude Code.
-     - The Workspace lists MCP servers. Codex gets none yet.
+     - The Workspace lists MCP servers. Codex gets none yet. ADR 0114 §3 lifts this refusal.
 2. **When it acts.** It acts only when a new Task starts, and only when the Claude login that start would use is at or above 95% (ADR 0103 §4).
    - With `switch_subscriptions` on, that means every Claude login in the list is full.
    - With `switch_subscriptions` off, it means the first Claude login is full.
@@ -38,7 +38,7 @@ Status: proposed (2026-12-04). It amends ADR 0103 §4, "a Claude agent never fal
    - A start that needs Claude stays on Claude and says why. Today that is Claude in Chrome.
    - A plan-first start on Codex says "Codex plans by its prompt". `TASK.md` asks the agent to plan and wait.
    - The Task's row and page show the agent.
-5. **Bots, talks, Routines and the Capture assistant stay on Claude.** When their Claude logins are full, they wait for the reset (ADR 0103 S4), as today. A Routine without a Bot may fall back later, after a Codex Routine run is verified. That needs its own decision.
+5. **Bots, talks, Routines and the Capture assistant stay on Claude for now.** When their Claude logins are full, they wait for the reset (ADR 0103 S4), as today. ADR 0114 §5 moves Routines and the Bots that can run on Codex to Codex. The Capture assistant stays on Claude.
 6. **What a Codex agent gets** (ADR 0112 §3):
    - The user's and the Workspace's instructions and rules, through `developer_instructions`.
    - The head of the shared memory, and the rule to write to the same memory folder.
@@ -70,5 +70,5 @@ Status: proposed (2026-12-04). It amends ADR 0103 §4, "a Claude agent never fal
 ## Alternatives not taken
 
 - **Move a running Task to Codex when Claude fills up.** The conversation cannot cross agents, and a switch mid-turn loses work.
-- **Fall back for Bots and Routines too.** Codex Bots and Routines are refused today, and unattended work can wait for the reset.
+- **Fall back for Bots and Routines in this ADR.** Codex Bots and Routines are refused today. ADR 0114 adds what they need: a done signal, a permission mapping and MCP servers.
 - **Fall back by default.** Codex is another vendor with other tools. The user turns it on per Workspace.

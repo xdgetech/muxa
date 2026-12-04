@@ -146,7 +146,7 @@ Settings › the subscription › **Bring in memory and skills**:
 
 | Slice | What |
 |---|---|
-| L0 | `scripts/repro/shared-library.sh`, run by the developer on a real login, on a throwaway config dir. It checks the "probe" rows and Codex's skill folder options. The results go to `docs/findings/shared-library.md`. L2 and L3 wait for it |
+| L0 | `scripts/repro/shared-library.sh`, run by the developer on a real login, on a throwaway config dir. It checks the "probe" rows and Codex's skill folder options. For ADR 0114 it also checks, under its own `HC_SESSION`:<br>1. whether Codex sends OSC 7501 by itself;<br>2. whether `notify` fires at a turn's end in the TUI and in `codex exec`, and what its payload holds;<br>3. how `codex exec` exits under `approval_policy = "never"`;<br>4. `-c mcp_servers.<name>` tables with `env_vars`, `bearer_token_env_var`, `enabled_tools` patterns, and `enabled = false`;<br>5. `sandbox_mode`, `writable_roots` and `web_search` through `-c`.<br>The results go to `docs/findings/shared-library.md` and `session-backends.md`. L2, L3 and ADR 0114 wait for it |
 | L1 | The Library loader and the view builder (`crates/muxa-bridge/src/library/`) |
 | L2 | Claude delivery for Tasks, Routine runs, Bots, talks and the assistant |
 | L3 | Codex delivery: `developer_instructions`, the skills index, `~/.agents/skills` |
