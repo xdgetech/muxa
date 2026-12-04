@@ -30,8 +30,8 @@ Versions: Claude Code 2.1.336 and codex-cli 0.172.0. "Local" means only `--help`
 | A skill whose name clashes with an added dir's skill gets a prefix. A personal skill beats a project skill | code.claude.com/docs/en/skills | docs |
 | `--resume` finds sessions in the same config dir only. `--settings`, `--add-dir` and `--mcp-config` are not restored on resume | code.claude.com/docs/en/sessions, /cli-reference | docs; resuming across config dirs not confirmed |
 | Codex reads `CODEX_HOME/AGENTS.md`, then `AGENTS.md` from the git root down to the cwd, up to 32 KiB. `project_doc_fallback_filenames` adds other names | learn.chatgpt.com/docs/agent-configuration/agents-md | docs |
-| Codex skills: `.agents/skills` from the cwd up to the repo root, and `$HOME/.agents/skills`. `$CODEX_HOME/skills` is deprecated. Symlinks are followed. `SKILL.md` needs `name` and `description`, as Claude's does | learn.chatgpt.com/docs/build-skills; codex source `host_roots.rs` | docs and source |
-| `-c developer_instructions="…"` adds developer instructions | learn.chatgpt.com/docs/config-file/config-reference; local `codex --help` | docs; probe: honoured in the interactive TUI |
+| Codex skills: `.agents/skills` from the cwd up to the repo root, and `$HOME/.agents/skills`. `$CODEX_HOME/skills` is deprecated. Symlinks are followed. `SKILL.md` needs `name` and `description`, as Claude's does | learn.chatgpt.com/docs/build-skills; codex source `host_roots.rs` | docs and source; L0 X3 passed, symlink included (2026-12-04) |
+| `-c developer_instructions="…"` adds developer instructions | learn.chatgpt.com/docs/config-file/config-reference; local `codex --help` | docs; L0 X1 passed in `codex exec` (2026-12-04) |
 | Codex `--add-dir` makes a folder writable. Nothing says it loads skills or `AGENTS.md` | local `codex --help` | not confirmed |
 | Codex memories are off by default and live in `$CODEX_HOME/memories*`, so they are per login | learn.chatgpt.com/docs/customization/memories | docs; local flag `false` |
 

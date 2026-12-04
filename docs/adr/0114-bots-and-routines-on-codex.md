@@ -41,7 +41,7 @@ A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c
 | `WebSearch` allowed | `web_search = "live"`; otherwise web search is off |
 | `WebFetch` allowed | Nothing. Codex has no fetch tool. `sandbox_workspace_write.network_access` stays `false`, because a shell with network can send as well as read |
 | `mcp__<server>__<tool>` allowed | `mcp_servers.<server>.enabled_tools` lists the tool, and `mcp_servers.<server>.tools.<tool>.approval_mode = "approve"` lets it run under `approval_policy = "never"` (L0: without it the call fails) |
-| `mcp__<server>__<prefix>*` | Kept only if L0 shows that `enabled_tools` takes a pattern. Otherwise it does not apply on Codex, and Settings says so |
+| `mcp__<server>__<prefix>*` | Nothing. L0 showed that `enabled_tools` takes exact names only. The rule does not apply on Codex, and Settings says so. To keep the tools, write each one out by name |
 | A deny rule on a tool | `disabled_tools` on its server. A deny on a path leaves that path out of `writable_roots` |
 | `mcp__claude_ai_*` (claude.ai connectors) | Nothing. Codex has no claude.ai connectors |
 | `Bash(…)` allowed | Nothing. Codex runs shell commands inside the sandbox |
@@ -53,7 +53,7 @@ A pure function in `records/bots.rs` maps the Workspace's Bot rules to Codex `-c
 - The servers go on the command line as `-c mcp_servers.<name>.…` options, from the same `[[workspace.mcp]]` records as `.muxa/mcp.json`.
 - **Secrets stay in the env.** A stdio server gets `env_vars = ["<VAR>", …]`, which forwards those names from the agent's env, where connections already put the values (ADR 0069). An HTTP server gets `bearer_token_env_var`. The command line carries names, never values (invariant 5).
 - **The Workspace's servers only, like `--strict-mcp-config`.** muxa reads the server names (not their env) from the login's `config.toml` and turns each one off with `-c mcp_servers.<name>.enabled=false`. Reading `config.toml` is not reading a credential.
-- **Why not write `config.toml` in `CODEX_HOME`.** That folder is the login's (ADR 0112 §1). One login serves several Workspaces, and a file written for one Workspace would reach the others. If L0 shows that `-c` cannot carry a server table, the fallback is a profile file muxa owns, `$CODEX_HOME/muxa-<workspace>.config.toml`, used with `-p`. That would be the one file muxa writes in a login folder.
+- **Why not write `config.toml` in `CODEX_HOME`.** That folder is the login's (ADR 0112 §1). One login serves several Workspaces, and a file written for one Workspace would reach the others. L0 showed that `-c` carries server tables, `env_vars` and per-tool approval (X4, X7), so muxa writes no file in a login folder.
 - This also lifts the MCP refusal for Codex Tasks (ADR 0113 §1).
 
 ### 4. What already works
