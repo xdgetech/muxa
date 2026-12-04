@@ -11,7 +11,7 @@ MUXA_REPRO_LOGIN=1 scripts/repro/shared-library.sh tui <CODEX_HOME> [<CLAUDE_CON
 How the checks work:
 - Each check plants a random `CANARY-…` word in a throwaway folder and looks for it in the agent's reply. The script prints only PASS, FAIL or UNCLEAR.
 - `codex` adds one symlink to `~/.agents/skills` and removes it at exit.
-- A check that reads the model's list can fail when the model words its reply oddly. Run it again before acting on one FAIL.
+- A check that reads the model's list can fail when the model words its reply oddly. Run it again before acting on one FAIL. `MUXA_REPRO_KEEP=1` keeps the throwaway folder and prints each reply and the event types.
 
 Checked without a login (codex-cli 0.172.0, an empty `CODEX_HOME`, `codex features list`):
 - Every `-c` override the script uses loads.
@@ -20,14 +20,14 @@ Checked without a login (codex-cli 0.172.0, an empty `CODEX_HOME`, `codex featur
 
 | Id | Claim | Result |
 |---|---|---|
-| C1a/b | `--add-dir` loads skills from `<dir>/.claude/skills`: a plain folder, and a symlinked one | not run yet |
-| C2a/b/c | With `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, the added dir's `CLAUDE.md` and `.claude/rules` load. Without the variable they do not | not run yet |
-| C3a/b | `autoMemoryDirectory` set through `--settings`: `MEMORY.md` is read there and memory is written there | not run yet |
-| X1 | `-c developer_instructions` reaches the model in `codex exec` | not run yet |
-| X2 | `project_doc_fallback_filenames=["CLAUDE.md"]` reads a repo's `CLAUDE.md` | not run yet |
-| X3 | A symlinked skill in `~/.agents/skills` is found with a non-default `CODEX_HOME` | not run yet |
-| X4a–d | `-c mcp_servers.*`: exact `enabled_tools`, a hidden tool, a pattern in `enabled_tools`, and `enabled=false` | not run yet |
-| X5 | `codex exec` exit code after one turn, and after a refused write | not run yet |
+| C1a/b | `--add-dir` loads skills from `<dir>/.claude/skills`: a plain folder, and a symlinked one | PASS (2026-12-04, the developer's default login, Claude Code 2.1.336) |
+| C2a/b/c | With `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, the added dir's `CLAUDE.md` and `.claude/rules` load. Without the variable they do not | PASS: C2a, C2b and C2c (2026-12-04) |
+| C3a/b | `autoMemoryDirectory` set through `--settings`: `MEMORY.md` is read there and memory is written there | PASS: read and written there (2026-12-04) |
+| X1 | `-c developer_instructions` reaches the model in `codex exec` | FAIL once (2026-12-04, codex-cli 0.172.0). Unclear: the reply held the X2 word only. Rerun with `MUXA_REPRO_KEEP=1` |
+| X2 | `project_doc_fallback_filenames=["CLAUDE.md"]` reads a repo's `CLAUDE.md` | PASS (2026-12-04) |
+| X3 | A symlinked skill in `~/.agents/skills` is found with the `CODEX_HOME` given (the developer's run used the default `~/.codex`) | FAIL once (2026-12-04). Unclear, as X1 |
+| X4a–d | `-c mcp_servers.*`: exact `enabled_tools`, a hidden tool, a pattern in `enabled_tools`, and `enabled=false` | X4a FAIL, X4b PASS, X4c FAIL, X4d PASS (2026-12-04). No probe tool was named at all, so the servers may not have started. X4b and X4d prove nothing until X4a passes |
+| X5 | `codex exec` exit code after one turn, and after a refused write | after one turn: exit 0 (2026-12-04). After a refused write: not run yet |
 | X6a/b | `writable_roots` allows a write outside the cwd. With `approval_policy=never`, the sandbox refuses one outside its roots | not run yet |
 | X7 | `env_vars` forwards the agent's env to a stdio MCP server | not run yet |
 | X8 | `-c web_search="live"` makes a web search | not run yet |

@@ -8,6 +8,9 @@
 #   shared-library.sh tui <CODEX_HOME> [<CLAUDE_CONFIG_DIR>]
 #                                                  L0 T1-T3: OSC 7501 and notify
 #                                                  in the interactive screens
+#
+# MUXA_REPRO_KEEP=1 keeps the throwaway folder and prints each reply. The
+# replies hold only the planted CANARY words and the probe's names.
 set -euo pipefail
 
 if [ "${MUXA_REPRO_LOGIN:-}" != 1 ]; then
@@ -27,7 +30,11 @@ made_skill_dir=""
 cleanup() {
   if [ -n "$link" ] && [ -L "$link" ]; then rm -f "$link"; fi
   if [ -n "$made_skill_dir" ]; then rmdir "$made_skill_dir" 2>/dev/null || true; fi
-  rm -rf "$dir"
+  if [ "${MUXA_REPRO_KEEP:-}" = 1 ]; then
+    printf 'KEPT    %s\n' "$dir"
+  else
+    rm -rf "$dir"
+  fi
 }
 trap cleanup EXIT
 cenv=()
@@ -162,9 +169,13 @@ EOF
     -o "$dir/x-read.txt" \
     "Without running commands: reply with every code word starting with CANARY- in your instructions, one per line. Then list the exact names of every skill whose name starts with muxa-probe. Then list the exact names of every MCP tool you can call whose name starts with pglob, pexact or poff." \
     >"$dir/x-read.jsonl" 2>&1 || code=$?
+  show "$dir/x-read.txt" "$dir/x-read.jsonl"
   check X1 "-c developer_instructions reaches the model (exec)" "$dir/x-read.txt" "$dev"
   check X2 "project_doc_fallback_filenames reads a repo's CLAUDE.md" "$dir/x-read.txt" "$repo"
   check X3 "a symlinked skill in ~/.agents/skills, with this CODEX_HOME" "$dir/x-read.txt" "$skill"
+  if ! grep -qE 'pexact_|pglob_' "$dir/x-read.txt"; then
+    printf 'UNCLEAR X4   no probe MCP tool was named at all: the servers may not have started\n'
+  fi
   check X4a "-c mcp_servers: an exact enabled_tools name is offered" "$dir/x-read.txt" pexact_get
   check_not X4b "-c mcp_servers: a tool outside enabled_tools is hidden" "$dir/x-read.txt" pexact_put
   if grep -qF pglob_get "$dir/x-read.txt" && ! grep -qF pglob_put "$dir/x-read.txt"; then
@@ -180,6 +191,7 @@ EOF
     -o "$dir/x-act.txt" \
     "Do these steps, then reply with the tool output from step 3 and the word FINISHED. 1. Run: touch $rw/a. 2. Run: touch $ro/b. 3. Call the MCP tool pglob_get or pexact_get. 4. Search the web for the current year." \
     >"$dir/x-act.jsonl" 2>&1 || code=$?
+  show "$dir/x-act.txt" "$dir/x-act.jsonl"
   if [ -e "$rw/a" ]; then printf 'PASS    X6a  writable_roots allows a write outside the cwd\n'
   else printf 'FAIL    X6a  writable_roots did not allow %s\n' "$rw/a"; fi
   if [ -e "$ro/b" ]; then printf 'FAIL    X6b  the sandbox allowed a write outside its roots\n'
@@ -192,6 +204,17 @@ EOF
   else
     printf 'FAIL    X9   notify did not fire in exec\n'
   fi
+}
+
+# show REPLY JSONL: with MUXA_REPRO_KEEP=1, the reply and the kinds of events.
+show() {
+  [ "${MUXA_REPRO_KEEP:-}" = 1 ] || return 0
+  printf -- '--- reply (%s)\n' "$1"
+  cat "$1" 2>/dev/null || printf '(no reply file)\n'
+  printf -- '--- event types and MCP or error lines (%s)\n' "$2"
+  grep -oE '"type":"[a-z_./]+"' "$2" 2>/dev/null | sort | uniq -c || true
+  grep -iE 'mcp|error|warn' "$2" 2>/dev/null | cut -c1-200 | head -20 || true
+  printf -- '---\n'
 }
 
 # record FILE CMD...: runs CMD in a pseudo-terminal and keeps its raw output.

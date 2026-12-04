@@ -25,8 +25,8 @@ Versions: Claude Code 2.1.336 and codex-cli 0.172.0. "Local" means only `--help`
 |---|---|---|
 | `CLAUDE_CONFIG_DIR` moves `CLAUDE.md`, `rules/`, `skills/`, `agents/`, settings, plugins, `projects/<p>/` (transcripts and `memory/`) and `.claude.json`. The Keychain entry is keyed to the folder | code.claude.com/docs/en/claude-directory, /authentication | docs |
 | Auto memory: `<config>/projects/<project>/memory/`, keyed by the git repo, so worktrees share it. The first 200 lines or 25 KB of `MEMORY.md` load at start | code.claude.com/docs/en/memory | docs |
-| The `autoMemoryDirectory` setting moves auto memory. It is accepted from any scope, `--settings` included, and must be absolute or start with `~/` | code.claude.com/docs/en/memory | docs; probe |
-| `--add-dir` loads `<dir>/.claude/skills`, `commands/` and `agents/`. With `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` it also loads `CLAUDE.md` and `.claude/rules/*.md` | code.claude.com/docs/en/skills, /memory | docs; probe: symlinked skills under an added dir |
+| The `autoMemoryDirectory` setting moves auto memory. It is accepted from any scope, `--settings` included, and must be absolute or start with `~/` | code.claude.com/docs/en/memory | docs; L0 C3 passed (2026-12-04) |
+| `--add-dir` loads `<dir>/.claude/skills`, `commands/` and `agents/`. With `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` it also loads `CLAUDE.md` and `.claude/rules/*.md` | code.claude.com/docs/en/skills, /memory | docs; L0 C1 and C2 passed, symlinked skills included (2026-12-04) |
 | A skill whose name clashes with an added dir's skill gets a prefix. A personal skill beats a project skill | code.claude.com/docs/en/skills | docs |
 | `--resume` finds sessions in the same config dir only. `--settings`, `--add-dir` and `--mcp-config` are not restored on resume | code.claude.com/docs/en/sessions, /cli-reference | docs; resuming across config dirs not confirmed |
 | Codex reads `CODEX_HOME/AGENTS.md`, then `AGENTS.md` from the git root down to the cwd, up to 32 KiB. `project_doc_fallback_filenames` adds other names | learn.chatgpt.com/docs/agent-configuration/agents-md | docs |
