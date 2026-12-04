@@ -176,6 +176,34 @@ impl BridgeHost {
 
     /// `line` with the Library; last before plan mode and the prompt, so
     /// it joins the settings file the steps before wrote.
+    /// Codex gets the Workspace's MCP servers as `-c` options once its
+    /// login is known: the login's own servers are turned off (ADR 0114 §3).
+    async fn with_codex_mcp(
+        &self,
+        line: String,
+        ws: &Workspace,
+        login: Option<&Login>,
+    ) -> Result<String, TaskError> {
+        let home = login
+            .map(|l| l.home.clone())
+            .or_else(|| super::mcp_codex::codex_home(None, self.records.home.as_deref()));
+        let ws = ws.clone();
+        blocking(move || {
+            let command = super::mcp_codex::command(
+                LaunchCommand::Shell(line),
+                &ws,
+                home.as_deref(),
+                &Default::default(),
+                false,
+            )?;
+            match command {
+                LaunchCommand::Shell(line) => Ok(line),
+                LaunchCommand::Native { .. } => Err("a shell line became a program".into()),
+            }
+        })
+        .await
+    }
+
     async fn with_library(
         &self,
         line: String,
@@ -680,7 +708,7 @@ impl Host for BridgeHost {
         let over = fallback.as_ref().map(|(c, _)| c.clone());
         let launch = LaunchCommand::Shell(over.clone().unwrap_or_else(|| self.agent_command(&ws)));
         if spec.bot.is_none() && !crate::launch::is_claude_code(&launch) {
-            mcp::only_claude(crate::launch::program(&launch), &servers)
+            mcp::supported(crate::launch::program(&launch), &servers)
                 .map_err(TaskError::Invalid)?;
             if chrome {
                 return Err(TaskError::Invalid(CHROME_ONLY_CLAUDE.into()));
@@ -730,6 +758,7 @@ impl Host for BridgeHost {
         let line = self
             .with_status_line(line, made.working(), login.as_ref())
             .await?;
+        let line = self.with_codex_mcp(line, &ws, login.as_ref()).await?;
         let library = self.library(&ws).await;
         let mut line = self
             .with_library(line, made.working(), library.as_ref())
@@ -798,6 +827,7 @@ impl Host for BridgeHost {
         let line = self
             .with_status_line(line, made.working(), login.as_ref())
             .await?;
+        let line = self.with_codex_mcp(line, &ws, login.as_ref()).await?;
         let library = self.library(&ws).await;
         let mut line = self
             .with_library(line, made.working(), library.as_ref())
@@ -1472,17 +1502,23 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_codex_task_with_mcp_servers_is_refused_before_its_places() {
+    async fn a_codex_task_gets_the_workspace_mcp_servers_as_options() {
         let (host, base) = host("codex", "[workspace.agent]\ncommand = \"codex\"\n");
-        // The Workspace's servers go to every agent, so naming none is refused too.
-        for named in [&[][..], &["docs"][..]] {
-            let refused = host.prepare(&spec(named)).await;
-            assert!(
-                matches!(&refused, Err(TaskError::Invalid(m)) if m.contains("need Claude Code")),
-                "{refused:?}"
-            );
-        }
-        assert!(!base.join("root/tasks").exists(), "no place was made");
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        let line = &ready.argv[2];
+        assert!(
+            line.contains("-c 'mcp_servers.docs.command=\"docs-mcp\"'"),
+            "{line}"
+        );
+        assert_eq!(ready.mcp, ["docs"]);
+        assert!(
+            !base.join("root/tasks").read_dir().unwrap().any(|e| e
+                .unwrap()
+                .path()
+                .join(".muxa/mcp.json")
+                .exists()),
+            "Codex gets no file"
+        );
         let _ = std::fs::remove_dir_all(base);
     }
 

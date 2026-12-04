@@ -377,9 +377,6 @@ fn ready(
     let occurrence = runs::occurrence(&routine, when);
     let store = RoutineStore::open(&runs::dir(config)?)?;
     let fail = |e: StartError| runs::fail_claimless(&store, &routine, &occurrence, when, e);
-    if runs::runs_codex(&workspaces, &routine, fallback) {
-        return Err(fail(StartError::Unsupported(CODEX.into())));
-    }
     let instructions = routine
         .read_instructions()
         .map_err(|e| fail(StartError::Failed(e.to_string())))?;
@@ -425,11 +422,6 @@ fn ready(
         StartError::Failed(why)
     })
 }
-
-// A run acts on `done`, which only OSC 7501 reports. Whether Codex sends it
-// by itself is unchecked (docs/findings/session-backends.md).
-const CODEX: &str =
-    "a Routine on herdr-core needs Claude Code; Codex Routines are not supported yet";
 
 fn made(
     config: &crate::config::Config,
@@ -491,6 +483,7 @@ fn made(
                 Extras {
                     hook: hook.as_ref(),
                     library: library.as_ref(),
+                    codex_home: codex_home_for(config, login.as_ref()).as_deref(),
                 },
             )?,
             login,
@@ -509,6 +502,7 @@ fn made(
                 Extras {
                     hook: hook.as_ref(),
                     library: library.as_ref(),
+                    codex_home: codex_home_for(config, login.as_ref()).as_deref(),
                 },
             )?,
             login,
@@ -651,11 +645,7 @@ pub(crate) fn agent_in(
     read_dirs: &[PathBuf],
     extras: Extras<'_>,
 ) -> Result<Agent, String> {
-    let start = Start {
-        bot: false,
-        hook: extras.hook,
-        library: extras.library,
-    };
+    let start = Start { bot: false, extras };
     agent_with(ws, command, dir, rules, allow, read_dirs, start)
 }
 
@@ -671,11 +661,7 @@ pub(crate) fn bot_agent_in(
     read_dirs: &[PathBuf],
     extras: Extras<'_>,
 ) -> Result<Agent, String> {
-    let start = Start {
-        bot: true,
-        hook: extras.hook,
-        library: extras.library,
-    };
+    let start = Start { bot: true, extras };
     agent_with(ws, command, dir, rules, allow, read_dirs, start)
 }
 
@@ -685,15 +671,76 @@ pub(crate) fn bot_agent_in(
 pub(crate) struct Extras<'a> {
     pub hook: Option<&'a crate::status_line::Hook>,
     pub library: Option<&'a Delivery>,
+    /// The Codex login's folder, whose own MCP servers are turned off.
+    pub codex_home: Option<&'a Path>,
 }
 
-/// How a background agent starts beyond its command and access: as a Bot,
-/// with the status line that records its login's usage (ADR 0103), and with
-/// the Library (ADR 0112).
+/// The Codex login folder of a background agent on `login`.
+pub(crate) fn codex_home_for(
+    config: &crate::config::Config,
+    login: Option<&subscriptions::Login>,
+) -> Option<PathBuf> {
+    login
+        .map(|l| l.home.clone())
+        .or_else(|| super::mcp_codex::codex_home(None, config.home.as_deref()))
+}
+
+/// How a background agent starts beyond its command and access: as a Bot
+/// or not, and its [`Extras`].
 struct Start<'a> {
     bot: bool,
-    hook: Option<&'a crate::status_line::Hook>,
-    library: Option<&'a Delivery>,
+    extras: Extras<'a>,
+}
+
+/// A Codex run that is not a Bot: it writes in its folder and asks before
+/// anything else, unless the Workspace's command sets its own policy.
+const CODEX_RUN_FLAGS: [&str; 4] = [
+    "--sandbox",
+    "workspace-write",
+    "--ask-for-approval",
+    "on-request",
+];
+
+/// Pure. Whether a Codex command already sets its sandbox or approvals.
+fn sets_policy(command: &LaunchCommand) -> bool {
+    let words: Vec<&str> = match command {
+        LaunchCommand::Shell(line) => line.split_whitespace().collect(),
+        LaunchCommand::Native { args, .. } => args.iter().map(String::as_str).collect(),
+    };
+    words.iter().any(|w| {
+        matches!(
+            *w,
+            "-s" | "-a" | "--full-auto" | "--dangerously-bypass-approvals-and-sandbox"
+        ) || w.starts_with("--sandbox")
+            || w.starts_with("--ask-for-approval")
+    })
+}
+
+/// Blocking. A Codex agent with the Workspace's MCP servers and, for a Bot,
+/// its rules as a Codex policy (ADR 0114 §2, §3).
+fn codex_with(
+    ws: &crate::records::Workspace,
+    command: LaunchCommand,
+    dir: &Path,
+    deny: &[String],
+    allow: &[String],
+    start: &Start<'_>,
+) -> Result<LaunchCommand, String> {
+    let memory = start.extras.library.and_then(|d| d.view.memory.as_deref());
+    let policy = start
+        .bot
+        .then(|| crate::records::bot_codex::policy(allow, deny, dir, memory, true));
+    let filters = policy.as_ref().map(|p| p.tools.clone()).unwrap_or_default();
+    let command =
+        super::mcp_codex::command(command, ws, start.extras.codex_home, &filters, start.bot)?;
+    Ok(match policy {
+        Some(p) => super::mcp_codex::with(command, &p.flags, &p.options),
+        None if sets_policy(&command) => command,
+        None => {
+            let flags: Vec<String> = CODEX_RUN_FLAGS.iter().map(|f| (*f).to_owned()).collect();
+            super::mcp_codex::with(command, &flags, &[])
+        }
+    })
 }
 
 fn agent_with(
@@ -705,15 +752,17 @@ fn agent_with(
     read_dirs: &[PathBuf],
     start: Start<'_>,
 ) -> Result<Agent, String> {
-    let Start { bot, hook, library } = start;
+    let (bot, hook, library) = (start.bot, start.extras.hook, start.extras.library);
     let servers = mcp::chosen(ws);
-    let command = if !mcp::managed(ws) && !(bot && !ws.claude_connectors) {
+    let command = if crate::launch::is_codex(&command) {
+        codex_with(ws, command, dir, rules, allow, &start)?
+    } else if !mcp::managed(ws) && !(bot && !ws.claude_connectors) {
         command
     } else if crate::launch::is_claude_code(&command) {
         let config = mcp::write(dir, &servers, &ws.connections)?;
         mcp::with_flags(command, &config, !ws.claude_connectors)
     } else {
-        mcp::only_claude(crate::launch::program(&command), &servers)?;
+        mcp::supported(crate::launch::program(&command), &servers)?;
         command
     };
     let command = if crate::launch::is_claude_code(&command) {

@@ -9,7 +9,6 @@ use super::schedule;
 use super::store::{RoutineState, RoutineStore, StateError};
 use crate::config::Config;
 use crate::records::routines::Routine;
-use crate::records::workers::WorkerAgent;
 use crate::records::{Workspaces, now};
 
 /// What starts a run.
@@ -44,32 +43,6 @@ impl From<StateError> for StartError {
     fn from(e: StateError) -> Self {
         tracing::warn!(error = %e, "routine state failed");
         Self::Failed(e.to_string())
-    }
-}
-
-/// Whether the Routine would start Codex: a Codex worker, or a default
-/// command whose program is `codex`.
-pub fn runs_codex(workspaces: &Workspaces, routine: &Routine, fallback: &str) -> bool {
-    // A Bot's Routine always runs Claude Code (ADR 0087).
-    if routine.bot.is_some() {
-        return false;
-    }
-    match &routine.worker {
-        Some(name) => workspaces
-            .worker(name)
-            .is_some_and(|w| w.agent == WorkerAgent::Codex),
-        None => {
-            let command = workspaces
-                .get(&routine.workspace)
-                .and_then(|w| w.agent.as_ref())
-                .and_then(|a| a.command.as_deref())
-                .unwrap_or(fallback);
-            command
-                .split_whitespace()
-                .next()
-                .and_then(|p| p.rsplit('/').next())
-                == Some("codex")
-        }
     }
 }
 

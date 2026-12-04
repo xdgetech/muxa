@@ -330,7 +330,7 @@ impl Workspaces {
                 )));
             }
             if fallback.is_some() {
-                check_fallback(&w.subscriptions, &subscriptions, !mcp.is_empty())
+                check_fallback(&w.subscriptions, &subscriptions, &mcp)
                     .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             }
             let bot_rules = w
@@ -633,7 +633,11 @@ pub fn slug(title: &str) -> String {
 }
 
 /// Fallback needs a Codex login in the Workspace's list (ADR 0113 §1).
-fn check_fallback(names: &[String], all: &[Subscription], has_mcp: bool) -> Result<(), String> {
+fn check_fallback(
+    names: &[String],
+    all: &[Subscription],
+    mcp: &[super::mcp::McpServer],
+) -> Result<(), String> {
     let codex = names.iter().any(|n| {
         all.iter()
             .any(|s| &s.name == n && s.agent == super::workers::WorkerAgent::Codex)
@@ -641,8 +645,14 @@ fn check_fallback(names: &[String], all: &[Subscription], has_mcp: bool) -> Resu
     if !codex {
         return Err("agent fallback needs a Codex subscription in its subscriptions".into());
     }
-    if has_mcp {
-        return Err("agent fallback: Codex gets no MCP servers yet; remove the Workspace's MCP servers or the fallback".into());
+    if let Some(s) = mcp
+        .iter()
+        .find(|s| matches!(s.transport, super::mcp::Transport::Sse { .. }))
+    {
+        return Err(format!(
+            "agent fallback: MCP server {:?} is an SSE server, which Codex cannot use; use its HTTP url",
+            s.name
+        ));
     }
     Ok(())
 }

@@ -272,6 +272,7 @@ fn member_launch(
         runner::Extras {
             hook: hook.as_ref(),
             library: library.as_ref(),
+            codex_home: runner::codex_home_for(config, login.as_ref()).as_deref(),
         },
     )?;
     crate::connections::merge(&mut resolved.environment.env, agent.env);

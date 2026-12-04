@@ -597,6 +597,7 @@ fn start_settings() -> Settings {
             routines_problem: None,
             library: None,
             shared_memory: true,
+            bots_on_codex: None,
         }],
         assistant: None,
         build: Some(SettingsBuild {

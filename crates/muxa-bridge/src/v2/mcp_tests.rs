@@ -136,11 +136,13 @@ fn the_written_config_never_holds_a_secret() {
 }
 
 #[test]
-fn only_claude_code_takes_servers() {
+fn claude_code_and_codex_take_servers_other_agents_do_not() {
     let w = ws(Path::new("/w"));
-    assert!(only_claude(Some("codex"), &[]).is_ok());
-    let e = only_claude(Some("codex"), &chosen(&w)).unwrap_err();
-    assert!(e.contains("docs") && e.contains("codex"), "{e}");
+    assert!(supported(Some("codex"), &chosen(&w)).is_ok());
+    assert!(supported(Some("claude"), &chosen(&w)).is_ok());
+    assert!(supported(Some("aider"), &[]).is_ok());
+    let e = supported(Some("aider"), &chosen(&w)).unwrap_err();
+    assert!(e.contains("docs") && e.contains("aider"), "{e}");
 }
 
 #[test]

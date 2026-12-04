@@ -242,6 +242,21 @@ pub struct SettingsWorkspace {
     /// Claude's auto memory goes to the Library; off keeps each login's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub shared_memory: bool,
+    /// How the Workspace's Bots fall back to Codex (ADR 0114); read only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bots_on_codex: Option<BotsOnCodex>,
+}
+
+/// Whether a Workspace's Bots start on Codex while Claude is full.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotsOnCodex {
+    pub runs: bool,
+    /// Why they stay on Claude, when `runs` is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Bot rules that have no Codex form, each with the reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_applied: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

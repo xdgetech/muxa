@@ -407,6 +407,19 @@ pub fn workspace(
         direct_writes: false,
     });
     let found_repos = found_repos(&w.root, home);
+    let bot_rules = BotRules {
+        allow: w
+            .bots
+            .allow
+            .unwrap_or_else(crate::records::bots::default_allow),
+        deny: w.bots.deny,
+    };
+    let bots_on_codex = Some(crate::records::bot_codex::view(
+        agent.fallback.is_some(),
+        w.claude_connectors,
+        &bot_rules.allow,
+        &bot_rules.deny,
+    ));
     SettingsWorkspace {
         found_repos,
         name: w.name,
@@ -419,13 +432,7 @@ pub fn workspace(
         routines_enabled: gate.enabled,
         direct_writes: gate.direct_writes,
         claude_connectors: w.claude_connectors,
-        bot_rules: BotRules {
-            allow: w
-                .bots
-                .allow
-                .unwrap_or_else(crate::records::bots::default_allow),
-            deny: w.bots.deny,
-        },
+        bot_rules,
         subscriptions: w.subscriptions,
         switch_subscriptions: w.switch_subscriptions.unwrap_or(true),
         connections,
@@ -435,6 +442,7 @@ pub fn workspace(
         routines_problem: problem,
         library: w.library,
         shared_memory: !matches!(w.memory, Some(toml::Value::Boolean(false))),
+        bots_on_codex,
     }
 }
 

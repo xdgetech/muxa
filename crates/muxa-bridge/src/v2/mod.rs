@@ -14,6 +14,7 @@ mod disk;
 pub mod feed;
 pub(crate) mod git;
 mod mcp;
+pub(crate) mod mcp_codex;
 mod paused;
 mod place_processes;
 mod place_records;

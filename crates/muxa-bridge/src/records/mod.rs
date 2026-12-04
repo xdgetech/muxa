@@ -3,6 +3,7 @@
 
 pub mod agent_env;
 pub mod assistant;
+pub mod bot_codex;
 pub mod bots;
 pub mod build;
 pub mod build_access;

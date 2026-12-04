@@ -154,6 +154,8 @@ probe_codex() {
 python3 -I -c 'import json, sys; print(json.loads(sys.argv[-1]).get("type", "?"))' "\$@" >>"$dir/notify.log"
 EOF
   chmod 700 "$dir/notify.sh"
+  sed "s#notify.log#notify-trust.log#" "$dir/notify.sh" >"$dir/notify-trust.sh"
+  chmod 700 "$dir/notify-trust.sh"
   local mcp="$here/shared_library_mcp.py"
   local -a opts=(
     --skip-git-repo-check --ephemeral --json -C "$work"
@@ -292,6 +294,18 @@ EOF
     printf 'FAIL    T2   Codex sent no OSC 7501 outside herdr-core\n'
   fi
   states T2 "$dir/codex-tui.log"
+  # T4: a folder Codex never saw, with muxa's run flags. Nobody answers here.
+  local fresh="$dir/fresh"
+  mkdir -p "$fresh"
+  git -C "$fresh" init -q
+  marker="$(token TRUST)"
+  printf 'Codex opens in a new folder. Do not answer anything; it closes within 90 seconds.\n'
+  watch_then_stop "$dir/notify-trust.log" agent-turn-complete "$marker" 90 8 &
+  (cd "$fresh" && record "$dir/codex-trust.log" env "CODEX_HOME=$home" \
+    codex --sandbox workspace-write --ask-for-approval on-request \
+    -c "notify=[\"$dir/notify-trust.sh\"]" "Reply with the word READY. $marker") || true
+  wait
+  check T4 "--sandbox and --ask-for-approval skip the trust question" "$dir/notify-trust.log" agent-turn-complete
   [ $# -ge 1 ] && [ -d "$1" ] || { printf 'SKIP    T3   no Claude login given for the control\n'; return; }
   local claude_home
   claude_home="$(cd "$1" && pwd)"

@@ -382,7 +382,16 @@ fn fallback_needs_a_codex_login_a_claude_agent_and_no_mcp_yet() {
     );
     refused(
         "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\n\
-         [[workspace.mcp]]\nname = 'docs'\ncommand = 'docs-mcp'\n",
-        "no MCP servers yet",
+         [[workspace.mcp]]\nname = 'old'\ntype = 'sse'\nurl = 'https://x/sse'\n",
+        "SSE",
     );
+    // Codex gets the Workspace's servers (ADR 0114 §3).
+    load(
+        &home,
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\n\
+         [[workspace.mcp]]\nname = 'docs'\ncommand = 'docs-mcp'\n",
+        "",
+        "",
+    )
+    .unwrap();
 }

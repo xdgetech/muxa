@@ -229,23 +229,25 @@ async fn the_tick_starts_a_scheduled_run_once() {
 }
 
 #[tokio::test]
-async fn a_codex_routine_is_refused_and_kept_as_a_failure() {
+async fn a_codex_routine_runs_in_a_sandbox_that_writes_its_folder() {
     let h = Host::with(
         "codex",
         "[[routine]]\nname = \"Codex\"\ninstructions = \"brief.md\"\n\
          worker = \"Cx\"\nenabled = true\n",
     );
     let backend = FakeBackend::new();
-    let refused = h
-        .runner
+    h.runner
         .start(&backend, "w", "Codex", When::Now(now()))
-        .await;
+        .await
+        .unwrap();
+    let launches = backend.launches();
+    assert_eq!(launches.len(), 1);
+    let line = launches[0].argv.join(" ");
+    assert!(line.contains("codex"), "{line}");
     assert!(
-        matches!(refused, Err(StartError::Unsupported(_))),
-        "{refused:?}"
+        line.contains("--sandbox workspace-write --ask-for-approval on-request"),
+        "{line}"
     );
-    assert!(backend.launches().is_empty());
-    assert!(h.state_of("Codex").last_failure.is_some());
 }
 
 #[tokio::test]

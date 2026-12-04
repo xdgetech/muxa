@@ -31,16 +31,17 @@ pub fn chosen(ws: &Workspace) -> Vec<McpServer> {
     ws.mcp.clone()
 }
 
-/// Only Claude Code takes muxa's MCP config. `program` is the agent's.
-pub fn only_claude(program: Option<&str>, servers: &[McpServer]) -> Result<(), String> {
-    if servers.is_empty() {
+/// Claude Code and Codex take muxa's MCP servers (ADR 0114 §3); any other
+/// agent cannot. `program` is the agent's.
+pub fn supported(program: Option<&str>, servers: &[McpServer]) -> Result<(), String> {
+    if servers.is_empty() || matches!(program, Some("claude" | "codex")) {
         return Ok(());
     }
     let names: Vec<&str> = servers.iter().map(|s| s.name.as_str()).collect();
     Err(format!(
-        "MCP servers ({}) need Claude Code, and this agent is {}; muxa gives no MCP servers to Codex or other agents yet",
+        "MCP servers ({}) need Claude Code or Codex, and this agent is {}; muxa gives no MCP servers to other agents",
         names.join(", "),
-        program.unwrap_or("not Claude Code")
+        program.unwrap_or("neither")
     ))
 }
 

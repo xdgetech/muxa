@@ -114,6 +114,7 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
                 routines_problem: None,
                 library: None,
                 shared_memory: true,
+                bots_on_codex: None,
             };
             put(&mut s.workspaces, fresh, true, |w| &w.name)
         }
