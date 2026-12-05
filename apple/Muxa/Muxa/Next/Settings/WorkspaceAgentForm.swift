@@ -35,7 +35,8 @@ struct WorkspaceAgentForm: View {
     @ViewBuilder
     private var sections: some View {
         Section {
-            Picker("Agent", selection: Binding(get: { choice }, set: pick)) {
+            // Use a closure to avoid the Swift 6.3 IRGen crash in ClaudeConnectorsToggle.
+            Picker("Agent", selection: Binding(get: { choice }, set: { pick($0) })) {
                 ForEach(AgentChoice.allCases) { Text($0.title).tag($0) }
             }
             .disabled(model.settings.readOnly || model.settings.saving)
