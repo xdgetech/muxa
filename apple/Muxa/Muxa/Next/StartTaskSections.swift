@@ -97,7 +97,7 @@ struct TaskToolsSection: View {
 
     var body: some View {
         let fallback = Self.fallback(for: workspace, settings: model.settings, draft: draft)
-        let login = fallback.map { Self.line($0, usage: model.settings.limits($0.codex)) }
+        let login = fallback.map { Self.line($0, usage: model.settings.limits($0.login)) }
             ?? Self.login(for: workspace, settings: model.settings)
         if Self.line(for: workspace) != nil || login != nil {
             Section {
@@ -127,18 +127,18 @@ struct TaskToolsSection: View {
     /// it Current for this Task and the next ones (ADR 0103 §4). Where the
     /// Task would fall back to Codex, Claude can still be picked (ADR 0113).
     @ViewBuilder
-    private func change(_ fallback: CodexFallback.Pick?) -> some View {
+    private func change(_ fallback: AgentFallback.Pick?) -> some View {
         let names = Self.names(for: workspace, settings: model.settings)
-        let canFallBack = Self.fallback(for: workspace, settings: model.settings, draft: draft, ignoringChoice: true) != nil
-        if canFallBack || names.count > 1, let all = model.settings.workspace(workspace.name)?.subscriptions {
+        let availableFallback = Self.fallback(for: workspace, settings: model.settings, draft: draft, ignoringChoice: true)
+        if availableFallback != nil || names.count > 1, let all = model.settings.workspace(workspace.name)?.subscriptions {
             Menu("Change") {
-                if fallback != nil {
-                    Button("Start on Claude anyway") { draft.onClaude = true }
-                        .accessibilityIdentifier("task.subscription.claude")
+                if let fallback {
+                    Button("Start on \(Self.name(fallback.primary)) anyway") { draft.stayOnPrimary = true }
+                        .accessibilityIdentifier("task.subscription.\(fallback.primary.command)")
                 } else {
-                    if canFallBack {
-                        Button("Start on Codex") { draft.onClaude = false }
-                            .accessibilityIdentifier("task.subscription.codex")
+                    if let availableFallback {
+                        Button("Start on \(Self.name(availableFallback.target))") { draft.stayOnPrimary = false }
+                            .accessibilityIdentifier("task.subscription.\(availableFallback.target.command)")
                     }
                     ForEach(names.dropFirst(), id: \.self) { name in
                         Button(name) {
@@ -155,22 +155,24 @@ struct TaskToolsSection: View {
         }
     }
 
-    /// The Codex login a new Task would start on, by the host's rule. Claude
-    /// in Chrome and "Start on Claude anyway" keep it on Claude.
+    /// The fallback login the host would pick for a new Task.
     static func fallback(for ws: Workspace, settings: SettingsModel, draft: TaskDraft,
-                         ignoringChoice: Bool = false) -> CodexFallback.Pick? {
-        guard !draft.chrome, ignoringChoice || !draft.onClaude, ws.agent?.hasSuffix("codex") != true,
+                         ignoringChoice: Bool = false) -> AgentFallback.Pick? {
+        guard !draft.chrome, ignoringChoice || !draft.stayOnPrimary,
               let s = settings.settings, let sw = settings.workspace(ws.name) else { return nil }
-        return CodexFallback.pick(for: sw, in: s, usage: settings.planUsage)
+        let pick = AgentFallback.pick(for: sw, in: s, usage: settings.planUsage)
+        return pick?.primary == (AgentKind.of(command: sw.agent.command ?? ws.agent) ?? .claude) ? pick : nil
     }
 
     /// "Codex · chatgpt 12% — Claude logins full until 14:00" (ADR 0113 §4).
-    static func line(_ pick: CodexFallback.Pick, usage: SubscriptionUsage?, now: Date = Date()) -> String {
+    static func line(_ pick: AgentFallback.Pick, usage: SubscriptionUsage?, now: Date = Date()) -> String {
         let window = usage?.windows.first.flatMap { $0.hasReset(now: now) ? nil : $0 }
-        let login = window.map { "\(pick.codex) \($0.usedPercent)%" } ?? pick.codex
-        let until = pick.claudeFullUntil.formatted(PlanMeter.resetStyle(pick.claudeFullUntil, now: now))
-        return "Codex · \(login) — Claude logins full until \(until)"
+        let login = window.map { "\(pick.login) \($0.usedPercent)%" } ?? pick.login
+        let until = pick.primaryFullUntil.formatted(PlanMeter.resetStyle(pick.primaryFullUntil, now: now))
+        return "\(name(pick.target)) · \(login) — \(name(pick.primary)) logins full until \(until)"
     }
+
+    static func name(_ agent: AgentKind) -> String { agent == .claude ? "Claude" : "Codex" }
 
     /// The Workspace's subscriptions of its agent's kind, in order.
     static func names(for ws: Workspace, settings: SettingsModel) -> [String] {

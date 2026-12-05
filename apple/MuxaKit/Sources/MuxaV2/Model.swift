@@ -518,7 +518,7 @@ public struct Terminal: Codable, Equatable, Sendable, Identifiable {
     /// `claude-code` or `codex`: the agent's program (ADR 0113). Nil from an older host.
     public var agentProgram: String? { labels[Terminal.agentLabel] }
     public static let agentLabel = "muxa.agent"
-    /// The agent started on Codex because every Claude login was full until then (ADR 0113).
+    /// The agent fell back because the primary logins were full until then (ADR 0115).
     public var fallbackUntil: Date? {
         labels[Terminal.fallbackLabel].flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
     }

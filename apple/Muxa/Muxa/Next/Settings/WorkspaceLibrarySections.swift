@@ -75,26 +75,31 @@ struct WorkspaceFallbackSection: View {
     @State private var command: String
     @State private var error: String?
 
-    init(workspace: SettingsWorkspace) {
+    let primary: AgentKind
+
+    init(workspace: SettingsWorkspace, primary: AgentKind) {
         self.workspace = workspace
+        self.primary = primary
         _command = State(initialValue: workspace.agent.fallbackCommand ?? "")
     }
 
     var body: some View {
-        let on = workspace.agent.fallsBackToCodex
+        let target = primary.other
+        let on = workspace.agent.fallback == target.id
+        let primaryName = primary == .claude ? "Claude" : primary.name
         Section {
             // A closure, not `set: save`: see ClaudeConnectorsToggle.
-            Toggle("When every Claude login is full, start new Tasks on Codex", isOn: Binding(
+            Toggle("Fall back to \(target.name)", isOn: Binding(
                 get: { on },
                 set: { new in
                     save([.workspaceUpdate(workspace: workspace.name,
-                                           fallback: new ? .set(SettingsAgent.codexFallback) : .clear)])
+                                           fallback: new ? .set(target.id) : .clear, fallbackCommand: new ? .keep : .clear)])
                 }))
                 .disabled(model.settings.readOnly || model.settings.saving)
                 .accessibilityIdentifier("ws.fallback")
             if on {
                 HStack {
-                    TextField("Codex command", text: $command, prompt: Text("codex"))
+                    TextField("\(target.name) command", text: $command, prompt: Text(target.command))
                         .monospaced()
                         .plainEntry()
                         .accessibilityIdentifier("ws.fallback.command")
@@ -107,22 +112,22 @@ struct WorkspaceFallbackSection: View {
                     }
                 }
             }
-            if let bots = workspace.botsOnCodex { botsLines(bots) }
+            if (primary == .codex || on), let bots = workspace.botsOnCodex { botsLines(bots) }
             SaveError(text: error, id: "ws.fallback.error")
         } header: {
-            Text("When Claude is full")
+            Text("Agent fallback")
         } footer: {
-            Text(hasCodex
-                ? "From 95% of a limit on every Claude login above, new Tasks start on Codex with a Codex login that has room. "
-                    + "Start Task can still start one on Claude. Claude in Chrome stays on Claude."
-                : "Needs a Codex subscription in this Workspace's list.")
+            Text(hasLogin(target)
+                ? "When eligible \(primaryName) logins reach 95%, new tasks can use \(target.name)."
+                : "Needs a \(target.name) subscription in this Workspace’s list.")
         }
         .onChange(of: workspace.agent.fallbackCommand) { _, new in command = new ?? "" }
     }
 
     @ViewBuilder
     private func botsLines(_ bots: BotsOnCodex) -> some View {
-        Label(bots.runs ? "Its Bots fall back to Codex too." : "Its Bots stay on Claude: \(bots.why ?? "the host says so").",
+        let onCodex = primary == .codex ? "New Bot chats use Codex." : "Its Bots fall back to Codex too."
+        Label(bots.runs ? onCodex : "Its Bots stay on Claude: \(bots.why ?? "the host says so").",
               systemImage: bots.runs ? "checkmark.circle" : "info.circle")
             .font(.callout)
             .foregroundStyle(Palette.textSecondary)
@@ -137,9 +142,9 @@ struct WorkspaceFallbackSection: View {
         }
     }
 
-    private var hasCodex: Bool {
+    private func hasLogin(_ target: AgentKind) -> Bool {
         let subs = model.settings.settings?.subscriptions ?? []
-        return workspace.subscriptions.contains { n in subs.contains { $0.name == n && $0.agent == "codex" } }
+        return workspace.subscriptions.contains { n in subs.contains { $0.name == n && $0.agent == target.id } }
     }
 
     private func save(_ ops: [SettingsOp]) {

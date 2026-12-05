@@ -400,14 +400,13 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 chrome,
                 agent,
             } => {
-                let stay_on_claude = match agent.as_deref() {
-                    None => false,
-                    Some("claude-code") => true,
+                match agent.as_deref() {
+                    None | Some("claude-code" | "codex") => {}
                     Some(other) => {
                         self.error(
                             Some(id),
                             ErrorCode::BadRequest,
-                            format!("agent {other:?}: only \"claude-code\" may be asked for"),
+                            format!("agent {other:?}: expected \"claude-code\" or \"codex\""),
                         );
                         return;
                     }
@@ -422,7 +421,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     plan,
                     bot,
                     chrome,
-                    stay_on_claude,
+                    agent_override: agent,
                 };
                 self.start_task(id, &spec, task_loop).await;
             }

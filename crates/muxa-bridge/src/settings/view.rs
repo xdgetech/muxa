@@ -415,7 +415,12 @@ pub fn workspace(
         deny: w.bots.deny,
     };
     let bots_on_codex = Some(crate::records::bot_codex::view(
-        agent.fallback.is_some(),
+        agent.fallback.as_deref() == Some("codex")
+            || agent.command.as_ref().is_some_and(|command| {
+                crate::launch::is_codex(&crate::records::workers::LaunchCommand::Shell(
+                    command.clone(),
+                ))
+            }),
         w.claude_connectors,
         &bot_rules.allow,
         &bot_rules.deny,

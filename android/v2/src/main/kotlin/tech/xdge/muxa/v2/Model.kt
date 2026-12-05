@@ -323,7 +323,7 @@ data class Terminal(
     /** The agent runs Codex: its Workspace's, or a fallback while Claude was full. */
     val onCodex: Boolean get() = agent == CODEX
 
-    /** Unix seconds: it started on Codex because every Claude login was full until then (ADR 0113). */
+    /** Unix seconds: it fell back because the primary logins were full until then (ADR 0115). */
     val fallbackUntil: Long? get() = labels["muxa.fallback"]?.toLongOrNull()
 
     /** The team lead a member's run works for (ADR 0086). */

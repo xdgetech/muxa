@@ -277,16 +277,6 @@ impl Workspaces {
                 Some(mut a) => {
                     let at = |r: String| invalid(format!("workspace {:?}: {r}", w.name));
                     let fallback = a.take_fallback().map_err(at)?;
-                    if fallback.is_some()
-                        && let Some(c) = a.command()
-                        && !crate::launch::is_claude_code(&super::workers::LaunchCommand::Shell(
-                            c.to_owned(),
-                        ))
-                    {
-                        return Err(at(
-                            "agent fallback is for a Claude Code Workspace; its agent command must start claude".into(),
-                        ));
-                    }
                     (a.check(home).map_err(at)?, fallback)
                 }
                 None => (None, None),
@@ -329,8 +319,12 @@ impl Workspaces {
                     w.name
                 )));
             }
-            if fallback.is_some() {
-                check_fallback(&w.subscriptions, &subscriptions, &mcp)
+            if let Some(command) = &fallback
+                && let Some(target) = super::subscriptions::agent_of(
+                    &super::workers::LaunchCommand::Shell(command.clone()),
+                )
+            {
+                check_fallback(&w.subscriptions, &subscriptions, &mcp, target)
                     .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             }
             let bot_rules = w
@@ -632,18 +626,25 @@ pub fn slug(title: &str) -> String {
     }
 }
 
-/// Fallback needs a Codex login in the Workspace's list (ADR 0113 §1).
+/// Both directions need a target login and MCP servers usable by Codex.
 fn check_fallback(
     names: &[String],
     all: &[Subscription],
     mcp: &[super::mcp::McpServer],
+    target: super::workers::WorkerAgent,
 ) -> Result<(), String> {
-    let codex = names.iter().any(|n| {
-        all.iter()
-            .any(|s| &s.name == n && s.agent == super::workers::WorkerAgent::Codex)
-    });
-    if !codex {
-        return Err("agent fallback needs a Codex subscription in its subscriptions".into());
+    let has_target = names
+        .iter()
+        .any(|n| all.iter().any(|s| &s.name == n && s.agent == target));
+    if !has_target {
+        let name = if target == super::workers::WorkerAgent::Codex {
+            "Codex"
+        } else {
+            "Claude Code"
+        };
+        return Err(format!(
+            "agent fallback needs a {name} subscription in its subscriptions"
+        ));
     }
     if let Some(s) = mcp
         .iter()

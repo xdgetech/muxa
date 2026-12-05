@@ -54,10 +54,22 @@ fun WorkspaceGeneral(editor: SettingsEditor, ws: SettingsWorkspace, plans: List<
         }
     }
     SettingsHeader("Agent")
-    SettingsCard { AgentPicker(ws, on) { save.run(listOf(SettingsOp.WorkspaceUpdate(ws.name, agentCommand = it))) } }
+    SettingsCard {
+        AgentPicker(ws, on) { command ->
+            val target = (command as? Patch.Set)?.value?.let { AgentKind.of(it)?.other }
+            val hasLogin = editor.settings?.subscriptions.orEmpty().any { it.agent == target?.id && it.name in ws.subscriptions }
+            val fallback = when {
+                ws.agent.fallback == null -> Patch.Keep
+                target != null && hasLogin -> Patch.Set(target.id)
+                else -> Patch.Clear
+            }
+            val resetCommand = if (fallback == Patch.Keep) Patch.Keep else Patch.Clear
+            save.run(listOf(SettingsOp.WorkspaceUpdate(ws.name, agentCommand = command, fallback = fallback, fallbackCommand = resetCommand)))
+        }
+    }
+    WorkspaceLogins(editor, ws, plans) { save.run(it) }
     WorkspaceFallback(editor, ws) { save.run(it) }
     WorkspaceLibrary(editor, ws) { save.run(it) }
-    WorkspaceLogins(editor, ws, plans) { save.run(it) }
     SettingsHeader("Task Loop checks")
     SettingsCard { LoopChecksEditor(ws, on) { save.run(listOf(SettingsOp.SetLoopChecks(ws.name, it))) } }
     SettingsHeader("Routines")
@@ -127,8 +139,9 @@ private fun WorkspaceLogins(editor: SettingsEditor, ws: SettingsWorkspace, plans
                 names, editor.settings?.subscriptionNames().orEmpty(), plans, "settings.subs", on, current,
                 use = { save(listOf(SettingsOp.WorkspaceUpdate(ws.name, subscriptions = firstIn(names, it)))) },
             ) { names = it }
-            if (names.size > 1) {
-                SwitchField("Switch when full", "settings.subs.switch", ws.switchSubscriptions, on) {
+            val logins = editor.settings?.subscriptions.orEmpty().filter { it.name in names }
+            if (logins.groupingBy { it.agent }.eachCount().values.any { it > 1 }) {
+                SwitchField("Try another login for the same agent", "settings.subs.switch", ws.switchSubscriptions, on) {
                     save(listOf(SettingsOp.WorkspaceUpdate(ws.name, switchSubscriptions = it)))
                 }
             }

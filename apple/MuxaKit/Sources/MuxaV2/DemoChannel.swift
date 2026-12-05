@@ -682,7 +682,7 @@ actor DemoServer {
         var t = record.terminal
         t.id = newTerminalID()
         t.live = true
-        t.status = TerminalStatus(state: "working", app: "claude-code")
+        t.status = TerminalStatus(state: "working", app: t.agentProgram ?? "claude-code")
         t.stateSinceMs = TaskOrder.nowMs()
         content.terminals.append(t)
         content.screens[t.id] = "Resuming \(t.taskTitle ?? t.name ?? "the Task")…\r\n"
@@ -706,7 +706,7 @@ actor DemoServer {
         var t = old
         t.id = newTerminalID()
         t.live = true
-        t.status = TerminalStatus(state: "working", app: "claude-code")
+        t.status = TerminalStatus(state: "working", app: t.agentProgram ?? "claude-code")
         t.stateSinceMs = TaskOrder.nowMs()
         t.labels[Terminal.chromeLabel] = chrome ? "on" : nil
         content.terminals.append(t)
@@ -872,8 +872,8 @@ actor DemoServer {
         if let loopSpec, let refusal = loopRefusal(loopSpec, workspace) { return refuse(refusal) }
         let bot = m["bot"] as? String
         if let bot, !BotSpec.isValidName(bot) { return refuse("a Bot's name is 1 to 64 lowercase letters, digits, - or _") }
-        let onClaude = m["agent"] as? String
-        if let onClaude, onClaude != "claude-code" { return refuse("agent is claude-code or absent") }
+        let asked = m["agent"] as? String
+        if let asked, AgentKind(rawValue: asked) == nil { return refuse("agent must be claude-code or codex") }
         let places = m["places"] as? [[String: Any]] ?? []
         let checkout = places.first { $0["kind"] as? String == "checkout" }?["repo"] as? String
         let existing = (places.first { $0["kind"] as? String == "existing" }?["path"] as? String)
@@ -910,13 +910,18 @@ actor DemoServer {
             if let refusal = chromeRefusal(workspace: workspace.name, bot: bot) { return refuse(refusal) }
             labels[Terminal.chromeLabel] = "on"
         }
-        var program = workspace.agent?.hasSuffix("codex") == true ? "codex" : "claude-code"
-        if program == "claude-code", !chrome, existing == nil, onClaude == nil,
-           let pick = fallback(workspace.name, bot: bot)
+        let settingsWorkspace = content.settings.workspaces.first { $0.name == workspace.name }
+        let command = settingsWorkspace?.agent.command ?? workspace.agent
+        let primary = AgentKind.of(command: command) ?? .claude
+        let botUsesPrimary = settingsWorkspace?.claudeConnectors != true
+        var program = bot == nil || botUsesPrimary ? primary.id : AgentKind.claude.id
+        if asked == AgentKind.codex.id, program != AgentKind.codex.id { return refuse("the primary agent is not Codex") }
+        if !chrome, existing == nil, checkout == nil, asked == nil,
+           let pick = fallback(workspace.name, bot: bot), pick.primary.id == program
         {
-            program = "codex"
-            labels[Terminal.fallbackLabel] = String(Int(pick.claudeFullUntil.timeIntervalSince1970))
-            labels["muxa.subscription"] = pick.codex
+            program = pick.target.id
+            labels[Terminal.fallbackLabel] = String(Int(pick.primaryFullUntil.timeIntervalSince1970))
+            labels["muxa.subscription"] = pick.login
         }
         labels[Terminal.agentLabel] = program
         // Every agent gets all the Workspace's connections and servers (ADR 0075);
@@ -940,10 +945,10 @@ actor DemoServer {
 
     /// The Codex login a new Task of `workspace` falls back to, by the host's
     /// rule (ADR 0113); a talk only where its Bots may run on Codex (ADR 0114).
-    private func fallback(_ workspace: String, bot: String?) -> CodexFallback.Pick? {
+    private func fallback(_ workspace: String, bot: String?) -> AgentFallback.Pick? {
         guard let ws = content.settings.workspaces.first(where: { $0.name == workspace }) else { return nil }
-        if bot != nil, ws.botsOnCodex?.runs != true { return nil }
-        return CodexFallback.pick(for: ws, in: content.settings, usage: content.subscriptions)
+        if bot != nil, ws.claudeConnectors { return nil }
+        return AgentFallback.pick(for: ws, in: content.settings, usage: content.subscriptions)
     }
 
     private func inUse(branch: String?, dir: String, workspace: String) -> String {

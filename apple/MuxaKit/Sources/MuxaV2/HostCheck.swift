@@ -40,6 +40,7 @@ public enum AgentKind: String, CaseIterable, Sendable, Identifiable {
     case codex
 
     public var id: String { rawValue }
+    public var other: AgentKind { self == .claude ? .codex : .claude }
     public var name: String { self == .claude ? "Claude Code" : "Codex" }
     /// The Workspace's agent command.
     public var command: String { self == .claude ? "claude" : "codex" }

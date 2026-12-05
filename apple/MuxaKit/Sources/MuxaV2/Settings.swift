@@ -324,9 +324,9 @@ public struct SettingsAgent: Codable, Equatable, Sendable {
     public var command: String?
     /// The variables' keys; a value never comes back from the host.
     public var env: [EnvKey]
-    /// `codex`: new Tasks start on Codex while every Claude login is full (ADR 0113). Nil: off.
+    /// Fallback target, `codex` or `claude-code` (ADR 0115). Nil: off.
     public var fallback: String?
-    /// The Codex command of a fallback start; nil: `codex`.
+    /// Optional command for the fallback agent.
     public var fallbackCommand: String?
 
     public init(command: String? = nil, env: [EnvKey] = [], fallback: String? = nil, fallbackCommand: String? = nil) {
@@ -336,7 +336,6 @@ public struct SettingsAgent: Codable, Equatable, Sendable {
         self.fallbackCommand = fallbackCommand
     }
 
-    /// The only fallback the host knows.
     public static let codexFallback = "codex"
     public var fallsBackToCodex: Bool { fallback == Self.codexFallback }
 

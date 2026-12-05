@@ -78,19 +78,20 @@ class DemoLibraryTest {
     }
 
     @Test
-    fun aWorkspacesFallbackIsSavedAndOnlyCodexIsTaken() = runBlocking {
+    fun aWorkspacesFallbackIsSavedWhenItHasATargetLogin() = runBlocking {
         withTimeout(10_000) {
             val c = open()
             val on = SettingsOp.WorkspaceUpdate(
                 "app", fallback = Patch.Set("codex"), fallbackCommand = Patch.Set("codex --profile work"), library = Patch.Set("work"),
                 sharedMemory = false,
             )
-            val s = c.settingsUpdate("1", listOf(on))
-            val app = s.workspaces.first { it.name == "app" }
-            assertEquals(SettingsAgent("claude", listOf(EnvKey("CLAUDE_CONFIG_DIR")), "codex", "codex --profile work"), app.agent)
-            assertEquals(Triple("work", false, true), Triple(app.library, app.sharedMemory, app.botsOnCodex?.runs))
-            val off = c.settingsUpdate(s.revision, listOf(SettingsOp.WorkspaceUpdate("app", fallback = Patch.Clear)))
-            assertEquals(false, off.workspaces.first { it.name == "app" }.botsOnCodex?.runs)
+            assertEquals("bad-request", refusal { c.settingsUpdate("1", listOf(on)) }.code)
+            val s = c.settingsUpdate("1", listOf(on.copy(workspace = "Personal")))
+            val personal = s.workspaces.first { it.name == "Personal" }
+            assertEquals(SettingsAgent("claude", fallback = "codex", fallbackCommand = "codex --profile work"), personal.agent)
+            assertEquals(Triple("work", false, true), Triple(personal.library, personal.sharedMemory, personal.botsOnCodex?.runs))
+            val off = c.settingsUpdate(s.revision, listOf(SettingsOp.WorkspaceUpdate("Personal", fallback = Patch.Clear)))
+            assertEquals(false, off.workspaces.first { it.name == "Personal" }.botsOnCodex?.runs)
             val wrong = SettingsOp.WorkspaceUpdate("app", fallback = Patch.Set("aider"))
             assertEquals("bad-request", refusal { c.settingsUpdate(off.revision, listOf(wrong)) }.code)
             c.close()

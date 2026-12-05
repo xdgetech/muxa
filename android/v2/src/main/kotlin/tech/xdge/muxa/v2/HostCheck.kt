@@ -63,6 +63,8 @@ enum class AgentKind(val id: String, val title: String, val command: String, val
     CODEX("codex", "Codex", "codex", "~/.codex"),
     ;
 
+    val other: AgentKind get() = if (this == CLAUDE) CODEX else CLAUDE
+
     companion object {
         /** The kind a Workspace's agent command runs: its program's name. */
         fun of(command: String?): AgentKind? {

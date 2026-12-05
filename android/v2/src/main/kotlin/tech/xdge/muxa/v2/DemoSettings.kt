@@ -108,7 +108,13 @@ internal class DemoSettings(initial: Settings) {
             DemoLibrary.apply(s, op)
         else -> {
             if (op is SettingsOp.WorkspaceUpdate) {
-                (op.fallback as? Patch.Set)?.let { require(it.value == SettingsAgent.FALLBACK_CODEX) { "fallback must be \"codex\"" } }
+                (op.fallback as? Patch.Set)?.let { fallback ->
+                    require(AgentKind.entries.any { it.id == fallback.value }) { "fallback must be codex or claude-code" }
+                    val names = op.subscriptions ?: workspace(s, op.workspace).subscriptions
+                    require(s.subscriptions.any { it.name in names && it.agent == fallback.value }) {
+                        "fallback needs a subscription for ${fallback.value}"
+                    }
+                }
                 op.subscriptions?.firstOrNull { n -> s.subscriptions.none { it.name == n } }?.let {
                     throw IllegalArgumentException("subscriptions: $it is not a [[subscription]]")
                 }
@@ -232,7 +238,8 @@ internal class DemoSettings(initial: Settings) {
 
     /** As the host shows it (ADR 0114): Bots follow the fallback unless the Workspace loads claude.ai connectors. */
     private fun botsOnCodex(w: SettingsWorkspace): BotsOnCodex = when {
-        w.agent.fallback == null -> BotsOnCodex(why = "the Workspace has no Codex fallback")
+        AgentKind.of(w.agent.command) != AgentKind.CODEX && w.agent.fallback != Terminal.CODEX ->
+            BotsOnCodex(why = "the Workspace has no Codex agent configured")
         w.claudeConnectors -> BotsOnCodex(why = "its Workspace loads claude.ai connectors, which Codex does not have")
         else -> BotsOnCodex(runs = true, notApplied = w.botsOnCodex?.notApplied.orEmpty())
     }

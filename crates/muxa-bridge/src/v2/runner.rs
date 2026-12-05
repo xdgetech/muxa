@@ -405,7 +405,12 @@ fn ready(
     };
     // Before the claim: a waiting occurrence stays due for a later tick.
     if unattended(when, extra.as_ref())
-        && let Some(until) = run_wait(&workspaces, &routine, &limits_of(config, &workspaces))
+        && let Some(until) = run_wait(
+            &workspaces,
+            &routine,
+            &limits_of(config, &workspaces),
+            fallback,
+        )
     {
         return Err(StartError::Waiting(until));
     }
@@ -464,68 +469,54 @@ fn made(
     let library = crate::library::deliver::prepare(config, Some(ws));
     let mut rules = bot_run::deny_rules(ws, &routine, &dir);
     rules.extend(extra.read_dirs.iter().map(|d| bot_run::deny(d)));
-    // A Bot's run is Claude Code with its Workspace's Bot rules (ADR 0087).
+    // A Bot gets its Workspace’s Bot rules on either agent.
     let bot = routine
         .bot
         .as_deref()
         .and_then(|n| workspaces.bot(&routine.workspace, n));
-    let over = run_fallback(workspaces, ws, bot, &limits_of(config, workspaces))
-        .filter(|_| routine.bot.is_some() || crate::launch::is_claude_code(&resolved.command));
-    let until = over.as_ref().map(|(_, u)| *u);
     let own = std::mem::replace(&mut resolved.command, LaunchCommand::Shell(String::new()));
-    let (agent, login, kind) = if let Some(name) = routine.bot.as_deref() {
+    let own = if bot.is_some() {
+        bot_primary(ws, own)
+    } else {
+        own
+    };
+    let over = subscriptions::agent_of(&own).and_then(|primary| {
+        run_fallback(workspaces, ws, bot, primary, &limits_of(config, workspaces))
+    });
+    let (command, login, until) = match over {
+        Some(over) => (
+            LaunchCommand::Shell(over.command),
+            Some(over.login),
+            Some(over.until),
+        ),
+        None => {
+            let login = login_for(config, workspaces, ws, bot, &own);
+            (own, login, None)
+        }
+    };
+    let hook = hook_for(config, login.as_ref());
+    let kind = subscriptions::agent_of(&command);
+    let codex_home = codex_home_for(config, login.as_ref());
+    let extras = Extras {
+        hook: hook.as_ref(),
+        library: library.as_ref(),
+        codex_home: codex_home.as_deref(),
+    };
+    let agent = if let Some(name) = routine.bot.as_deref() {
         let commands = bot.map(|b| b.commands.clone()).unwrap_or_default();
         let (rules, allow) = bot_run::bot_rules(ws, &commands, rules, &dir, &extra.read_dirs);
-        let command = match over {
-            Some((codex, _)) => LaunchCommand::Shell(codex),
-            None => bot_run::dont_ask(bot_run::as_bot(own)),
-        };
-        let login = login_for(config, workspaces, ws, bot, &command);
-        let hook = hook_for(config, login.as_ref());
         tracing::debug!(bot = name, "bot run prepared");
-        let kind = subscriptions::agent_of(&command);
-        (
-            bot_agent_in(
-                ws,
-                command,
-                &dir,
-                &rules,
-                &allow,
-                &extra.read_dirs,
-                Extras {
-                    hook: hook.as_ref(),
-                    library: library.as_ref(),
-                    codex_home: codex_home_for(config, login.as_ref()).as_deref(),
-                },
-            )?,
-            login,
-            kind,
-        )
+        bot_agent_in(
+            ws,
+            bot_run::dont_ask(command),
+            &dir,
+            &rules,
+            &allow,
+            &extra.read_dirs,
+            extras,
+        )?
     } else {
-        let command = match over {
-            Some((codex, _)) => LaunchCommand::Shell(codex),
-            None => own,
-        };
-        let login = login_for(config, workspaces, ws, None, &command);
-        let hook = hook_for(config, login.as_ref());
-        let kind = subscriptions::agent_of(&command);
-        (
-            agent_in(
-                ws,
-                command,
-                &dir,
-                &rules,
-                &[],
-                &extra.read_dirs,
-                Extras {
-                    hook: hook.as_ref(),
-                    library: library.as_ref(),
-                    codex_home: codex_home_for(config, login.as_ref()).as_deref(),
-                },
-            )?,
-            login,
-            kind,
-        )
+        agent_in(ws, command, &dir, &rules, &[], &extra.read_dirs, extras)?
     };
     crate::connections::merge(&mut resolved.environment.env, agent.env);
     // The loader refuses a login variable beside subscriptions (ADR 0103).
@@ -565,24 +556,29 @@ pub(crate) fn unattended(when: When, extra: Option<&RunExtra>) -> bool {
 }
 
 /// Pure. When `routine` may start again, while every subscription of its
-/// agent it may use is full (ADR 0103 §9). A run that can fall back to
-/// Codex does not wait (ADR 0114 §5).
+/// agent it may use is full (ADR 0103 §9), unless it can fall back.
 pub(crate) fn run_wait(
     workspaces: &Workspaces,
     routine: &Routine,
     limits: &Snapshot,
+    default_command: &str,
 ) -> Option<u64> {
     let ws = workspaces.get(&routine.workspace)?;
     let bot = routine
         .bot
         .as_deref()
         .and_then(|b| workspaces.bot(&routine.workspace, b));
-    let kind = if bot.is_none() && on_codex(workspaces, ws, routine) {
-        WorkerAgent::Codex
-    } else {
-        WorkerAgent::ClaudeCode
+    let command = match &routine.worker {
+        Some(name) => LaunchCommand::Shell(workspaces.worker(name)?.agent.program().to_owned()),
+        None => workspace_command(ws, default_command),
     };
-    if kind == WorkerAgent::ClaudeCode && run_fallback(workspaces, ws, bot, limits).is_some() {
+    let command = if bot.is_some() {
+        bot_primary(ws, command)
+    } else {
+        command
+    };
+    let kind = subscriptions::agent_of(&command)?;
+    if run_fallback(workspaces, ws, bot, kind, limits).is_some() {
         return None;
     }
     subscriptions::wait_until(
@@ -593,38 +589,73 @@ pub(crate) fn run_wait(
     )
 }
 
-/// Pure. Whether a Routine without a Bot runs Codex by its own choice: a
-/// Codex worker, or a Workspace command whose program is `codex`.
-fn on_codex(workspaces: &Workspaces, ws: &crate::records::Workspace, routine: &Routine) -> bool {
-    match &routine.worker {
-        Some(name) => workspaces
-            .worker(name)
-            .is_some_and(|w| w.agent == WorkerAgent::Codex),
-        None => ws
-            .agent
+pub(crate) fn workspace_command(ws: &crate::records::Workspace, default: &str) -> LaunchCommand {
+    LaunchCommand::Shell(
+        ws.agent
             .as_ref()
             .and_then(|a| a.command.clone())
-            .is_some_and(|c| crate::launch::is_codex(&LaunchCommand::Shell(c))),
+            .unwrap_or_else(|| default.to_owned()),
+    )
+}
+
+pub(crate) fn bot_primary(ws: &crate::records::Workspace, command: LaunchCommand) -> LaunchCommand {
+    if crate::launch::is_codex(&command) && crate::records::bot_codex::stays_on_claude(ws).is_none()
+    {
+        command
+    } else {
+        bot_run::as_bot(command)
     }
 }
 
-/// Pure. The Codex command a background Claude agent of `ws` starts on
-/// instead, and until when Claude is full (ADR 0114 §5): the Workspace
-/// falls back, a Bot can run on Codex, every Claude login in its list is
-/// full and a Codex login there has room. None: it starts as it is.
+pub(crate) fn fallback_target(ws: &crate::records::Workspace) -> Option<WorkerAgent> {
+    subscriptions::agent_of(&LaunchCommand::Shell(ws.fallback.clone()?))
+}
+
+pub(crate) struct Fallback {
+    pub command: String,
+    pub login: subscriptions::Login,
+    pub until: u64,
+}
+
+/// A fallback selects its login with the same usage snapshot as its agent.
 pub(crate) fn run_fallback(
     workspaces: &Workspaces,
     ws: &crate::records::Workspace,
     bot: Option<&crate::records::bots::Bot>,
+    primary: WorkerAgent,
     limits: &Snapshot,
-) -> Option<(String, u64)> {
-    let command = ws.fallback.clone()?;
-    if bot.is_some() && crate::records::bot_codex::stays_on_claude(ws).is_some() {
+) -> Option<Fallback> {
+    let target = fallback_target(ws)?;
+    if target != primary.other()
+        || (bot.is_some() && crate::records::bot_codex::stays_on_claude(ws).is_some())
+    {
         return None;
     }
-    let names = names_for(workspaces, ws, bot);
-    subscriptions::fallback_until(workspaces.subscriptions(), &names, limits)
-        .map(|until| (command, until))
+    let all = workspaces.subscriptions();
+    let mut names = names_for(workspaces, ws, bot);
+    let target_login = |name: &String| all.iter().any(|s| s.name == *name && s.agent == target);
+    // A Bot can pin its primary login and inherit the other agent's logins.
+    if !names.iter().any(target_login) {
+        names.extend(
+            names_for(workspaces, ws, None)
+                .into_iter()
+                .filter(target_login),
+        );
+    }
+    let until = subscriptions::fallback_until(all, &names, primary, limits)?;
+    let command = ws.fallback.clone()?;
+    let login = subscriptions::login(
+        all,
+        &names,
+        &LaunchCommand::Shell(command.clone()),
+        None,
+        limits,
+    )?;
+    Some(Fallback {
+        command,
+        login,
+        until,
+    })
 }
 
 /// Blocking. The due Routines in `listed` that wait for a limit reset, by
@@ -632,6 +663,7 @@ pub(crate) fn run_fallback(
 pub(crate) fn waits(
     config: &crate::config::Config,
     listed: &[muxa_protocol::RoutineInfo],
+    default_command: &str,
 ) -> std::collections::HashMap<(String, String), u64> {
     let at = now();
     let due: Vec<_> = listed
@@ -648,7 +680,7 @@ pub(crate) fn waits(
     due.into_iter()
         .filter_map(|r| {
             let routine = workspaces.routine(&r.workspace, &r.name)?;
-            let until = run_wait(&workspaces, routine, &limits)?;
+            let until = run_wait(&workspaces, routine, &limits, default_command)?;
             Some(((r.workspace.clone(), r.name.clone()), until))
         })
         .collect()

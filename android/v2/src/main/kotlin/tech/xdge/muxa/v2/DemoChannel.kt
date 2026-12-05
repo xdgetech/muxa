@@ -397,8 +397,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             ?: checkout?.let { "${workspace?.root ?: "/demo"}/$it" }
         val dir = adopted ?: if (branch != null) "${repo ?: "/demo"}-$branch" else "/demo/tasks/$title"
         val asked = m.str("agent")
-        if (asked != null && asked != Terminal.CLAUDE_CODE) return send(error(id, "bad-request", "agent is claude-code or absent"))
-        val agent = agentOf(workspace, wsName, bot, stayOnClaude = chrome || adopted != null || asked != null)
+        if (asked != null && asked !in listOf(Terminal.CLAUDE_CODE, Terminal.CODEX)) return send(error(id, "bad-request", "agent must be claude-code or codex"))
+        val agent = agentOf(workspace, wsName, bot, skipFallback = chrome || adopted != null || asked != null)
+        if (asked == Terminal.CODEX && agent.first != Terminal.CODEX) return send(error(id, "bad-request", "the primary agent is not Codex"))
         // As the server: another Workspace's Task in the place is refused, not handed over.
         terminals.firstOrNull { it.live && it.isTaskAgent && it.taskDir == dir }?.let {
             val other = it.labels["muxa.workspace"]
@@ -418,11 +419,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             if (servers.isNotEmpty()) put("muxa.mcp", enc(servers).toString())
             if (bot != null) put("muxa.bot", bot)
             if (chrome) put("muxa.chrome", "on")
-            agent.first?.let { put("muxa.agent", it) }
-            agent.second?.let { put("muxa.fallback", it.claudeFullUntil.toString()) }
+            put("muxa.agent", agent.first)
+            agent.second?.let { put("muxa.fallback", it.primaryFullUntil.toString()); put("muxa.subscription", it.login) }
         }
         val t = Terminal(
-            newTerminalId(), title, live = true, status = TerminalStatus("working", agent.first ?: Terminal.CLAUDE_CODE),
+            newTerminalId(), title, live = true, status = TerminalStatus("working", agent.first),
             labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
         )
         terminals += t
@@ -434,17 +435,16 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
     }
 
-    /**
-     * The `muxa.agent` of a new Task, and its fallback when it starts on Codex while Claude is full (ADR 0113).
-     * A talk with a Bot falls back too, unless its Workspace loads claude.ai connectors (ADR 0114).
-     */
-    private fun agentOf(workspace: Workspace?, name: String, bot: String?, stayOnClaude: Boolean): Pair<String?, CodexFallback?> {
-        val claude = bot != null || workspace?.agent == CLAUDE
-        if (!claude) return (if (workspace?.agent == Terminal.CODEX) Terminal.CODEX else null) to null
-        val connectors = settings.current.workspaces.firstOrNull { it.name == name }?.claudeConnectors == true
-        if (stayOnClaude || (bot != null && connectors)) return Terminal.CLAUDE_CODE to null
-        val fallback = settings.current.codexFallback(name, subscriptions, now())
-        return (if (fallback != null) Terminal.CODEX else Terminal.CLAUDE_CODE) to fallback
+    private fun agentOf(workspace: Workspace?, name: String, bot: String?, skipFallback: Boolean): Pair<String, AgentFallback?> {
+        val ws = settings.current.workspaces.firstOrNull { it.name == name }
+        val kind = AgentKind.of(ws?.agent?.command ?: workspace?.agent) ?: AgentKind.CLAUDE
+        val botCanUseCodex = ws?.claudeConnectors != true
+        val primary = if (bot != null && !botCanUseCodex) {
+            AgentKind.CLAUDE
+        } else kind
+        val fallback = if (skipFallback || (bot != null && !botCanUseCodex)) null
+        else settings.current.agentFallback(name, subscriptions, now())?.takeIf { it.primary == primary }
+        return (fallback?.target ?: primary).id to fallback
     }
 
     private fun inUse(branch: String?, dir: String, workspace: String): String {

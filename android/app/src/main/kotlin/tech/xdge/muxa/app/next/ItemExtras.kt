@@ -40,19 +40,26 @@ fun TalkChip(bot: String, modifier: Modifier = Modifier) {
     Chip("with $bot", KindPalette.todo, modifier)
 }
 
-/** The agent runs Codex: its Workspace's, or a fallback while every Claude login was full (ADR 0113). */
+private val Terminal.agentChip: String?
+    get() = when {
+        onCodex -> Terminal.CODEX
+        agent == Terminal.CLAUDE_CODE && fallbackUntil != null -> Terminal.CLAUDE_CODE
+        else -> null
+    }
+
 @Composable
-fun CodexChip(modifier: Modifier = Modifier) {
-    Chip("Codex", KindPalette.todo, modifier)
+fun AgentChip(terminal: Terminal, tag: String, modifier: Modifier = Modifier) {
+    val agent = terminal.agentChip ?: return
+    Chip(agentTitle(agent), KindPalette.todo, modifier.testTag("$tag.$agent"))
 }
 
-/** A Task row's chips: the Bot it talks with, and Codex. [tag] is the row's. */
+/** A Task row’s Bot and agent chips. */
 @Composable
 fun TaskChips(t: Terminal, tag: String) {
-    if (t.bot == null && !t.onCodex) return
+    if (t.bot == null && t.agentChip == null) return
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         t.bot?.let { TalkChip(it, Modifier.testTag("$tag.bot")) }
-        if (t.onCodex) CodexChip(Modifier.testTag("$tag.codex"))
+        AgentChip(t, tag)
     }
 }
 

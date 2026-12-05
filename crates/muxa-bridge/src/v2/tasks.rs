@@ -255,16 +255,24 @@ impl BridgeHost {
         .await
     }
 
-    /// The Codex command a new start of `ws` falls back to, and until when
-    /// Claude is full (ADR 0113 §2); a talk uses its Bot's list (ADR 0114).
+    /// The fallback command and the primary agent's earliest login reset.
+    /// A Bot chat uses its Bot's subscription list.
     async fn fallback(
         &self,
         ws: &Workspace,
         bot: Option<&str>,
-    ) -> Result<Option<(String, u64)>, TaskError> {
-        if ws.fallback.is_none() {
+    ) -> Result<Option<super::runner::Fallback>, TaskError> {
+        let own = LaunchCommand::Shell(self.agent_command(ws));
+        let own = if bot.is_some() {
+            super::runner::bot_primary(ws, own)
+        } else {
+            own
+        };
+        let Some(primary) = subscriptions::agent_of(&own)
+            .filter(|kind| super::runner::fallback_target(ws) == Some(kind.other()))
+        else {
             return Ok(None);
-        }
+        };
         let (records, ws, bot) = (
             Arc::clone(&self.records),
             ws.clone(),
@@ -274,7 +282,9 @@ impl BridgeHost {
             let all = records.load_workspaces()?;
             let bot = bot.and_then(|b| all.bot(&ws.name, &b));
             let limits = super::runner::limits_of(&records, &all);
-            Ok(super::runner::run_fallback(&all, &ws, bot, &limits))
+            Ok(super::runner::run_fallback(
+                &all, &ws, bot, primary, &limits,
+            ))
         })
         .await
     }
@@ -303,8 +313,8 @@ impl BridgeHost {
         let command = if let Some(command) = over {
             command
         } else if talk {
-            // A talk is its Bot: Claude Code, whatever the Workspace's agent (ADR 0087).
-            match super::bot_run::as_bot(LaunchCommand::Shell(self.agent_command(ws))) {
+            // A talk uses the same primary agent as its Bot’s runs.
+            match super::runner::bot_primary(ws, LaunchCommand::Shell(self.agent_command(ws))) {
                 LaunchCommand::Shell(line) => line,
                 LaunchCommand::Native { .. } => super::bot_run::CLAUDE.to_owned(),
             }
@@ -729,12 +739,23 @@ impl Host for BridgeHost {
         // §4), and so does a talk whose Bot relies on claude.ai (ADR 0114).
         let bot_stays =
             spec.bot.is_some() && crate::records::bot_codex::stays_on_claude(&ws).is_some();
-        let fallback = if bot_stays || chrome || spec.stay_on_claude || adopts {
+        if spec.agent_override.as_deref() == Some(AGENT_CODEX) {
+            let primary = LaunchCommand::Shell(self.agent_command(&ws));
+            let primary = if spec.bot.is_some() {
+                super::runner::bot_primary(&ws, primary)
+            } else {
+                primary
+            };
+            if !crate::launch::is_codex(&primary) {
+                return Err(TaskError::Invalid("the primary agent is not Codex".into()));
+            }
+        }
+        let fallback = if bot_stays || chrome || spec.agent_override.is_some() || adopts {
             None
         } else {
             self.fallback(&ws, spec.bot.as_deref()).await?
         };
-        let over = fallback.as_ref().map(|(c, _)| c.clone());
+        let over = fallback.as_ref().map(|over| over.command.clone());
         let launch = LaunchCommand::Shell(over.clone().unwrap_or_else(|| self.agent_command(&ws)));
         if spec.bot.is_none() && !crate::launch::is_claude_code(&launch) {
             mcp::supported(crate::launch::program(&launch), &servers)
@@ -781,9 +802,14 @@ impl Host for BridgeHost {
             (line, tools) = talk_line(&ws, made.working(), line, commands, memory).await?;
         }
         let adopted = adopts.then(|| made.working().to_owned());
-        let login = self
-            .login(&ws, spec.bot.as_deref(), &line, None, adopted)
-            .await?;
+        let (login, until) = match fallback {
+            Some(over) => (Some(over.login), Some(over.until)),
+            None => (
+                self.login(&ws, spec.bot.as_deref(), &line, None, adopted)
+                    .await?,
+                None,
+            ),
+        };
         if adopts && self.resumes(&ws, &line, made.working(), login.as_ref()) {
             line.push_str(" --continue");
         }
@@ -805,7 +831,7 @@ impl Host for BridgeHost {
         tracing::info!(workspace = %ws.name, places = made.places.len(), "task places ready");
         let mut prepared = prepared(ws, title, made, line, given, login);
         library_env(&mut prepared, library.as_ref());
-        prepared.fallback = fallback.map(|(_, until)| until);
+        prepared.fallback = until;
         prepared.checkout = spec.checkout().map(str::to_owned);
         prepared.bot = spec.bot.clone();
         prepared.chrome = chrome;
@@ -829,13 +855,29 @@ impl Host for BridgeHost {
         let is_talk = ended.labels.contains_key(BOT);
         let chrome = ended.labels.get(CHROME).map(String::as_str) == Some(CHROME_ON);
         // A Task keeps the agent it started on (ADR 0113 §3).
-        let on_codex = ended.labels.get(AGENT).map(String::as_str) == Some(AGENT_CODEX);
+        use crate::records::workers::WorkerAgent;
         let own = LaunchCommand::Shell(self.agent_command(&ws));
-        let over = (on_codex && !crate::launch::is_codex(&own)).then(|| {
-            ws.fallback
-                .clone()
-                .unwrap_or_else(|| crate::records::agent_env::FALLBACK_COMMAND.to_owned())
-        });
+        let own = if is_talk {
+            super::runner::bot_primary(&ws, own)
+        } else {
+            own
+        };
+        let kept = match ended.labels.get(AGENT).map(String::as_str) {
+            Some("claude-code") => Some(WorkerAgent::ClaudeCode),
+            Some(AGENT_CODEX) => Some(WorkerAgent::Codex),
+            _ => None,
+        };
+        let over = kept
+            .filter(|kind| subscriptions::agent_of(&own) != Some(*kind))
+            .map(|kind| {
+                if super::runner::fallback_target(&ws) == Some(kind) {
+                    ws.fallback
+                        .clone()
+                        .unwrap_or_else(|| kind.program().to_owned())
+                } else {
+                    kind.program().to_owned()
+                }
+            });
         let (made, mut line) = self
             .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk, chrome, over)
             .await?;
@@ -1124,9 +1166,10 @@ impl Host for BridgeHost {
 
     async fn routines(&self) -> Result<RoutineList, TaskError> {
         let records = Arc::clone(&self.records);
+        let command = self.command.clone();
         let listed = tokio::task::spawn_blocking(move || {
             let listed = crate::routines::list(&records)?;
-            let waits = super::runner::waits(&records, &listed.routines);
+            let waits = super::runner::waits(&records, &listed.routines, &command);
             Ok::<_, String>((listed, waits))
         })
         .await
@@ -1343,7 +1386,7 @@ mod tests {
             plan: false,
             bot: None,
             chrome: None,
-            stay_on_claude: false,
+            agent_override: None,
         };
         assert!(matches!(
             host.prepare(&spec).await,
@@ -1385,7 +1428,7 @@ mod tests {
             plan: false,
             bot: None,
             chrome: None,
-            stay_on_claude: false,
+            agent_override: None,
         }
     }
 
@@ -1565,7 +1608,7 @@ mod tests {
         let chrome = TaskSpec {
             plan: true,
             chrome: Some(true),
-            stay_on_claude: false,
+            agent_override: None,
             ..spec(&[])
         };
         let ready = host.prepare(&chrome).await.unwrap();
@@ -1603,7 +1646,7 @@ mod tests {
         let host = BridgeHost::new("claude".into(), Arc::new(config));
         let chrome = TaskSpec {
             chrome: Some(true),
-            stay_on_claude: false,
+            agent_override: None,
             ..spec(&[])
         };
         let refused = host.prepare(&chrome).await;
@@ -1707,7 +1750,7 @@ mod tests {
     /// Codex; Chrome and "Start on Claude anyway" stay on Claude, and a
     /// restart keeps the agent it started on.
     #[tokio::test]
-    async fn a_full_claude_login_starts_new_tasks_on_codex_and_restarts_keep_it() {
+    async fn new_tasks_fall_back_in_either_direction_and_restart_on_the_same_agent() {
         let base = std::env::temp_dir().join(format!("muxa-tasks-{}-fallback", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("root")).unwrap();
@@ -1762,7 +1805,7 @@ mod tests {
         );
 
         let anyway = TaskSpec {
-            stay_on_claude: true,
+            agent_override: Some("claude-code".into()),
             ..task("Anyway")
         };
         let p = host.prepare(&anyway).await.unwrap();
@@ -1794,6 +1837,11 @@ mod tests {
             bot: Some("scout".into()),
             ..task("Talk")
         };
+        let muxa = base.join("root/.muxa");
+        std::fs::create_dir_all(&muxa).unwrap();
+        let routines = muxa.join("routines.toml");
+        let bot = "[[bot]]\nname = 'scout'\nenabled = true\nsubscriptions = ['work']\n";
+        std::fs::write(&routines, bot).unwrap();
         let p = talk_host.prepare(&talk).await.unwrap();
         let line = &p.argv[2];
         assert!(
@@ -1803,6 +1851,8 @@ mod tests {
         assert!(line.contains("developer_instructions="), "{line}");
         assert!(!line.contains("--append-system-prompt"), "{line}");
         assert_eq!(p.agent.as_deref(), Some("codex"));
+        assert_eq!(p.subscription.as_deref(), Some("chatgpt"));
+        assert_eq!(p.fallback, Some(until));
 
         // A restart keeps Codex while Claude has room again.
         let codex_task = host.prepare(&task("Kept")).await.unwrap();
@@ -1839,6 +1889,82 @@ mod tests {
             .insert(SUBSCRIPTION.to_owned(), "work".to_owned());
         claude.labels.remove(FALLBACK);
         assert!(host.restart(&claude).await.unwrap().argv[2].starts_with("claude "));
+        let config_path = base.join("workspaces.toml");
+        let config_text = std::fs::read_to_string(&config_path).unwrap();
+        std::fs::write(&routines, bot.replace("['work']", "['chatgpt']")).unwrap();
+        let codex_default = config_text.replace("fallback = \"codex\"", "command = \"codex\"");
+        std::fs::write(&config_path, &codex_default).unwrap();
+        let codex_talk = talk_host
+            .prepare(&TaskSpec {
+                title: "New Codex Chat".into(),
+                ..talk.clone()
+            })
+            .await
+            .unwrap();
+        assert_eq!(codex_talk.agent.as_deref(), Some("codex"));
+        assert_eq!(codex_talk.subscription.as_deref(), Some("chatgpt"));
+        assert!(
+            codex_talk.argv[2]
+                .starts_with("codex --sandbox workspace-write --ask-for-approval on-request ")
+        );
+
+        let connectors = codex_default.replace(
+            "[workspace.agent]",
+            "claude_connectors = true\n[workspace.agent]",
+        );
+        std::fs::write(&config_path, connectors).unwrap();
+        let claude_talk = talk_host
+            .prepare(&TaskSpec {
+                title: "Chat with Claude connectors".into(),
+                ..talk.clone()
+            })
+            .await
+            .unwrap();
+        assert_eq!(claude_talk.agent.as_deref(), Some("claude-code"));
+
+        std::fs::write(
+            &config_path,
+            config_text.replace(
+                "fallback = \"codex\"",
+                "command = \"codex\"\nfallback = \"claude-code\"",
+            ),
+        )
+        .unwrap();
+        let p = host.prepare(&task("Codex has room")).await.unwrap();
+        assert_eq!(p.agent.as_deref(), Some("codex"));
+        assert_eq!(p.fallback, None);
+        crate::limits::record(&state, "chatgpt", &full, now).unwrap();
+        let p = host.prepare(&task("Codex is full")).await.unwrap();
+        assert!(p.argv[2].starts_with("claude "), "{}", p.argv[2]);
+        assert_eq!(p.agent.as_deref(), Some("claude-code"));
+        assert_eq!(p.subscription.as_deref(), Some("work"));
+        assert_eq!(p.fallback, Some(until));
+        let switched_talk = talk_host.prepare(&talk).await.unwrap();
+        assert_eq!(switched_talk.agent.as_deref(), Some("claude-code"));
+        assert_eq!(switched_talk.subscription.as_deref(), Some("work"));
+        assert_eq!(switched_talk.fallback, Some(until));
+        assert!(switched_talk.argv[2].contains("--append-system-prompt"));
+        assert_eq!(
+            host.prepare(&TaskSpec {
+                agent_override: Some("codex".into()),
+                ..anyway
+            })
+            .await
+            .unwrap()
+            .agent
+            .as_deref(),
+            Some("codex")
+        );
+
+        claude
+            .labels
+            .insert(DIR.to_owned(), p.dir.display().to_string());
+        claude.labels.insert(FALLBACK.to_owned(), until.to_string());
+        let _ = std::fs::remove_dir_all(&state);
+        let restarted = host.restart(&claude).await.unwrap();
+        assert_eq!(restarted.agent.as_deref(), Some("claude-code"));
+        assert_eq!(restarted.subscription.as_deref(), Some("work"));
+        assert_eq!(restarted.fallback, Some(until));
         let _ = std::fs::remove_dir_all(&base);
     }
 

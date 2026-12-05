@@ -63,7 +63,7 @@ sealed class SettingsOp(val op: String) {
         val sharedMemory: Boolean? = null,
         /** `codex` starts new Tasks on Codex while every Claude login is full (ADR 0113). Cleared: off. */
         val fallback: Patch<String> = Patch.Keep,
-        /** The Codex command of a fallback start. Cleared: `codex`. */
+        /** Optional command for the fallback agent. */
         val fallbackCommand: Patch<String> = Patch.Keep,
     ) : SettingsOp("workspace-update")
 

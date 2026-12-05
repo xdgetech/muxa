@@ -25,7 +25,6 @@ import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.Patch
-import tech.xdge.muxa.v2.SettingsAgent
 import tech.xdge.muxa.v2.SettingsOp
 import tech.xdge.muxa.v2.SettingsWorkspace
 
@@ -116,30 +115,34 @@ fun WorkspaceLibrary(editor: SettingsEditor, ws: SettingsWorkspace, save: (List<
 fun WorkspaceFallback(editor: SettingsEditor, ws: SettingsWorkspace, save: (List<SettingsOp>) -> Unit) {
     // An older host sends no Bots line and knows no fallback.
     val bots = ws.botsOnCodex ?: return
-    // The host takes a fallback only beside Claude Code.
-    if (ws.agent.command != null && AgentKind.of(ws.agent.command) != AgentKind.CLAUDE) return
+    val primary = if (ws.agent.command == null) AgentKind.CLAUDE else AgentKind.of(ws.agent.command) ?: return
+    val target = primary.other
     val on = !editor.readOnly
-    val fallback = ws.agent.fallback == SettingsAgent.FALLBACK_CODEX
-    SettingsHeader("When Claude is full")
+    val fallback = ws.agent.fallback == target.id
+    SettingsHeader("Agent fallback")
     SettingsCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SwitchField("When every Claude login is full, start new Tasks on Codex", "settings.ws.fallback", fallback, on) {
-                val value = if (it) Patch.Set(SettingsAgent.FALLBACK_CODEX) else Patch.Clear
-                save(listOf(SettingsOp.WorkspaceUpdate(ws.name, fallback = value)))
+            SwitchField("Fall back to ${target.title}", "settings.ws.fallback", fallback, on) {
+                val value = if (it) Patch.Set(target.id) else Patch.Clear
+                save(listOf(SettingsOp.WorkspaceUpdate(ws.name, fallback = value, fallbackCommand = if (it) Patch.Keep else Patch.Clear)))
             }
             if (fallback) {
-                SavedField(ws.agent.fallbackCommand.orEmpty(), "Codex command", "settings.ws.fallbackcommand", on, AgentKind.CODEX.command) {
+                SavedField(ws.agent.fallbackCommand.orEmpty(), "${target.title} command", "settings.ws.fallbackcommand", on, target.command) {
                     val command = it.trim().ifEmpty { null }?.let { c -> Patch.Set(c) } ?: Patch.Clear
                     save(listOf(SettingsOp.WorkspaceUpdate(ws.name, fallbackCommand = command)))
                 }
-                Text(botsOnCodexLine(bots), Modifier.testTag("settings.ws.botsoncodex"), color = Palette.textSecondary, fontSize = 13.sp)
+            }
+            if (primary == AgentKind.CODEX || fallback) {
+                val label = if (primary == AgentKind.CODEX && bots.runs) "New Bot chats use Codex." else botsOnCodexLine(bots)
+                Text(label, Modifier.testTag("settings.ws.botsoncodex"), color = Palette.textSecondary, fontSize = 13.sp)
                 for (rule in bots.notApplied) EntryDetail("Not on Codex: $rule")
             }
         }
     }
+    val hasLogin = editor.settings?.subscriptions.orEmpty().any { it.agent == target.id && it.name in ws.subscriptions }
     SettingsNote(
-        "At 95% of a limit on every Claude login in the list, new Tasks take a Codex login with room. " +
-            "The list needs a Codex subscription. Start Task can still keep one on Claude.",
+        if (hasLogin) "When eligible ${primary.shortName} logins reach 95%, new tasks can use ${target.title}."
+        else "Add a ${target.title} subscription to this workspace to use fallback.",
     )
 }
 

@@ -33,6 +33,13 @@ impl WorkerAgent {
         }
     }
 
+    pub fn other(self) -> Self {
+        match self {
+            Self::ClaudeCode => Self::Codex,
+            Self::Codex => Self::ClaudeCode,
+        }
+    }
+
     pub fn program(self) -> &'static str {
         match self {
             Self::ClaudeCode => "claude",

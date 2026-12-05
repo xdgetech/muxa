@@ -320,19 +320,31 @@ fn a_new_start_falls_back_to_codex_only_while_claude_is_full() {
         )
     };
     let both = snapshot(vec![("work", 97.0), ("spare", 99.0)]);
-    assert_eq!(fallback_until(subs, &names, &both), Some(now + 600));
+    assert_eq!(
+        fallback_until(subs, &names, WorkerAgent::ClaudeCode, &both),
+        Some(now + 600)
+    );
     let one_free = snapshot(vec![("work", 97.0), ("spare", 40.0)]);
-    assert_eq!(fallback_until(subs, &names, &one_free), None);
+    assert_eq!(
+        fallback_until(subs, &names, WorkerAgent::ClaudeCode, &one_free),
+        None
+    );
     let no_data = snapshot(vec![("work", 97.0)]);
     assert_eq!(
-        fallback_until(subs, &names, &no_data),
+        fallback_until(subs, &names, WorkerAgent::ClaudeCode, &no_data),
         None,
         "no data is not full"
     );
     let codex_full = snapshot(vec![("work", 97.0), ("spare", 99.0), ("chatgpt", 96.0)]);
-    assert_eq!(fallback_until(subs, &names, &codex_full), None);
+    assert_eq!(
+        fallback_until(subs, &names, WorkerAgent::ClaudeCode, &codex_full),
+        None
+    );
     let no_codex: Vec<String> = ["work", "spare"].map(String::from).to_vec();
-    assert_eq!(fallback_until(subs, &no_codex, &both), None);
+    assert_eq!(
+        fallback_until(subs, &no_codex, WorkerAgent::ClaudeCode, &both),
+        None
+    );
 }
 
 #[test]
@@ -370,7 +382,7 @@ fn fallback_needs_a_codex_login_a_claude_agent_and_no_mcp_yet() {
     );
     refused(
         "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\ncommand = 'codex'\nfallback = 'codex'\n",
-        "must start claude",
+        "primary command starting claude",
     );
     refused(
         "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'gemini'\n",

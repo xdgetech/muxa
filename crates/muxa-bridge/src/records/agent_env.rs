@@ -60,32 +60,39 @@ pub(super) struct RawAgent {
     fallback_command: Option<String>,
 }
 
-/// The Codex command a fallback start uses unless `fallback_command` says.
-pub const FALLBACK_COMMAND: &str = "codex";
-
 impl RawAgent {
-    /// The fallback's Codex command line, taken out of the table; None when
-    /// fallback is off.
+    /// The fallback command line, taken out of the table.
     pub(super) fn take_fallback(&mut self) -> Result<Option<String>, String> {
+        use super::workers::{LaunchCommand, WorkerAgent};
+
         let command = self.fallback_command.take();
-        match self.fallback.take().as_deref() {
-            None if command.is_some() => {
-                Err("agent fallback_command needs fallback = \"codex\"".into())
-            }
-            None => Ok(None),
-            Some("codex") => {
-                let line = command.unwrap_or_else(|| FALLBACK_COMMAND.to_owned());
-                if line.trim().is_empty() || line.chars().any(char::is_control) {
-                    return Err("agent fallback_command must be one line".into());
-                }
-                let launch = super::workers::LaunchCommand::Shell(line.clone());
-                if !crate::launch::is_codex(&launch) {
-                    return Err("agent fallback_command must start codex".into());
-                }
-                Ok(Some(line))
-            }
-            Some(_) => Err("agent fallback must be \"codex\"".into()),
+        let target = match self.fallback.take().as_deref() {
+            None if command.is_none() => return Ok(None),
+            None => return Err("agent fallback_command needs fallback".into()),
+            Some("codex") => WorkerAgent::Codex,
+            Some("claude-code") => WorkerAgent::ClaudeCode,
+            Some(_) => return Err("agent fallback must be \"codex\" or \"claude-code\"".into()),
+        };
+        let line = command.unwrap_or_else(|| target.program().to_owned());
+        if line.trim().is_empty() || line.chars().any(char::is_control) {
+            return Err("agent fallback_command must be one line".into());
         }
+        if super::subscriptions::agent_of(&LaunchCommand::Shell(line.clone())) != Some(target) {
+            return Err(format!(
+                "agent fallback_command must start {}",
+                target.program()
+            ));
+        }
+        if let Some(primary) = self.command()
+            && super::subscriptions::agent_of(&LaunchCommand::Shell(primary.to_owned()))
+                != Some(target.other())
+        {
+            return Err(format!(
+                "agent fallback requires a primary command starting {}",
+                target.other().program()
+            ));
+        }
+        Ok(Some(line))
     }
 
     /// The agent command as written, before [`RawAgent::check`].

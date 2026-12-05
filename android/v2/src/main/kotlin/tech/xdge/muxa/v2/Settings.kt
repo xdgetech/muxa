@@ -142,9 +142,9 @@ data class BotRules(val allow: List<String> = emptyList(), val deny: List<String
 data class SettingsAgent(
     val command: String? = null,
     val env: List<EnvKey> = emptyList(),
-    /** [FALLBACK_CODEX]: new Tasks start on Codex while every Claude login is full (ADR 0113). Null: off. */
+    /** Fallback target, `codex` or `claude-code` (ADR 0115). Null: off. */
     val fallback: String? = null,
-    /** The Codex command of a fallback start; null: `codex`. */
+    /** Optional command for the fallback agent. */
     @SerialName("fallback_command") val fallbackCommand: String? = null,
 ) {
     companion object {

@@ -68,8 +68,8 @@ pub struct TaskSpec {
     /// Claude in Chrome (ADR 0107). `None`: off, or an adopted place's paused
     /// choice.
     pub chrome: Option<bool>,
-    /// Start on Claude even when the Workspace falls back to Codex (ADR 0113).
-    pub stay_on_claude: bool,
+    /// Keep the Workspace’s primary agent for this start.
+    pub agent_override: Option<String>,
 }
 
 impl TaskSpec {

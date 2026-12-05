@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::bot_run;
 use super::runner::{self, RunExtra, Runner};
 use crate::records::subscriptions;
-use crate::records::workers::{LaunchCommand, WorkerAgent, WorkerChoice};
+use crate::records::workers::{LaunchCommand, WorkerChoice};
 use crate::records::{Workspaces, now};
 use crate::routines::brief::MAX_STEPS;
 use crate::routines::check::{self, HANDOFFS, RunAt};
@@ -161,6 +161,7 @@ fn plan(
             &workspaces,
             workspace,
             handoffs,
+            fallback,
             &runner::limits_of(config, &workspaces),
         )
     {
@@ -260,15 +261,23 @@ fn member_launch(
     );
     // A member picks its agent at its start, as a run does (ADR 0114 §5).
     let limits = runner::limits_of(config, workspaces);
-    let over = runner::run_fallback(workspaces, ws, Some(member), &limits);
-    let until = over.as_ref().map(|(_, u)| *u);
     let own = std::mem::replace(&mut resolved.command, LaunchCommand::Shell(String::new()));
-    let command = match over {
-        Some((codex, _)) => LaunchCommand::Shell(codex),
-        None => bot_run::dont_ask(bot_run::as_bot(own)),
+    let own = runner::bot_primary(ws, own);
+    let over = subscriptions::agent_of(&own)
+        .and_then(|kind| runner::run_fallback(workspaces, ws, Some(member), kind, &limits));
+    let (command, login, until) = match over {
+        Some(over) => (
+            LaunchCommand::Shell(over.command),
+            Some(over.login),
+            Some(over.until),
+        ),
+        None => {
+            let login = runner::login_for(config, workspaces, ws, Some(member), &own);
+            (own, login, None)
+        }
     };
+    let command = bot_run::dont_ask(command);
     let kind = subscriptions::agent_of(&command);
-    let login = runner::login_for(config, workspaces, ws, Some(member), &command);
     let hook = runner::hook_for(config, login.as_ref());
     let library = crate::library::deliver::prepare(config, Some(ws));
     let agent = runner::bot_agent_in(
@@ -540,27 +549,29 @@ fn lead_run_dirs(config: &crate::config::Config) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// Pure. When a step's members may start, while one member's Claude
-/// logins are all full (ADR 0103 §9): the last such reset. A member that
-/// can fall back to Codex does not wait (ADR 0114 §5).
+/// The latest reset among members whose primary logins are full and whose
+/// fallback logins are unavailable.
 fn members_wait(
     workspaces: &Workspaces,
     workspace: &str,
     handoffs: &[Handoff],
+    default_command: &str,
     limits: &Snapshot,
 ) -> Option<u64> {
     let ws = workspaces.get(workspace)?;
+    let command = runner::bot_primary(ws, runner::workspace_command(ws, default_command));
+    let primary = subscriptions::agent_of(&command)?;
     handoffs
         .iter()
         .filter_map(|h| {
             let member = workspaces.bot(workspace, &h.to);
-            if runner::run_fallback(workspaces, ws, member, limits).is_some() {
+            if runner::run_fallback(workspaces, ws, member, primary, limits).is_some() {
                 return None;
             }
             subscriptions::wait_until(
                 workspaces.subscriptions(),
                 &runner::names_for(workspaces, ws, member),
-                WorkerAgent::ClaudeCode,
+                primary,
                 limits,
             )
         })

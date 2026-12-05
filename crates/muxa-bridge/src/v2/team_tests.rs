@@ -65,17 +65,16 @@ fn handoffs_wait_while_a_members_logins_are_full() {
          [[bot]]\nname = \"a\"\nenabled = true\nsubscriptions = [\"spare\"]\n",
     )
     .unwrap();
-    std::fs::write(
-        base.join("workspaces.toml"),
-        format!(
-            "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"{0}/.claude-work\"\n\
+    let settings = base.join("workspaces.toml");
+    let workspace = format!(
+        "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"{0}/.claude-work\"\n\
              [[subscription]]\nname = \"spare\"\nagent = \"claude-code\"\nhome = \"{0}/.claude-spare\"\n\
-             [[workspace]]\nname = \"w\"\nroot = \"{0}/root\"\nsubscriptions = [\"work\", \"spare\"]\n\
+             [[subscription]]\nname = \"chatgpt\"\nagent = \"codex\"\nhome = \"{0}/.codex\"\n\
+             [[workspace]]\nname = \"w\"\nroot = \"{0}/root\"\nsubscriptions = [\"work\", \"spare\", \"chatgpt\"]\n\
              [workspace.routines]\nenabled = true\n",
-            base.display()
-        ),
-    )
-    .unwrap();
+        base.display()
+    );
+    std::fs::write(&settings, &workspace).unwrap();
     let config = crate::config::Config {
         state_dir: Some(base.join("state")),
         workspaces: Some(base.join("workspaces.toml")),
@@ -110,9 +109,31 @@ fn handoffs_wait_while_a_members_logins_are_full() {
     );
     assert!(load(&lead_dir).is_err(), "no step started");
 
-    // The next window: the member's login has room again.
-    report(10.0, at + 3600 + 5 * 3600);
-    let _ = plan(&config, "claude", &lead_dir, "w", "r").unwrap();
+    // A reset releases the hold even when fallback is off.
+    report(10.0, at + 6 * 3600);
+    let launches = plan(&config, "claude", &lead_dir, "w", "r").unwrap();
+    assert_eq!(launches[0].1.labels["muxa.subscription"], "spare");
+    assert!(!handoffs.exists());
+    assert!(held_steps(&config).is_empty());
+    assert_eq!(load(&lead_dir).unwrap().handoffs[0].to, "a");
+
+    // The member pins its Claude login and inherits the Workspace's Codex login.
+    std::fs::write(
+        settings,
+        workspace + "[workspace.agent]\nfallback = 'codex'\n",
+    )
+    .unwrap();
+    let lead_dir = base.join("root/routines/r-2");
+    let handoffs = lead_dir.join(HANDOFFS);
+    std::fs::create_dir_all(handoffs.parent().unwrap()).unwrap();
+    std::fs::write(&handoffs, r#"[{"to": "a", "brief": "Read the issues."}]"#).unwrap();
+    report(98.0, at + 6 * 3600);
+    let launches = plan(&config, "claude", &lead_dir, "w", "r").unwrap();
+    let (_, launch, _) = &launches[0];
+    assert_eq!(launch.labels["muxa.agent"], "codex");
+    assert_eq!(launch.labels["muxa.subscription"], "chatgpt");
+    assert_eq!(launch.labels["muxa.fallback"], (at + 6 * 3600).to_string());
+    assert!(launch.argv[2].contains("--sandbox workspace-write --ask-for-approval never"));
     assert!(!handoffs.exists());
     assert!(held_steps(&config).is_empty());
     assert_eq!(load(&lead_dir).unwrap().handoffs[0].to, "a");

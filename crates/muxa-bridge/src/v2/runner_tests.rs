@@ -510,11 +510,10 @@ async fn a_bots_run_may_call_its_workspaces_mcp_servers() {
 
 #[tokio::test]
 async fn a_bots_run_is_claude_code_with_its_workspaces_bot_rules() {
-    // The Workspace's agent is Codex, which runs no Routine; a Bot's run is Claude Code anyway.
     let h = Host::with_workspace(
         "bot-rules",
         "bot = \"b\"\n[[bot]]\nname = \"b\"\nenabled = true\ncommands = [\"/x/collect.sh delivery:*\"]\n",
-        "[workspace.agent]\ncommand = \"codex\"\n[workspace.bots]\nallow = [\"WebSearch\"]\ndeny = [\"Bash\"]\n",
+        "[workspace.agent]\ncommand = \"claude\"\n[workspace.bots]\nallow = [\"WebSearch\"]\ndeny = [\"Bash\"]\n",
     );
     let backend = FakeBackend::new();
     let t = h.started(&backend).await;
@@ -670,7 +669,7 @@ async fn a_full_login_is_skipped_and_scheduled_runs_wait_when_all_are_full() {
     let listed = crate::routines::list(&h.runner.config()).unwrap();
     let mut info = listed.routines[0].clone();
     info.next_due = Some(at - 60);
-    let waits = waits(&h.runner.config(), &[info]);
+    let waits = waits(&h.runner.config(), &[info], &h.runner.fallback());
     assert_eq!(
         waits.get(&("w".to_owned(), "Brief".to_owned())),
         Some(&(at + 3600))
@@ -687,38 +686,34 @@ async fn a_full_login_is_skipped_and_scheduled_runs_wait_when_all_are_full() {
     );
 }
 
-/// ADR 0114 §5: while every Claude login is full and a Codex login has
-/// room, a Workspace with a fallback starts a Bot's scheduled run on Codex
-/// instead of waiting, with its policy and the agent labels.
+/// A scheduled Bot uses the available agent and applies its permission policy.
 #[tokio::test]
-async fn a_bot_run_falls_back_to_codex_while_claude_is_full() {
+async fn a_scheduled_bot_run_falls_back_in_both_directions() {
     let h = Host::with(
         "fallback",
         "[[routine]]\nname = \"Watch\"\ninstructions = \"brief.md\"\nenabled = true\nbot = \"triage\"\n\
-         [[bot]]\nname = \"triage\"\nenabled = true\n",
+         [[bot]]\nname = \"triage\"\nenabled = true\nsubscriptions = [\"work\"]\n",
     );
     let home = |n: &str| h.base.join(n).to_string_lossy().into_owned();
-    std::fs::write(
-        h.base.join("workspaces.toml"),
-        format!(
-            "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"{}\"\n\
+    let settings = h.base.join("workspaces.toml");
+    let config = format!(
+        "[[subscription]]\nname = \"work\"\nagent = \"claude-code\"\nhome = \"{}\"\n\
              [[subscription]]\nname = \"chatgpt\"\nagent = \"codex\"\nhome = \"{}\"\n\
              [[workspace]]\nname = \"w\"\nroot = \"{}\"\nsubscriptions = [\"work\", \"chatgpt\"]\n\
              [workspace.agent]\nfallback = \"codex\"\n\
              [workspace.routines]\nenabled = true\n",
-            home(".claude-work"),
-            home(".codex"),
-            h.base.join("root").display()
-        ),
-    )
-    .unwrap();
+        home(".claude-work"),
+        home(".codex"),
+        h.base.join("root").display()
+    );
+    std::fs::write(&settings, &config).unwrap();
     let at = now();
     let w = crate::limits::Window {
         minutes: 300,
         used_percent: 97.0,
         resets_at: at + 3600,
     };
-    crate::limits::record(&h.base.join("state"), "work", &[w], at).unwrap();
+    crate::limits::record(&h.base.join("state"), "work", std::slice::from_ref(&w), at).unwrap();
     let backend = FakeBackend::new();
     let slot = jiff::civil::date(2026, 11, 25).at(9, 0, 0, 0);
     h.runner
@@ -738,4 +733,44 @@ async fn a_bot_run_falls_back_to_codex_while_claude_is_full() {
     );
     assert!(line.contains("exclude_tmpdir_env_var=true"), "{line}");
     assert!(!line.contains("dontAsk"), "{line}");
+    let terminal = backend.list().await.unwrap().pop().unwrap();
+    write_output(&terminal, good());
+    h.runner.turn_ended(&backend, &terminal).await;
+
+    std::fs::write(
+        settings,
+        config.replace(
+            "fallback = \"codex\"",
+            "command = \"codex\"\nfallback = \"claude-code\"",
+        ),
+    )
+    .unwrap();
+    let routines = h.base.join("root/.muxa/routines.toml");
+    let pinned = std::fs::read_to_string(&routines).unwrap();
+    std::fs::write(&routines, pinned.replace("[\"work\"]", "[\"chatgpt\"]")).unwrap();
+    let state = h.base.join("state");
+    let available = crate::limits::Window {
+        used_percent: 40.0,
+        ..w
+    };
+    crate::limits::record(&state, "work", &[available], at).unwrap();
+    crate::limits::record(&state, "chatgpt", &[w], at).unwrap();
+    let next_slot = jiff::civil::date(2026, 11, 26).at(9, 0, 0, 0);
+    h.runner
+        .start(&backend, "w", "Watch", When::Scheduled(next_slot))
+        .await
+        .unwrap();
+    let launch = backend.launches().pop().unwrap();
+    assert_eq!(launch.labels[AGENT], "claude-code");
+    assert_eq!(launch.labels[FALLBACK], (at + 3600).to_string());
+    assert_eq!(launch.labels[SUBSCRIPTION], "work");
+    assert_eq!(
+        launch.env.get("CLAUDE_CONFIG_DIR"),
+        Some(&home(".claude-work"))
+    );
+    let line = &launch.argv[2];
+    assert!(
+        line.starts_with("claude --permission-mode dontAsk "),
+        "{line}"
+    );
 }

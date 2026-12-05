@@ -267,11 +267,10 @@ pub struct SettingsAgent {
     /// The keys only; a value never leaves the host.
     #[serde(default)]
     pub env: Vec<EnvKey>,
-    /// `codex`: new Tasks start on Codex while every Claude login is full
-    /// (ADR 0113). None: off.
+    /// Fallback target, `codex` or `claude-code` (ADR 0115). None: off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback: Option<String>,
-    /// The Codex command of a fallback start; None: `codex`.
+    /// Optional command for the fallback agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_command: Option<String>,
 }
@@ -535,7 +534,7 @@ pub enum SettingsOp {
         library: Option<Option<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shared_memory: Option<bool>,
-        /// `codex` turns fallback on (ADR 0113); `null` turns it off.
+        /// The target agent enables fallback (ADR 0115). Null turns it off.
         #[serde(
             default,
             deserialize_with = "present",

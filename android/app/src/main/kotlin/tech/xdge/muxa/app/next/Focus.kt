@@ -247,7 +247,7 @@ private fun Header(
             Text(terminal.title, fontSize = if (phone) 16.sp else 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         terminal.bot?.let { TalkChip(it, Modifier.padding(horizontal = 6.dp).testTag("focus.bot")) }
-        if (terminal.onCodex) CodexChip(Modifier.padding(horizontal = 6.dp).testTag("focus.codex"))
+        AgentChip(terminal, "focus", Modifier.padding(horizontal = 6.dp))
         val lp = model.loops[terminal.id]
         if (lp?.isActive == true) {
             TextButton(openLoop, Modifier.testTag("focus.loop"), shape = Corners.link) {

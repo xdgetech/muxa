@@ -109,17 +109,26 @@ struct LibraryTests {
     }
 
     @Test func aTaskFallsBackOnlyWhileEveryClaudeLoginIsFullAndCodexHasRoom() {
-        func pick(_ usage: [SubscriptionUsage], names: [String] = ["a", "b", "gpt"]) -> CodexFallback.Pick? {
-            CodexFallback.pick(names: names, subscriptions: Self.subs, usage: usage, now: Self.now)
+        func pick(_ usage: [SubscriptionUsage], names: [String] = ["a", "b", "gpt"]) -> AgentFallback.Pick? {
+            AgentFallback.pick(names: names, subscriptions: Self.subs, usage: usage, target: .codex, now: Self.now)
         }
         let full = [Self.usage("a", 97, resetsIn: 2), Self.usage("b", 95, resetsIn: 1), Self.usage("gpt", 12, resetsIn: 3)]
-        #expect(pick(full) == CodexFallback.Pick(codex: "gpt", claudeFullUntil: Self.now.addingTimeInterval(3600)))
+        #expect(pick(full) == AgentFallback.Pick(login: "gpt", target: .codex, primaryFullUntil: Self.now.addingTimeInterval(3600)))
         #expect(pick([full[0], Self.usage("b", 94, resetsIn: 1), full[2]]) == nil, "b has room")
         #expect(pick([full[0], full[2]]) == nil, "b has no data, which never counts as full")
         #expect(pick([full[0], full[1], Self.usage("gpt", 96, resetsIn: 3)]) == nil, "Codex is full too")
         #expect(pick(Array(full.prefix(2))) != nil, "a Codex login with no data has room")
         #expect(pick(full, names: ["a", "b"]) == nil, "no Codex login in the list")
         #expect(pick([Self.usage("a", 99, resetsIn: -1), full[1], full[2]]) == nil, "a's window has reset")
+    }
+
+    @Test func codexFallsBackToTheFirstEligibleClaudeLogin() {
+        let usage = [Self.usage("a", 97, resetsIn: 2), Self.usage("b", 20, resetsIn: 1), Self.usage("gpt", 95, resetsIn: 3)]
+        let names = ["a", "b", "gpt"]
+        let expected = AgentFallback.Pick(login: "b", target: .claude, primaryFullUntil: Self.now.addingTimeInterval(10800))
+        #expect(AgentFallback.pick(names: names, subscriptions: Self.subs, usage: usage, target: .claude, now: Self.now) == expected)
+        #expect(AgentFallback.pick(names: names, subscriptions: Self.subs, usage: usage, target: .claude,
+                                   switchSubscriptions: false, now: Self.now) == nil)
     }
 
     // MARK: The demo host

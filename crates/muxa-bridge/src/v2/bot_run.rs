@@ -41,11 +41,10 @@ pub fn brief(bot: &Bot, team: &[&Bot], ws: &Workspace) -> Result<BotBrief, Strin
     })
 }
 
-/// Claude Code, as a Bot always runs (ADR 0087).
+/// The default command for a Bot that needs Claude Code.
 pub const CLAUDE: &str = "claude";
 
-/// Pure. A Bot runs Claude Code: the Workspace's agent when it is Claude Code
-/// (its flags and model stay), else plain `claude`.
+/// The Workspace’s Claude command, or plain `claude` if it uses another agent.
 pub fn as_bot(command: LaunchCommand) -> LaunchCommand {
     if crate::launch::is_claude_code(&command) {
         command
@@ -80,6 +79,9 @@ pub fn bot_rules(
 /// its rules do not allow instead of waiting (ADR 0088,
 /// `docs/findings/claude-code-permissions.md`).
 pub fn dont_ask(command: LaunchCommand) -> LaunchCommand {
+    if crate::launch::is_codex(&command) {
+        return command;
+    }
     match command {
         LaunchCommand::Shell(line) => {
             LaunchCommand::Shell(format!("{line} --permission-mode dontAsk"))

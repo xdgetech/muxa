@@ -97,14 +97,22 @@ class LibraryTest {
         fun use(name: String, agent: String, percent: Int, resets: Long) =
             SubscriptionUsage(name, agent, windows = listOf(UsageWindow(300, percent, resets)))
         val full = listOf(use("a", "claude-code", 97, 5_000), use("b", "claude-code", 100, 3_000), use("gpt", "codex", 12, 9_000))
-        assertEquals(CodexFallback("gpt", 3_000), s.codexFallback("w", full, now))
+        assertEquals(AgentFallback("gpt", 3_000, AgentKind.CODEX), s.agentFallback("w", full, now))
         // One Claude login with room, or one with no data, keeps the Task on Claude.
-        assertNull(s.codexFallback("w", full.map { if (it.name == "b") use("b", "claude-code", 60, 3_000) else it }, now))
-        assertNull(s.codexFallback("w", full.filter { it.name != "b" }, now))
+        assertNull(s.agentFallback("w", full.map { if (it.name == "b") use("b", "claude-code", 60, 3_000) else it }, now))
+        assertNull(s.agentFallback("w", full.filter { it.name != "b" }, now))
         // A full Codex login, or a window past its reset.
-        assertNull(s.codexFallback("w", full.map { if (it.name == "gpt") use("gpt", "codex", 99, 9_000) else it }, now))
-        assertNull(s.codexFallback("w", full, nowSeconds = 6_000))
+        assertNull(s.agentFallback("w", full.map { if (it.name == "gpt") use("gpt", "codex", 99, 9_000) else it }, now))
+        assertNull(s.agentFallback("w", full, nowSeconds = 6_000))
         val off = s.copy(workspaces = s.workspaces.map { it.copy(agent = it.agent.copy(fallback = null)) })
-        assertNull(off.codexFallback("w", full, now))
+        assertNull(off.agentFallback("w", full, now))
+
+        val reversed = s.copy(workspaces = s.workspaces.map {
+            it.copy(agent = SettingsAgent("codex", fallback = "claude-code"))
+        })
+        val codexFull = listOf(full[0], use("b", "claude-code", 20, 3_000), use("gpt", "codex", 95, 9_000))
+        assertEquals(AgentFallback("b", 9_000, AgentKind.CLAUDE), reversed.agentFallback("w", codexFull, now))
+        val firstOnly = reversed.copy(workspaces = reversed.workspaces.map { it.copy(switchSubscriptions = false) })
+        assertNull(firstOnly.agentFallback("w", codexFull, now))
     }
 }

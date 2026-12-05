@@ -4,7 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import tech.xdge.muxa.v2.BotsOnCodex
-import tech.xdge.muxa.v2.CodexFallback
+import tech.xdge.muxa.v2.AgentFallback
+import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.LibrarySkill
 import tech.xdge.muxa.v2.LibraryWorkspace
 import tech.xdge.muxa.v2.Settings
@@ -63,7 +64,7 @@ class LibraryTextTest {
             SubscriptionUsage("chatgpt", "codex", windows = listOf(UsageWindow(300, 12, 9_000))),
         )
         val f = s.taskFallback("w", usage, chrome = false, nowSeconds = now)
-        assertEquals(CodexFallback("chatgpt", 3_000), f)
+        assertEquals(AgentFallback("chatgpt", 3_000, AgentKind.CODEX), f)
         assertEquals("Codex · chatgpt 12% — Claude logins full until 14:00", fallbackLine(f!!, usage, now) { "14:00" })
         assertEquals("Codex · chatgpt — Claude logins full until 14:00", fallbackLine(f, emptyList(), now) { "14:00" })
         assertNull(s.taskFallback("w", usage, chrome = true, nowSeconds = now))
@@ -74,11 +75,11 @@ class LibraryTextTest {
         val claude = Workspace("w", "/w", emptyList(), agent = "claude")
         val choices = TaskChoices(title = "t").inWorkspace(claude)
         assertNull(choices.draft().agent)
-        assertEquals(Terminal.CLAUDE_CODE, choices.copy(stayOnClaude = true).draft().agent)
+        assertEquals(Terminal.CLAUDE_CODE, choices.copy(primaryOverride = Terminal.CLAUDE_CODE).draft().agent)
         // Another Workspace starts over.
-        assertEquals(false, choices.copy(stayOnClaude = true).inWorkspace(claude).stayOnClaude)
+        assertNull(choices.copy(primaryOverride = Terminal.CLAUDE_CODE).inWorkspace(claude).primaryOverride)
         val codex = TaskChoices(title = "t").inWorkspace(Workspace("c", "/c", emptyList(), agent = "codex"))
-        assertNull(codex.copy(stayOnClaude = true).draft().agent)
+        assertEquals(Terminal.CODEX, codex.copy(primaryOverride = Terminal.CODEX).draft().agent)
     }
 
     @Test

@@ -52,6 +52,14 @@ extension Settings {
                 if let sharedMemory { w.sharedMemory = sharedMemory }
                 w.agent.fallback = fallback.applied(to: w.agent.fallback)
                 w.agent.fallbackCommand = fallbackCommand.applied(to: w.agent.fallbackCommand)
+                let codexConfigured = AgentKind.of(command: w.agent.command) == .codex || w.agent.fallback == AgentKind.codex.id
+                if codexConfigured && !w.claudeConnectors {
+                    w.botsOnCodex = BotsOnCodex(runs: true, notApplied: w.botsOnCodex?.notApplied ?? [])
+                } else {
+                    let why = codexConfigured ? "its Workspace loads claude.ai connectors, which Codex does not have"
+                        : "the Workspace has no Codex agent configured"
+                    w.botsOnCodex = BotsOnCodex(runs: false, why: why)
+                }
             }
         case let .workspaceRemove(workspace):
             _ = try index(workspace)
@@ -196,13 +204,13 @@ extension Settings {
         }
     }
 
-    /// As the host: only `codex`, and only with a Codex login in the list the Workspace will have.
+    /// A fallback requires a login of the target kind.
     private func checkFallback(_ workspace: String, _ fallback: FieldChange<String>, _ names: [String]?) throws {
         guard case let .set(value) = fallback else { return }
-        guard value == SettingsAgent.codexFallback else { throw refusal("fallback must be \"codex\"") }
+        guard let target = AgentKind(rawValue: value) else { throw refusal("fallback must be codex or claude-code") }
         let list = names ?? workspaces.first { $0.name == workspace }?.subscriptions ?? []
-        guard list.contains(where: { n in subscriptions.contains { $0.name == n && $0.agent == "codex" } }) else {
-            throw refusal("fallback needs a Codex subscription in the Workspace's list")
+        guard list.contains(where: { n in subscriptions.contains { $0.name == n && $0.agent == target.id } }) else {
+            throw refusal("fallback needs a \(target.name) subscription in the Workspace's list")
         }
     }
 

@@ -126,8 +126,8 @@ fun firstIn(names: List<String>, name: String): List<String> = listOf(name) + (n
 /** What a Workspace's Subscriptions list says under it. */
 fun switchNote(ws: SettingsWorkspace): String = when {
     ws.subscriptions.isEmpty() -> "Each agent takes the first subscription of its kind. Empty: the agent's default login."
-    ws.switchSubscriptions -> "New agents take the Current login of their kind. At 95% of a limit they take the next one."
-    else -> "New agents take the Current login of their kind, also when it is full. Use another to switch."
+    ws.switchSubscriptions -> "At 95% of a limit, new tasks can use the next login for the same agent."
+    else -> "New tasks use the first login listed for their agent."
 }
 
 /** How token counts read (ADR 0103 §6): `84`, `84k`, `1.2M`. */

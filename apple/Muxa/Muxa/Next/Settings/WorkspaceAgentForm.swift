@@ -24,7 +24,12 @@ struct WorkspaceAgentForm: View {
         choice = new
         guard let kind = new.kind, workspace.agent.command != kind.command else { return }
         command = kind.command
-        save([.workspaceUpdate(workspace: workspace.name, agentCommand: .set(kind.command))])
+        let target = kind.other
+        let logins = model.settings.settings?.subscriptions ?? []
+        let canFallBack = logins.contains { $0.agent == target.id && workspace.subscriptions.contains($0.name) }
+        let change: FieldChange<String> = workspace.agent.fallback == nil ? .keep : (canFallBack ? .set(target.id) : .clear)
+        save([.workspaceUpdate(workspace: workspace.name, agentCommand: .set(kind.command),
+                               fallback: change, fallbackCommand: change == .keep ? .keep : .clear)])
     }
 
     var body: some View {
@@ -50,7 +55,9 @@ struct WorkspaceAgentForm: View {
                     if Lines.optional(command) != workspace.agent.command {
                         Button("Save") {
                             let change: FieldChange<String> = Lines.optional(command).map { .set($0) } ?? .clear
-                            save([.workspaceUpdate(workspace: workspace.name, agentCommand: change)])
+                            let clear: FieldChange<String> = workspace.agent.fallback == nil ? .keep : .clear
+                            save([.workspaceUpdate(workspace: workspace.name, agentCommand: change,
+                                                   fallback: clear, fallbackCommand: clear)])
                         }
                         .accessibilityIdentifier("agent.command.save")
                     }
@@ -64,8 +71,9 @@ struct WorkspaceAgentForm: View {
                 : "Its Tasks run \(workspace.agent.command ?? "").")
         }
         logins
-        // The host refuses a fallback beside an agent other than Claude Code.
-        if choice == .claude || workspace.agent.fallsBackToCodex { WorkspaceFallbackSection(workspace: workspace) }
+        if let primary = choice.kind, workspace.botsOnCodex != nil {
+            WorkspaceFallbackSection(workspace: workspace, primary: primary)
+        }
         WorkspaceLibrarySection(workspace: workspace)
         environment
         SaveError(text: error, id: "settings.error")
@@ -103,9 +111,9 @@ struct WorkspaceAgentForm: View {
                 save([.workspaceUpdate(workspace: workspace.name,
                                        subscriptions: SubscriptionOrder.first(name, in: subscriptions))])
             }
-            if subscriptions.count > 1 {
-                // A closure, not `set: save`: see ClaudeConnectorsToggle.
-                Toggle("Switch when full", isOn: Binding(
+            let named = (model.settings.settings?.subscriptions ?? []).filter { subscriptions.contains($0.name) }
+            if Dictionary(grouping: named, by: \.agent).values.contains(where: { $0.count > 1 }) {
+                Toggle("Try another login for the same agent", isOn: Binding(
                     get: { workspace.switchSubscriptions },
                     set: { on in save([.workspaceUpdate(workspace: workspace.name, switchSubscriptions: on)]) }))
                     .disabled(model.settings.readOnly || model.settings.saving)
@@ -131,8 +139,8 @@ struct WorkspaceAgentForm: View {
     static func note(_ ws: SettingsWorkspace) -> String {
         if ws.subscriptions.isEmpty { return "Empty: the agent's default login." }
         return ws.switchSubscriptions
-            ? "New agents take the Current login of their kind. At 95% of a limit they take the next one."
-            : "New agents take the Current login of their kind, also when it is full. Use another to switch."
+            ? "At 95% of a limit, new tasks can use the next login for the same agent."
+            : "New tasks use the first login listed for their agent."
     }
 
     private var envLogins: [FoundLogin] {

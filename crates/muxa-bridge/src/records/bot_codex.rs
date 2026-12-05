@@ -38,11 +38,16 @@ fn claude_only(connectors: bool) -> Option<String> {
 }
 
 /// Pure. What Settings shows of a Workspace's Bots on Codex.
-pub fn view(fallback: bool, connectors: bool, allow: &[String], deny: &[String]) -> BotsOnCodex {
-    let why = if fallback {
+pub fn view(
+    codex_configured: bool,
+    connectors: bool,
+    allow: &[String],
+    deny: &[String],
+) -> BotsOnCodex {
+    let why = if codex_configured {
         claude_only(connectors)
     } else {
-        Some("the Workspace has no Codex fallback".into())
+        Some("the Workspace has no Codex agent configured".into())
     };
     let not_applied = if why.is_none() {
         policy(allow, deny, Path::new("/"), None, true).not_applied

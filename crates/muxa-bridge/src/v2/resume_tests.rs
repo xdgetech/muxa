@@ -96,7 +96,7 @@ fn existing(path: &Path) -> TaskSpec {
         plan: false,
         bot: None,
         chrome: None,
-        stay_on_claude: false,
+        agent_override: None,
     }
 }
 

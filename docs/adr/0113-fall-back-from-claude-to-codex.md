@@ -1,6 +1,6 @@
 # 0113: A Workspace can fall back from Claude to Codex
 
-Status: accepted and built (2026-12-05); proposed 2026-12-04. ADR 0114 lifts its MCP refusal and moves Bots and Routines too. It amends ADR 0103 §4, "a Claude agent never falls back to a Codex login". It needs ADR 0112's Codex delivery (slice L3).
+Status: accepted and built (2026-12-05); proposed 2026-12-04. ADR 0114 lifts its MCP refusal and moves Bots and Routines too. It amends ADR 0103 §4, "a Claude agent never falls back to a Codex login". It needs ADR 0112's Codex delivery (slice L3). ADR 0115 adds the reverse direction.
 
 ## Context
 

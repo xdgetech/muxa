@@ -1,5 +1,7 @@
 package tech.xdge.muxa.app.next
 
+import tech.xdge.muxa.v2.AgentFallback
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,9 +146,9 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                             val logins = settings?.loginsFor(ws.name, ws.agent).orEmpty()
                             val usage = model.planUsageOf(host)
                             val now = System.currentTimeMillis() / 1000
-                            // While every Claude login is full, the host starts it on Codex (ADR 0113).
+                            // Preview the host’s fallback choice.
                             val fallback = settings?.taskFallback(ws.name, usage, choices.chrome, now)
-                            val runsOn = if (fallback != null && !choices.stayOnClaude) fallbackLine(fallback, usage, now) { clock(it * 1000) }
+                            val runsOn = if (fallback != null && choices.primaryOverride == null) fallbackLine(fallback, usage, now) { clock(it * 1000) }
                             else settings?.runsOn(ws.name, ws.agent, usage)
                             // Use for next Tasks (ADR 0103 §4): the Workspace's order changes on the host.
                             val use: (String) -> Unit = { name ->
@@ -160,7 +162,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                                     }
                                 }
                             }
-                            TaskOptions(ws, runsOn, logins.drop(1), use, fallback != null, choices) { choices = it }
+                            TaskOptions(ws, runsOn, logins.drop(1), use, fallback, choices) { choices = it }
                         }
                     }
                 }
@@ -220,8 +222,7 @@ private fun TaskOptions(
     runsOn: String?,
     others: List<String>,
     use: (String) -> Unit,
-    /** The Task would start on Codex: Change offers to keep it on Claude. */
-    fallback: Boolean,
+    fallback: AgentFallback?,
     choices: TaskChoices,
     change: (TaskChoices) -> Unit,
 ) {
@@ -231,8 +232,9 @@ private fun TaskOptions(
     runsOn?.let {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(it, Modifier.weight(1f).testTag("task.subscription"), color = Palette.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            val stay = choices.stayOnClaude
-            if (others.isNotEmpty() || fallback) ChangeLogin(others, use, fallback, stay) { change(choices.copy(stayOnClaude = it)) }
+            if (others.isNotEmpty() || fallback != null) {
+                ChangeLogin(others, use, fallback, choices.primaryOverride != null) { change(choices.copy(primaryOverride = it)) }
+            }
         }
     }
     SwitchRow("Plan mode", "task.plan", choices.plan) { change(choices.copy(plan = it)) }
@@ -313,24 +315,24 @@ private const val SHEET_WIDTH = 560
 private const val SHEET_HEIGHT = 720
 
 /**
- * Another login of the Workspace for this Task and the next ones. While the Task would fall back to Codex,
- * first the choice to keep this one Task on Claude, or to let it go to Codex again.
+ * Another workspace login or an agent override for this Task.
  */
 @Composable
-private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: Boolean, stayOnClaude: Boolean, stay: (Boolean) -> Unit) {
+private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: AgentFallback?, stayOnPrimary: Boolean, stay: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         LinkButton("Change", { open = true }, Modifier.testTag("task.subscription.change"))
         DropdownMenu(open, { open = false }) {
-            if (fallback) {
-                val title = if (stayOnClaude) "Start on Codex" else "Start on Claude anyway"
+            if (fallback != null) {
+                val choice = if (stayOnPrimary) fallback.target else fallback.primary
+                val title = if (stayOnPrimary) "Start on ${choice.shortName}" else "Start on ${choice.shortName} anyway"
                 DropdownMenuItem({ Text(title) }, {
                     open = false
-                    stay(!stayOnClaude)
-                }, Modifier.testTag(if (stayOnClaude) "task.agent.codex" else "task.agent.claude"))
+                    stay(fallback.primary.id.takeUnless { stayOnPrimary })
+                }, Modifier.testTag("task.agent.${choice.command}"))
             }
-            // All Claude logins are full while it goes to Codex: another one changes nothing.
-            if (fallback && !stayOnClaude) return@DropdownMenu
+            // While falling back, primary agent logins have no room.
+            if (fallback != null && !stayOnPrimary) return@DropdownMenu
             for (n in others) {
                 DropdownMenuItem({ Text(n) }, {
                     open = false

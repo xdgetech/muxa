@@ -47,8 +47,8 @@ struct TaskDraft {
     var branch = ""
     var plan = false
     var chrome = false
-    /// "Start on Claude anyway": the Workspace would fall back to Codex (ADR 0113).
-    var onClaude = false
+    /// Keep the primary agent for this start when fallback is available (ADR 0115).
+    var stayOnPrimary = false
     var loop = false
     var check = ""
     var attempts = 3
@@ -65,7 +65,7 @@ struct TaskDraft {
         mode = .branch
         branch = ""
         chrome = false
-        onClaude = false
+        stayOnPrimary = false
         loop = false
         if case .list(let checks)? = ws.loop?.checks { check = checks.first ?? "" } else { check = "" }
     }
@@ -91,7 +91,7 @@ struct TaskDraft {
             plan: plan,
             loop: loop && ws.loop != nil
                 ? LoopSpec(check: trimmed(check).isEmpty ? nil : trimmed(check), maxAttempts: UInt32(attempts)) : nil,
-            chrome: chrome && ws.takesChrome, agent: onClaude ? "claude-code" : nil)
+            chrome: chrome && ws.takesChrome, agent: stayOnPrimary ? (AgentKind.of(command: ws.agent) ?? .claude).id : nil)
     }
 
     private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
