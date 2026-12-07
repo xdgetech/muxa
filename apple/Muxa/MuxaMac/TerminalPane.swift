@@ -39,10 +39,21 @@ struct TerminalPane: NSViewRepresentable {
             view.font = MacTerminalLook.font(settings)
             MacTerminalLook.colors(ThemeStore.shared.theme.terminal, on: view)
         }
-        guard active, context.coordinator.focusRequest != focusRequest else { return }
-        context.coordinator.focusRequest = focusRequest
+        let coordinator = context.coordinator
+        let request = active ? focusRequest : nil
+        guard coordinator.focusRequest != request else { return }
+        coordinator.focusRequest = request
+        guard let request else {
+            if let window = view.window, window.firstResponder === view {
+                window.makeFirstResponder(nil)
+            }
+            return
+        }
         // The view may not be in its window yet.
-        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
+        DispatchQueue.main.async {
+            guard coordinator.focusRequest == request else { return }
+            view.window?.makeFirstResponder(view)
+        }
     }
 
     static func dismantleNSView(_ view: SwiftTerm.TerminalView, coordinator: Coordinator) {
@@ -55,8 +66,8 @@ struct TerminalPane: NSViewRepresentable {
         private let terminal: String
         weak var view: SwiftTerm.TerminalView?
         var onActivate: () -> Void = {}
-        /// The last focus request this pane carried out.
-        var focusRequest = -1
+        /// The focus request while this pane is active.
+        var focusRequest: Int?
         /// The terminal settings the view shows.
         var look = ""
         private var channel: UInt32?
@@ -193,6 +204,13 @@ final class MacPaneView: SwiftTerm.TerminalView {
     var onFocus: () -> Void = {}
 
     static let localMouse: NSEvent.ModifierFlags = [.option, .shift, .command]
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+    override func accessibilityLabel() -> String? { "Terminal" }
+    override func accessibilityValue() -> Any? {
+        String(decoding: getBufferAsData(kind: .active), as: UTF8.self)
+    }
 
     override func mouseDown(with event: NSEvent) {
         onFocus()

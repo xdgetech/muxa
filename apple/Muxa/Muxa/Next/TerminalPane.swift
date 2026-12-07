@@ -10,6 +10,16 @@ import UIKit
 final class V2PaneView: UIView {
     let screen = PaneTerminalView()
     let input = KeyInputView()
+    var active = false {
+        didSet {
+            guard oldValue != active else { return }
+            if active {
+                if window != nil { input.focusIfKeyboard() }
+            } else {
+                input.resignFirstResponder()
+            }
+        }
+    }
     /// The grid that fits this view at the default font changed.
     var onGrid: (PaneViewport) -> Void = { _ in }
     /// Wheel presses from a drag, for the program.
@@ -35,7 +45,14 @@ final class V2PaneView: UIView {
 
     required init?(coder: NSCoder) { nil }
 
-    @objc private func tapped() { input.becomeFirstResponder() }
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil, active { input.focusIfKeyboard() }
+    }
+
+    @objc private func tapped() {
+        if active { input.becomeFirstResponder() }
+    }
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
         switch pan.state {
@@ -65,6 +82,7 @@ final class V2PaneView: UIView {
 struct TerminalPane: UIViewRepresentable {
     @Environment(NextModel.self) private var model
     let terminal: Terminal
+    let active: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model, terminal: terminal.id) }
 
@@ -77,6 +95,7 @@ struct TerminalPane: UIViewRepresentable {
 
     func updateUIView(_ view: V2PaneView, context: Context) {
         view.screen.look = Self.look
+        view.active = active
     }
 
     /// The device's terminal settings; the size still comes from the fit.

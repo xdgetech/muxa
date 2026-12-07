@@ -1,5 +1,6 @@
 package tech.xdge.muxa.app
 
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -42,6 +43,29 @@ class PaneInputTest {
             ic.setComposingText("かな", 1)
             ic.finishComposingText()
             assertEquals(listOf(KeyOutput.Text("日本語"), KeyOutput.Text("かな")), sent)
+        }
+    }
+
+    @Test
+    fun returnAfterJapaneseConfirmationAndMenuKeysReachThePane() {
+        val (view, sent) = pane()
+        onMain {
+            val ic = view.onCreateInputConnection(EditorInfo())
+            ic.setComposingText("にほんご", 1)
+            ic.commitText("日本語", 1)
+            ic.commitText("\n", 1)
+            for (key in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_ESCAPE)) {
+                view.onKeyPreIme(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+            }
+            assertEquals(
+                listOf(
+                    KeyOutput.Text("日本語"), KeyOutput.Keys(listOf("Enter")),
+                    KeyOutput.Keys(listOf("Down")), KeyOutput.Keys(listOf("Up")),
+                    KeyOutput.Keys(listOf("Enter")), KeyOutput.Keys(listOf("Escape")),
+                ),
+                sent,
+            )
         }
     }
 

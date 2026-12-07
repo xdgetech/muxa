@@ -88,36 +88,6 @@ struct KeyRow: View {
     }
 }
 
-/// A line typed into the terminal, sent with Return at the end.
-struct TerminalLine: View {
-    @Environment(NextModel.self) private var model
-    let terminal: String
-    var prompt = "Type a line for the terminal"
-    var focused: FocusState<Bool>.Binding
-    @State private var text = ""
-
-    var body: some View {
-        HStack(spacing: 8) {
-            TextField(prompt, text: $text)
-                .focused(focused)
-                .submitLabel(.send)
-                .submitOnReturn(send)
-                .padding(.horizontal, 4)
-                .fieldWell(radius: minTouch / 2)
-                .accessibilityIdentifier("focus.line")
-            SendButton(disabled: text.isEmpty, action: send)
-                .accessibilityIdentifier("focus.send")
-        }
-    }
-
-    private func send() {
-        guard !text.isEmpty else { return }
-        let line = text
-        text = ""
-        Task { await model.send(line + "\r", to: terminal) }
-    }
-}
-
 /// The choice a waiting agent offers, and its one Approve: the first option
 /// that goes on, which the user picks (ADR 0009). Chat shows every option.
 struct NeedsYouBar: View {
@@ -170,10 +140,9 @@ struct TaskBody<Footer: View>: View {
     @Environment(NextNavigation.self) private var nav
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
-    /// The terminal ignores the keyboard unless a field of the footer has it.
-    var keyboardInFooter = false
-    @ViewBuilder var footer: Footer
+    @ViewBuilder var footer: (String) -> Footer
     @State private var picked: String?
+    @State private var draft = ""
 
     /// The picked shell while it lives, else the agent.
     private var shown: MuxaV2.Terminal {
@@ -181,19 +150,22 @@ struct TaskBody<Footer: View>: View {
     }
 
     var body: some View {
+        let mode = nav.view(for: terminal)
         ZStack {
             VStack(spacing: 0) {
                 ShellPicker(agent: terminal, picked: $picked)
-                TerminalPane(terminal: shown)
+                TerminalPane(terminal: shown, active: mode == .terminal)
                     .id(shown.id)
                     .background(Palette.terminal)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .padding(.horizontal, 6)
-                footer
+                footer(shown.id)
             }
-            .ignoresSafeArea(keyboardInFooter ? [] : .keyboard, edges: .bottom)
-            switch nav.view(for: terminal) {
-            case .chat: ChatView(terminal: terminal, chat: $chat)
+            .allowsHitTesting(mode == .terminal)
+            .accessibilityHidden(mode != .terminal)
+            .ignoresSafeArea(mode == .terminal ? [] : .keyboard, edges: .bottom)
+            switch mode {
+            case .chat: ChatView(terminal: terminal, chat: $chat, draft: $draft)
             case .reader: ReaderPanel(terminal: terminal).id(terminal.id).background(Palette.ground)
             case .terminal: EmptyView()
             }

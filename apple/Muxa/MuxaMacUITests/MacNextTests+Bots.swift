@@ -264,54 +264,6 @@ extension MacNextTests {
     }
 }
 
-/// Chat's field is empty and Send off after a send, by Return or the button.
-extension MacNextTests {
-    @MainActor
-    func testChatEmptiesItsFieldAfterASend() throws {
-        let app = launch()
-        app.typeKey("b", modifierFlags: .command)
-        let bot = app.descendants(matching: .any)["bot.app.scout"]
-        XCTAssertTrue(bot.waitForExistence(timeout: 10))
-        bot.click()
-        let field = app.textFields["chat.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        let send = app.buttons["chat.send"]
-        field.click()
-        field.typeText("First question\r")
-        XCTAssertTrue(waitForEmpty(field), "the field empties after Return")
-        XCTAssertFalse(send.isEnabled)
-        field.click()
-        field.typeText("Second question")
-        XCTAssertTrue(send.isEnabled)
-        send.click()
-        XCTAssertTrue(waitForEmpty(field), "the field empties after Send")
-        XCTAssertFalse(send.isEnabled)
-    }
-
-    @MainActor
-    func testShiftReturnPutsANewLineInChat() throws {
-        let app = launch()
-        app.typeKey("b", modifierFlags: .command)
-        let bot = app.descendants(matching: .any)["bot.app.scout"]
-        XCTAssertTrue(bot.waitForExistence(timeout: 10))
-        bot.click()
-        let field = app.textFields["chat.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        field.click()
-        field.typeText("First line")
-        field.typeKey(.return, modifierFlags: .shift)
-        field.typeText("Second line")
-        XCTAssertEqual(field.value as? String, "First line\nSecond line", "Shift+Return does not send")
-        field.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(waitForEmpty(field), "Return sends both lines")
-    }
-
-    func waitForEmpty(_ field: XCUIElement) -> Bool {
-        let p = NSPredicate(format: "value == '' OR value == nil")
-        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: field)], timeout: 10) == .completed
-    }
-}
-
 /// A Bot has no daily item limit (ADR 0094); the Inbox deletes old items in
 /// one step (ADR 0095). Each test keeps a screenshot for the review.
 extension MacNextTests {

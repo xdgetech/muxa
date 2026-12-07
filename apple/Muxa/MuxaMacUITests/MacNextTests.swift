@@ -452,7 +452,48 @@ final class MacNextTests: XCTestCase {
         let allow = app.buttons["chat.option.Allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: 10))
         allow.click()
+        app.buttons["focus.chat"].click()
         XCTAssertTrue(waitFor(pane, valueContaining: "(y/n) y"))
+    }
+
+    @MainActor
+    func testChatReturnAddsLinesAndDraftSurvivesTerminal() throws {
+        let app = launch()
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let task = app.descendants(matching: .any)["terminal.t1"]
+        XCTAssertTrue(task.waitForExistence(timeout: 10))
+        task.click()
+        let toggle = app.buttons["focus.chat"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.click()
+        let field = app.textViews["chat.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("First line")
+        field.typeKey(.return, modifierFlags: [])
+        field.typeText("Second line")
+        field.typeKey(.return, modifierFlags: .shift)
+        field.typeText("Third line")
+        let draft = "First line\nSecond line\nThird line"
+        XCTAssertEqual(field.value as? String, draft)
+
+        toggle.click()
+        XCTAssertFalse(field.exists)
+        let pane = app.descendants(matching: .any).matching(identifier: "focus.pane").firstMatch
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        pane.typeText("terminal line")
+        pane.typeKey(.return, modifierFlags: [])
+        pane.typeText("next line")
+        XCTAssertTrue(waitFor(pane, valueContaining: "terminal line\nnext line"))
+
+        toggle.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, draft)
+        let send = app.buttons["chat.send"]
+        send.click()
+        let empty = NSPredicate(format: "value == '' OR value == nil")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: empty, evaluatedWith: field)], timeout: 5), .completed)
+        XCTAssertFalse(send.isEnabled)
     }
 
     @MainActor

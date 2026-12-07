@@ -275,8 +275,8 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "$"))
         pane.tap()
-        pane.typeText("echo hi\n")
-        XCTAssertTrue(waitFor(pane, valueContaining: "echo hi"))
+        pane.typeText("echo hi\nnext line")
+        XCTAssertTrue(waitFor(pane, valueContaining: "echo hi\nnext line"))
         // The Inbox panel opens beside the terminal.
         app.buttons["focus.inbox"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["item.d1"].waitForExistence(timeout: 5))
@@ -368,6 +368,7 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Fix the README links."].exists)
         app.buttons["chat.option.Allow"].tap()
         // The demo's program echoes what the option sends.
+        app.buttons["focus.terminal"].tap()
         XCTAssertTrue(waitFor(pane, valueContaining: "(y/n) y"))
     }
 

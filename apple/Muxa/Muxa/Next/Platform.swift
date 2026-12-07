@@ -36,7 +36,7 @@ extension View {
         #endif
     }
 
-    /// A vertical chat field: Return sends, Shift+Return puts a new line in it.
+    /// The Bot’s start-a-talk field uses Return to send and Shift+Return for a new line on Mac.
     /// The Mac's field editor treats both keys as submit, so Shift+Return
     /// inserts the line itself. iOS takes Return in a vertical field as a new
     /// line and never submits, so one typed new line sends there; a pasted

@@ -175,6 +175,7 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
     val phone = LocalPhoneLayout.current
     var view by rememberSaveable(terminal.id) { mutableStateOf(if (terminal.isTaskAgent) TalkView.CHAT else TalkView.TERMINAL) }
     val chat = rememberChat(model, terminal)
+    var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
     val canRead = terminal.taskDir != null
     val shown = when {
         view == TalkView.CHAT && chat == null -> TalkView.TERMINAL
@@ -200,13 +201,14 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
                     AgentChip(terminal, "bot.conversation")
                 }
             }
+            if (terminal.isTaskAgent) UploadButton(model, terminal)
         }
         Segmented(segments, order.indexOf(shown), { view = order[it] }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
         proposal?.let { key(it.id) { ProposalBar(model, it, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) } }
         chat?.prompt?.let { p -> NeedsYouBar(p, { model.send(it, terminal.id) }, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) }
         val inset = if (phone) Modifier.padding(horizontal = 6.dp) else Modifier.padding(horizontal = 12.dp)
         Box(Modifier.weight(1f).fillMaxWidth().then(inset).clip(RoundedCornerShape(10.dp))) {
-            key(terminal.id) { TerminalPane(model, terminal.id, Modifier.fillMaxSize()) }
+            key(terminal.id) { TerminalPane(model, terminal.id, Modifier.fillMaxSize(), active = shown == TalkView.TERMINAL) }
             // Chat and the Reader cover the terminal, which stays attached at its size so answers reach it.
             val cover = Modifier.fillMaxSize().background(Palette.ground)
             when (shown) {
@@ -215,7 +217,11 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
                 TalkView.TERMINAL -> {}
             }
         }
-        Composer(model, terminal, round = phone, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp))
+        if (shown != TalkView.TERMINAL) {
+            Composer(model, terminal, draft, { draft = it }, round = phone,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp))
+        }
+        TaskRequestError(model)
     }
 }
 

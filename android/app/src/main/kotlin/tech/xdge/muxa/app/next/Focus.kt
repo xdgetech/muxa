@@ -104,7 +104,7 @@ fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Un
     }
 }
 
-/** One Task: its header, the view, and the line to answer it. [back] is the phone's way back. */
+/** One Task: its header, the view, and the draft to answer it. [back] is the phone's way back. */
 @Composable
 private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, back: (() -> Unit)?) {
     val phone = back != null
@@ -116,6 +116,7 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
     val shells = model.terminals.shellsOf(terminal)
     val pane = shells.firstOrNull { it.id == picked }?.id ?: terminal.id
     val chat = rememberChat(model, terminal)
+    var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
     val canRead = terminal.taskDir != null
     val shown = when {
         view == View.CHAT && chat == null -> View.TERMINAL
@@ -156,7 +157,9 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
         Row(Modifier.weight(1f)) {
             val inset = if (phone) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)) else Modifier
             Box(Modifier.weight(1f).fillMaxHeight().then(inset)) {
-                key(pane) { TerminalPane(model, pane, Modifier.fillMaxSize()) }
+                key(pane) {
+                    TerminalPane(model, pane, Modifier.fillMaxSize(), active = shown == View.TERMINAL && !(inbox && phone))
+                }
                 // Chat and the Reader cover the terminal, which stays attached at its size so answers reach it.
                 when (shown) {
                     View.CHAT -> chat?.let { ChatView(it, Cover) }
@@ -167,14 +170,19 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
             }
             if (inbox && !phone) InboxPanel(model, Modifier.width(PANEL_WIDTH.dp).fillMaxHeight().background(Palette.surface))
         }
-        Column(
-            Modifier.fillMaxWidth().then(if (phone) Modifier else Modifier.background(Palette.surface).topBorder())
-                .padding(horizontal = if (phone) 10.dp else 24.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!phone) needsYou(Modifier)
-            Composer(model, terminal, round = phone)
+        if (shown != View.TERMINAL || (!phone && prompt != null)) {
+            Column(
+                Modifier.fillMaxWidth().then(if (phone) Modifier else Modifier.background(Palette.surface).topBorder())
+                    .padding(horizontal = if (phone) 10.dp else 24.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!phone) needsYou(Modifier)
+                if (shown != View.TERMINAL) {
+                    Composer(model, terminal, draft, { draft = it }, round = phone)
+                }
+            }
         }
+        TaskRequestError(model)
     }
     if (loopOpen) LoopDialog(model, terminal) { loopOpen = false }
 }
@@ -207,7 +215,7 @@ private fun Chip(title: String, on: Boolean, tag: String, onClick: () -> Unit) {
 
 /** Sends files from this device into the Task's working place (ADR 0081); each path is then typed into the agent. */
 @Composable
-private fun UploadButton(model: NextModel, terminal: Terminal) {
+internal fun UploadButton(model: NextModel, terminal: Terminal) {
     val context = LocalContext.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         for (uri in uris) {

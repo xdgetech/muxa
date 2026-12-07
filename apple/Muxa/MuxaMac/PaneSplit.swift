@@ -58,12 +58,9 @@ struct PaneSplit: View {
                     .id(t.id)
                     .allowsHitTesting(!chat)
                     .accessibilityHidden(chat)
-                if chat {
-                    ChatPanel(terminal: t).id("chat.\(t.id)")
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Palette.surface)
-                        .onTapGesture { nav.activate(index) }
-                }
+                ChatPanel(terminal: t, visible: chat)
+                    .id("chat.\(t.id)")
+                    .onTapGesture { nav.activate(index) }
             }
         }
         .frame(minWidth: 240)

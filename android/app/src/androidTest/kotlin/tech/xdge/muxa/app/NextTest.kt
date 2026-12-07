@@ -2,6 +2,7 @@ package tech.xdge.muxa.app
 
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -9,8 +10,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
@@ -412,6 +416,15 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("detail.proposal"), TIMEOUT)
         compose.onNodeWithTag("bot.item.back").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("bot.home.needsyou"), TIMEOUT)
+    }
+
+    @Test
+    fun aBotChatOffersFileUpload() {
+        launch()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.onNodeWithTag("bot.app.pr-watch").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("bot.conversation"), TIMEOUT)
+        compose.onNodeWithTag("focus.upload").assertIsDisplayed().performClick()
     }
 
     // A Bot without a live talk lands on Home; its talk field starts a chat with the text as the first message.
@@ -999,6 +1012,51 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("loop.now"), TIMEOUT)
         compose.onNodeWithTag("loop.stop").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Stopped"), TIMEOUT)
+    }
+
+    @Test
+    fun chatEnterAddsALineAndTerminalTakesInputDirectly() {
+        launch()
+        compose.onNodeWithTag("mode.focus").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
+        compose.onNodeWithTag("terminal.t1").performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("session now refreshes"), TIMEOUT)
+        compose.onNodeWithTag("focus.chat").performClick()
+        val field = compose.onNodeWithTag("chat.field")
+        field.performTextInput("First line")
+        field.performKeyInput { pressKey(Key.Enter) }
+        field.performTextInput("Second line")
+        field.performTextInput("\nThird line\nFourth line")
+        val draft = "First line\nSecond line\nThird line\nFourth line"
+        field.assert(hasText(draft))
+
+        compose.onNodeWithTag("focus.terminal").performClick()
+        field.assertDoesNotExist()
+        scenario?.onActivity { activity ->
+            val pane = activity.window.decorView.findTerminal() ?: error("no terminal view")
+            assertTrue(pane.requestFocus())
+            val input = pane.onCreateInputConnection(android.view.inputmethod.EditorInfo())
+            input.commitText("terminal line", 1)
+            input.commitText("\n", 1)
+            input.commitText("next line", 1)
+        }
+        compose.waitUntilAtLeastOneExists(screenContains("terminal line\nnext line"), TIMEOUT)
+
+        compose.onNodeWithTag("focus.chat").performClick()
+        field.assert(hasText(draft))
+        compose.onNodeWithTag("chat.send").performClick()
+        compose.onNodeWithTag("chat.send").assertIsNotEnabled()
+        compose.onNodeWithTag("focus.terminal").performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("Fourth line"), TIMEOUT)
+        compose.waitUntil(TIMEOUT) {
+            var submitted = false
+            scenario?.onActivity { activity ->
+                val pane = activity.window.decorView.findTerminal() ?: error("no terminal view")
+                val screen = pane.screen.snapshot()
+                submitted = screen.cursorColumn == 0 && pane.screen.rows().lastOrNull()?.endsWith("Fourth line") == true
+            }
+            submitted
+        }
     }
 
     @Test

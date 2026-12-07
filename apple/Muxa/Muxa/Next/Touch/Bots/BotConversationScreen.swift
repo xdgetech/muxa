@@ -13,7 +13,6 @@ struct BotConversationScreen: View {
     @State private var chat: UInt32?
     @State private var closing = false
     @State private var wouldLoseWork: String?
-    @FocusState private var lineFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,13 +27,10 @@ struct BotConversationScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
-            TaskBody(terminal: terminal, chat: $chat, keyboardInFooter: lineFocused) {
-                VStack(spacing: 6) {
-                    KeyRow(terminal: terminal.id)
-                    TerminalLine(terminal: terminal.id, focused: $lineFocused)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+            TaskBody(terminal: terminal, chat: $chat) { pane in
+                KeyRow(terminal: pane)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
             }
             if let error = model.requestError {
                 Text(error)
@@ -53,7 +49,8 @@ struct BotConversationScreen: View {
         .inlineTitle()
         .toolbar {
             if terminal.isTaskAgent {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    UploadButton(terminal: terminal.id)
                     Button("Close", systemImage: "xmark.circle") { closing = true }
                         .accessibilityIdentifier("bot.chat.close")
                 }

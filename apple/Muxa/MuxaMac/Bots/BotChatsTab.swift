@@ -144,17 +144,11 @@ struct BotConversation: View {
             TerminalPane(terminal: terminal, active: view == .terminal).id(terminal.id)
                 .allowsHitTesting(view == .terminal)
                 .accessibilityHidden(view != .terminal)
-            switch view {
-            case .chat:
-                ChatPanel(terminal: terminal).id("chat.\(terminal.id)")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Palette.surface)
-            case .reader:
+            ChatPanel(terminal: terminal, visible: view == .chat).id("chat.\(terminal.id)")
+            if view == .reader {
                 ReaderPanel(terminal: terminal).id("reader.\(terminal.id)")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Palette.surface)
-            case .terminal:
-                EmptyView()
             }
         }
     }
@@ -179,6 +173,8 @@ struct BotConversation: View {
             segment("Reader", systemImage: "doc.text.magnifyingglass", .reader)
                 .disabled(terminal.taskDir == nil)
             if terminal.isTaskAgent {
+                UploadButton(terminal: terminal.id)
+                    .buttonStyle(PaneActionStyle(on: false))
                 Button("Close", systemImage: "xmark") { chrome.closingTask = terminal }
                     .buttonStyle(PaneActionStyle(on: false))
                     .help("Close this chat")

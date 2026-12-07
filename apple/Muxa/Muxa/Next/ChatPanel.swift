@@ -33,21 +33,28 @@ extension View {
 /// Chat with its own conversation: the Mac's panel beside Focus.
 struct ChatPanel: View {
     let terminal: MuxaV2.Terminal
+    let visible: Bool
     @State private var chat: UInt32?
+    @State private var draft = ""
 
     var body: some View {
-        ChatView(terminal: terminal, chat: $chat).chatLink(terminal.id, chat: $chat)
+        if visible {
+            ChatView(terminal: terminal, chat: $chat, draft: $draft)
+                .chatLink(terminal.id, chat: $chat)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.surface)
+        }
     }
 }
 
 /// Chat (plan F4): the conversation of a Task's agent from its own records,
-/// the choice it waits on, and a line to send it. Answers go to the terminal
+/// the choice it waits on, and a message field. Answers go to the terminal
 /// as input; muxa never answers a menu by itself.
 struct ChatView: View {
     @Environment(NextModel.self) private var model
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
-    @State private var draft = ""
+    @Binding var draft: String
     @FocusState private var fieldFocused: Bool
     /// The text just sent: an input method that commits it again after the clear is undone.
     @State private var sent: String?
@@ -109,17 +116,28 @@ struct ChatView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField("Message the agent", text: $draft, axis: .vertical)
-                .lineLimit(1...8)
-                .textFieldStyle(.plain)
+            TextEditor(text: $draft)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .frame(height: 72)
                 .focused($fieldFocused)
-                .returnSends($draft, send: sendDraft)
+                .accessibilityLabel("Message the agent")
                 .onChange(of: draft) { _, typed in
                     guard let sent else { return }
                     if typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent { draft = "" } else if !typed.isEmpty { self.sent = nil }
                 }
                 .padding(.horizontal, 4)
-                .fieldWell(radius: minTouch / 2)
+                .fieldWell(radius: 12)
+                .overlay(alignment: .topLeading) {
+                    if draft.isEmpty {
+                        Text("Message the agent")
+                            .foregroundStyle(Palette.textTertiary)
+                            .padding(.leading, 9)
+                            .padding(.top, 8)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .accessibilityIdentifier("chat.field")
             SendButton(disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: sendDraft)
                 .accessibilityIdentifier("chat.send")

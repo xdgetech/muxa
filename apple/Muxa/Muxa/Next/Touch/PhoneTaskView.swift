@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// One Task on a phone (PhoneTab mock): back, the Task's place and title,
-/// Chat | Terminal | Reader, who needs you, the terminal, its keys and a line.
+/// Chat | Terminal | Reader, who needs you, the terminal and its keys.
 struct PhoneTaskView: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -10,7 +10,6 @@ struct PhoneTaskView: View {
     @State private var chat: UInt32?
     @State private var showLoop = false
     @State private var showInbox = false
-    @FocusState private var lineFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,14 +22,11 @@ struct PhoneTaskView: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 10)
             }
-            TaskBody(terminal: terminal, chat: $chat, keyboardInFooter: lineFocused) {
-                VStack(spacing: 6) {
-                    KeyRow(terminal: terminal.id)
-                    TerminalLine(terminal: terminal.id, focused: $lineFocused)
-                }
-                .padding(.horizontal, 8)
-                .padding(.top, 10)
-                .padding(.bottom, 4)
+            TaskBody(terminal: terminal, chat: $chat) { pane in
+                KeyRow(terminal: pane)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 10)
+                    .padding(.bottom, 4)
             }
         }
         .background(Palette.ground)

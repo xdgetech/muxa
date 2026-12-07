@@ -39,6 +39,7 @@ extension NextTests {
         bot.tap()
         // The page lands on the talk, on the Bot page, not as a Task.
         XCTAssertTrue(app.descendants(matching: .any)["bot.conversation"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["focus.upload"].isHittable)
         XCTAssertTrue(app.staticTexts["proposal.op.0"].waitForExistence(timeout: 5), "the proposal bar shows its ops")
         let apply = app.buttons["proposal.apply"].firstMatch
         apply.tap()
@@ -134,26 +135,30 @@ extension NextTests {
     }
 
     @MainActor
-    func testChatEmptiesItsFieldAfterASend() throws {
+    func testChatReturnAddsALineAndDraftSurvivesTerminal() throws {
         let app = launch()
         showBots(app)
         let bot = app.buttons["bot.app.scout"]
         XCTAssertTrue(bot.waitForExistence(timeout: 10))
         bot.tap()
-        let field = app.textFields["chat.field"]
+        let field = app.textViews["chat.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         let send = app.buttons["chat.send"]
-        // Return sends.
         field.tap()
-        field.typeText("First question\n")
-        XCTAssertTrue(waitForEmpty(field), "the field empties after Return: \(field.value ?? "")")
-        XCTAssertTrue(waitFor(send, enabled: false))
-        // So does the button.
-        field.tap()
+        field.typeText("First question")
+        field.typeKey(.return, modifierFlags: [])
         field.typeText("Second question")
-        XCTAssertTrue(waitFor(send, enabled: true))
+        XCTAssertEqual(field.value as? String, "First question\nSecond question")
+
+        app.buttons["focus.terminal"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 5))
+        XCTAssertFalse(field.exists)
+        XCTAssertFalse(app.textFields["focus.line"].exists)
+        app.buttons["focus.chat"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "First question\nSecond question")
         send.tap()
-        XCTAssertTrue(waitForEmpty(field), "the field empties after Send: \(field.value ?? "")")
+        XCTAssertTrue(waitForEmpty(field))
         XCTAssertTrue(waitFor(send, enabled: false))
     }
 

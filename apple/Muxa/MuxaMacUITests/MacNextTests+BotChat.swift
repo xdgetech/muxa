@@ -13,6 +13,28 @@ extension MacNextTests {
     }
 
     @MainActor
+    func testUploadAFileFromBotChat() throws {
+        let app = launch()
+        app.typeKey("b", modifierFlags: .command)
+        let bot = app.descendants(matching: .any)["bot.app.pr-watch"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 5))
+        bot.click()
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try Data("Bot chat upload".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        let upload = app.buttons["focus.upload"]
+        XCTAssertTrue(upload.waitForExistence(timeout: 5))
+        upload.click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        app.typeText(file.path + "\r")
+        sheet.buttons["Open"].click()
+        XCTAssertTrue(waitFor(upload, valueContaining: "uploaded"))
+    }
+
+    @MainActor
     func testAChatMessageIsSelectedAndCopied() throws {
         let app = launch()
         openTalk(app)

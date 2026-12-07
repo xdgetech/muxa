@@ -28,7 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,27 +180,33 @@ fun NeedsYouBar(p: ChatPrompt, pick: (String) -> Unit, modifier: Modifier = Modi
 }
 
 /**
- * The line under a Task: typed into its terminal with Enter, as the design's
- * rounded field and round send button. [round] is the phone's pill shape.
+ * A Task's multiline message field. The Send button submits the draft.
+ * [round] is the phone's pill shape.
  */
 @Composable
-fun Composer(model: NextModel, terminal: Terminal, round: Boolean, modifier: Modifier = Modifier) {
-    var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
+fun Composer(
+    model: NextModel,
+    terminal: Terminal,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    round: Boolean,
+    modifier: Modifier = Modifier,
+) {
     fun send() {
         val text = draft.trim()
         if (text.isEmpty()) return
-        draft = ""
+        onDraftChange("")
         model.sendMessage(text, terminal.id)
     }
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicTextField(
-                draft, { draft = it },
+                draft, onDraftChange,
                 Modifier.weight(1f).testTag("chat.field").semantics { contentDescription = "Reply" },
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Palette.accent),
-                singleLine = true,
+                maxLines = 8,
                 decorationBox = { field ->
                     Box(
                         Modifier.heightIn(min = 48.dp).background(Palette.ground, shape).border(1.dp, Palette.borderStrong, shape)
@@ -220,6 +225,10 @@ fun Composer(model: NextModel, terminal: Terminal, round: Boolean, modifier: Mod
             )
             SendButton("Send", draft.isNotBlank(), ::send, Modifier.testTag("chat.send"))
         }
-        model.requestError?.let { Text(it, Modifier.padding(top = 4.dp), color = Theme.failure, fontSize = 12.5.sp) }
     }
+}
+
+@Composable
+fun TaskRequestError(model: NextModel) {
+    model.requestError?.let { Text(it, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Theme.failure, fontSize = 12.5.sp) }
 }

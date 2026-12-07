@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// One Task in the tablet's main area (Tablet mock): the place and title,
-/// Chat | Reader | Terminal, and the reply bar under the terminal and the Reader.
+/// Chat | Reader | Terminal, and the Reader’s reply bar.
 struct TabletTaskView: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -10,15 +10,20 @@ struct TabletTaskView: View {
     @State private var chat: UInt32?
     @State private var showLoop = false
     @State private var showInbox = false
-    @FocusState private var lineFocused: Bool
+    @State private var reply = ""
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            TaskBody(terminal: terminal, chat: $chat, keyboardInFooter: lineFocused) { EmptyView() }
+            TaskBody(terminal: terminal, chat: $chat) { _ in EmptyView() }
                 .padding(.top, 8)
-            if nav.view(for: terminal) != .chat {
-                ReplyBar(terminal: terminal, prompt: chat.flatMap { model.chatPrompts[$0] }, focused: $lineFocused)
+            let prompt = chat.flatMap { model.chatPrompts[$0] }
+            switch nav.view(for: terminal) {
+            case .chat: EmptyView()
+            case .terminal:
+                NeedsYouBar(terminal: terminal, prompt: prompt)
+                    .padding(.horizontal, 24)
+            case .reader: ReplyBar(terminal: terminal, prompt: prompt, text: $reply)
             }
         }
         .background(Palette.ground)
@@ -67,15 +72,13 @@ private struct ReplyBar: View {
     @Environment(NextNavigation.self) private var nav
     let terminal: MuxaV2.Terminal
     let prompt: ChatPrompt?
-    var focused: FocusState<Bool>.Binding
-    @State private var text = ""
+    @Binding var text: String
 
     var body: some View {
         VStack(spacing: 10) {
             if let prompt { promptLine(prompt) }
             HStack(spacing: 10) {
                 TextField(prompt == nil ? "Type a line for the terminal" : "Reply, or tell it what to change", text: $text)
-                    .focused(focused)
                     .submitLabel(.send)
                     .submitOnReturn(send)
                     .fieldWell(radius: 10, ground: Palette.ground)

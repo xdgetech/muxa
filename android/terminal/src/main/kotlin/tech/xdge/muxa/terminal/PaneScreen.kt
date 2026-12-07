@@ -2,6 +2,7 @@ package tech.xdge.muxa.terminal
 
 import com.jediterm.core.input.MouseWheelEvent
 import com.jediterm.core.util.TermSize
+import com.jediterm.terminal.RequestOrigin
 import com.jediterm.terminal.CursorShape
 import com.jediterm.terminal.TerminalColor
 import com.jediterm.terminal.TerminalDisplay
@@ -43,6 +44,11 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
         engine?.close()
         engine = next
         next.feed(data)
+    }
+
+    fun resize(cols: Int, rows: Int) {
+        engine?.resize(TermSize(cols, rows))
+        onIdle()
     }
 
     fun feed(data: ByteArray) {
@@ -90,7 +96,7 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
         engine = null
     }
 
-    private class Engine(val cols: Int, val rows: Int, onIdle: () -> Unit) : AutoCloseable {
+    private class Engine(cols: Int, rows: Int, onIdle: () -> Unit) : AutoCloseable {
         private val display = Display()
 
         // One style state for both: SGR sets it on the terminal, and the buffer writes cells with it.
@@ -104,6 +110,11 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
         init {
             thread.start()
         }
+
+        private val cols get() = terminal.terminalWidth
+        private val rows get() = terminal.terminalHeight
+
+        fun resize(size: TermSize) = terminal.resize(size, RequestOrigin.User)
 
         fun feed(data: ByteArray) = input.feed(data)
 

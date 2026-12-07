@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +40,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.pane.TerminalColors
 import tech.xdge.muxa.app.pane.TerminalPaneView
@@ -56,12 +55,13 @@ import tech.xdge.muxa.v2.V2Event
  * is the terminal's size (ADR 0067 decision 7).
  */
 @Composable
-fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifier) {
+fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifier, active: Boolean = true) {
     var bar by remember { mutableStateOf(KeyBar()) }
     var view by remember { mutableStateOf<TerminalPaneView?>(null) }
     // Bumped on every screen change, so the semantics below carry the current text.
     var content by remember { mutableIntStateOf(0) }
     val link = remember(terminal) { TerminalLink(model, terminal) }
+    val acceptsInput = active && link.ready
     val hardware = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
     val theme = ThemeStore.current
     val colors = remember(theme) { TerminalColors(theme.resolved.terminal) }
@@ -79,7 +79,12 @@ fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifi
                     view = this
                 }
             },
-            update = { it.colors = colors },
+            update = {
+                it.colors = colors
+                it.isEnabled = acceptsInput
+                it.isFocusableInTouchMode = acceptsInput
+                it.isFocusable = acceptsInput
+            },
             // The view scrolls to follow the cursor, and Compose does not clip an AndroidView.
             modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("focus.pane").semantics {
                 contentDescription = "Terminal"
@@ -88,7 +93,10 @@ fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifi
         )
         // A hardware keyboard has these keys. The bar stays while typing and while not, so the
         // keyboard's show and hide resize the terminal by its own height only.
-        if (!hardware) KeyBarRow(bar) { view?.tap(it) }
+        if (!hardware && active) KeyBarRow(bar, enabled = link.ready) { view?.tap(it) }
+    }
+    LaunchedEffect(view, acceptsInput, hardware) {
+        if (acceptsInput && hardware) view?.focusIfKeyboard()
     }
     DisposableEffect(link) {
         onDispose {
@@ -101,47 +109,52 @@ fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifi
 /** A terminal's channel for one view: attached at the view's grid, again after a lost resume. */
 private class TerminalLink(private val model: NextModel, private val terminal: String) {
     var view: TerminalPaneView? = null
-    private var channel: Int? = null
+    private var channel by mutableStateOf<Int?>(null)
+    val ready: Boolean get() = channel != null
     private var grid: PaneViewport? = null
-    private var shown: PaneViewport? = null
-    private var attaching: Job? = null
+    private var attaching = false
     private var ended = false
 
     fun gridChanged(fit: PaneViewport) {
         if (fit == grid) return
         grid = fit
-        attach()
+        val ch = channel
+        if (ch == null) attach() else resize(ch, fit)
     }
 
     fun unbind() {
         view = null
-        attaching?.cancel()
         channel?.let(model::detach)
         channel = null
     }
 
-    /**
-     * Attaches at the current grid. A new grid attaches again, so the server
-     * resizes the terminal and paints it at the new size. Waits for the view
-     * to settle: the keyboard resizes it several times.
-     */
+    private fun resize(ch: Int, fit: PaneViewport) {
+        view?.screen?.resize(fit.cols, fit.rows)
+        model.resize(ch, fit.cols, fit.rows)
+    }
+
     private fun attach() {
-        if (ended) return
-        attaching?.cancel()
-        attaching = model.scope.launch {
-            delay(SETTLE_MS)
-            val fit = grid ?: return@launch
-            channel?.let(model::detach)
-            channel = null
-            shown = fit
-            channel = model.attach(terminal, fit.cols, fit.rows, ::handle)
-            if (view == null) unbind()
+        val initial = grid ?: return
+        if (attaching || ended || view == null) return
+        attaching = true
+        model.scope.launch {
+            try {
+                val ch = model.attach(terminal, initial.cols, initial.rows, ::handle) ?: return@launch
+                if (view == null) {
+                    model.detach(ch)
+                    return@launch
+                }
+                channel = ch
+                grid?.takeIf { it != initial }?.let { resize(ch, it) }
+            } finally {
+                attaching = false
+            }
         }
     }
 
     private fun handle(event: V2Event) {
         val view = view ?: return
-        val fit = shown ?: return
+        val fit = grid ?: return
         when (event) {
             is V2Event.Paint -> view.screen.reset(fit.cols, fit.rows, ByteArray(0))
             is V2Event.Output -> view.screen.feed(event.bytes)
@@ -172,15 +185,11 @@ private class TerminalLink(private val model: NextModel, private val terminal: S
         val ch = channel ?: return
         if (bytes.isNotEmpty()) model.input(ch, bytes)
     }
-
-    private companion object {
-        const val SETTLE_MS = 200L
-    }
 }
 
 /** The keys above the on-screen keyboard, which cannot type them itself. */
 @Composable
-private fun KeyBarRow(bar: KeyBar, tap: (KeyBar.Key) -> Unit) {
+private fun KeyBarRow(bar: KeyBar, enabled: Boolean, tap: (KeyBar.Key) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 8.dp, bottom = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -196,7 +205,7 @@ private fun KeyBarRow(bar: KeyBar, tap: (KeyBar.Key) -> Unit) {
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) Theme.accent else Palette.cardRaised)
                     .border(1.dp, Palette.borderStrong, RoundedCornerShape(8.dp))
-                    .clickable(role = Role.Button) { tap(key) }
+                    .clickable(enabled = enabled, role = Role.Button) { tap(key) }
                     .testTag("keybar-$key")
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
