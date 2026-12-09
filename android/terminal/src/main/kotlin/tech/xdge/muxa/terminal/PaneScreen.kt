@@ -32,11 +32,16 @@ import kotlin.concurrent.withLock
  * dropped: the bridge's side answers those itself.
  *
  * JediTerm parses on its own thread, which blocks for input. [onIdle] runs there each
- * time every fed byte is parsed, so a view redraws once per batch.
+ * time every fed byte is parsed, so a view redraws once per batch. [onClipboard] gets a
+ * program's clipboard write (OSC 52) on the thread that feeds it.
  */
-class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
+class PaneScreen(
+    private val onIdle: () -> Unit = {},
+    onClipboard: (String) -> Unit = {},
+) : AutoCloseable {
     @Volatile
     private var engine: Engine? = null
+    private val clipboard = ClipboardWrites(onClipboard)
 
     /** A fresh emulator of exactly this size, then [data]. */
     fun reset(cols: Int, rows: Int, data: ByteArray) {
@@ -52,7 +57,9 @@ class PaneScreen(private val onIdle: () -> Unit = {}) : AutoCloseable {
     }
 
     fun feed(data: ByteArray) {
-        engine?.feed(data)
+        val engine = engine ?: return
+        clipboard.feed(data)
+        engine.feed(data)
     }
 
     /**

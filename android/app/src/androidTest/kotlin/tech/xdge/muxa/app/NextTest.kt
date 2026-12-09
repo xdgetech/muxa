@@ -1014,6 +1014,31 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasText("Stopped"), TIMEOUT)
     }
 
+    /** Codex's own copy (Ctrl+O) arrives as OSC 52 and lands on this device's clipboard. */
+    @Test
+    fun codexsCopyReachesThisDevicesClipboard() {
+        launch()
+        compose.onNodeWithTag("mode.focus").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
+        compose.onNodeWithTag("terminal.t1").performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("session now refreshes"), TIMEOUT)
+        val clipboard = { activity: MainActivity -> activity.getSystemService(ClipboardManager::class.java) }
+        scenario?.onActivity { activity ->
+            clipboard(activity)?.setPrimaryClip(android.content.ClipData.newPlainText("test", "before"))
+            val pane = activity.window.decorView.findTerminal() ?: error("no terminal view")
+            assertTrue(pane.requestFocus())
+            val ctrlO = android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_O, 0,
+                android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON)
+            pane.dispatchKeyEvent(ctrlO)
+        }
+        val copied = "The session now refreshes before it expires.\nセッションは期限の前に更新されます。"
+        compose.waitUntil(TIMEOUT) {
+            var clip: String? = null
+            scenario?.onActivity { clip = clipboard(it)?.primaryClip?.getItemAt(0)?.text?.toString() }
+            clip == copied
+        }
+    }
+
     @Test
     fun chatEnterAddsALineAndTerminalTakesInputDirectly() {
         launch()

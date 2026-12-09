@@ -84,7 +84,7 @@ class TerminalPaneView(context: Context) : View(context) {
         }
 
     /** Gets every screen and output of the watched pane. */
-    val screen = PaneScreen(onIdle = { post { contentChanged() } })
+    val screen = PaneScreen(onIdle = { post { contentChanged() } }, onClipboard = { post { copyToClipboard(it) } })
 
     private var snapshot = ScreenSnapshot.EMPTY
     private var composition = Composition()
@@ -199,6 +199,12 @@ class TerminalPaneView(context: Context) : View(context) {
     }
 
     // Content
+
+    /** The program's clipboard write (OSC 52), such as Codex's copy, goes to this device's clipboard. */
+    private fun copyToClipboard(text: String) {
+        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Terminal", text))
+    }
 
     private fun contentChanged() {
         val next = screen.snapshot()

@@ -4,6 +4,8 @@ use muxa_backend::{
     BackendError, Change, ChangeStream, Exit, Labels, Launch, ProgramStatus, Result,
     SessionBackend, Size, StreamEvent as BackendEvent, TerminalId, TerminalInfo, TerminalStream,
 };
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use crate::{
@@ -32,6 +34,16 @@ impl HerdrBackend {
 /// that machine's muxa, so this backend neither lists nor touches them.
 fn is_local(address: &str) -> bool {
     !address.contains('/')
+}
+
+/// Codex 0.174 writes only the host's own clipboard unless `HERDR_ENV=1`
+/// (or SSH) says a viewer is attached. With it, Codex also sends its copies as
+/// OSC 52, which herdr-core passes to muxa's clients
+/// (docs/findings/codex-clipboard.md). A launch's own value wins.
+fn run_env(env: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut env = env.clone();
+    env.entry("HERDR_ENV".into()).or_insert_with(|| "1".into());
+    env
 }
 
 /// Refuses another machine's terminal before herdr-core would act on it.
@@ -139,7 +151,7 @@ impl SessionBackend for HerdrBackend {
                 .map(|p| p.to_string_lossy().into_owned()),
             name,
             labels: launch.labels.clone(),
-            env: launch.env.clone(),
+            env: run_env(&launch.env),
             keep: false,
         };
         self.client.run(&spec).await.map(info).map_err(err("run"))
@@ -349,6 +361,19 @@ mod tests {
             "argv": ["sh"], "cwd": "/", "created_ms": 1, "cols": 80, "rows": 24
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn a_program_is_told_a_viewer_takes_its_clipboard_writes() {
+        let given = BTreeMap::from([("GH_TOKEN".to_owned(), "x".to_owned())]);
+        let env = run_env(&given);
+        assert_eq!(env.get("HERDR_ENV").map(String::as_str), Some("1"));
+        assert_eq!(env.get("GH_TOKEN").map(String::as_str), Some("x"));
+        let own = BTreeMap::from([("HERDR_ENV".to_owned(), "0".to_owned())]);
+        assert_eq!(
+            run_env(&own).get("HERDR_ENV").map(String::as_str),
+            Some("0")
+        );
     }
 
     /// A machine added to herdr-core (`hc machine add`) lists its terminals

@@ -139,6 +139,8 @@ actor DemoServer {
                 // reports (SGR, `ESC [ <`) are the program's, not text.
                 if Self.isMouseReport(bytes) {
                     wheel(n, id, bytes)
+                } else if bytes == [Self.codexCopyKey], content.terminals.first(where: { $0.id == id })?.status?.app == "codex" {
+                    copyLastMessage(id)
                 } else {
                     let echo = bytes.flatMap { $0 == 13 ? [13, 10] : [$0] }
                     content.screens[id, default: ""] += String(decoding: echo, as: UTF8.self)
@@ -783,6 +785,21 @@ actor DemoServer {
         let out = Array(redraw.utf8)
         write(Frame.withU64(channel, offsets[channel, default: 0], out))
         offsets[channel, default: 0] += UInt64(out.count)
+    }
+
+    /// Codex's copy key, Ctrl+O.
+    static let codexCopyKey: UInt8 = 0x0f
+    /// What Codex copies in the demo: its last message, in two lines.
+    static let codexCopied = "The session now refreshes before it expires.\nセッションは期限の前に更新されます。"
+
+    /// Codex sends its copy as OSC 52 when a viewer is attached (docs/findings/codex-clipboard.md).
+    /// The write is not part of the screen: a later attach does not get it again.
+    private func copyLastMessage(_ terminal: String) {
+        let osc = Array("\u{1b}]52;c;\(Data(Self.codexCopied.utf8).base64EncodedString())\u{07}".utf8)
+        for n in channels.filter({ $0.value == terminal }).keys.sorted() {
+            write(Frame.withU64(n, offsets[n, default: 0], osc))
+            offsets[n, default: 0] += UInt64(osc.count)
+        }
     }
 
     static func isMouseReport(_ bytes: [UInt8]) -> Bool {

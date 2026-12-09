@@ -113,6 +113,20 @@ struct DemoTests {
         #expect(!String(decoding: down, as: UTF8.self).contains("Planning the session refresh"))
     }
 
+    /// Codex's copy key (Ctrl+O) sends its last message as OSC 52, as Codex does under muxa.
+    @Test(.timeLimit(.minutes(1)))
+    func codexsCopyKeySendsAClipboardWrite() async throws {
+        let c = try await open()
+        var events = c.events.makeAsyncIterator()
+        let ch = try await c.attach("t1", cols: 80, rows: 24)
+        #expect(await events.next() == .paint(channel: ch))
+        _ = await events.next()
+        try await c.input(ch, [0x0f])
+        let b64 = Data(DemoServer.codexCopied.utf8).base64EncodedString()
+        #expect(await events.next() == .output(channel: ch, bytes: Array("\u{1b}]52;c;\(b64)\u{07}".utf8)))
+        #expect(DemoServer.codexCopied.contains("\n") && DemoServer.codexCopied.contains("更新"))
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aCaptureGoesOnTopAndWatchersSeeIt() async throws {
         let c = try await open()

@@ -131,6 +131,22 @@ class DemoTest {
         }
     }
 
+    /** Codex's copy key (Ctrl+O) sends its last message as OSC 52, as Codex does under muxa. */
+    @Test
+    fun codexsCopyKeySendsAClipboardWrite() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val ch = c.attach("t1", 80, 24)
+            assertEquals(V2Event.Paint(ch), c.events.receive())
+            c.events.receive()
+            c.input(ch, byteArrayOf(0x0f))
+            val text = "The session now refreshes before it expires.\nセッションは期限の前に更新されます。"
+            val b64 = java.util.Base64.getEncoder().encodeToString(text.toByteArray())
+            assertEquals(V2Event.Output(ch, "\u001b]52;c;$b64\u0007".toByteArray()), c.events.receive())
+            c.close()
+        }
+    }
+
     @Test
     fun theHostReportsTheDemoTasksAndAWatchSendsItAtOnce() = runBlocking {
         withTimeout(10_000) {

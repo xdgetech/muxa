@@ -246,6 +246,8 @@ struct CellMetrics {
 
 /// The emulator's replies to host queries (device attributes, cursor position)
 /// must not reach the pane: tmux answers those itself. Size changes are ignored.
+/// A program's clipboard write (OSC 52, as Codex's copy sends) goes to this
+/// device's clipboard; SwiftTerm's default refuses a clipboard read.
 final class DropReplies: TerminalViewDelegate {
     func send(source: TerminalView, data: ArraySlice<UInt8>) {}
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
@@ -254,7 +256,9 @@ final class DropReplies: TerminalViewDelegate {
     func scrolled(source: TerminalView, position: Double) {}
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {}
     func bell(source: TerminalView) {}
-    func clipboardCopy(source: TerminalView, content: Data) {}
+    func clipboardCopy(source: TerminalView, content: Data) {
+        UIPasteboard.general.string = String(decoding: content, as: UTF8.self)
+    }
     func iTermContent(source: TerminalView, content: ArraySlice<UInt8>) {}
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }

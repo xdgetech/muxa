@@ -42,6 +42,27 @@ extension MacNextTests {
         XCTAssertTrue(dragAndCopy(app, pane, .shift)?.contains("Reading src/auth/session.ts") == true)
     }
 
+    /// Codex's own copy (Ctrl+O) arrives as OSC 52 and lands on this Mac's clipboard.
+    @MainActor
+    func testCodexsCopyReachesThisMacsClipboard() throws {
+        let app = launch()
+        app.typeKey("p", modifierFlags: .command)
+        let field = app.textFields["goto.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("fix-login\r")
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].firstMatch.waitForExistence(timeout: 10))
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("before", forType: .string)
+        let copied = "The session now refreshes before it expires.\nセッションは期限の前に更新されます。"
+        // Until the pane's channel is attached, a key goes nowhere.
+        let deadline = Date.now.addingTimeInterval(10)
+        while NSPasteboard.general.string(forType: .string) != copied, Date.now < deadline {
+            app.typeKey("o", modifierFlags: .control)
+            RunLoop.current.run(until: Date.now.addingTimeInterval(0.5))
+        }
+        XCTAssertEqual(NSPasteboard.general.string(forType: .string), copied)
+    }
+
     @MainActor
     func testADragCopiesTextFromAPaneThatLeavesTheMouse() throws {
         let app = launch()

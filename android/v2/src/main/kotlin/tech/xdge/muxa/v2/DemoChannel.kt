@@ -161,10 +161,28 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val id = channels[n] ?: return
         if (seq > (applied[n] ?: 0)) {
             applied[n] = seq
-            // The demo's program echoes; Return starts a new line.
-            show(id, bytes.flatMap { if (it == CR) listOf(CR, LF) else listOf(it) }.toByteArray())
+            if (bytes.contentEquals(byteArrayOf(CODEX_COPY_KEY)) && terminals.any { it.id == id && it.status?.app == "codex" }) {
+                copyLastMessage(id)
+            } else {
+                // The demo's program echoes; Return starts a new line.
+                show(id, bytes.flatMap { if (it == CR) listOf(CR, LF) else listOf(it) }.toByteArray())
+            }
         }
         write(Frame.ack(n, seq))
+    }
+
+    /**
+     * Codex sends its copy as OSC 52 when a viewer is attached (docs/findings/codex-clipboard.md).
+     * The write is not part of the screen: a later attach does not get it again.
+     */
+    private fun copyLastMessage(terminal: String) {
+        val b64 = java.util.Base64.getEncoder().encodeToString(CODEX_COPIED.toByteArray())
+        val osc = "\u001b]52;c;$b64\u0007".toByteArray()
+        channels.filterValues { it == terminal }.keys.sorted().forEach { n ->
+            val offset = offsets[n] ?: 0
+            write(Frame.withU64(n, offset, osc))
+            offsets[n] = offset + osc.size
+        }
     }
 
     /** Adds [bytes] to the terminal's screen and to every channel attached to it. */
@@ -850,6 +868,12 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private companion object {
         const val CR: Byte = 13
         const val LF: Byte = 10
+
+        /** Codex's copy key, Ctrl+O. */
+        const val CODEX_COPY_KEY: Byte = 0x0f
+
+        /** What Codex copies in the demo: its last message, in two lines. */
+        const val CODEX_COPIED = "The session now refreshes before it expires.\nセッションは期限の前に更新されます。"
         val CAPTURE_KINDS = mapOf("reply" to ItemKind.REPLY, "read" to ItemKind.READ, "decide" to ItemKind.DECIDE)
         val BOT_NAME = Regex("[a-z0-9_-]{1,64}")
 
@@ -876,8 +900,8 @@ private fun standardContent(): DemoContent {
     val startMs = System.currentTimeMillis()
     fun minutesAgo(m: Long) = startMs - m * 60_000
 
-    fun agent(id: String, branch: String, state: String, since: Long) = Terminal(
-        id, branch, live = true, status = TerminalStatus(state, "claude-code"),
+    fun agent(id: String, branch: String, state: String, since: Long, app: String = "claude-code") = Terminal(
+        id, branch, live = true, status = TerminalStatus(state, app),
         labels = agentLabels(branch, "/demo/app", "/demo/app-$branch"), cols = 80, rows = 24, stateSinceMs = since,
     )
 
@@ -910,7 +934,8 @@ private fun standardContent(): DemoContent {
     val everyRoutine = listOf("dependency-digest", "nightly-backup", "release-notes")
     return DemoContent(
         terminals = listOf(
-            agent("t1", "fix-login", "working", minutesAgo(25)),
+            // Codex, which copies its last message on Ctrl+O.
+            agent("t1", "fix-login", "working", minutesAgo(25), app = "codex"),
             agent("t2", "docs-audit", "blocked", minutesAgo(4)),
             Terminal("t3", "shell", live = true, cols = 80, rows = 24),
             // No name and no labels: a terminal muxa did not start, as the Other terminals show it.

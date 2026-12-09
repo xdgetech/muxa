@@ -16,6 +16,7 @@ ADR 0067 relies on these facts. Checked on a Mac on 2026-11-21: herdr-core 0.1.2
 | `terminal.run` refuses a `name` that a live terminal already has: JSON-RPC error -32000, `a live terminal is already named "…"`. Names are at most 32 characters, so a long Task title and its shell's `<title>-sh` cut to the same name. `HerdrBackend` adds `-2`, `-3`… within the 32. | Seen on the developer's host (2026-11-25); the backend contract checks it |
 | `terminal.attach` with `cols` and `rows` opens a stream. It starts with a first paint that holds the current screen and the latest OSC 7501 report. The program's raw output follows. | Script |
 | The first paint also holds the history asked for and the title. | Docs |
+| A program's OSC 52 (a clipboard write) reaches a live viewer unchanged. A later attach's first paint leaves it out (`codex-clipboard.md`). | Script (2026-12-09) |
 | Bytes sent as DATA on the stream reach the program. | Script |
 | The size given to `attach` is the program's size. A RESIZE frame changes it, and the program sees the new size. | Script |
 | "The last active viewer sets the size"; an `observe` viewer never does. | Docs |

@@ -2,7 +2,8 @@
 
 Starts a labelled terminal, attaches, types, resizes, reads its OSC 7501
 status and events, then kills and removes it. A second one checks the first
-paint of a full-screen program (terminal-modes.md). Touches no other terminal.
+paint of a full-screen program (terminal-modes.md), a third a clipboard write
+(codex-clipboard.md). Touches no other terminal.
 Python 3.9 standard library only.
 """
 import json
@@ -36,6 +37,15 @@ printf 'wheel:%s\r\n' "$(dd bs=1 count=10 2>/dev/null | od -An -tx1 | tr -d ' \n
 sleep 60
 """
 WHEEL_UP = b"\x1b[<64;5;3M"
+# codex-clipboard.md: a program's clipboard write, as Codex sends its copy. Base64 of
+# "一行目\n二行目" (two lines, Japanese).
+OSC52 = b"\x1b]52;c;5LiA6KGM55uuCuS6jOihjOebrg==\x07"
+CLIPBOARD_SCRIPT = r"""
+read l
+printf '\033]52;c;5LiA6KGM55uuCuS6jOihjOebrg==\007'
+echo copied
+sleep 60
+"""
 DATA, CREDIT, CLOSE, RESIZE = 0, 1, 2, 3
 
 proc = subprocess.Popen(["hc", "connect"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -151,6 +161,31 @@ def check_modes():
             pass
 
 
+def check_clipboard():
+    """codex-clipboard.md: OSC 52 reaches a live viewer, and a later first paint leaves it out."""
+    name = NAME + "-c"
+    call("terminal.run", {"argv": ["sh", "-c", CLIPBOARD_SCRIPT], "name": name, "cwd": CWD,
+                          "labels": LABELS, "no_parent": True, "no_notify": True})
+    try:
+        drain(0.5)
+        ch = call("terminal.attach", {"terminal": name, "cols": 100, "rows": 30, "history": 0})["channel"]
+        drain(0.5)
+        send_frame(ch, DATA, b"go\r")
+        check(wait_for(ch, b"copied") and OSC52 in bytes(streams[ch]["bytes"]),
+              "a program's OSC 52 reaches the attached viewer unchanged")
+        again = call("terminal.attach", {"terminal": name, "cols": 100, "rows": 30, "history": 50})["channel"]
+        drain(1.0)
+        check(b"\x1b]52" not in bytes(streams.get(again, {}).get("bytes", b"")),
+              "a later attach's first paint leaves the OSC 52 out")
+    finally:
+        try:
+            call("terminal.kill", {"terminal": name}, timeout=3)
+            drain(0.5)
+            call("terminal.rm", {"terminal": name}, timeout=3)
+        except SystemExit:
+            pass
+
+
 def main():
     hello = {"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {"generation": 1, "framed": True}}
     proc.stdin.write((json.dumps(hello) + "\n").encode())
@@ -205,6 +240,7 @@ def main():
         check(bool(removed.get("removed")), "terminal.rm removes the finished terminal")
 
         check_modes()
+        check_clipboard()
     finally:
         try:
             call("terminal.kill", {"terminal": NAME}, timeout=3)
