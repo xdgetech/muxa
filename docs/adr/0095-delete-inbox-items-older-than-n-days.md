@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-24). Brings ADR 0046 decision 1 to protocol v2 and the Inbox of ADR 0066. Wire: `protocol/PROTOCOL-v2.md`, `inbox-delete-older`.
+Proposed (2026-11-24). Brings ADR 0046 decision 1 to protocol v2 and the Inbox of ADR 0066. Wire: `protocol/PROTOCOL-v2.md`, `inbox-delete-older`. ADR 0116 adds Protect and a delete per category.
 
 ## Context
 

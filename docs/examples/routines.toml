@@ -29,6 +29,8 @@
 #                    Each item is its own Inbox row
 #     direct_writes  the agent may change external systems without a
 #                    proposal (default false; workspaces.toml must allow it)
+#     category       a label for the Routine's Inbox items, e.g. "News",
+#                    1 to 32 characters; the apps filter and delete by it
 
 [[routine]]
 name = "situation"
