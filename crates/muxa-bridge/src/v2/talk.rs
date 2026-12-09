@@ -292,6 +292,7 @@ impl Talk {
                 }),
                 bot: Some(self.bot.clone()),
                 settings_proposal: None,
+                category: None,
             },
         }
     }

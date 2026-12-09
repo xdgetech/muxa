@@ -10,8 +10,16 @@ pub enum Action {
     Done(String),
     Reopen(String),
     Delete(String),
-    /// Deletes every item older than this many days (ADR 0095).
+    /// Deletes every item older than this many days (ADR 0095), except
+    /// protected ones (ADR 0116).
     DeleteOlder(u32),
+    /// As `DeleteOlder`, in one category; `""` is the items with none.
+    DeleteCategory {
+        days: u32,
+        category: String,
+    },
+    Protect(String),
+    Unprotect(String),
     Move {
         item: String,
         index: usize,
@@ -52,6 +60,11 @@ pub fn request(action: &Action) -> Value {
         Action::Reopen(item) => json!({"type": "inbox-reopen", "item": item}),
         Action::Delete(item) => json!({"type": "inbox-delete", "item": item}),
         Action::DeleteOlder(days) => json!({"type": "inbox-delete-older", "days": days}),
+        Action::DeleteCategory { days, category } => {
+            json!({"type": "inbox-delete-category", "days": days, "category": category})
+        }
+        Action::Protect(item) => json!({"type": "inbox-protect", "item": item}),
+        Action::Unprotect(item) => json!({"type": "inbox-unprotect", "item": item}),
         Action::Move { item, index } => json!({"type": "inbox-move", "item": item, "index": index}),
         Action::Later(item) => json!({"type": "inbox-later", "item": item}),
         Action::Approve { item, force } => {
@@ -80,7 +93,8 @@ pub fn capture_add(parsed: &Value) -> Value {
     add
 }
 
-/// `id  kind  title  [#workspace] [due D]`, open items in order.
+/// `id  kind  title  [#workspace] [due D] [category] [protected]`, open
+/// items in order.
 pub fn rows(inbox: &Value) -> Vec<String> {
     inbox["items"]
         .as_array()
@@ -99,6 +113,12 @@ pub fn rows(inbox: &Value) -> Vec<String> {
             if let Some(d) = i["due"].as_str() {
                 row.push_str(&format!("\tdue {d}"));
             }
+            if let Some(c) = i["category"].as_str() {
+                row.push_str(&format!("\t[{c}]"));
+            }
+            if i["protected"].is_i64() {
+                row.push_str("\tprotected");
+            }
             row
         })
         .collect()
@@ -112,11 +132,13 @@ mod tests {
     fn rows_show_what_the_item_asks() {
         let inbox = json!({"items": [
             {"id": "i2", "kind": "reply", "title": "the bank", "workspace": "Personal", "due": "2026-11-27"},
+            {"id": "i3", "kind": "read", "title": "rates", "category": "News", "protected": 5},
             {"id": "i1", "kind": "todo", "title": "milk"}]});
         assert_eq!(
             rows(&inbox),
             [
                 "i2\treply\tthe bank\t#Personal\tdue 2026-11-27",
+                "i3\tread\trates\t[News]\tprotected",
                 "i1\ttodo\tmilk"
             ]
         );

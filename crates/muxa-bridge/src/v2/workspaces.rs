@@ -221,6 +221,7 @@ mod tests {
             dir: "/".into(),
             items: 5,
             direct_writes: false,
+            category: None,
             project: None,
             enabled: true,
             bot: None,

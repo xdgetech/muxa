@@ -846,7 +846,12 @@ fn write_routine(t: &mut Table, r: &RoutineSpec) -> Result<(), String> {
     t.remove("connections");
     t.remove("mcp");
     set_bool(t, "enabled", r.enabled, true);
-    if r.items.is_none() && !r.direct_writes {
+    let category = r.category_after(
+        t.get("output")
+            .and_then(|o| o.get("category"))
+            .and_then(Item::as_str),
+    );
+    if r.items.is_none() && !r.direct_writes && category.is_none() {
         t.remove("output");
         return Ok(());
     }
@@ -861,6 +866,7 @@ fn write_routine(t: &mut Table, r: &RoutineSpec) -> Result<(), String> {
         }
     }
     set_bool(out, "direct_writes", r.direct_writes, false);
+    set_str(out, "category", category.as_deref());
     Ok(())
 }
 

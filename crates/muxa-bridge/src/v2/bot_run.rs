@@ -211,6 +211,7 @@ mod tests {
             dir: "/ws/.muxa".into(),
             items: 3,
             direct_writes: false,
+            category: None,
             project: None,
             enabled: true,
             bot: bot.map(str::to_owned),

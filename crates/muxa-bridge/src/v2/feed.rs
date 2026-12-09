@@ -1,8 +1,10 @@
 //! Inbox items from Routines (ADR 0066 decision 5) while Routines still run
 //! in the v1 engine: new entries and failures in the Routine store are copied
 //! into the Inbox. Entries from before the first copy are not (no migration).
-//! A Bot's entries are counted per day, with no limit (ADR 0094).
+//! A Bot's entries are counted per day, with no limit (ADR 0094). Each pass
+//! also gives Routine items their Routine's current category (ADR 0116).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,6 +12,7 @@ use muxa_inbox::{Extra, Inbox, NewItem};
 use muxa_protocol::v2::{ItemKind, ItemLink, ItemProposal, RoutineRef};
 use muxa_protocol::{InboxEntryKind, RoutineFailure};
 
+use crate::records::Workspaces;
 use crate::routines::store::{RoutineState, RoutineStore};
 
 const EVERY: Duration = Duration::from_secs(15);
@@ -23,14 +26,30 @@ pub fn spawn(inbox: Arc<Inbox>, records: Arc<crate::config::Config>) {
         loop {
             let config = Arc::clone(&records);
             let read = tokio::task::spawn_blocking(move || {
-                let dir = config.state_dir.as_ref().filter(|d| d.is_dir())?;
-                Some(RoutineStore::open(dir).and_then(|s| s.all()))
+                let categories = match config.load_workspaces() {
+                    Ok(w) => Some(categories(&w)),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "Routine categories not read");
+                        None
+                    }
+                };
+                let dir = config.state_dir.as_ref().filter(|d| d.is_dir());
+                let states = dir.map(|d| RoutineStore::open(d).and_then(|s| s.all()));
+                (states, categories)
             })
             .await;
             match read {
-                Ok(Some(Ok(states))) => copy(&inbox, &states),
-                Ok(Some(Err(e))) => tracing::warn!(error = %e, "cannot read Routine output"),
-                Ok(None) => {}
+                Ok((states, categories)) => {
+                    let states = match states {
+                        Some(Ok(states)) => states,
+                        Some(Err(e)) => {
+                            tracing::warn!(error = %e, "cannot read Routine output");
+                            Vec::new()
+                        }
+                        None => Vec::new(),
+                    };
+                    copy(&inbox, &states, categories.as_ref());
+                }
                 Err(e) => tracing::warn!(error = %e, "the Routine feed failed"),
             }
             tokio::time::sleep(EVERY).await;
@@ -38,20 +57,44 @@ pub fn spawn(inbox: Arc<Inbox>, records: Arc<crate::config::Config>) {
     });
 }
 
-fn copy(inbox: &Inbox, states: &[RoutineState]) {
+/// Each loaded Routine's category. A Routine whose file did not load is
+/// missing, so its items keep the category they have.
+fn categories(workspaces: &Workspaces) -> HashMap<RoutineRef, Option<String>> {
+    workspaces
+        .routines()
+        .iter()
+        .map(|r| {
+            let id = RoutineRef {
+                workspace: r.workspace.clone(),
+                name: r.name.clone(),
+            };
+            (id, r.category.clone())
+        })
+        .collect()
+}
+
+fn copy(
+    inbox: &Inbox,
+    states: &[RoutineState],
+    categories: Option<&HashMap<RoutineRef, Option<String>>>,
+) {
     let day = jiff::Zoned::now().date().to_string();
     let result = inbox.change(|b, now| {
-        let Some(since) = b.cursor(SOURCE) else {
+        match b.cursor(SOURCE) {
             // The first copy: start now, and leave older entries behind.
-            b.advance(SOURCE, now);
-            return Ok(());
-        };
-        let (items, newest) = collect(states, since);
-        for item in items {
-            b.add_from_bot(item, &day, now)?;
+            None => b.advance(SOURCE, now),
+            Some(since) => {
+                let (items, newest) = collect(states, since);
+                for item in items {
+                    b.add_from_bot(item, &day, now)?;
+                }
+                if let Some(t) = newest {
+                    b.advance(SOURCE, t);
+                }
+            }
         }
-        if let Some(t) = newest {
-            b.advance(SOURCE, t);
+        if let Some(c) = categories {
+            b.set_categories(c);
         }
         Ok(())
     });
@@ -107,6 +150,7 @@ fn collect(states: &[RoutineState], since: i64) -> (Vec<NewItem>, Option<i64>) {
                     }),
                     bot: e.bot.clone(),
                     settings_proposal: None,
+                    category: None,
                 },
             });
         }
@@ -205,7 +249,7 @@ mod tests {
     fn the_first_copy_takes_nothing_and_later_ones_take_each_entry_once() {
         let inbox = Inbox::memory();
         let old = state(json!([entry("e-1", "briefing", 1)]), json!(null));
-        copy(&inbox, std::slice::from_ref(&old));
+        copy(&inbox, std::slice::from_ref(&old), None);
         assert!(inbox.view().items.is_empty());
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -218,8 +262,8 @@ mod tests {
             ]),
             json!(null),
         );
-        copy(&inbox, std::slice::from_ref(&fresh));
-        copy(&inbox, &[fresh]);
+        copy(&inbox, std::slice::from_ref(&fresh), None);
+        copy(&inbox, &[fresh], None);
         let titles: Vec<_> = inbox.view().items.into_iter().map(|i| i.title).collect();
         assert_eq!(titles, ["t e-2"]);
     }
@@ -260,7 +304,7 @@ mod tests {
     #[test]
     fn every_entry_of_a_bot_becomes_an_item_and_is_counted() {
         let inbox = Inbox::memory();
-        copy(&inbox, &[]);
+        copy(&inbox, &[], None);
         let t = now() + 5;
         let entries: Vec<_> = (1..=4)
             .map(|n| {
@@ -269,10 +313,39 @@ mod tests {
                 e
             })
             .collect();
-        copy(&inbox, &[state(json!(entries), json!(null))]);
+        copy(&inbox, &[state(json!(entries), json!(null))], None);
         let view = inbox.view();
         let titles: Vec<_> = view.items.iter().map(|i| i.title.as_str()).collect();
         assert_eq!(titles, ["t e-4", "t e-3", "t e-2", "t e-1"]);
         assert_eq!(view.bots[0].added, 4);
+    }
+
+    #[test]
+    fn routine_items_follow_their_routines_category() {
+        let inbox = Inbox::memory();
+        copy(&inbox, &[], None);
+        let t = now() + 5;
+        let entries = json!([entry("e-1", "briefing", t)]);
+        let digest = RoutineRef {
+            workspace: "lisk".into(),
+            name: "digest".into(),
+        };
+        let news = HashMap::from([(digest.clone(), Some("News".to_owned()))]);
+        copy(&inbox, &[state(entries, json!(null))], Some(&news));
+        let item = inbox.view().items[0].clone();
+        assert_eq!(item.category.as_deref(), Some("News"));
+        inbox.change(|b, _| b.done(&item.id)).unwrap();
+
+        let revision = inbox.view().revision;
+        copy(&inbox, &[], Some(&news));
+        assert_eq!(inbox.view().revision, revision, "nothing changed");
+        let work = HashMap::from([(digest.clone(), Some("Work".to_owned()))]);
+        copy(&inbox, &[], Some(&work));
+        assert_eq!(inbox.view().done[0].category.as_deref(), Some("Work"));
+        // A Routine that is gone, or whose file did not load, keeps them.
+        copy(&inbox, &[], Some(&HashMap::new()));
+        assert_eq!(inbox.view().done[0].category.as_deref(), Some("Work"));
+        copy(&inbox, &[], Some(&HashMap::from([(digest, None)])));
+        assert_eq!(inbox.view().done[0].category, None);
     }
 }

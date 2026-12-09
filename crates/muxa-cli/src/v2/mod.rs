@@ -34,6 +34,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] inbox [--json]
        muxa-cli v2 [--bridge CMD] inbox done|reopen|delete ITEM
        muxa-cli v2 [--bridge CMD] inbox delete-older DAYS
+       muxa-cli v2 [--bridge CMD] inbox delete-category DAYS CATEGORY  (an empty CATEGORY: items with none)
+       muxa-cli v2 [--bridge CMD] inbox protect|unprotect ITEM
        muxa-cli v2 [--bridge CMD] inbox move ITEM INDEX
        muxa-cli v2 [--bridge CMD] inbox later ITEM
        muxa-cli v2 [--bridge CMD] review [TERMINAL] [--note TEXT]
@@ -545,10 +547,13 @@ fn inbox_action(words: &[&str]) -> Result<inbox::Action, lexopt::Error> {
         [] => Action::List,
         ["done", i] => Action::Done(item(i)),
         ["reopen", i] => Action::Reopen(item(i)),
-        ["delete-older", n] => Action::DeleteOlder(
-            n.parse()
-                .map_err(|_| lexopt::Error::from(format!("{n:?} is not a number of days")))?,
-        ),
+        ["delete-older", n] => Action::DeleteOlder(days(n)?),
+        ["delete-category", n, c] => Action::DeleteCategory {
+            days: days(n)?,
+            category: item(c),
+        },
+        ["protect", i] => Action::Protect(item(i)),
+        ["unprotect", i] => Action::Unprotect(item(i)),
         ["delete", i] => Action::Delete(item(i)),
         ["move", i, n] => Action::Move {
             item: item(i),
@@ -559,6 +564,11 @@ fn inbox_action(words: &[&str]) -> Result<inbox::Action, lexopt::Error> {
         ["later", i] => Action::Later(item(i)),
         _ => return Err("unknown inbox command; see muxa-cli v2 --help".into()),
     })
+}
+
+fn days(n: &str) -> Result<u32, lexopt::Error> {
+    n.parse()
+        .map_err(|_| lexopt::Error::from(format!("{n:?} is not a number of days")))
 }
 
 type Conn = Client<ChildStdout, ChildStdin>;
@@ -1276,6 +1286,22 @@ mod tests {
             json!({"type": "inbox-delete-older", "days": 3})
         );
         assert!(parse(args(&["inbox", "delete-older", "soon"])).is_err());
+        assert_eq!(
+            action(&["inbox", "delete-category", "7", "News"]),
+            json!({"type": "inbox-delete-category", "days": 7, "category": "News"})
+        );
+        assert_eq!(
+            action(&["inbox", "delete-category", "7", ""]),
+            json!({"type": "inbox-delete-category", "days": 7, "category": ""})
+        );
+        assert_eq!(
+            action(&["inbox", "protect", "i2"]),
+            json!({"type": "inbox-protect", "item": "i2"})
+        );
+        assert_eq!(
+            action(&["inbox", "unprotect", "i2"]),
+            json!({"type": "inbox-unprotect", "item": "i2"})
+        );
         assert_eq!(parse(args(&["request-changes", "i3"])).unwrap(), None);
         assert_eq!(
             parse(args(&["workspaces", "--json"])).unwrap(),

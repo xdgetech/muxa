@@ -390,10 +390,26 @@ pub enum ClientMsg {
         id: u64,
         item: String,
     },
-    /// Deletes every open and done item older than `days` (ADR 0095).
+    /// Deletes every open and done item older than `days` (ADR 0095),
+    /// except protected ones (ADR 0116).
     InboxDeleteOlder {
         id: u64,
         days: u32,
+    },
+    /// As [`ClientMsg::InboxDeleteOlder`], for one `category`; `""` is the
+    /// items with none (ADR 0116).
+    InboxDeleteCategory {
+        id: u64,
+        days: u32,
+        category: String,
+    },
+    InboxProtect {
+        id: u64,
+        item: String,
+    },
+    InboxUnprotect {
+        id: u64,
+        item: String,
     },
     Routines {
         id: u64,
@@ -971,7 +987,7 @@ pub struct WorkspaceConnection {
 }
 
 /// A Routine's id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RoutineRef {
     pub workspace: String,
     pub name: String,
@@ -1207,6 +1223,13 @@ pub struct InboxItem {
     /// What the Capture assistant suggests (ADR 0084).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<ItemSuggestion>,
+    /// The label of the Routine in `routine` (ADR 0116).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+    /// When the user protected it, Unix seconds: bulk deletes skip it
+    /// (ADR 0116).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected: Option<i64>,
 }
 
 /// Settings changes a Bot proposed, against the settings at `revision`.

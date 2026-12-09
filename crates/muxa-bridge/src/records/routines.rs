@@ -26,6 +26,8 @@ pub const ROUTINES_FILE: &str = "routines.toml";
 const MAX_ROUTINES_FILE: usize = 256 * 1024;
 const MAX_NAME: usize = 64;
 const MAX_PROJECT: usize = 200;
+/// An Inbox category label, in characters (ADR 0116).
+pub const MAX_CATEGORY: usize = 32;
 static CHOICE_IGNORED: AtomicBool = AtomicBool::new(false);
 
 /// Local times on the days of a schedule, in an IANA time zone.
@@ -77,6 +79,8 @@ pub struct Routine {
     pub items: u32,
     /// The agent may write to external systems without a proposal.
     pub direct_writes: bool,
+    /// The label its Inbox items carry (ADR 0116).
+    pub category: Option<String>,
     pub project: Option<String>,
     /// False also when its Bot is turned off.
     pub enabled: bool,
@@ -164,6 +168,7 @@ struct RawOutput {
     items: Option<u32>,
     #[serde(default)]
     direct_writes: bool,
+    category: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -327,6 +332,7 @@ impl RawRoutine {
         let output = self.output.unwrap_or(RawOutput {
             items: None,
             direct_writes: false,
+            category: None,
         });
         let items = output.items.unwrap_or(DEFAULT_ITEMS);
         if !(1..=MAX_ITEMS).contains(&items) {
@@ -336,6 +342,9 @@ impl RawRoutine {
             return Err(at(
                 "direct_writes needs direct_writes = true in [workspace.routines] of workspaces.toml",
             ));
+        }
+        if let Some(category) = &output.category {
+            line(category, MAX_CATEGORY).map_err(|r| at(&format!("output category {r}")))?;
         }
         if self.connections.is_some() || self.mcp.is_some() {
             super::ignored_once(
@@ -352,6 +361,7 @@ impl RawRoutine {
             dir: dir.to_owned(),
             items,
             direct_writes: output.direct_writes,
+            category: output.category,
             project: self.project,
             enabled: self.enabled && bot.is_none_or(|b| b.enabled),
             bot: bot.map(|b| b.name.clone()),

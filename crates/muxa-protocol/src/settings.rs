@@ -377,6 +377,10 @@ pub struct RoutineSpec {
     pub items: Option<u32>,
     #[serde(default)]
     pub direct_writes: bool,
+    /// The label its Inbox items carry (ADR 0116). In `routine-update`,
+    /// None keeps the file's and `""` removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
     /// The `[[bot]]` that owns it, in the same file (ADR 0082).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<String>,
@@ -387,6 +391,18 @@ pub struct RoutineSpec {
     /// Workspace asking for review.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+}
+
+impl RoutineSpec {
+    /// The category after a `routine-update` of a Routine that had `old`: an
+    /// app before ADR 0116 sends none and keeps it; `""` removes it.
+    pub fn category_after(&self, old: Option<&str>) -> Option<String> {
+        match self.category.as_deref() {
+            None => old.map(str::to_owned),
+            Some("") => None,
+            Some(c) => Some(c.to_owned()),
+        }
+    }
 }
 
 /// `[[bot]]` (ADR 0082). Its Soul and Memory live in `.muxa/bots/<name>/`.

@@ -8,7 +8,7 @@ use crate::tasks::Host;
 
 pub(crate) type Answer = (u64, Result<Reply, (ErrorCode, String)>);
 
-/// `inbox-delete-older` takes 1 to 3650 days (ADR 0095), as ADR 0046 did.
+/// `inbox-delete-older` and `inbox-delete-category` take 1 to 3650 days (ADR 0095), as ADR 0046 did.
 const MAX_DAYS: u32 = 3650;
 /// Seconds.
 const DAY: i64 = 24 * 60 * 60;
@@ -55,17 +55,26 @@ pub(crate) async fn handle<H: Host>(msg: ClientMsg, inbox: &Inbox, host: &H) -> 
         ClientMsg::InboxDone { id, item } => (id, inbox.change(|b, _| b.done(&item))),
         ClientMsg::InboxReopen { id, item } => (id, inbox.change(|b, _| b.reopen(&item))),
         ClientMsg::InboxDelete { id, item } => (id, inbox.change(|b, _| b.delete(&item))),
-        ClientMsg::InboxDeleteOlder { id, days } => {
-            let result = if (1..=MAX_DAYS).contains(&days) {
+        ClientMsg::InboxDeleteOlder { id, days } => (
+            id,
+            older_than(days).and_then(|age| {
                 inbox.change(|b, now| {
-                    b.delete_older(now - i64::from(days) * DAY);
+                    b.delete_older(now - age);
                     Ok(())
                 })
-            } else {
-                Err(InboxError::Invalid(format!("days must be 1 to {MAX_DAYS}")))
-            };
-            (id, result)
-        }
+            }),
+        ),
+        ClientMsg::InboxDeleteCategory { id, days, category } => (
+            id,
+            older_than(days).and_then(|age| {
+                inbox.change(|b, now| {
+                    b.delete_category(now - age, &category);
+                    Ok(())
+                })
+            }),
+        ),
+        ClientMsg::InboxProtect { id, item } => (id, inbox.change(|b, now| b.protect(&item, now))),
+        ClientMsg::InboxUnprotect { id, item } => (id, inbox.change(|b, _| b.unprotect(&item))),
         _ => return None,
     };
     let reply = result
@@ -74,6 +83,15 @@ pub(crate) async fn handle<H: Host>(msg: ClientMsg, inbox: &Inbox, host: &H) -> 
         })
         .map_err(refused);
     Some((id, reply))
+}
+
+/// `days` in seconds, when the host takes it.
+fn older_than(days: u32) -> Result<i64, InboxError> {
+    if (1..=MAX_DAYS).contains(&days) {
+        Ok(i64::from(days) * DAY)
+    } else {
+        Err(InboxError::Invalid(format!("days must be 1 to {MAX_DAYS}")))
+    }
 }
 
 fn refused(e: InboxError) -> (ErrorCode, String) {

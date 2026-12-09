@@ -433,6 +433,7 @@ fn a_routine_never_blocks_removing_a_connection_and_an_edit_drops_its_old_choice
         enabled: true,
         items: None,
         direct_writes: false,
+        category: None,
         bot: None,
         read_only: false,
         on: None,
@@ -471,6 +472,7 @@ fn a_new_routine_gets_its_file_and_its_instructions() {
         enabled: false,
         items: Some(5),
         direct_writes: false,
+        category: None,
         bot: None,
         read_only: false,
         on: None,
@@ -498,6 +500,65 @@ fn a_new_routine_gets_its_file_and_its_instructions() {
         fs::read_to_string(h.dir.join("home/.muxa/weekly.md")).unwrap(),
         "Plan the week.\n"
     );
+}
+
+#[test]
+fn a_routine_update_without_a_category_keeps_it_and_an_empty_one_removes_it() {
+    let h = host("category");
+    let spec = |category: Option<&str>| RoutineSpec {
+        name: "news".into(),
+        at: None,
+        schedule: Some("0 7 * * *".into()),
+        timezone: Some("Asia/Tokyo".into()),
+        worker: None,
+        instructions: "news.md".into(),
+        project: None,
+        enabled: false,
+        items: None,
+        direct_writes: false,
+        category: category.map(str::to_owned),
+        bot: None,
+        read_only: false,
+        on: None,
+    };
+    let update = |category: Option<&str>, add: bool| {
+        let rev = h.store.view().unwrap().revision;
+        let op = if add {
+            SettingsOp::RoutineAdd {
+                workspace: "Home".into(),
+                routine: spec(category),
+                instructions_text: Some("Read the news.\n".into()),
+            }
+        } else {
+            SettingsOp::RoutineUpdate {
+                workspace: "Home".into(),
+                routine: spec(category),
+                instructions_text: None,
+            }
+        };
+        h.store.update(&rev, vec![op]).unwrap().workspaces[1].routines[0]
+            .spec
+            .category
+            .clone()
+    };
+    let file = || fs::read_to_string(h.dir.join("home/.muxa/routines.toml")).unwrap();
+    assert_eq!(update(Some("News"), true).as_deref(), Some("News"));
+    assert!(file().contains("category = \"News\""), "{}", file());
+    // An app before ADR 0116 sends none.
+    assert_eq!(update(None, false).as_deref(), Some("News"));
+    assert_eq!(update(Some(""), false), None);
+    assert!(
+        !file().contains("category") && !file().contains("[routine.output]"),
+        "{}",
+        file()
+    );
+    let rev = h.store.view().unwrap().revision;
+    let long = SettingsOp::RoutineUpdate {
+        workspace: "Home".into(),
+        routine: spec(Some(&"x".repeat(33))),
+        instructions_text: None,
+    };
+    assert!(h.store.update(&rev, vec![long]).is_err());
 }
 
 #[test]

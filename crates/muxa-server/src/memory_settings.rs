@@ -6,8 +6,8 @@
 use std::sync::Mutex;
 
 use muxa_protocol::settings::{
-    EnvKey, LibraryWorkspace, McpSpec, SecretState, Settings, SettingsAgent, SettingsBot,
-    SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine, SettingsWorkspace,
+    EnvKey, LibraryWorkspace, McpSpec, RoutineSpec, SecretState, Settings, SettingsAgent,
+    SettingsBot, SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine, SettingsWorkspace,
 };
 
 use crate::TaskError;
@@ -308,12 +308,14 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             instructions_text,
         } => {
             let list = &mut workspace(s, &w)?.routines;
-            let kept = list
-                .iter()
-                .find(|r| r.spec.name == routine.name)
-                .and_then(|r| r.instructions_text.clone());
+            let old = list.iter().find(|r| r.spec.name == routine.name);
+            let kept = old.and_then(|r| r.instructions_text.clone());
+            let category = routine.category_after(old.and_then(|r| r.spec.category.as_deref()));
             let item = SettingsRoutine {
-                spec: routine,
+                spec: RoutineSpec {
+                    category,
+                    ..routine
+                },
                 instructions_text: instructions_text.or(kept),
             };
             put(list, item, false, |r| &r.spec.name)

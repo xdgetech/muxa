@@ -181,6 +181,7 @@ struct FileOutput {
     items: Option<u32>,
     #[serde(default)]
     direct_writes: bool,
+    category: Option<String>,
 }
 
 impl FileWorkspace {
@@ -339,6 +340,7 @@ fn routines(
             let output = r.output.unwrap_or(FileOutput {
                 items: None,
                 direct_writes: false,
+                category: None,
             });
             SettingsRoutine {
                 spec: RoutineSpec {
@@ -352,6 +354,7 @@ fn routines(
                     enabled: r.enabled,
                     items: output.items,
                     direct_writes: output.direct_writes,
+                    category: output.category,
                     bot: r.bot,
                     read_only: r.read_only,
                     on: r.on,

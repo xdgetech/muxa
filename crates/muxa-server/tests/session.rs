@@ -1321,6 +1321,66 @@ async fn the_user_orders_moves_down_and_finishes_items() {
 }
 
 #[tokio::test]
+async fn the_user_protects_items_and_still_deletes_one() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let added = request(
+        &mut client,
+        json!({"type": "inbox-add", "id": 1, "kind": "read", "title": "a"}),
+    )
+    .await;
+    let a = added["inbox"]["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let protected = request(
+        &mut client,
+        json!({"type": "inbox-protect", "id": 2, "item": a}),
+    )
+    .await;
+    assert!(protected["inbox"]["items"][0]["protected"].is_i64());
+    let unprotected = request(
+        &mut client,
+        json!({"type": "inbox-unprotect", "id": 3, "item": a}),
+    )
+    .await;
+    assert!(unprotected["inbox"]["items"][0].get("protected").is_none());
+    let missing = request(
+        &mut client,
+        json!({"type": "inbox-protect", "id": 4, "item": "i999"}),
+    )
+    .await;
+    assert_eq!(missing["code"], "not-found");
+    // Items made just now are not a day old; the book's tests cover removal.
+    let kept = request(
+        &mut client,
+        json!({"type": "inbox-delete-category", "id": 5, "days": 1, "category": ""}),
+    )
+    .await;
+    assert_eq!(titles(&kept["inbox"]), ["a"]);
+    for days in [0, 3651] {
+        let bad = request(
+            &mut client,
+            json!({"type": "inbox-delete-category", "id": 6, "days": days, "category": "News"}),
+        )
+        .await;
+        assert_eq!(bad["code"], "bad-request", "{days} days");
+    }
+    request(
+        &mut client,
+        json!({"type": "inbox-protect", "id": 7, "item": a}),
+    )
+    .await;
+    let deleted = request(
+        &mut client,
+        json!({"type": "inbox-delete", "id": 8, "item": a}),
+    )
+    .await;
+    assert!(titles(&deleted["inbox"]).is_empty(), "Delete still deletes");
+}
+
+#[tokio::test]
 async fn a_watching_client_gets_each_inbox_change() {
     let backend = FakeBackend::new();
     let (sessions, inbox) = (Arc::new(Sessions::new()), Arc::new(Inbox::memory()));

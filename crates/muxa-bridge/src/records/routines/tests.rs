@@ -156,6 +156,28 @@ fn direct_writes_need_the_host_to_allow_them() {
 }
 
 #[test]
+fn a_category_labels_the_routines_items() {
+    let f = Fixture::new();
+    let news = BRIEF.replace("items = 5", "items = 5\ncategory = 'News'");
+    let config = f.load(&news).unwrap();
+    let r = config.routine("Company", "Morning brief").unwrap();
+    assert_eq!(r.category.as_deref(), Some("News"));
+    assert_eq!(
+        f.load(BRIEF)
+            .unwrap()
+            .routine("Company", "Morning brief")
+            .unwrap()
+            .category,
+        None
+    );
+    for bad in ["' '", "\"a\\tb\"", &format!("'{}'", "x".repeat(33))] {
+        let text = BRIEF.replace("items = 5", &format!("items = 5\ncategory = {bad}"));
+        let reason = f.problem(&text).unwrap();
+        assert!(reason.contains("output category"), "{reason}");
+    }
+}
+
+#[test]
 fn a_missing_folder_or_file_means_no_routines() {
     let f = Fixture::new();
     fs::remove_dir_all(f.muxa("home")).unwrap();

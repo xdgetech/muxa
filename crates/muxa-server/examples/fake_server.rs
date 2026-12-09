@@ -601,6 +601,7 @@ fn start_settings() -> Settings {
                     enabled: true,
                     items: None,
                     direct_writes: false,
+                    category: None,
                     bot: None,
                     read_only: false,
                     on: None,

@@ -36,6 +36,7 @@ fn ws() -> SettingsWorkspace {
             enabled: true,
             items: None,
             direct_writes: false,
+            category: None,
             bot: bot.map(str::to_owned),
             read_only: false,
             on: None,

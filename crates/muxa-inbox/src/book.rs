@@ -1,7 +1,7 @@
 //! The Inbox in memory: open items in manual order, Later, and recent done
 //! items. Pure: every change takes the time and bumps the revision.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use muxa_protocol::v2::{
     self, BotCount, InboxItem, ItemKind, ItemLink, ItemPlace, ItemProposal, RoutineRef,
@@ -70,6 +70,8 @@ pub struct Extra {
     pub bot: Option<String>,
     /// Settings a Bot proposed in a talk (ADR 0083).
     pub settings_proposal: Option<SettingsProposal>,
+    /// The Routine's label (ADR 0116).
+    pub category: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,6 +188,8 @@ impl Book {
             bot: new.extra.bot,
             settings_proposal: new.extra.settings_proposal,
             suggestion: None,
+            category: new.extra.category,
+            protected: None,
         };
         self.items.insert(
             0,
@@ -342,27 +346,89 @@ impl Book {
     }
 
     /// Removes every open and done item created before `cutoff` (Unix
-    /// seconds), each as [`Book::delete`] would. Returns how many went.
+    /// seconds) that is not protected, each as [`Book::delete`] would.
+    /// Returns how many went.
     pub fn delete_older(&mut self, cutoff: i64) -> usize {
-        let old: Vec<InboxItem> = self
+        self.remove_where(|i| i.created < cutoff && i.protected.is_none())
+    }
+
+    /// As [`Book::delete_older`], only for items in `category`; `""` is the
+    /// items with none (ADR 0116).
+    pub fn delete_category(&mut self, cutoff: i64, category: &str) -> usize {
+        self.remove_where(|i| {
+            i.created < cutoff
+                && i.protected.is_none()
+                && i.category.as_deref().unwrap_or("") == category
+        })
+    }
+
+    /// Marks an open or done item to keep: bulk deletes skip it.
+    pub fn protect(&mut self, id: &str, now: i64) -> Result<(), InboxError> {
+        let item = self.any_mut(id)?;
+        if item.protected.is_none() {
+            item.protected = Some(now);
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
+    pub fn unprotect(&mut self, id: &str) -> Result<(), InboxError> {
+        if self.any_mut(id)?.protected.take().is_some() {
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
+    /// Gives each item of a Routine in `categories` that Routine's current
+    /// category. Items of other Routines keep theirs. True when one changed.
+    pub fn set_categories(&mut self, categories: &HashMap<RoutineRef, Option<String>>) -> bool {
+        let mut changed = false;
+        for s in self.items.iter_mut().chain(self.done.iter_mut()) {
+            let Some(category) = s.item.routine.as_ref().and_then(|r| categories.get(r)) else {
+                continue;
+            };
+            if s.item.category != *category {
+                s.item.category.clone_from(category);
+                changed = true;
+            }
+        }
+        if changed {
+            self.revision += 1;
+        }
+        changed
+    }
+
+    /// Removes the matching open and done items; a removed open item counts
+    /// as deleted for its Bot, as [`Book::delete`].
+    fn remove_where(&mut self, matches: impl Fn(&InboxItem) -> bool) -> usize {
+        let gone_open: Vec<InboxItem> = self
             .items
             .iter()
-            .filter(|s| s.item.created < cutoff)
+            .filter(|s| matches(&s.item))
             .map(|s| s.item.clone())
             .collect();
-        for item in &old {
+        for item in &gone_open {
             if let Some(l) = self.ledger(item) {
                 l.deleted += 1;
             }
         }
         let before = self.items.len() + self.done.len();
-        self.items.retain(|s| s.item.created >= cutoff);
-        self.done.retain(|s| s.item.created >= cutoff);
+        self.items.retain(|s| !matches(&s.item));
+        self.done.retain(|s| !matches(&s.item));
         let gone = before - self.items.len() - self.done.len();
         if gone > 0 {
             self.revision += 1;
         }
         gone
+    }
+
+    fn any_mut(&mut self, id: &str) -> Result<&mut InboxItem, InboxError> {
+        self.items
+            .iter_mut()
+            .chain(self.done.iter_mut())
+            .map(|s| &mut s.item)
+            .find(|i| i.id == id)
+            .ok_or_else(|| InboxError::NotFound(id.to_owned()))
     }
 
     /// The ledger of the Bot that made `item`, if one did.
@@ -606,6 +672,7 @@ mod tests {
                 }],
                 proposal: None,
                 settings_proposal: None,
+                category: None,
             },
             ..todo(title)
         }
@@ -669,6 +736,80 @@ mod tests {
         );
         assert_eq!(b.delete_older(30), 0);
         assert_eq!(b.revision(), before + 1, "nothing removed, same revision");
+    }
+
+    fn in_category(title: &str, key: &str, category: Option<&str>) -> NewItem {
+        let mut new = from_bot(title, key);
+        new.extra.category = category.map(str::to_owned);
+        new
+    }
+
+    #[test]
+    fn bulk_deletes_skip_protected_items_and_delete_still_removes_one() {
+        let mut b = Book::default();
+        let kept = add(&mut b, todo("kept"), 10);
+        let done = add(&mut b, todo("kept done"), 10);
+        b.done(&done).unwrap();
+        add(&mut b, todo("old"), 10);
+        let before = b.revision();
+        b.protect(&kept, 50).unwrap();
+        b.protect(&done, 50).unwrap();
+        assert_eq!(b.revision(), before + 2);
+        b.protect(&kept, 60).unwrap();
+        assert_eq!(b.revision(), before + 2, "protecting again changes nothing");
+        assert_eq!(b.item(&kept).unwrap().protected, Some(50));
+        assert_eq!(b.delete_older(30), 1);
+        assert_eq!(b.delete_category(30, ""), 0);
+        assert_eq!(titles(&b), ["kept"]);
+        assert_eq!(b.view().done.len(), 1);
+        b.unprotect(&done).unwrap();
+        assert_eq!(b.delete_older(30), 1);
+        assert!(b.view().done.is_empty());
+        assert_eq!(b.unprotect(&done), Err(InboxError::NotFound(done.clone())));
+        b.delete(&kept).unwrap();
+        assert!(titles(&b).is_empty(), "Delete removes a protected item");
+    }
+
+    #[test]
+    fn delete_category_removes_only_that_category() {
+        let mut b = Book::default();
+        b.add_from_bot(in_category("news", "k1", Some("News")), "d", 10)
+            .unwrap();
+        b.add_from_bot(in_category("work", "k2", Some("Work")), "d", 10)
+            .unwrap();
+        b.add_from_bot(in_category("none", "k3", None), "d", 10)
+            .unwrap();
+        add(&mut b, todo("new news"), 40);
+        assert_eq!(b.delete_category(30, "News"), 1);
+        assert_eq!(titles(&b), ["new news", "none", "work"]);
+        assert_eq!(b.delete_category(30, ""), 1);
+        assert_eq!(titles(&b), ["new news", "work"]);
+        assert_eq!(b.view().bots[0].deleted, 2);
+        // The once key stays known.
+        assert_eq!(
+            b.add_from_bot(in_category("news", "k1", Some("News")), "d", 50),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn set_categories_follows_each_routines_label() {
+        let digest = RoutineRef {
+            workspace: "w".into(),
+            name: "digest".into(),
+        };
+        let mut b = Book::default();
+        let mut news = todo("news");
+        news.routine = Some(digest.clone());
+        add(&mut b, news, 1);
+        add(&mut b, todo("capture"), 1);
+        let labels = HashMap::from([(digest.clone(), Some("News".to_owned()))]);
+        assert!(b.set_categories(&labels));
+        let before = b.revision();
+        assert!(!b.set_categories(&labels));
+        assert_eq!(b.revision(), before);
+        let got: Vec<_> = b.view().items.into_iter().map(|i| i.category).collect();
+        assert_eq!(got, [None, Some("News".to_owned())]);
     }
 
     #[test]
