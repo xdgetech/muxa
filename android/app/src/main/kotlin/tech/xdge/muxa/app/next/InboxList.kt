@@ -52,13 +52,15 @@ import tech.xdge.muxa.v2.V2Request
 data class InboxFilter(
     val kind: ItemKind? = null,
     val workspace: String? = null,
+    /** Null: every category (ADR 0116). */
+    val category: CategoryScope? = null,
     val showDone: Boolean = false,
 ) {
-    val narrows: Boolean get() = kind != null || workspace != null
+    val narrows: Boolean get() = kind != null || workspace != null || category != null
     val any: Boolean get() = narrows || showDone
 
     fun shows(item: InboxItem) =
-        (kind == null || item.kind == kind) && (workspace == null || item.workspace == workspace)
+        (kind == null || item.kind == kind) && (workspace == null || item.workspace == workspace) && category?.has(item) != false
 }
 
 /** Filter, Reorder and More, as icons beside the Inbox's title. */
@@ -72,6 +74,7 @@ fun InboxTools(
 ) {
     var menu by remember { mutableStateOf(false) }
     val workspaces = model.inbox.items.mapNotNull { it.workspace }.toSortedSet()
+    val categories = categoriesOf(model.inbox)
     Box {
         IconButton({ menu = true }, Modifier.testTag("inbox.filter")) {
             Icon(Icons.filter, if (filter.any) "Filter, on" else "Filter", tint = if (filter.any) Palette.accent else Palette.textSecondary)
@@ -87,6 +90,14 @@ fun InboxTools(
             DropdownMenuItem({ Text("Every Workspace") }, { pick(filter.copy(workspace = null)) })
             for (w in workspaces) DropdownMenuItem({ Text(w) }, { pick(filter.copy(workspace = w)) })
             HorizontalDivider()
+            // Only once a Routine names a category; a category picked earlier stays until changed.
+            if (categories.isNotEmpty() || filter.category != null) {
+                DropdownMenuItem({ Text("Every category") }, { pick(filter.copy(category = null)) }, Modifier.testTag("inbox.filter.category.any"))
+                for (scope in categories.map(CategoryScope::Named) + CategoryScope.None) {
+                    DropdownMenuItem({ Text(scopeTitle(scope)) }, { pick(filter.copy(category = scope)) }, Modifier.testTag("inbox.filter.category.${scope.tag}"))
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem({ Text(if (filter.showDone) "Hide Done" else "Show Done") }, {
                 pick(filter.copy(showDone = !filter.showDone))
             })
@@ -98,7 +109,7 @@ fun InboxTools(
             Icon(Icons.reorder, if (reordering) "Done Reordering" else "Reorder", tint = if (reordering) Palette.accent else Palette.textSecondary)
         }
     }
-    InboxMoreMenu(model)
+    InboxMoreMenu(model, filter.category)
 }
 
 @Composable
@@ -129,7 +140,7 @@ fun InboxList(
             val at = model.inbox.items.indexOfFirst { it.id == item.id }
             val live = model.isLive(item.id)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val row = @Composable { ItemRow(item, selected = item.id == selected, mark = model.markOf(item.id), live = live) { select(item.id) } }
+                val row = @Composable { InboxRow(model, item, item.id == selected, live) { select(item.id) } }
                 // A host not connected keeps its rows read-only (ADR 0109 §8).
                 if (live) SwipeRow(model, item, Modifier.weight(1f)) { row() } else Box(Modifier.weight(1f)) { row() }
                 if (reordering && !filter.narrows && live) {
@@ -153,7 +164,7 @@ fun InboxList(
         if (filter.showDone && model.inbox.done.isNotEmpty()) {
             item { SectionHeader("Done", Palette.textTertiary, model.inbox.done.size) }
             items(model.inbox.done, key = { "done-" + it.id }) { item ->
-                ItemRow(item, selected = item.id == selected, mark = model.markOf(item.id), live = model.isLive(item.id)) { select(item.id) }
+                InboxRow(model, item, item.id == selected, model.isLive(item.id)) { select(item.id) }
             }
         }
     }
@@ -165,6 +176,30 @@ fun SectionHeader(title: String, color: Color, count: Int? = null) {
     Row(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title.uppercase(), color = color, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp)
         count?.let { Text("$it", color = Palette.textTertiary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+    }
+}
+
+/** An item's row; a long press offers Protect or Unprotect while its host is connected (ADR 0116). */
+@Composable
+private fun InboxRow(model: NextModel, item: InboxItem, selected: Boolean, live: Boolean, select: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        ItemRow(
+            item, selected = selected, mark = model.markOf(item.id), live = live,
+            onLongClick = if (live) ({ menu = true }) else null, onClick = select,
+        )
+        DropdownMenu(menu, { menu = false }) {
+            val on = item.protected != null
+            DropdownMenuItem(
+                { Text(if (on) "Unprotect" else "Protect") },
+                {
+                    menu = false
+                    model.inbox(if (on) V2Request.InboxUnprotect(item.id) else V2Request.InboxProtect(item.id))
+                },
+                Modifier.testTag(if (on) "row.unprotect" else "row.protect"),
+                leadingIcon = { Icon(if (on) Icons.unprotect else Icons.protect, null) },
+            )
+        }
     }
 }
 

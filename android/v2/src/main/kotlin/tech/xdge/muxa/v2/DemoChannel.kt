@@ -258,18 +258,13 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                     bots = open?.let { counted(i.bots, it, deleted = true) } ?: i.bots,
                 )
             }
-            "inbox-delete-older" -> {
-                val days = m.long("days")?.takeIf { it in 1..MAX_DELETE_DAYS }
-                    ?: return send(error(id, "bad-request", "days must be 1 to $MAX_DELETE_DAYS"))
-                val cutoff = now() - days * DAY
-                change(id) { i ->
-                    val (old, kept) = i.items.partition { it.created < cutoff }
-                    i.copy(
-                        items = kept, done = i.done.filter { it.created >= cutoff },
-                        bots = old.fold(i.bots) { counts, it -> counted(counts, it, deleted = true) },
-                    )
-                }
+            "inbox-delete-older" -> deleteOlder(id, m) { true }
+            "inbox-delete-category" -> {
+                val category = m.str("category") ?: return send(error(id, "bad-request", "category is missing"))
+                deleteOlder(id, m) { (it.category ?: "") == category }
             }
+            "inbox-protect" -> protect(id, item, now())
+            "inbox-unprotect" -> protect(id, item, null)
             "task-review" -> {
                 val t = terminals.firstOrNull { it.id == m.str("terminal") }
                 val review = InboxItem(
@@ -803,6 +798,28 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     private fun resolve(id: Long, item: InboxItem) = change(id) { i -> i.copy(items = i.items - item, done = listOf(item) + i.done) }
 
+    /** Deletes the open and done items older than `days` that [matches] picks; protected items stay (ADR 0116). */
+    private fun deleteOlder(id: Long, m: JsonObject, matches: (InboxItem) -> Boolean) {
+        val days = m.long("days")?.takeIf { it in 1..MAX_DELETE_DAYS }
+            ?: return send(error(id, "bad-request", "days must be 1 to $MAX_DELETE_DAYS"))
+        val cutoff = now() - days * DAY
+        fun goes(it: InboxItem) = it.created < cutoff && it.protected == null && matches(it)
+        change(id) { i ->
+            val (old, kept) = i.items.partition(::goes)
+            i.copy(
+                items = kept, done = i.done.filterNot(::goes),
+                bots = old.fold(i.bots) { counts, it -> counted(counts, it, deleted = true) },
+            )
+        }
+    }
+
+    /** Sets or clears `protected` on an open or done item; nothing else changes. */
+    private fun protect(id: Long, item: String, at: Long?) = change(id) { i ->
+        if (i.items.none { it.id == item } && i.done.none { it.id == item }) return@change null
+        fun mark(it: InboxItem) = if (it.id == item) it.copy(protected = at) else it
+        i.copy(items = i.items.map(::mark), done = i.done.map(::mark))
+    }
+
     /** Applies an Inbox change; null from [f] means the item was not found. */
     private fun change(id: Long, f: (Inbox) -> Inbox?) {
         val next = f(inbox) ?: return send(error(id, "not-found", "no such item"))
@@ -928,15 +945,19 @@ private fun standardContent(): DemoContent {
         bot: String? = null,
         settingsProposal: SettingsProposal? = null,
         suggestion: ItemSuggestion? = null,
+        category: String? = null,
+        protected: Long? = null,
     ) = InboxItem(
         id, kind, title, note, workspace, due, created = 1_764_000_000, source = source, terminal = terminal, routine = routine,
         place = place, links = links, proposal = proposal, bot = bot, settingsProposal = settingsProposal, suggestion = suggestion,
+        category = category, protected = protected,
     )
 
     fun routine(name: String, at: String?, last: RoutineLast?, schedule: String? = null, bot: String? = null) =
         Routine("app", name, enabled = true, at = at, timezone = at?.let { "Europe/Berlin" }, schedule = schedule, last = last, bot = bot)
 
     val scan = RoutineRef("app", "scan")
+    val news = RoutineRef("app", "morning-news")
 
     val everyRoutine = listOf("dependency-digest", "nightly-backup", "release-notes")
     return DemoContent(
@@ -1003,7 +1024,10 @@ private fun standardContent(): DemoContent {
                     "**Plan:** upgrade them, then the database. See the [release notes](https://www.postgresql.org/docs/17/release-17.html).",
                 source = "routine",
             ),
-            item("d4", ItemKind.READ, "Weekly dependency digest", note = "3 updates, 1 security fix.", source = "routine"),
+            item(
+                "d4", ItemKind.READ, "Weekly dependency digest", note = "3 updates, 1 security fix.", source = "routine",
+                routine = RoutineRef("app", "dependency-digest"), category = "Work",
+            ),
             item("d5", ItemKind.FAILED, "nightly-backup failed", note = "gh login expired.", source = "routine", routine = RoutineRef("app", "nightly-backup")),
             item("d6", ItemKind.TODO, "Renew the domain", workspace = "Personal", due = "2026-12-01", source = "capture"),
             item("d8", ItemKind.REVIEW, "Review docs-audit", note = "Two links still to check.", source = "task", terminal = "t2"),
@@ -1035,6 +1059,12 @@ private fun standardContent(): DemoContent {
                     taskGoal = "Find why the login test fails now and then, and fix it.", bot = "pr-watch",
                 ),
             ),
+            // A Routine that has since been removed: its items keep their last category (ADR 0116).
+            item(
+                "d14", ItemKind.READ, "Rust 1.92 is out", note = "Faster builds and a new lint.", source = "routine",
+                routine = news, category = "News", protected = 1_764_000_000,
+            ),
+            item("d15", ItemKind.READ, "A new SQLite release", note = "Bug fixes only.", source = "routine", routine = news, category = "News"),
         ),
         routines = listOf(
             routine("dependency-digest", "09:00", RoutineLast(1_764_000_000, ok = true, published = 1)),
@@ -1252,7 +1282,7 @@ private val DEMO_SETTINGS = Settings(
             routines = listOf(
                 SettingsRoutine(
                     "dependency-digest", at = "09:00", timezone = "Europe/Berlin", instructions = "routines/dependency-digest.md",
-                    instructionsText = "List the dependency updates of the week.\n",
+                    instructionsText = "List the dependency updates of the week.\n", category = "Work",
                 ),
                 SettingsRoutine(
                     "scan", schedule = SCAN_SCHEDULE, timezone = "Europe/Berlin", instructions = "routines/scan.md",

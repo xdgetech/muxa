@@ -137,6 +137,7 @@ fun ItemActions(
     }
     val terminal = item.terminal?.let { id -> model.terminals.firstOrNull { it.id == id } }
     var more by remember { mutableStateOf(false) }
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val workspace = item.workspace
     val bots by produceState(emptyList<String>(), item.id, workspace) { value = workspace?.let { model.botNames(item.id, it) }.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,18 +166,38 @@ fun ItemActions(
                 SecondaryButton("Done", { act(V2Request.InboxDone(item.id)) }, Modifier.testTag("detail.done"))
             }
             Column {
-                IconButton({ more = true }) { Icon(Icons.more, "More") }
+                IconButton({ more = true }, Modifier.testTag("detail.more")) { Icon(Icons.more, "More") }
                 DropdownMenu(more, { more = false }) {
+                    val on = item.protected != null
+                    DropdownMenuItem({ Text(if (on) "Unprotect" else "Protect") }, {
+                        more = false
+                        model.inbox(if (on) V2Request.InboxUnprotect(item.id) else V2Request.InboxProtect(item.id))
+                    }, Modifier.testTag(if (on) "detail.unprotect" else "detail.protect"))
                     DropdownMenuItem({ Text("Delete", color = Palette.destructive) }, {
                         more = false
-                        act(V2Request.InboxDelete(item.id))
-                    })
+                        // A single delete still removes a protected item, so it asks first (ADR 0116).
+                        if (on) confirmDelete = true else act(V2Request.InboxDelete(item.id))
+                    }, Modifier.testTag("detail.delete"))
                 }
             }
         }
         if (actions.commenting == item.id) CommentField(item, actions, onDone)
     }
     actions.loss?.takeIf { it.first == item.id }?.let { (_, message) -> LoseWorkDialog(item, message, actions, onDone) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            modifier = Modifier.testTag("detail.delete.dialog"),
+            text = { Text("This item is protected. Delete it?") },
+            confirmButton = {
+                DestructiveButton("Delete", {
+                    confirmDelete = false
+                    act(V2Request.InboxDelete(item.id))
+                }, Modifier.testTag("detail.delete.confirm"))
+            },
+            dismissButton = { LinkButton("Cancel", { confirmDelete = false }) },
+        )
+    }
 }
 
 /**

@@ -144,11 +144,15 @@ data class RoutineDraft(
     /** The Bot that owns it; null: none. */
     val bot: String? = null,
     val readOnly: Boolean = false,
+    /** The label of its Inbox items (ADR 0116); blank: none. */
+    val category: String = "",
 ) {
     val problem: String?
         get() = when {
             name.isBlank() -> "Give it a name."
             items.isNotBlank() && (items.trim().toIntOrNull() ?: 0) <= 0 -> "Items is a number above 0."
+            category.trim().let { it.codePointCount(0, it.length) } > MAX_CATEGORY -> "A category is at most $MAX_CATEGORY characters."
+            category.any(Char::isISOControl) -> "A category is one line of text."
             else -> null
         }
 
@@ -167,6 +171,8 @@ data class RoutineDraft(
         bot = bot,
         readOnly = readOnly,
         on = REVIEW.takeIf { timing == RoutineTiming.REVIEW },
+        // Always sent: a missing category would keep the file's, so clearing the field could not remove it.
+        category = category.trim(),
     )
 
     /** The text goes only when it is new or changed, so an unreadable file is never emptied. */
@@ -179,10 +185,13 @@ data class RoutineDraft(
         /** The only event a Routine runs on. */
         const val REVIEW = "review"
 
+        /** As the host's limit, in characters (ADR 0116). */
+        const val MAX_CATEGORY = 32
+
         fun of(r: SettingsRoutine) = RoutineDraft(
             false, r.name, timingOf(r), r.at.orEmpty(), r.schedule.orEmpty(), r.timezone.orEmpty(), r.worker,
             r.instructions, r.instructionsText.orEmpty(), r.instructionsText, r.enabled, r.items?.toString().orEmpty(),
-            r.project, r.directWrites, r.bot, r.readOnly,
+            r.project, r.directWrites, r.bot, r.readOnly, r.category.orEmpty(),
         )
 
         private fun timingOf(r: SettingsRoutine) = when {

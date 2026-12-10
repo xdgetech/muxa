@@ -59,6 +59,31 @@ class FrameTest {
     }
 
     @Test
+    fun categoryDeleteAndProtectEncode() {
+        assertEquals(
+            """{"id":1,"type":"inbox-delete-category","days":7,"category":"News"}""",
+            V2Request.InboxDeleteCategory(7, "News").json(1).toString(),
+        )
+        // `""` names the items with no category.
+        assertEquals(
+            """{"id":2,"type":"inbox-delete-category","days":1,"category":""}""",
+            V2Request.InboxDeleteCategory(1, "").json(2).toString(),
+        )
+        assertEquals("""{"id":3,"type":"inbox-protect","item":"i1"}""", V2Request.InboxProtect("i1").json(3).toString())
+        assertEquals("""{"id":4,"type":"inbox-unprotect","item":"i1"}""", V2Request.InboxUnprotect("i1").json(4).toString())
+    }
+
+    @Test
+    fun anItemDecodesWithAndWithoutItsCategoryAndProtection() {
+        val wire = """{"inbox":{"revision":1,"items":[""" +
+            """{"id":"i1","kind":"read","title":"News","created":5,"source":"routine","category":"News","protected":9},""" +
+            """{"id":"i2","kind":"todo","title":"milk","created":5,"source":"capture"}],"done":[]}}"""
+        val (tagged, plain) = field<Inbox>("inbox", json.parseToJsonElement(wire) as JsonObject).items
+        assertEquals("News" to 9L, tagged.category to tagged.protected)
+        assertEquals(null to null, plain.category to plain.protected)
+    }
+
+    @Test
     fun aLoopHeldForALimitSaysWhenItGoesOn() {
         val wire = """{"loop":{"terminal":"t1","check":"make test","max_attempts":3,"timeout":600,"state":"paused","attempts":1,"armed_at":1,"since":2,"reason":"limit-reset","resumes_at":1700003600}}"""
         val lp = field<LoopInfo>("loop", json.parseToJsonElement(wire) as JsonObject)

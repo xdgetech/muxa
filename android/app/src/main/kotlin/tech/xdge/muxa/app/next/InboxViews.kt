@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -188,9 +189,14 @@ fun ItemRow(
     mark: String? = null,
     /** False while its host is not connected: the row is dimmed (ADR 0109 §8). */
     live: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val clickable = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val clickable = when {
+        onLongClick != null -> Modifier.combinedClickable(onLongClick = onLongClick, onClick = onClick ?: {})
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier
+    }
     // The tablet's sidebar is denser, as the design's rows there.
     val compact = !LocalPhoneLayout.current
     Row(
@@ -218,7 +224,11 @@ fun ItemRow(
                 Text("·", fontSize = 12.5.sp, color = Palette.textSecondary)
                 ItemAge(item.created, Modifier.testTag("item.${item.id}.age"))
                 Spacer(Modifier.weight(1f))
+                item.category?.let { Chip(it, KindPalette.read, Modifier.testTag("item.${item.id}.category")) }
                 item.bot?.let { BotChip(it, Modifier.testTag("item.${item.id}.bot")) }
+                if (item.protected != null) {
+                    Icon(Icons.protect, "Protected", Modifier.size(14.dp).testTag("item.${item.id}.protected"), tint = Palette.textSecondary)
+                }
                 item.due?.let { DueLabel(it) }
             }
         }
@@ -254,6 +264,7 @@ fun InboxItemPane(
             Text(item.title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("detail.title"))
         }
         Text("Created ${createdText(item.created)}", Modifier.testTag("detail.created"), fontSize = 13.sp, color = Palette.textSecondary)
+        if (item.protected != null) ProtectedNote()
         item.note?.let { note ->
             Column(
                 Modifier.fillMaxWidth().background(Palette.surface, RoundedCornerShape(10.dp))
@@ -291,6 +302,15 @@ fun InboxItemPane(
     }
 }
 
+/** A protected item: what Protect keeps it from, and what it does not (ADR 0116). */
+@Composable
+private fun ProtectedNote() {
+    Row(Modifier.testTag("detail.protected"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.protect, null, Modifier.size(14.dp), tint = Palette.textSecondary)
+        Text(PROTECT_HELP, fontSize = 13.sp, color = Palette.textSecondary)
+    }
+}
+
 /** Copies the whole note as written; the note itself selects any part. */
 @Composable
 private fun CopyNoteButton(note: String) {
@@ -309,6 +329,8 @@ private fun source(item: InboxItem) = when (item.source) {
     "v1" -> "From the old muxa"
     else -> "Captured"
 }
+
+const val PROTECT_HELP = "Protected. Delete Older skips protected items. A done item still leaves after 100 newer done items."
 
 private val CARD = RoundedCornerShape(14.dp)
 private const val OFFLINE_ALPHA = 0.55f

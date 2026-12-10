@@ -37,6 +37,9 @@ class SettingsTest {
                 """{"op":"bot-update","workspace":"w","bot":{"name":"lead","enabled":true,"members":["a","b"],"handoffs_per_day":5}}""",
             SettingsOp.RoutineAdd("w", RoutineSpec("r", instructions = "routines/r.md", on = "review")) to
                 """{"op":"routine-add","workspace":"w","routine":{"name":"r","instructions":"routines/r.md","enabled":true,"direct_writes":false,"read_only":false,"on":"review"}}""",
+            // ADR 0116: `""` removes the category; null leaves it out and keeps the file's.
+            SettingsOp.RoutineUpdate("w", RoutineSpec("r", instructions = "routines/r.md", category = "")) to
+                """{"op":"routine-update","workspace":"w","routine":{"name":"r","instructions":"routines/r.md","enabled":true,"direct_writes":false,"read_only":false,"category":""}}""",
             SettingsOp.WorkspaceUpdate("w", claudeConnectors = true) to
                 """{"op":"workspace-update","workspace":"w","claude_connectors":true}""",
             SettingsOp.WorkspaceUpdate("w", botRules = BotRules(deny = listOf("Bash"))) to

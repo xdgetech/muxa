@@ -215,6 +215,18 @@ class ServerTest {
     }
 
     @Test
+    fun protectSetsAndClearsTheItemsMarkAndDeleteCategoryKeepsNewItems() = runBlocking {
+        withTimeout(10_000) {
+            val mac = connect()
+            val fresh = mac.inbox(V2Request.InboxAdd(Capture(ItemKind.TODO, "keep"))).items.first { it.title == "keep" }
+            assertTrue(mac.inbox(V2Request.InboxProtect(fresh.id)).items.first { it.id == fresh.id }.protected != null)
+            assertTrue(mac.inbox(V2Request.InboxUnprotect(fresh.id)).items.first { it.id == fresh.id }.protected == null)
+            assertTrue(mac.inbox(V2Request.InboxDeleteCategory(1, "")).items.any { it.id == fresh.id })
+            mac.close()
+        }
+    }
+
+    @Test
     fun deleteOlderKeepsANewItemAndRefusesDaysOutOfRange() = runBlocking {
         withTimeout(10_000) {
             val mac = connect()

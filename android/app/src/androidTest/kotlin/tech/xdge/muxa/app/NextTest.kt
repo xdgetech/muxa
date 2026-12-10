@@ -229,6 +229,29 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("item.d1"), TIMEOUT)
     }
 
+    /** ADR 0116: Protect from the item's More menu, then Delete Older leaves the item. */
+    @Test
+    fun aProtectedItemStaysAfterDeleteOlder() {
+        launch()
+        compose.onNodeWithTag("item.d2").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.more"), TIMEOUT)
+        compose.onNodeWithTag("detail.more").performScrollTo().performClick()
+        compose.onNodeWithTag("detail.protect").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.protected"), TIMEOUT)
+        compose.backToList()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasTestTag("item.d2.protected"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("inbox.more").performClick()
+        compose.onNodeWithTag("inbox.older.1").performClick()
+        // d2 and the demo's protected d14 stay out of the count.
+        compose.waitUntilAtLeastOneExists(hasTestTag("inbox.older.dialog"), TIMEOUT)
+        compose.onNode(hasText("2 protected items stay.", substring = true)).assertExists()
+        compose.onNodeWithTag("inbox.older.confirm").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("item.d1"), TIMEOUT)
+        compose.onNodeWithTag("item.d2").assertExists()
+    }
+
     @Test
     fun removeAnywayClosesAReviewThatWouldLoseWork() {
         launch()

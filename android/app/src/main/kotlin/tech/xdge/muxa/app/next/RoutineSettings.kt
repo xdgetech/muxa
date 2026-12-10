@@ -1,9 +1,12 @@
 package tech.xdge.muxa.app.next
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import tech.xdge.muxa.app.ui.KindPalette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.v2.SettingsOp
@@ -51,7 +55,7 @@ private fun scheduleText(r: SettingsRoutine): String {
     return listOfNotNull(
         // A Bot's Routine runs with its Workspace's access; the host ignores its worker (ADR 0087).
         whenText, r.timezone, r.bot?.let { "Bot $it" }, r.worker?.takeIf { r.bot == null }?.let { "worker $it" }, r.items?.let { "$it items" },
-        "read only".takeIf { r.readOnly },
+        "read only".takeIf { r.readOnly }, r.category,
     ).joinToString(" · ")
 }
 
@@ -98,11 +102,31 @@ fun RoutineDialog(
         }
         Field(d.text, { d = d.copy(text = it) }, "Instructions", "routine.instructions", mono = true, lines = INSTRUCTION_LINES)
         Field(d.items, { d = d.copy(items = it) }, "Items", "routine.items", number = true, help = "At most this many Inbox items per run. Empty: the default.")
+        CategoryField(d.category, categoriesInUse(editor)) { d = d.copy(category = it) }
         SwitchField("Read only", "routine.readonly", d.readOnly) { d = d.copy(readOnly = it) }
         Text("Claude Code may not edit files in this run's repos.", style = MaterialTheme.typography.bodySmall)
         SwitchField("Enabled", "routine.enabled", d.enabled) { d = d.copy(enabled = it) }
     }
 }
+
+/** A free label with the ones other Routines use as suggestions (ADR 0116). */
+@Composable
+private fun CategoryField(value: String, inUse: List<String>, change: (String) -> Unit) {
+    Field(
+        value, change, "Category", "routine.category", placeholder = "None",
+        help = "Its Inbox items carry it, to filter and delete them apart. Empty: none.",
+    )
+    val suggestions = inUse.filter { it != value.trim() }
+    if (suggestions.isNotEmpty()) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (c in suggestions) SuggestionChip({ change(c) }, { Text(c) }, Modifier.testTag("routine.category.$c"))
+        }
+    }
+}
+
+/** The categories every Workspace's Routines name, sorted. */
+private fun categoriesInUse(editor: SettingsEditor): List<String> =
+    editor.settings?.workspaces.orEmpty().flatMap { it.routines }.mapNotNull { it.category }.distinct().sorted()
 
 /** One of [names] or none; each choice is tagged `<tag>.<name>`, none `<tag>.none`. */
 @Composable

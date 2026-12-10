@@ -816,14 +816,65 @@ class DemoTest {
             c.inbox(V2Request.InboxDone("d1"))
             val fresh = c.inbox(V2Request.InboxAdd(Capture(ItemKind.TODO, "fresh"))).items.first()
             val inbox = c.inbox(V2Request.InboxDeleteOlder(1))
-            // Every seeded item is older than a day; the one just added is not.
-            assertEquals(listOf(fresh.id), inbox.items.map { it.id })
+            // Every seeded item is older than a day; the one just added is not, and d14 is protected.
+            assertEquals(listOf(fresh.id, "d14"), inbox.items.map { it.id })
             assertTrue(inbox.done.isEmpty())
             // pr-watch's open d10, d11 and d12 count as deleted, as `inbox-delete` counts them.
             assertEquals(4L, inbox.bots.single().deleted)
             for (days in listOf(0, 3651)) {
                 assertEquals("bad-request", refusal { c.inbox(V2Request.InboxDeleteOlder(days)) }.code)
             }
+            c.close()
+        }
+    }
+
+    @Test
+    fun aProtectedItemOutlivesDeleteOlderAndAnUnprotectedOneDoesNot() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val protectedItem = c.inbox(V2Request.InboxProtect("d2")).items.first { it.id == "d2" }
+            assertTrue(protectedItem.protected != null)
+            c.inbox(V2Request.InboxDone("d6"))
+            c.inbox(V2Request.InboxProtect("d6"))
+            assertTrue(c.inbox(V2Request.InboxUnprotect("d14")).items.first { it.id == "d14" }.protected == null)
+            val after = c.inbox(V2Request.InboxDeleteOlder(1))
+            assertEquals(listOf("d2"), after.items.map { it.id })
+            assertEquals(listOf("d6"), after.done.map { it.id })
+            assertEquals("not-found", refusal { c.inbox(V2Request.InboxProtect("nope")) }.code)
+            // A single delete still removes a protected item.
+            assertTrue(c.inbox(V2Request.InboxDelete("d2")).items.isEmpty())
+            c.close()
+        }
+    }
+
+    @Test
+    fun deleteCategoryTakesOnlyThatCategory() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val news = c.inbox(V2Request.InboxDeleteCategory(1, "News"))
+            // d15 goes; d14 is protected; d4 is Work.
+            assertEquals(listOf("d14"), news.items.filter { it.category == "News" }.map { it.id })
+            assertTrue(news.items.any { it.id == "d4" })
+            val none = c.inbox(V2Request.InboxDeleteCategory(1, ""))
+            assertEquals(listOf("d4", "d14"), none.items.map { it.id })
+            // pr-watch's open d10, d11 and d12 have no category and count as deleted.
+            assertEquals(4L, none.bots.single().deleted)
+            assertEquals("bad-request", refusal { c.inbox(V2Request.InboxDeleteCategory(0, "News")) }.code)
+            c.close()
+        }
+    }
+
+    @Test
+    fun aRoutineUpdateWithoutACategoryKeepsItAndAnEmptyOneRemovesIt() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            fun digest(s: Settings) = s.workspaces.first { it.name == "app" }.routines.first { it.name == "dependency-digest" }
+            val before = c.settings()
+            val spec = digest(before).spec.copy(category = null)
+            val kept = c.settingsUpdate(before.revision, listOf(SettingsOp.RoutineUpdate("app", spec)))
+            assertEquals("Work", digest(kept).category)
+            val removed = c.settingsUpdate(kept.revision, listOf(SettingsOp.RoutineUpdate("app", spec.copy(category = ""))))
+            assertEquals(null, digest(removed).category)
             c.close()
         }
     }

@@ -47,6 +47,13 @@ sealed interface V2Request {
 
     /** Deletes every open and done item created more than [days] (1 to 3650) days ago (ADR 0095). */
     data class InboxDeleteOlder(val days: Int) : V2Request
+
+    /** As [InboxDeleteOlder], only for items whose category is [category]; `""` is the items with none (ADR 0116). */
+    data class InboxDeleteCategory(val days: Int, val category: String) : V2Request
+
+    /** Bulk deletes skip a protected item; `inbox-delete` still deletes it (ADR 0116). */
+    data class InboxProtect(val item: String) : V2Request
+    data class InboxUnprotect(val item: String) : V2Request
     data class TaskReview(val terminal: String, val note: String? = null) : V2Request
 
     /** A shell beside the Task's agent [terminal], in its working place (ADR 0079). */
@@ -168,6 +175,9 @@ sealed interface V2Request {
             is InboxReopen -> { type("inbox-reopen"); put("item", r.item) }
             is InboxDelete -> { type("inbox-delete"); put("item", r.item) }
             is InboxDeleteOlder -> { type("inbox-delete-older"); put("days", r.days) }
+            is InboxDeleteCategory -> { type("inbox-delete-category"); put("days", r.days); put("category", r.category) }
+            is InboxProtect -> { type("inbox-protect"); put("item", r.item) }
+            is InboxUnprotect -> { type("inbox-unprotect"); put("item", r.item) }
             is TaskReview -> { type("task-review"); put("terminal", r.terminal); opt("note", r.note) }
             is TaskShell -> { type("task-shell"); put("terminal", r.terminal) }
             is CloseTerminal -> { type("close-terminal"); put("terminal", r.terminal) }

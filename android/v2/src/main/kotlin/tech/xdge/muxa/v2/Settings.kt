@@ -246,6 +246,8 @@ data class RoutineSpec(
     @SerialName("read_only") val readOnly: Boolean = false,
     /** `review` or null (ADR 0084): it then has no [at] or [schedule]. */
     val on: String? = null,
+    /** The label of its Inbox items (ADR 0116). In `routine-update`, null keeps the file's and `""` removes it. */
+    val category: String? = null,
 )
 
 /**
@@ -316,15 +318,16 @@ data class SettingsRoutine(
     val bot: String? = null,
     @SerialName("read_only") val readOnly: Boolean = false,
     val on: String? = null,
+    val category: String? = null,
 ) {
     val spec: RoutineSpec
-        get() = RoutineSpec(name, at, schedule, timezone, worker, instructions, project, enabled, items, directWrites, bot, readOnly, on)
+        get() = RoutineSpec(name, at, schedule, timezone, worker, instructions, project, enabled, items, directWrites, bot, readOnly, on, category)
 
     companion object {
         fun of(spec: RoutineSpec, instructionsText: String?) = with(spec) {
             SettingsRoutine(
                 name, at, schedule, timezone, worker, instructions, project, enabled, items, directWrites, instructionsText,
-                bot, readOnly, on,
+                bot, readOnly, on, category?.takeIf { it.isNotEmpty() },
             )
         }
     }

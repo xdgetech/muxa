@@ -193,7 +193,9 @@ internal class DemoSettings(initial: Settings) {
             requireTiming(op.routine)
             val old = w.routines.firstOrNull { it.name == op.routine.name }
                 ?: throw IllegalArgumentException("no Routine ${op.routine.name}")
+            // No category keeps the old one, as the host does (ADR 0116).
             val updated = SettingsRoutine.of(op.routine, op.instructionsText ?: old.instructionsText)
+                .let { if (op.routine.category == null) it.copy(category = old.category) else it }
             w.copy(routines = w.routines.map { if (it.name == old.name) updated else it })
         }
         is SettingsOp.RoutineRemove -> {

@@ -126,6 +126,17 @@ class SettingsDraftsTest {
     }
 
     @Test
+    fun aRoutineAlwaysSendsItsCategorySoClearingItRemovesIt() {
+        val r = SettingsRoutine("digest", instructions = "routines/digest.md", category = "News")
+        assertEquals("News", RoutineDraft.of(r).spec().category)
+        assertEquals("", RoutineDraft.of(r).copy(category = "  ").spec().category)
+        assertEquals("Work", RoutineDraft.of(r).copy(category = " Work ").spec().category)
+        assertEquals("A category is at most 32 characters.", RoutineDraft.of(r).copy(category = "x".repeat(33)).problem)
+        assertNull(RoutineDraft.of(r).copy(category = "x".repeat(32)).problem)
+        assertEquals("A category is one line of text.", RoutineDraft.of(r).copy(category = "a\nb").problem)
+    }
+
+    @Test
     fun aRoutineOnReviewHasNoTime() {
         val r = SettingsRoutine("check", at = "09:00", timezone = "Europe/Berlin", instructions = "routines/check.md", instructionsText = "")
         val spec = RoutineDraft.of(r).copy(timing = RoutineTiming.REVIEW).spec()

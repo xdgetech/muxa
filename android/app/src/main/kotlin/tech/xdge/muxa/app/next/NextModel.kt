@@ -171,8 +171,8 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
                 val ids = inbox.items.map { it.id }
                 connections.reorder(ids.filter { it != r.item } + r.item)
             }
-            // Delete old: every host deletes its own (ADR 0095).
-            is V2Request.InboxDeleteOlder -> return connections.connected.forEach { c ->
+            // Delete old: every host deletes its own (ADRs 0095 and 0116).
+            is V2Request.InboxDeleteOlder, is V2Request.InboxDeleteCategory -> return connections.connected.forEach { c ->
                 request(c) { _, client -> c.inbox = client.inbox(r) }
             }
             // Capture adds to the host in scope (ADR 0109 addendum, item 2), as on the Apple apps.
@@ -206,6 +206,8 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
             is V2Request.InboxDone -> on(r.item) { V2Request.InboxDone(it) }
             is V2Request.InboxReopen -> on(r.item) { V2Request.InboxReopen(it) }
             is V2Request.InboxDelete -> on(r.item) { V2Request.InboxDelete(it) }
+            is V2Request.InboxProtect -> on(r.item) { V2Request.InboxProtect(it) }
+            is V2Request.InboxUnprotect -> on(r.item) { V2Request.InboxUnprotect(it) }
             is V2Request.InboxApprove -> on(r.item) { r.copy(item = it) }
             is V2Request.InboxRequestChanges -> on(r.item) { r.copy(item = it) }
             is V2Request.InboxRetry -> on(r.item) { V2Request.InboxRetry(it) }
