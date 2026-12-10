@@ -246,7 +246,7 @@ data class RoutineSpec(
     @SerialName("read_only") val readOnly: Boolean = false,
     /** `review` or null (ADR 0084): it then has no [at] or [schedule]. */
     val on: String? = null,
-    /** The label of its Inbox items (ADR 0116). In `routine-update`, null keeps the file's and `""` removes it. */
+    /** The label of its Inbox items (ADR 0118). In `routine-update`, null keeps the file's and `""` removes it. */
     val category: String? = null,
 )
 

@@ -26,7 +26,7 @@ pub const ROUTINES_FILE: &str = "routines.toml";
 const MAX_ROUTINES_FILE: usize = 256 * 1024;
 const MAX_NAME: usize = 64;
 const MAX_PROJECT: usize = 200;
-/// An Inbox category label, in characters (ADR 0116).
+/// An Inbox category label, in characters (ADR 0118).
 pub const MAX_CATEGORY: usize = 32;
 static CHOICE_IGNORED: AtomicBool = AtomicBool::new(false);
 
@@ -79,7 +79,7 @@ pub struct Routine {
     pub items: u32,
     /// The agent may write to external systems without a proposal.
     pub direct_writes: bool,
-    /// The label its Inbox items carry (ADR 0116).
+    /// The label its Inbox items carry (ADR 0118).
     pub category: Option<String>,
     pub project: Option<String>,
     /// False also when its Bot is turned off.

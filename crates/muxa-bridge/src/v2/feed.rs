@@ -2,7 +2,7 @@
 //! in the v1 engine: new entries and failures in the Routine store are copied
 //! into the Inbox. Entries from before the first copy are not (no migration).
 //! A Bot's entries are counted per day, with no limit (ADR 0094). Each pass
-//! also gives Routine items their Routine's current category (ADR 0116).
+//! also gives Routine items their Routine's current category (ADR 0118).
 
 use std::collections::HashMap;
 use std::sync::Arc;

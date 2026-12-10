@@ -175,7 +175,7 @@ fun ItemActions(
                     }, Modifier.testTag(if (on) "detail.unprotect" else "detail.protect"))
                     DropdownMenuItem({ Text("Delete", color = Palette.destructive) }, {
                         more = false
-                        // A single delete still removes a protected item, so it asks first (ADR 0116).
+                        // A single delete still removes a protected item, so it asks first (ADR 0118).
                         if (on) confirmDelete = true else act(V2Request.InboxDelete(item.id))
                     }, Modifier.testTag("detail.delete"))
                 }

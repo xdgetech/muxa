@@ -147,7 +147,7 @@ struct DemoTests {
         // The demo's own items are from 2025; a capture made now is not a day old.
         _ = try await c.inbox(.inboxAdd(Capture(kind: .todo, title: "fresh")))
         let inbox = try await c.inbox(.inboxDeleteOlder(days: 1))
-        // The demo's protected item stays (ADR 0116).
+        // The demo's protected item stays (ADR 0118).
         #expect(inbox.items.map(\.title) == ["fresh", "Renew the domain"])
         #expect(inbox.done.isEmpty)
         await #expect(throws: (any Error).self) { try await c.inbox(.inboxDeleteOlder(days: 0)) }

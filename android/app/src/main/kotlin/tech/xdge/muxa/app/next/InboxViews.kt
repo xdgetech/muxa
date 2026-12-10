@@ -302,7 +302,7 @@ fun InboxItemPane(
     }
 }
 
-/** A protected item: what Protect keeps it from, and what it does not (ADR 0116). */
+/** A protected item: what Protect keeps it from, and what it does not (ADR 0118). */
 @Composable
 private fun ProtectedNote() {
     Row(Modifier.testTag("detail.protected"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

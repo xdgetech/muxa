@@ -144,7 +144,7 @@ data class RoutineDraft(
     /** The Bot that owns it; null: none. */
     val bot: String? = null,
     val readOnly: Boolean = false,
-    /** The label of its Inbox items (ADR 0116); blank: none. */
+    /** The label of its Inbox items (ADR 0118); blank: none. */
     val category: String = "",
 ) {
     val problem: String?
@@ -185,7 +185,7 @@ data class RoutineDraft(
         /** The only event a Routine runs on. */
         const val REVIEW = "review"
 
-        /** As the host's limit, in characters (ADR 0116). */
+        /** As the host's limit, in characters (ADR 0118). */
         const val MAX_CATEGORY = 32
 
         fun of(r: SettingsRoutine) = RoutineDraft(

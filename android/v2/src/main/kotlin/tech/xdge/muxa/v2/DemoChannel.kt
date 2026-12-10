@@ -798,7 +798,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     private fun resolve(id: Long, item: InboxItem) = change(id) { i -> i.copy(items = i.items - item, done = listOf(item) + i.done) }
 
-    /** Deletes the open and done items older than `days` that [matches] picks; protected items stay (ADR 0116). */
+    /** Deletes the open and done items older than `days` that [matches] picks; protected items stay (ADR 0118). */
     private fun deleteOlder(id: Long, m: JsonObject, matches: (InboxItem) -> Boolean) {
         val days = m.long("days")?.takeIf { it in 1..MAX_DELETE_DAYS }
             ?: return send(error(id, "bad-request", "days must be 1 to $MAX_DELETE_DAYS"))
@@ -1059,7 +1059,7 @@ private fun standardContent(): DemoContent {
                     taskGoal = "Find why the login test fails now and then, and fix it.", bot = "pr-watch",
                 ),
             ),
-            // A Routine that has since been removed: its items keep their last category (ADR 0116).
+            // A Routine that has since been removed: its items keep their last category (ADR 0118).
             item(
                 "d14", ItemKind.READ, "Rust 1.92 is out", note = "Faster builds and a new lint.", source = "routine",
                 routine = news, category = "News", protected = 1_764_000_000,

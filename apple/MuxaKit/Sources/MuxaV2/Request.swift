@@ -29,9 +29,9 @@ public enum V2Request: Sendable {
     case inboxDelete(item: String)
     /// Deletes every open and done item older than `days`, 1 to 3650 (ADR 0095).
     case inboxDeleteOlder(days: Int)
-    /// As `inboxDeleteOlder`, for one `category`; `""` is the items with none (ADR 0116).
+    /// As `inboxDeleteOlder`, for one `category`; `""` is the items with none (ADR 0118).
     case inboxDeleteCategory(days: Int, category: String)
-    /// Bulk deletes skip a protected item; `inboxDelete` still deletes it (ADR 0116).
+    /// Bulk deletes skip a protected item; `inboxDelete` still deletes it (ADR 0118).
     case inboxProtect(item: String)
     case inboxUnprotect(item: String)
     /// Closes the Review item's Task. `worktree` nil means `remove`.

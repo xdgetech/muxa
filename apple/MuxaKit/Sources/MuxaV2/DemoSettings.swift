@@ -245,7 +245,7 @@ private func checkTiming(_ r: RoutineSpec) throws {
     guard r.at == nil, r.schedule == nil else { throw refusal("a Routine with on has no at or schedule") }
 }
 
-/// 1 to 32 characters without control characters; `""` only removes it (ADR 0116).
+/// 1 to 32 characters without control characters; `""` only removes it (ADR 0118).
 private func checkCategory(_ r: RoutineSpec) throws {
     guard let c = r.category, !c.isEmpty else { return }
     guard c.count <= 32, !c.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {

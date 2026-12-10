@@ -3,7 +3,7 @@ import SwiftUI
 
 /// "Delete older than N days" (ADR 0095): the user's one step to clear the
 /// Inbox, now that Bots have no daily limit (ADR 0094). It takes every item
-/// or one category, and skips protected items (ADR 0116).
+/// or one category, and skips protected items (ADR 0118).
 enum InboxDeleteOlder {
     static let choices = [1, 3, 5, 7, 30]
 

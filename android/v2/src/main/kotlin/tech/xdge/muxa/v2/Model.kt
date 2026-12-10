@@ -56,9 +56,9 @@ data class InboxItem(
     @SerialName("settings_proposal") val settingsProposal: SettingsProposal? = null,
     /** What the Capture assistant suggests (ADR 0084). */
     val suggestion: ItemSuggestion? = null,
-    /** The label of its Routine (ADR 0116); the host keeps it equal to the Routine's current one. */
+    /** The label of its Routine (ADR 0118); the host keeps it equal to the Routine's current one. */
     val category: String? = null,
-    /** When it was protected, Unix seconds: Delete Older skips it (ADR 0116). */
+    /** When it was protected, Unix seconds: Delete Older skips it (ADR 0118). */
     val protected: Long? = null,
 )
 

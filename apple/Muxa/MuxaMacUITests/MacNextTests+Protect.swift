@@ -1,6 +1,6 @@
 import XCTest
 
-/// Inbox categories and Protect (ADR 0116).
+/// Inbox categories and Protect (ADR 0118).
 extension MacNextTests {
     @MainActor
     func testAProtectedItemOutlivesDeleteOlder() throws {

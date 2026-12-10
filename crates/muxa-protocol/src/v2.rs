@@ -391,13 +391,13 @@ pub enum ClientMsg {
         item: String,
     },
     /// Deletes every open and done item older than `days` (ADR 0095),
-    /// except protected ones (ADR 0116).
+    /// except protected ones (ADR 0118).
     InboxDeleteOlder {
         id: u64,
         days: u32,
     },
     /// As [`ClientMsg::InboxDeleteOlder`], for one `category`; `""` is the
-    /// items with none (ADR 0116).
+    /// items with none (ADR 0118).
     InboxDeleteCategory {
         id: u64,
         days: u32,
@@ -1223,11 +1223,11 @@ pub struct InboxItem {
     /// What the Capture assistant suggests (ADR 0084).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<ItemSuggestion>,
-    /// The label of the Routine in `routine` (ADR 0116).
+    /// The label of the Routine in `routine` (ADR 0118).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
     /// When the user protected it, Unix seconds: bulk deletes skip it
-    /// (ADR 0116).
+    /// (ADR 0118).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protected: Option<i64>,
 }

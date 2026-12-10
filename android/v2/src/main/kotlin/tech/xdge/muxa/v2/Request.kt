@@ -48,10 +48,10 @@ sealed interface V2Request {
     /** Deletes every open and done item created more than [days] (1 to 3650) days ago (ADR 0095). */
     data class InboxDeleteOlder(val days: Int) : V2Request
 
-    /** As [InboxDeleteOlder], only for items whose category is [category]; `""` is the items with none (ADR 0116). */
+    /** As [InboxDeleteOlder], only for items whose category is [category]; `""` is the items with none (ADR 0118). */
     data class InboxDeleteCategory(val days: Int, val category: String) : V2Request
 
-    /** Bulk deletes skip a protected item; `inbox-delete` still deletes it (ADR 0116). */
+    /** Bulk deletes skip a protected item; `inbox-delete` still deletes it (ADR 0118). */
     data class InboxProtect(val item: String) : V2Request
     data class InboxUnprotect(val item: String) : V2Request
     data class TaskReview(val terminal: String, val note: String? = null) : V2Request

@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// The Inbox's filter as the mock's chips: All and each kind with its count,
-/// each category with its count when items have one (ADR 0116), then the
+/// each category with its count when items have one (ADR 0118), then the
 /// Workspace and Done as small menus.
 struct InboxFilterChips: View {
     @Binding var filter: InboxFilter

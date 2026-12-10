@@ -171,7 +171,7 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
                 val ids = inbox.items.map { it.id }
                 connections.reorder(ids.filter { it != r.item } + r.item)
             }
-            // Delete old: every host deletes its own (ADRs 0095 and 0116).
+            // Delete old: every host deletes its own (ADRs 0095 and 0118).
             is V2Request.InboxDeleteOlder, is V2Request.InboxDeleteCategory -> return connections.connected.forEach { c ->
                 request(c) { _, client -> c.inbox = client.inbox(r) }
             }

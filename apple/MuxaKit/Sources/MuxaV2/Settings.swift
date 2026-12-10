@@ -540,7 +540,7 @@ public struct RoutineSpec: Codable, Equatable, Sendable, Identifiable {
     public var readOnly: Bool
     /// The event that runs it instead of a time: only `review` (ADR 0084).
     public var on: String?
-    /// The label its Inbox items carry (ADR 0116). On `routine-update`, nil
+    /// The label its Inbox items carry (ADR 0118). On `routine-update`, nil
     /// keeps the host's and `""` removes it.
     public var category: String?
 

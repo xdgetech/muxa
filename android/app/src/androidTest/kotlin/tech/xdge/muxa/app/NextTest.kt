@@ -229,7 +229,7 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("item.d1"), TIMEOUT)
     }
 
-    /** ADR 0116: Protect from the item's More menu, then Delete Older leaves the item. */
+    /** ADR 0118: Protect from the item's More menu, then Delete Older leaves the item. */
     @Test
     fun aProtectedItemStaysAfterDeleteOlder() {
         launch()

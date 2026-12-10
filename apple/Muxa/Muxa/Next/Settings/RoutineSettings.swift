@@ -83,7 +83,7 @@ struct RoutineDraft: Identifiable {
     /// Empty: no Bot.
     var bot = ""
     var readOnly = false
-    /// The label its Inbox items carry (ADR 0116). Empty: none.
+    /// The label its Inbox items carry (ADR 0118). Empty: none.
     var category = ""
     var id: String { existing?.name ?? "+" }
 
@@ -226,7 +226,7 @@ struct RoutineEditor: View {
         }
     }
 
-    /// A free label; the ones already in use are offered (ADR 0116).
+    /// A free label; the ones already in use are offered (ADR 0118).
     private var category: some View {
         HStack {
             TextField("Category, e.g. News", text: $draft.category)

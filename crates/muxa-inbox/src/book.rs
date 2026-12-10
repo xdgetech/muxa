@@ -70,7 +70,7 @@ pub struct Extra {
     pub bot: Option<String>,
     /// Settings a Bot proposed in a talk (ADR 0083).
     pub settings_proposal: Option<SettingsProposal>,
-    /// The Routine's label (ADR 0116).
+    /// The Routine's label (ADR 0118).
     pub category: Option<String>,
 }
 
@@ -353,7 +353,7 @@ impl Book {
     }
 
     /// As [`Book::delete_older`], only for items in `category`; `""` is the
-    /// items with none (ADR 0116).
+    /// items with none (ADR 0118).
     pub fn delete_category(&mut self, cutoff: i64, category: &str) -> usize {
         self.remove_where(|i| {
             i.created < cutoff

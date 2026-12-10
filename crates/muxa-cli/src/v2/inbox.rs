@@ -11,7 +11,7 @@ pub enum Action {
     Reopen(String),
     Delete(String),
     /// Deletes every item older than this many days (ADR 0095), except
-    /// protected ones (ADR 0116).
+    /// protected ones (ADR 0118).
     DeleteOlder(u32),
     /// As `DeleteOlder`, in one category; `""` is the items with none.
     DeleteCategory {

@@ -102,7 +102,7 @@ object Icons {
     val moveUp = Material.Filled.ArrowUpward
     val moveDown = Material.Filled.ArrowDownward
     val policies = Material.AutoMirrored.Filled.Rule
-    /** Protected: Delete Older keeps the item (ADR 0116). */
+    /** Protected: Delete Older keeps the item (ADR 0118). */
     val protect = Material.Filled.Lock
     val unprotect = Material.Filled.LockOpen
 

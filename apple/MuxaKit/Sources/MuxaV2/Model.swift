@@ -33,9 +33,9 @@ public struct InboxItem: Codable, Equatable, Sendable, Identifiable {
     public var settingsProposal: SettingsProposal? = nil
     /// What the Capture assistant suggests (ADR 0084).
     public var suggestion: ItemSuggestion? = nil
-    /// The label of the Routine in `routine` (ADR 0116).
+    /// The label of the Routine in `routine` (ADR 0118).
     public var category: String? = nil
-    /// When the user protected it, Unix seconds: bulk deletes skip it (ADR 0116).
+    /// When the user protected it, Unix seconds: bulk deletes skip it (ADR 0118).
     public var protected: Int64? = nil
 
     enum CodingKeys: String, CodingKey {

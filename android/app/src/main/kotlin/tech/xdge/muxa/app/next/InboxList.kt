@@ -52,7 +52,7 @@ import tech.xdge.muxa.v2.V2Request
 data class InboxFilter(
     val kind: ItemKind? = null,
     val workspace: String? = null,
-    /** Null: every category (ADR 0116). */
+    /** Null: every category (ADR 0118). */
     val category: CategoryScope? = null,
     val showDone: Boolean = false,
 ) {
@@ -179,7 +179,7 @@ fun SectionHeader(title: String, color: Color, count: Int? = null) {
     }
 }
 
-/** An item's row; a long press offers Protect or Unprotect while its host is connected (ADR 0116). */
+/** An item's row; a long press offers Protect or Unprotect while its host is connected (ADR 0118). */
 @Composable
 private fun InboxRow(model: NextModel, item: InboxItem, selected: Boolean, live: Boolean, select: () -> Unit) {
     var menu by remember { mutableStateOf(false) }

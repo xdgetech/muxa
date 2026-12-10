@@ -377,7 +377,7 @@ pub struct RoutineSpec {
     pub items: Option<u32>,
     #[serde(default)]
     pub direct_writes: bool,
-    /// The label its Inbox items carry (ADR 0116). In `routine-update`,
+    /// The label its Inbox items carry (ADR 0118). In `routine-update`,
     /// None keeps the file's and `""` removes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
@@ -395,7 +395,7 @@ pub struct RoutineSpec {
 
 impl RoutineSpec {
     /// The category after a `routine-update` of a Routine that had `old`: an
-    /// app before ADR 0116 sends none and keeps it; `""` removes it.
+    /// app before ADR 0118 sends none and keeps it; `""` removes it.
     pub fn category_after(&self, old: Option<&str>) -> Option<String> {
         match self.category.as_deref() {
             None => old.map(str::to_owned),

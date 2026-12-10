@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// One category of Inbox items, or the items with none (ADR 0116).
+/// One category of Inbox items, or the items with none (ADR 0118).
 enum InboxCategory: Hashable {
     case label(String)
     case none

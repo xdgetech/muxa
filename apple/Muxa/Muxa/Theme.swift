@@ -205,7 +205,7 @@ enum Icon {
     static let pin = "pin"
     static let unpin = "pin.slash"
     static let due = "calendar.badge.clock"
-    /// A protected Inbox item, which Delete Older keeps (ADR 0116).
+    /// A protected Inbox item, which Delete Older keeps (ADR 0118).
     static let protected = "lock.fill"
     static let protect = "lock"
     static let unprotect = "lock.open"

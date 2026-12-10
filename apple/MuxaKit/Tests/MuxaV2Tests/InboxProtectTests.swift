@@ -3,7 +3,7 @@ import Testing
 
 @testable import MuxaV2
 
-/// Inbox categories and Protect (ADR 0116): the wire, and the demo server.
+/// Inbox categories and Protect (ADR 0118): the wire, and the demo server.
 struct InboxProtectTests {
     func wire(_ r: V2Request) throws -> String { String(decoding: try r.json(id: 1), as: UTF8.self) }
 

@@ -3,7 +3,7 @@ package tech.xdge.muxa.app.next
 import tech.xdge.muxa.v2.Inbox
 import tech.xdge.muxa.v2.InboxItem
 
-/** One category of a Routine's items, or the items with none (ADR 0116). Null where a scope is optional means every item. */
+/** One category of a Routine's items, or the items with none (ADR 0118). Null where a scope is optional means every item. */
 sealed interface CategoryScope {
     /** What `inbox-delete-category` takes: the label, or `""` for none. */
     val wire: String

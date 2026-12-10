@@ -109,7 +109,7 @@ fun RoutineDialog(
     }
 }
 
-/** A free label with the ones other Routines use as suggestions (ADR 0116). */
+/** A free label with the ones other Routines use as suggestions (ADR 0118). */
 @Composable
 private fun CategoryField(value: String, inUse: List<String>, change: (String) -> Unit) {
     Field(

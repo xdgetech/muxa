@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// Protect (ADR 0116): bulk deletes skip the item; a single Delete asks first.
+/// Protect (ADR 0118): bulk deletes skip the item; a single Delete asks first.
 enum InboxProtect {
     static let help = "Delete Older skips protected items. A done item still leaves after 100 newer done items."
 }

@@ -27,7 +27,7 @@ import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.v2.Inbox
 import tech.xdge.muxa.v2.V2Request
 
-/** The ages "Delete older than…" offers, in days (ADR 0116). */
+/** The ages "Delete older than…" offers, in days (ADR 0118). */
 val DELETE_OLDER_DAYS = listOf(1, 3, 5, 7, 30)
 
 private const val DAY_SECONDS = 86_400L
@@ -37,7 +37,7 @@ data class OlderCount(val deletes: Int, val protected: Int)
 
 /**
  * What Delete Older with [days] in [scope] (null: every item) does at [now] (Unix seconds),
- * as the host decides it (ADRs 0095 and 0116).
+ * as the host decides it (ADRs 0095 and 0118).
  */
 fun olderCount(inbox: Inbox, days: Int, now: Long, scope: CategoryScope? = null): OlderCount {
     val cutoff = now - days * DAY_SECONDS

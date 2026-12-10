@@ -544,7 +544,7 @@ fn a_routine_update_without_a_category_keeps_it_and_an_empty_one_removes_it() {
     let file = || fs::read_to_string(h.dir.join("home/.muxa/routines.toml")).unwrap();
     assert_eq!(update(Some("News"), true).as_deref(), Some("News"));
     assert!(file().contains("category = \"News\""), "{}", file());
-    // An app before ADR 0116 sends none.
+    // An app before ADR 0118 sends none.
     assert_eq!(update(None, false).as_deref(), Some("News"));
     assert_eq!(update(Some(""), false), None);
     assert!(

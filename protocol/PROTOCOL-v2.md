@@ -104,9 +104,9 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"inbox-move","item","index"}` | `{"inbox":Inbox}`. An index past the end means last |
 | `{"type":"inbox-later","item"}` | `{"inbox":Inbox}`. The open item goes last (ADR 0096). Apps before ADR 0096 also send `until`; it is ignored |
 | `{"type":"inbox-done","item"}`, `inbox-reopen`, `inbox-delete` | `{"inbox":Inbox}` |
-| `{"type":"inbox-delete-older","days"}` | `{"inbox":Inbox}`. Deletes every open and done item made more than `days` × 24 h ago, as `inbox-delete` does; `days` is 1 to 3650 (ADR 0095). Protected items stay (ADR 0116) |
-| `{"type":"inbox-delete-category","days","category"}` | `{"inbox":Inbox}`. As `inbox-delete-older`, only for items whose `category` is `category`; `""` means items with none (ADR 0116) |
-| `{"type":"inbox-protect","item"}`, `inbox-unprotect` | `{"inbox":Inbox}`. Sets or clears `protected` on an open or done item (ADR 0116) |
+| `{"type":"inbox-delete-older","days"}` | `{"inbox":Inbox}`. Deletes every open and done item made more than `days` × 24 h ago, as `inbox-delete` does; `days` is 1 to 3650 (ADR 0095). Protected items stay (ADR 0118) |
+| `{"type":"inbox-delete-category","days","category"}` | `{"inbox":Inbox}`. As `inbox-delete-older`, only for items whose `category` is `category`; `""` means items with none (ADR 0118) |
+| `{"type":"inbox-protect","item"}`, `inbox-unprotect` | `{"inbox":Inbox}`. Sets or clears `protected` on an open or done item (ADR 0118) |
 | `{"type":"routines"}` | `{"routines":[Routine...],"problems":[{"workspace","reason"}...],"off"?:[{"workspace","count"}...]}` |
 | `{"type":"run-routine","workspace","name"}` | `{}`. The run reports through the Inbox; `conflict` while it already runs |
 | `{"type":"task-review","terminal","note"?}` | `{"inbox":Inbox}`. One open Review item for the Task of this agent terminal; `bad-request` for a terminal that is not a Task's agent |
@@ -305,7 +305,7 @@ ADR 0066. `Inbox`: `{"revision","items":[Item...],"done":[Item...],"bots"?:[{"wo
 - Every open item is in `items`; a client hides none. Servers before ADR 0096 sent `later_until` on an item Later hid. A server since then never sends it, and on start it moves such stored items to the end of `items`.
 - `source`: `capture`, `task`, `routine`, `v1` or `host`.
 - `terminal`: the Task agent terminal that made the item (Review, and Failed of an agent or a Task Loop). `routine`: `{"workspace","name"}`, the Routine that made it. Items made before these fields have neither.
-- `category`: the label of the Routine in `routine`, from `[routine.output] category` (ADR 0116). The host keeps it equal to the Routine's current one. `protected`: Unix seconds; `inbox-delete-older` and `inbox-delete-category` skip the item, `inbox-delete` still deletes it. Servers before ADR 0116 send neither.
+- `category`: the label of the Routine in `routine`, from `[routine.output] category` (ADR 0118). The host keeps it equal to the Routine's current one. `protected`: Unix seconds; `inbox-delete-older` and `inbox-delete-category` skip the item, `inbox-delete` still deletes it. Servers before ADR 0118 send neither.
 - `place`: `{"workspace","path"}`, where an older Task worked. A client offers Resume Task for it: `start-task` with that workspace, the title without `Resume: `, and `places: [{"kind":"existing","path"}]`, then `inbox-done`.
 
 `parse-capture` reads a line by ADR 0066's rules: a first word `reply`, `read` or `decide` sets the kind (else `todo`); `#name` sets the Workspace only when one has that name; `due` takes `today`, `tomorrow`, a weekday (the next one, today included), `M/D` (the next one) or `YYYY-MM-DD`. The client shows the fields, lets the user change them, and sends `inbox-add`. A title is 1 to 300 characters; a note at most 4 KiB.
@@ -508,7 +508,7 @@ ADR 0074. A client reads and edits the host's `workspaces.toml`, each Workspace'
 
 `SettingsRoutine`: a `RoutineSpec` plus `"instructions_text"`, the instruction file's content, or `null` when it cannot be read.
 
-`RoutineSpec`: `{"name","at"?,"schedule"?,"timezone"?,"worker"?,"instructions","project"?,"enabled","items"?,"direct_writes"?,"category"?,"bot"?,"read_only"?,"on"?}`, as `[[routine]]` with `[routine.output]` flattened. `category` labels the Routine's Inbox items (ADR 0116); in `routine-update`, a missing `category` keeps the one in the file and `""` removes it. `bot` names a `[[bot]]` of the same file; `read_only` denies Claude Code's edit tools to the run (ADR 0082). `on` is `review` or absent (ADR 0084); a Routine with `on` has no `at` or `schedule`. Editing a connection, an MCP server or a Routine removes the ignored `default`, `connections` and `mcp` keys from the file. `instructions` is the file's path relative to `.muxa/`.
+`RoutineSpec`: `{"name","at"?,"schedule"?,"timezone"?,"worker"?,"instructions","project"?,"enabled","items"?,"direct_writes"?,"category"?,"bot"?,"read_only"?,"on"?}`, as `[[routine]]` with `[routine.output]` flattened. `category` labels the Routine's Inbox items (ADR 0118); in `routine-update`, a missing `category` keeps the one in the file and `""` removes it. `bot` names a `[[bot]]` of the same file; `read_only` denies Claude Code's edit tools to the run (ADR 0082). `on` is `review` or absent (ADR 0084); a Routine with `on` has no `at` or `schedule`. Editing a connection, an MCP server or a Routine removes the ignored `default`, `connections` and `mcp` keys from the file. `instructions` is the file's path relative to `.muxa/`.
 
 `SettingsBot`: a `BotSpec` plus `"soul_text"` (`.muxa/bots/<name>/soul.md`, empty when there is none), `"memory_text"` (`memory.md`, which the Bot's runs write) `"memory_versions"`, how many earlier memories `bot-memory-restore` can bring back, and `"memory_history"`: `[{"version","at"}]`, newest first, `at` in Unix seconds when that memory was replaced (absent from servers before ADR 0086). A text is `null` when it cannot be read. The Soul counts in `revision`; the Memory does not, so a run does not make a client's edit stale.
 
