@@ -253,6 +253,23 @@ class NextTest {
         compose.onNodeWithTag("item.d2").assertExists()
     }
 
+    /** ADR 0118: the bar shows the picked category; All brings back every item. */
+    @Test
+    fun theCategoryBarFiltersTheInbox() {
+        launch()
+        compose.waitUntilAtLeastOneExists(hasTestTag("inbox.category.News"), TIMEOUT)
+        compose.onAllNodes(hasTestTag("item.d16.category"), useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodes(hasTestTag("item.d17.category"), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("inbox.category.News").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("item.d1"), TIMEOUT)
+        compose.onNodeWithTag("item.d15").assertExists()
+        compose.onNodeWithTag("item.d16").assertDoesNotExist()
+        compose.onNodeWithTag("inbox.filter.strip").assertExists()
+        compose.onNodeWithText("Inbox · News").assertExists()
+        compose.onNodeWithTag("inbox.category.all").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+    }
+
     @Test
     fun removeAnywayClosesAReviewThatWouldLoseWork() {
         launch()

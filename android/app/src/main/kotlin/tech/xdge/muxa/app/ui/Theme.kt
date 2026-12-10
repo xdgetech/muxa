@@ -8,6 +8,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import tech.xdge.muxa.session.CategoryTint
 import tech.xdge.muxa.session.ThemeToken
 
 private fun token(t: ThemeToken): Color = ThemeStore.current[t]
@@ -83,6 +84,9 @@ object KindPalette {
 
     private fun kind(background: ThemeToken, content: ThemeToken) = KindColors(token(background), token(content))
 }
+
+/** An Inbox category's color (ADR 0118), by its label, as on iOS. */
+fun categoryColor(label: String): Color = token(CategoryTint.token(label))
 
 /**
  * The app's colors by meaning, as on iOS (`Theme.swift`). Views use these names

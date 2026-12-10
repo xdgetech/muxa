@@ -211,7 +211,14 @@ fun ItemRow(
             .testTag("item.${item.id}"),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
     ) {
-        KindChip(item.kind, Modifier.width(56.dp).padding(top = 1.dp))
+        // The kind says how to answer; under it, a Routine item's category.
+        Column(
+            Modifier.width(56.dp).padding(top = 1.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            KindChip(item.kind, Modifier.fillMaxWidth())
+            item.category?.let { CategoryChip(it, Modifier.fillMaxWidth().testTag("item.${item.id}.category")) }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
             Text(
                 item.title, fontSize = if (compact) 14.sp else 15.sp, lineHeight = if (compact) 19.sp else 20.sp,
@@ -224,7 +231,6 @@ fun ItemRow(
                 Text("·", fontSize = 12.5.sp, color = Palette.textSecondary)
                 ItemAge(item.created, Modifier.testTag("item.${item.id}.age"))
                 Spacer(Modifier.weight(1f))
-                item.category?.let { Chip(it, KindPalette.read, Modifier.testTag("item.${item.id}.category")) }
                 item.bot?.let { BotChip(it, Modifier.testTag("item.${item.id}.bot")) }
                 if (item.protected != null) {
                     Icon(Icons.protect, "Protected", Modifier.size(14.dp).testTag("item.${item.id}.protected"), tint = Palette.textSecondary)
@@ -255,6 +261,7 @@ fun InboxItemPane(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             KindChip(item.kind, Modifier.width(56.dp))
+            item.category?.let { CategoryChip(it, Modifier.testTag("detail.category")) }
             val meta = listOfNotNull(position?.let { "#$it" }, source(item), item.workspace).joinToString(" · ")
             Text(meta, Modifier.weight(1f, fill = false), fontSize = 13.sp, color = Palette.textSecondary, maxLines = 1)
             item.bot?.let { BotChip(it, Modifier.testTag("detail.bot")) }

@@ -44,6 +44,7 @@ import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LocalPhoneLayout
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.Theme
+import tech.xdge.muxa.v2.Inbox
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.V2Request
@@ -57,13 +58,31 @@ data class InboxFilter(
     val showDone: Boolean = false,
 ) {
     val narrows: Boolean get() = kind != null || workspace != null || category != null
-    val any: Boolean get() = narrows || showDone
+
+    /** The menu's own filters; the category shows on its bar. */
+    val menuIsOn: Boolean get() = kind != null || workspace != null || showDone
+
+    /** `Inbox · News` while a category is picked. */
+    val title: String get() = category?.let { "Inbox · ${scopeTitle(it)}" } ?: "Inbox"
 
     fun shows(item: InboxItem) =
         (kind == null || item.kind == kind) && (workspace == null || item.workspace == workspace) && category?.has(item) != false
+
+    /** What an empty list says. */
+    fun emptyText(inboxEmpty: Boolean): String = when {
+        inboxEmpty -> "Nothing to do."
+        category != null && kind == null && workspace == null -> "Nothing in ${scopeTitle(category)}."
+        else -> "Nothing matches the filter."
+    }
+
+    /** The item to show after the filter changed: [id] while it still shows, else the first item that does. */
+    fun selection(id: String?, inbox: Inbox): String? {
+        val shown = inbox.items.filter(::shows) + if (showDone) inbox.done.filter(::shows) else emptyList()
+        return id?.takeIf { keep -> shown.any { it.id == keep } } ?: shown.firstOrNull()?.id
+    }
 }
 
-/** Filter, Reorder and More, as icons beside the Inbox's title. */
+/** Filter (kind, Workspace, Done), Reorder and More, as icons beside the Inbox's title. The category is on [InboxCategoryBar]. */
 @Composable
 fun InboxTools(
     model: NextModel,
@@ -74,10 +93,9 @@ fun InboxTools(
 ) {
     var menu by remember { mutableStateOf(false) }
     val workspaces = model.inbox.items.mapNotNull { it.workspace }.toSortedSet()
-    val categories = categoriesOf(model.inbox)
     Box {
         IconButton({ menu = true }, Modifier.testTag("inbox.filter")) {
-            Icon(Icons.filter, if (filter.any) "Filter, on" else "Filter", tint = if (filter.any) Palette.accent else Palette.textSecondary)
+            Icon(Icons.filter, if (filter.menuIsOn) "Filter, on" else "Filter", tint = if (filter.menuIsOn) Palette.accent else Palette.textSecondary)
         }
         DropdownMenu(menu, { menu = false }) {
             fun pick(f: InboxFilter) {
@@ -90,14 +108,6 @@ fun InboxTools(
             DropdownMenuItem({ Text("Every Workspace") }, { pick(filter.copy(workspace = null)) })
             for (w in workspaces) DropdownMenuItem({ Text(w) }, { pick(filter.copy(workspace = w)) })
             HorizontalDivider()
-            // Only once a Routine names a category; a category picked earlier stays until changed.
-            if (categories.isNotEmpty() || filter.category != null) {
-                DropdownMenuItem({ Text("Every category") }, { pick(filter.copy(category = null)) }, Modifier.testTag("inbox.filter.category.any"))
-                for (scope in categories.map(CategoryScope::Named) + CategoryScope.None) {
-                    DropdownMenuItem({ Text(scopeTitle(scope)) }, { pick(filter.copy(category = scope)) }, Modifier.testTag("inbox.filter.category.${scope.tag}"))
-                }
-                HorizontalDivider()
-            }
             DropdownMenuItem({ Text(if (filter.showDone) "Hide Done" else "Show Done") }, {
                 pick(filter.copy(showDone = !filter.showDone))
             })
@@ -156,14 +166,15 @@ fun InboxList(
         if (visible.isEmpty() && getStarted == null) {
             item {
                 Text(
-                    if (model.inbox.items.isEmpty()) "Nothing to do." else "Nothing matches the filter.",
+                    filter.emptyText(model.inbox.items.isEmpty()),
                     Modifier.padding(16.dp), color = Palette.textSecondary,
                 )
             }
         }
-        if (filter.showDone && model.inbox.done.isNotEmpty()) {
-            item { SectionHeader("Done", Palette.textTertiary, model.inbox.done.size) }
-            items(model.inbox.done, key = { "done-" + it.id }) { item ->
+        val done = model.inbox.done.filter(filter::shows)
+        if (filter.showDone && done.isNotEmpty()) {
+            item { SectionHeader("Done", Palette.textTertiary, done.size) }
+            items(done, key = { "done-" + it.id }) { item ->
                 InboxRow(model, item, item.id == selected, model.isLive(item.id)) { select(item.id) }
             }
         }

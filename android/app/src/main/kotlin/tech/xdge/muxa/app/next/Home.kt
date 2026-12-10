@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,10 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
     val actions = remember(model) { ItemActionState(model, scope) }
 
     val visible = model.inbox.items.filter(filter::shows)
+    // A new filter keeps the picked item while it shows, else picks the first that does.
+    LaunchedEffect(filter) {
+        if (selectedItem != null) selectedItem = filter.selection(selectedItem, model.inbox)
+    }
     fun nextVisible(after: String): String? {
         val at = visible.indexOfFirst { it.id == after }
         if (at < 0) return null
@@ -113,6 +118,8 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
         Column(Modifier.padding(horizontal = if (phone) 18.dp else 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             NeedsYouBanner(model, openTerminal) { nav.go(Section.TASKS) }
             CaptureField(model, capture)
+            InboxCategoryBar(model.inbox, filter) { filter = it }
+            InboxFilterStrip(filter, model.inbox.items.size, visible.size) { filter = it }
         }
         val getStarted: (@Composable () -> Unit)? = if (model.getStarted) ({ GetStartedCard(model, nav) }) else null
         Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering, getStarted) { selectedItem = it } }
@@ -124,7 +131,13 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
                 val position = model.inbox.items.indexOfFirst { it.id == selected.id }.takeIf { it >= 0 }?.plus(1)
                 InboxItemPane(model, selected, position, actions, openTerminal, newTask) { selectedItem = nextVisible(selected.id) }
             } else {
-                Empty(if (model.inbox.items.isEmpty()) "Inbox zero" else "Select an item")
+                Empty(
+                    when {
+                        model.inbox.items.isEmpty() -> "Inbox zero"
+                        visible.isEmpty() -> filter.emptyText(inboxEmpty = false)
+                        else -> "Select an item"
+                    },
+                )
             }
         }
     }
@@ -137,7 +150,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
         if (phone) {
             if (shown == null) {
                 PhoneTabs(nav) {
-                    LargeTitle("Inbox") {
+                    LargeTitle(filter.title) {
                         HostMenu(model) { nav.go(Section.SETTINGS) }
                         tools()
                     }
@@ -158,7 +171,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
             }
         } else {
             Row(Modifier.fillMaxSize()) {
-                Sidebar(model, nav, actions = tools, content = list)
+                Sidebar(model, nav, title = filter.title, actions = tools, content = list)
                 detail(Modifier.weight(1f).fillMaxHeight())
             }
         }

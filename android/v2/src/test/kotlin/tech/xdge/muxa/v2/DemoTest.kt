@@ -852,11 +852,11 @@ class DemoTest {
         withTimeout(10_000) {
             val c = open()
             val news = c.inbox(V2Request.InboxDeleteCategory(1, "News"))
-            // d15 goes; d14 is protected; d4 is Work.
+            // d15 goes; d14 is protected; d4 is Work and d16 Chief of Staff.
             assertEquals(listOf("d14"), news.items.filter { it.category == "News" }.map { it.id })
             assertTrue(news.items.any { it.id == "d4" })
             val none = c.inbox(V2Request.InboxDeleteCategory(1, ""))
-            assertEquals(listOf("d4", "d14"), none.items.map { it.id })
+            assertEquals(listOf("d4", "d14", "d16"), none.items.map { it.id })
             // pr-watch's open d10, d11 and d12 have no category and count as deleted.
             assertEquals(4L, none.bots.single().deleted)
             assertEquals("bad-request", refusal { c.inbox(V2Request.InboxDeleteCategory(0, "News")) }.code)

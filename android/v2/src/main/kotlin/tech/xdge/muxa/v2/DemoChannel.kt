@@ -958,6 +958,7 @@ private fun standardContent(): DemoContent {
 
     val scan = RoutineRef("app", "scan")
     val news = RoutineRef("app", "morning-news")
+    val briefing = RoutineRef("app", "morning-briefing")
 
     val everyRoutine = listOf("dependency-digest", "nightly-backup", "release-notes")
     return DemoContent(
@@ -1065,6 +1066,12 @@ private fun standardContent(): DemoContent {
                 routine = news, category = "News", protected = 1_764_000_000,
             ),
             item("d15", ItemKind.READ, "A new SQLite release", note = "Bug fixes only.", source = "routine", routine = news, category = "News"),
+            // A work briefing and a capture to read, so News, briefings and plain reads show side by side.
+            item(
+                "d16", ItemKind.READ, "Morning briefing", note = "Two meetings moved; the launch review is at 15:00.",
+                source = "routine", routine = briefing, category = "Chief of Staff",
+            ),
+            item("d17", ItemKind.READ, "Notes from the design review", source = "capture"),
         ),
         routines = listOf(
             routine("dependency-digest", "09:00", RoutineLast(1_764_000_000, ok = true, published = 1)),

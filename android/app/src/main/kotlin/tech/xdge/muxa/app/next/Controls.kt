@@ -30,12 +30,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.Corners
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.Palette
+import tech.xdge.muxa.app.ui.categoryColor
 import tech.xdge.muxa.v2.ItemKind
 
 /** One choice of a [Segmented] control. */
@@ -149,4 +151,22 @@ fun KindChip(kind: ItemKind, modifier: Modifier = Modifier) {
     )
 }
 
+/** An item's category, outlined in its color so it does not read as a kind (ADR 0118). */
+@Composable
+fun CategoryChip(label: String, modifier: Modifier = Modifier) {
+    val color = categoryColor(label)
+    Text(
+        label,
+        modifier.border(1.dp, color.copy(alpha = CATEGORY_BORDER_ALPHA), Corners.chip).padding(horizontal = 4.dp, vertical = 2.dp),
+        color = color,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelSmall,
+    )
+}
+
+private const val CATEGORY_BORDER_ALPHA = 0.6f
 private const val DISABLED_ALPHA = 0.4f
