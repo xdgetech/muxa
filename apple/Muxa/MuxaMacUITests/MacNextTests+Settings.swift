@@ -52,6 +52,8 @@ extension MacNextTests {
         row.click()
         let editor = app.textViews["routine.instructions"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        // The instructions are the form's last section, below the fold.
+        app.textFields["routine.items"].scroll(byDeltaX: 0, deltaY: -5000)
         editor.click()
         editor.typeText(" Skip dev dependencies.")
         app.buttons["editor.save"].click()

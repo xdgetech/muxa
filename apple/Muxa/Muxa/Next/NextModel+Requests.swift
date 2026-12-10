@@ -36,11 +36,11 @@ extension NextModel {
     // MARK: Inbox
 
     /// Runs an Inbox request on the host of its item; the reply replaces that
-    /// host's Inbox. Capture goes to the host in scope; Delete Old to every
+    /// host's Inbox. Capture goes to the host in scope; Delete Older to every
     /// host; a move counts in the merged list (`moveItem`).
     func inbox(_ r: V2Request) async {
         switch r {
-        case .inboxDeleteOlder:
+        case .inboxDeleteOlder, .inboxDeleteCategory:
             for c in shown where c.isConnected {
                 await run(c.key) { c, client in c.inbox = try await client.inbox(r) }
             }
@@ -66,6 +66,8 @@ extension NextModel {
         case .inboxDone(let i): (i, { .inboxDone(item: $0) })
         case .inboxReopen(let i): (i, { .inboxReopen(item: $0) })
         case .inboxDelete(let i): (i, { .inboxDelete(item: $0) })
+        case .inboxProtect(let i): (i, { .inboxProtect(item: $0) })
+        case .inboxUnprotect(let i): (i, { .inboxUnprotect(item: $0) })
         case .inboxRetry(let i): (i, { .inboxRetry(item: $0) })
         case .inboxApply(let i): (i, { .inboxApply(item: $0) })
         case let .inboxSuggestion(i, accept): (i, { .inboxSuggestion(item: $0, accept: accept) })

@@ -1,20 +1,54 @@
 import MuxaV2
 import SwiftUI
 
-/// Which Inbox items show: a kind, a Workspace and Done.
+/// One category of Inbox items, or the items with none (ADR 0116).
+enum InboxCategory: Hashable {
+    case label(String)
+    case none
+
+    func contains(_ item: InboxItem) -> Bool {
+        switch self {
+        case let .label(c): item.category == c
+        case .none: item.category == nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case let .label(c): c
+        case .none: "No Category"
+        }
+    }
+
+    var id: String {
+        switch self {
+        case let .label(c): c
+        case .none: "none"
+        }
+    }
+
+    /// The labels the items carry, sorted.
+    static func labels(in items: [InboxItem]) -> [String] {
+        Array(Set(items.compactMap(\.category))).sorted()
+    }
+}
+
+/// Which Inbox items show: a kind, a Workspace, a category and Done.
 struct InboxFilter {
     var kind: ItemKind?
     var workspace: String?
+    var category: InboxCategory?
     var showDone = false
 
     /// Dragging reorders only the whole list: a filtered one has gaps.
-    var isActive: Bool { kind != nil || workspace != nil }
+    var isActive: Bool { kind != nil || workspace != nil || category != nil }
 
     var changesList: Bool { isActive || showDone }
 
     func apply(_ items: [InboxItem]) -> [InboxItem] {
         items.filter { item in
             (kind == nil || item.kind == kind) && (workspace == nil || item.workspace == workspace)
+                && (category?.contains(item) ?? true)
         }
     }
 
@@ -31,7 +65,7 @@ struct InboxFilterMenu: View {
     @Binding var filter: InboxFilter
     let items: [InboxItem]
     var reordering: Binding<Bool>?
-    var deleteOlder: Binding<Int?>?
+    var deleteOlder: Binding<InboxDeleteOlder.Pick>?
 
     var body: some View {
         Menu {
@@ -43,13 +77,21 @@ struct InboxFilterMenu: View {
                 Text("Every Workspace").tag(String?.none)
                 ForEach(workspaces, id: \.self) { Text($0).tag(Optional($0)) }
             }
+            if !categories.isEmpty || filter.category != nil {
+                Picker("Category", selection: $filter.category) {
+                    Text("Every Category").tag(InboxCategory?.none)
+                    ForEach(categories, id: \.self) { Text($0).tag(Optional(InboxCategory.label($0))) }
+                    Text(InboxCategory.none.title).tag(Optional(InboxCategory.none))
+                }
+                .accessibilityIdentifier("inbox.filter.category")
+            }
             Toggle("Show Done", isOn: $filter.showDone)
             if let reordering, !filter.isActive {
                 Toggle("Reorder", isOn: reordering)
             }
             if let deleteOlder {
                 Divider()
-                InboxDeleteOlderMenu(days: deleteOlder)
+                InboxDeleteOlderMenu(pick: deleteOlder, filter: filter.category)
             }
         } label: {
             Image(systemName: filter.changesList
@@ -65,6 +107,13 @@ struct InboxFilterMenu: View {
 
     private var workspaces: [String] {
         Array(Set(items.compactMap(\.workspace))).sorted()
+    }
+
+    /// The picked one stays listed so it can be cleared.
+    private var categories: [String] {
+        var labels = InboxCategory.labels(in: items)
+        if case let .label(c)? = filter.category, !labels.contains(c) { labels = (labels + [c]).sorted() }
+        return labels
     }
 }
 

@@ -34,6 +34,7 @@ struct HomeInboxRow: View {
                     HStack(spacing: 4) {
                         Text(item.origin).lineLimit(1)
                         RowHostMark(id: item.id)
+                        ItemMarks(item: item)
                         Text("·")
                         ItemAgeLabel(created: item.created)
                     }

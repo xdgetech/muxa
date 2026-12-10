@@ -122,6 +122,7 @@ struct ItemRow: View {
                 HStack(spacing: 6) {
                     Text(item.origin).lineLimit(1)
                     RowHostMark(id: item.id)
+                    ItemMarks(item: item)
                     Text("·")
                     ItemAgeLabel(created: item.created)
                     Spacer(minLength: 0)
@@ -148,6 +149,7 @@ struct ItemCard: View {
             .padding(12)
             .background(picked ? Palette.rowSelected : Palette.card, in: RoundedRectangle(cornerRadius: 14))
             .contentShape(RoundedRectangle(cornerRadius: 14))
+            .contextMenu { ItemProtectButton(item: item) }
     }
 }
 

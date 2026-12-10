@@ -29,6 +29,11 @@ public enum V2Request: Sendable {
     case inboxDelete(item: String)
     /// Deletes every open and done item older than `days`, 1 to 3650 (ADR 0095).
     case inboxDeleteOlder(days: Int)
+    /// As `inboxDeleteOlder`, for one `category`; `""` is the items with none (ADR 0116).
+    case inboxDeleteCategory(days: Int, category: String)
+    /// Bulk deletes skip a protected item; `inboxDelete` still deletes it (ADR 0116).
+    case inboxProtect(item: String)
+    case inboxUnprotect(item: String)
     /// Closes the Review item's Task. `worktree` nil means `remove`.
     case inboxApprove(item: String, worktree: WorktreeChoice? = nil)
     /// Types `comment` into the Review item's Task agent and resolves the item.
@@ -122,6 +127,10 @@ public enum V2Request: Sendable {
         case let .inboxReopen(item): set("inbox-reopen", ["item": item])
         case let .inboxDelete(item): set("inbox-delete", ["item": item])
         case let .inboxDeleteOlder(days): set("inbox-delete-older", ["days": days])
+        case let .inboxDeleteCategory(days, category):
+            set("inbox-delete-category", ["days": days, "category": category])
+        case let .inboxProtect(item): set("inbox-protect", ["item": item])
+        case let .inboxUnprotect(item): set("inbox-unprotect", ["item": item])
         case let .inboxApprove(item, worktree):
             set("inbox-approve", ["item": item, "worktree": worktree?.rawValue])
         case let .inboxRequestChanges(item, comment):

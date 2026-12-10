@@ -138,6 +138,7 @@ struct DialogHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.system(size: 15, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("dialog.title")
             if let lead {
                 Text(lead)
                     .foregroundStyle(Palette.textSecondary)

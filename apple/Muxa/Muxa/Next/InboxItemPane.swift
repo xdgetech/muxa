@@ -10,6 +10,8 @@ struct InboxItemPane: View {
     var onDone: () -> Void = {}
     /// The server's reason not to remove a worktree, until the user decides.
     @State private var wouldLoseWork: String?
+    /// A protected item the user asked to delete, until they confirm.
+    @State private var deleting: InboxItem?
 
     var body: some View {
         ScrollView {
@@ -20,6 +22,7 @@ struct InboxItemPane: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("detail.title")
                 ItemCreatedLine(item: item).font(.system(size: 12.5))
+                ItemProtectedLine(item: item).font(.system(size: 12.5))
                 if let note = item.note {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -54,6 +57,7 @@ struct InboxItemPane: View {
                 actions: [DialogAction("Remove Anyway", role: .destructive, id: "detail.force") {
                     Task { await approve(force: true) }
                 }])
+        .protectedDelete($deleting) { item in Task { await act(.inboxDelete(item: item.id)) } }
     }
 
     private var losingWork: Binding<Bool> {
@@ -66,6 +70,7 @@ struct InboxItemPane: View {
             if let position { Text("#\(position)") }
             if let bot = item.bot { BotChip(bot: bot) }
             Text(item.origin).lineLimit(1)
+            ItemMarks(item: item)
             if let due = item.due { DueLabel(due: due) }
         }
         .font(.system(size: 12.5))
@@ -75,8 +80,12 @@ struct InboxItemPane: View {
     @ViewBuilder
     private var actions: some View {
         if position == nil {
-            Button("Reopen", systemImage: "arrow.uturn.backward") { Task { await model.inbox(.inboxReopen(item: item.id)) } }
-                .buttonStyle(QuietButtonStyle())
+            HStack {
+                Button("Reopen", systemImage: "arrow.uturn.backward") { Task { await model.inbox(.inboxReopen(item: item.id)) } }
+                    .buttonStyle(QuietButtonStyle())
+                Spacer()
+                more
+            }
         } else {
             HStack {
                 Button(item.closesTask ? "Approve" : "Done") {
@@ -94,15 +103,24 @@ struct InboxItemPane: View {
                         .accessibilityIdentifier("detail.done")
                 }
                 Spacer()
-                Menu {
-                    Button("Delete", role: .destructive) { Task { await act(.inboxDelete(item: item.id)) } }
-                } label: {
-                    Image(systemName: "ellipsis").accessibilityLabel("More")
-                }
-                .buttonStyle(RaisedIconStyle(round: true))
+                more
             }
             .background { hiddenKeys }
         }
+    }
+
+    private var more: some View {
+        Menu {
+            ItemProtectButton(item: item)
+            Button("Delete", role: .destructive) {
+                if item.protected != nil { deleting = item } else { Task { await act(.inboxDelete(item: item.id)) } }
+            }
+            .accessibilityIdentifier("detail.delete")
+        } label: {
+            Image(systemName: "ellipsis").accessibilityLabel("More")
+        }
+        .buttonStyle(RaisedIconStyle(round: true))
+        .accessibilityIdentifier("detail.more")
     }
 
     /// Moves the item to the bottom of the Inbox (ADR 0096).

@@ -23,6 +23,7 @@ struct HomeDetailPane: View {
                         .textSelection(.enabled)
                         .accessibilityIdentifier("detail.title")
                     ItemCreatedLine(item: item).font(.system(size: 12))
+                    ItemProtectedLine(item: item).font(.system(size: 12))
                     if let task = liveTerminal { taskLine(task) }
                     noteView(item.note).padding(.top, 8)
                     ItemSources(item: item).padding(.top, 8)
@@ -52,6 +53,7 @@ struct HomeDetailPane: View {
                 Text("Done").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textMid)
             }
             if let bot = item.bot { BotChip(bot: bot).font(.system(size: 12)) }
+            ItemMarks(item: item).foregroundStyle(Palette.textSecondary)
             Text("· \(item.origin)")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textSecondary)

@@ -100,6 +100,7 @@ struct RoutineDetailPane: View {
         facts.append(("Last run", lastRun))
         if let worker = spec?.worker { facts.append(("Worker", worker)) }
         if let project = spec?.project { facts.append(("Project", project)) }
+        if let category = spec?.category { facts.append(("Category", category)) }
         return facts
     }
 

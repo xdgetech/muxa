@@ -16,18 +16,27 @@ struct HomeActions: View {
     @FocusState private var commentFocused: Bool
     /// The server's reason not to remove a worktree, until the user decides.
     @State private var wouldLoseWork: String?
+    /// A protected item the user asked to delete, until they confirm.
+    @State private var deleting: InboxItem?
 
     var body: some View {
         VStack(spacing: 0) {
             if requesting { commentField }
             ActionBar {
-                if live { buttons } else { reopen }
+                if live {
+                    buttons
+                } else {
+                    reopen
+                    Spacer(minLength: 0)
+                    moreMenu
+                }
             }
         }
         .dialog("Remove the worktree anyway?", isPresented: losingWork, message: wouldLoseWork,
                 actions: [DialogAction("Remove Anyway", role: .destructive, id: "detail.force") {
                     Task { await approve(force: true) }
                 }])
+        .protectedDelete($deleting) { item in Task { await act(.inboxDelete(item: item.id)) } }
     }
 
     @ViewBuilder
@@ -109,7 +118,11 @@ struct HomeActions: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Delete", role: .destructive) { Task { await act(.inboxDelete(item: item.id)) } }
+            ItemProtectButton(item: item)
+            Button("Delete", role: .destructive) {
+                if item.protected != nil { deleting = item } else { Task { await act(.inboxDelete(item: item.id)) } }
+            }
+            .accessibilityIdentifier("detail.delete")
         } label: {
             Image(systemName: "ellipsis").accessibilityLabel("More")
         }
@@ -117,6 +130,7 @@ struct HomeActions: View {
         .menuIndicator(.hidden)
         .buttonStyle(ActionButtonStyle())
         .fixedSize()
+        .accessibilityIdentifier("detail.more")
     }
 
     /// `⌘L`: Later. `⌘⌫`: Done.

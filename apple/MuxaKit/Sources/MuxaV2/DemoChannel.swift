@@ -223,14 +223,34 @@ actor DemoServer {
                 inbox.done.removeAll { $0.id == item }
                 return inbox.items.count + inbox.done.count < before
             }
-        case "inbox-delete-older":
+        case "inbox-delete-older", "inbox-delete-category":
             guard let days = (m["days"] as? NSNumber)?.int64Value, (1...3650).contains(days) else {
                 return send(["type": "error", "id": id, "code": "bad-request", "message": "days must be 1 to 3650"])
             }
+            let scoped = m["type"] as? String == "inbox-delete-category"
+            guard !scoped || m["category"] is String else {
+                return send(["type": "error", "id": id, "code": "bad-request", "message": "category is missing"])
+            }
+            let category = (m["category"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             let cutoff = Int64(Date().timeIntervalSince1970) - days * 86_400
+            func goes(_ i: InboxItem) -> Bool {
+                i.created < cutoff && i.protected == nil && (!scoped || i.category == category)
+            }
             change(id) { inbox in
-                inbox.items.removeAll { $0.created < cutoff }
-                inbox.done.removeAll { $0.created < cutoff }
+                inbox.items.removeAll(where: goes)
+                inbox.done.removeAll(where: goes)
+                return true
+            }
+        case "inbox-protect", "inbox-unprotect":
+            let stamp = m["type"] as? String == "inbox-protect" ? Int64(Date().timeIntervalSince1970) : nil
+            change(id) { inbox in
+                if let at = inbox.items.firstIndex(where: { $0.id == item }) {
+                    inbox.items[at].protected = stamp
+                } else if let at = inbox.done.firstIndex(where: { $0.id == item }) {
+                    inbox.done[at].protected = stamp
+                } else {
+                    return false
+                }
                 return true
             }
         case "task-review":

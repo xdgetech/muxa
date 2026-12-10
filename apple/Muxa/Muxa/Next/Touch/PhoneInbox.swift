@@ -9,7 +9,7 @@ struct PhoneInbox: View {
     @State private var path: [String] = []
     @State private var filter = InboxFilter()
     @State private var reordering = false
-    @State private var deleteOlder: Int?
+    @State private var deleteOlder = InboxDeleteOlder.Pick()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -24,7 +24,7 @@ struct PhoneInbox: View {
             .safeAreaInset(edge: .bottom) { LinkBanner() }
         }
         .tint(Palette.accent)
-        .inboxDeleteOlder($deleteOlder)
+        .inboxDeleteOlder($deleteOlder, filter: filter.category)
     }
 
     private var header: some View {

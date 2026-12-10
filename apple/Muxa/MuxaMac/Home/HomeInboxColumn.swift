@@ -12,7 +12,7 @@ struct HomeInboxColumn: View {
     var open: (InboxItem) -> Void
     @FocusState private var focused: Bool
     @State private var dropTarget: String?
-    @State private var deleteOlder: Int?
+    @State private var deleteOlder = InboxDeleteOlder.Pick()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -28,12 +28,12 @@ struct HomeInboxColumn: View {
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 10, trailing: 16))
         .background { ReorderKeys(selected: selected) }
-        .inboxDeleteOlder($deleteOlder)
+        .inboxDeleteOlder($deleteOlder, filter: filter.category)
     }
 
     private var moreMenu: some View {
         Menu {
-            InboxDeleteOlderMenu(days: $deleteOlder)
+            InboxDeleteOlderMenu(pick: $deleteOlder, filter: filter.category)
         } label: {
             Image(systemName: "ellipsis.circle").foregroundStyle(Palette.textSecondary)
         }
@@ -122,6 +122,7 @@ struct HomeInboxColumn: View {
                 focused = true
             }
             .accessibilityAction { selected = item.id }
+            .contextMenu { ItemProtectButton(item: item) }
             .modifier(Reorder(enabled: canDrag, id: item.id, target: $dropTarget) { drop($0, before: item.id) })
     }
 

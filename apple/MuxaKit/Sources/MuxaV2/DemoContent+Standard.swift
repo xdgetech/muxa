@@ -37,6 +37,16 @@ extension DemoContent {
             i.bot = "pr-watch"
             return i
         }
+        func category(_ i: InboxItem, _ label: String) -> InboxItem {
+            var i = i
+            i.category = label
+            return i
+        }
+        func protected(_ i: InboxItem) -> InboxItem {
+            var i = i
+            i.protected = 1_764_000_600
+            return i
+        }
         func routine(_ name: String, at: String?, running: Int64? = nil, last: RoutineLast?) -> Routine {
             Routine(workspace: "app", name: name, enabled: true, at: at, timezone: at.map { _ in "Europe/Berlin" },
                     schedule: nil, nextDue: nil, runningSince: running, last: last)
@@ -105,10 +115,11 @@ extension DemoContent {
                      note: "Two extensions need a new version first:\n\n- `pgvector` 0.8\n- `postgis` 3.5\n\n"
                          + "**Plan:** upgrade them, then the database. See the [release notes](https://www.postgresql.org/docs/17/release-17.html).",
                      source: "routine"),
-                item("d4", .read, "Weekly dependency digest", note: "3 updates, 1 security fix.", source: "routine"),
+                category(item("d4", .read, "Weekly dependency digest", note: "3 updates, 1 security fix.", source: "routine",
+                              routine: RoutineRef(workspace: "app", name: "dependency-digest")), "Work"),
                 item("d5", .failed, "nightly-backup failed", note: "gh login expired.", source: "routine",
                      routine: RoutineRef(workspace: "app", name: "nightly-backup")),
-                item("d6", .todo, "Renew the domain", workspace: "Personal", due: "2026-12-01", source: "capture"),
+                protected(item("d6", .todo, "Renew the domain", workspace: "Personal", due: "2026-12-01", source: "capture")),
                 item("d7", .failed, "The agent of docs-audit stopped", note: "It exited with code 1.", source: "task",
                      terminal: "t2"),
                 item("d8", .review, "Review docs-audit", note: "Two links still to check.", source: "task", terminal: "t2"),
@@ -123,6 +134,12 @@ extension DemoContent {
                     links: [ItemLink(url: "https://example.slack.com/archives/C01/p1764000000", title: "#release thread")]),
                 proposal,
                 suggested,
+                category(item("d14", .read, "Tech news: a new Swift release", note: "Faster builds and a new test library.",
+                              source: "routine", routine: RoutineRef(workspace: "app", name: "tech-news")),
+                         "News"),
+                category(item("d15", .read, "Tech news: a browser drops an old API",
+                              source: "routine", routine: RoutineRef(workspace: "app", name: "tech-news")),
+                         "News"),
             ],
             routines: [
                 // t5 runs it.
@@ -297,12 +314,16 @@ extension DemoContent {
                 routines: [
                     SettingsRoutine(
                         spec: RoutineSpec(name: "dependency-digest", at: "09:00", timezone: "Europe/Berlin",
-                                          instructions: "routines/dependency-digest.md"),
+                                          instructions: "routines/dependency-digest.md", category: "Work"),
                         instructionsText: "List the dependency updates of the week, security fixes first.\n"),
                     SettingsRoutine(
                         spec: RoutineSpec(name: "scan", schedule: "*/30 9-18 * * 1-5", timezone: "Europe/Berlin",
                                           instructions: "routines/scan.md", bot: "pr-watch", readOnly: true),
                         instructionsText: "List the PRs that wait for my review, and the threads that ask me something.\n"),
+                    SettingsRoutine(
+                        spec: RoutineSpec(name: "tech-news", at: "07:00", timezone: "Europe/Berlin",
+                                          instructions: "routines/tech-news.md", category: "News"),
+                        instructionsText: "List the day's news about the languages and tools I use.\n"),
                 ],
                 foundRepos: ["app", "docs", "legacy"], hiddenRepos: ["legacy"],
                 botRules: BotRules(allow: ["WebSearch", "WebFetch"], deny: ["Bash"]),

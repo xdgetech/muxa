@@ -107,14 +107,20 @@ extension Settings {
             try edit(workspace) { w in w.mcp.remove(at: try find(w.mcp, name, \.name)) }
         case let .routineAdd(workspace, spec, text):
             try checkTiming(spec)
+            try checkCategory(spec)
             try edit(workspace) { w in
                 guard !w.routines.contains(where: { $0.name == spec.name }) else { throw refusal("\(spec.name) exists") }
+                var spec = spec
+                spec.category = spec.category(after: nil)
                 w.routines.append(SettingsRoutine(spec: spec, instructionsText: text))
             }
         case let .routineUpdate(workspace, spec, text):
             try checkTiming(spec)
+            try checkCategory(spec)
             try edit(workspace) { w in
                 let at = try find(w.routines, spec.name, \.name)
+                var spec = spec
+                spec.category = spec.category(after: w.routines[at].spec.category)
                 w.routines[at] = SettingsRoutine(spec: spec, instructionsText: text ?? w.routines[at].instructionsText)
             }
         case let .routineRemove(workspace, name):
@@ -237,6 +243,14 @@ private func checkTiming(_ r: RoutineSpec) throws {
     guard let on = r.on else { return }
     guard on == "review" else { throw refusal("on is review or absent") }
     guard r.at == nil, r.schedule == nil else { throw refusal("a Routine with on has no at or schedule") }
+}
+
+/// 1 to 32 characters without control characters; `""` only removes it (ADR 0116).
+private func checkCategory(_ r: RoutineSpec) throws {
+    guard let c = r.category, !c.isEmpty else { return }
+    guard c.count <= 32, !c.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+        throw refusal("output category is 1 to 32 characters without control characters")
+    }
 }
 
 /// A lead's members are other Bots of the Workspace that lead no team (ADR 0085).

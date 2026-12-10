@@ -13,7 +13,7 @@ struct TabletSidebar: View {
     @Binding var selectedSetting: SettingsPlace?
     @Binding var filter: InboxFilter
     @State private var reordering = false
-    @State private var deleteOlder: Int?
+    @State private var deleteOlder = InboxDeleteOlder.Pick()
     @State private var showOthers = false
     @State private var addingBot = false
 
@@ -54,7 +54,7 @@ struct TabletSidebar: View {
         }
         .background(Palette.surface)
         .sheet(isPresented: $addingBot) { NewBotForm() }
-        .inboxDeleteOlder($deleteOlder)
+        .inboxDeleteOlder($deleteOlder, filter: filter.category)
     }
 
     private var title: String {

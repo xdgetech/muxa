@@ -540,12 +540,17 @@ public struct RoutineSpec: Codable, Equatable, Sendable, Identifiable {
     public var readOnly: Bool
     /// The event that runs it instead of a time: only `review` (ADR 0084).
     public var on: String?
+    /// The label its Inbox items carry (ADR 0116). On `routine-update`, nil
+    /// keeps the host's and `""` removes it.
+    public var category: String?
 
     public var id: String { name }
 
     public init(name: String, at: String? = nil, schedule: String? = nil, timezone: String? = nil, worker: String? = nil,
                 instructions: String, project: String? = nil, enabled: Bool = true, items: UInt32? = nil,
-                directWrites: Bool = false, bot: String? = nil, readOnly: Bool = false, on: String? = nil) {
+                directWrites: Bool = false, bot: String? = nil, readOnly: Bool = false, on: String? = nil,
+                category: String? = nil) {
+        self.category = category
         self.bot = bot
         self.readOnly = readOnly
         self.on = on
@@ -562,7 +567,7 @@ public struct RoutineSpec: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, at, schedule, timezone, worker, instructions, project, enabled, items, bot, on
+        case name, at, schedule, timezone, worker, instructions, project, enabled, items, bot, on, category
         case directWrites = "direct_writes"
         case readOnly = "read_only"
     }
@@ -583,6 +588,16 @@ public struct RoutineSpec: Codable, Equatable, Sendable, Identifiable {
         bot = try c.decodeIfPresent(String.self, forKey: .bot)
         readOnly = try c.decode(.readOnly, or: false)
         on = try c.decodeIfPresent(String.self, forKey: .on)
+        category = try c.decodeIfPresent(String.self, forKey: .category)
+    }
+
+    /// The category after a `routine-update` of a Routine that had `old`, as the host keeps it.
+    public func category(after old: String?) -> String? {
+        switch category {
+        case nil: old
+        case "": nil
+        case let c?: c
+        }
     }
 }
 

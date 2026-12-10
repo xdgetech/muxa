@@ -83,6 +83,8 @@ struct RoutineDraft: Identifiable {
     /// Empty: no Bot.
     var bot = ""
     var readOnly = false
+    /// The label its Inbox items carry (ADR 0116). Empty: none.
+    var category = ""
     var id: String { existing?.name ?? "+" }
 
     init() {}
@@ -103,6 +105,7 @@ struct RoutineDraft: Identifiable {
         items = s.items.map(String.init) ?? ""
         bot = s.bot ?? ""
         readOnly = s.readOnly
+        category = s.category ?? ""
     }
 
     func spec() -> RoutineSpec? {
@@ -120,6 +123,8 @@ struct RoutineDraft: Identifiable {
         s.items = UInt32(Lines.trimmed(items))
         s.bot = Lines.optional(bot)
         s.readOnly = readOnly
+        // `""` removes a category the host has; nil sends none.
+        s.category = Lines.optional(category) ?? (existing?.category == nil ? nil : "")
         return s
     }
 }
@@ -169,6 +174,7 @@ struct RoutineEditor: View {
                 TextField("Items per run, 1 to 50 (default 10)", text: $draft.items)
                     .numberEntry()
                     .accessibilityIdentifier("routine.items")
+                category
             }
             Section {
                 Picker("Bot", selection: $draft.bot) {
@@ -218,6 +224,30 @@ struct RoutineEditor: View {
             case .manual, .daily: EmptyView()
             }
         }
+    }
+
+    /// A free label; the ones already in use are offered (ADR 0116).
+    private var category: some View {
+        HStack {
+            TextField("Category, e.g. News", text: $draft.category)
+                .plainEntry()
+                .accessibilityIdentifier("routine.category")
+            if !usedCategories.isEmpty {
+                Menu {
+                    ForEach(usedCategories, id: \.self) { c in Button(c) { draft.category = c } }
+                } label: {
+                    Image(systemName: "chevron.down.circle").accessibilityLabel("Categories in use")
+                }
+                .fixedSize()
+                .accessibilityIdentifier("routine.category.used")
+            }
+        }
+    }
+
+    private var usedCategories: [String] {
+        let routines = (settings.settings?.workspaces ?? []).flatMap(\.routines).compactMap(\.spec.category)
+        let items = (nextModel.inbox.items + nextModel.inbox.done).compactMap(\.category)
+        return Array(Set(routines + items)).filter { $0 != Lines.trimmed(draft.category) }.sorted()
     }
 
     private var instructions: some View {
