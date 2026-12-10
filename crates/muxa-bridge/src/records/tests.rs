@@ -371,6 +371,16 @@ fn connections_load_and_a_routines_old_choice_is_ignored() {
     assert_eq!(w.connections.len(), 2);
     assert_eq!(w.connections[0].access, super::connections::Access::Read);
     assert_eq!(w.connections[1].name, "docs", "default is read and ignored");
+    assert!(
+        w.mcp.iter().all(|m| m.enabled),
+        "a server without enabled is on"
+    );
+    let off = ws(
+        "[[workspace.mcp]]\nname = \"a\"\ncommand = \"x\"\nenabled = false\n",
+        "",
+    )
+    .unwrap();
+    assert!(!off.all()[0].mcp[0].enabled, "ADR 0117");
     assert!(loaded.routine("w", "r").is_some());
     // An old choice of another connection neither fails nor hides the Routine (ADR 0075).
     let other = ws(two, "connections = [\"github\"]\n").unwrap();
@@ -461,6 +471,8 @@ fn mcp_servers_load_and_a_routines_old_choice_is_ignored() {
         "[[workspace.mcp]]\nname = \"a\"\ncommand = \"x\"\nconnections = [\"linear\", \"linear\"]\n",
         "[[workspace.mcp]]\nname = \"a\"\ncommand = \"x\"\n[[workspace.mcp]]\nname = \"a\"\ncommand = \"y\"\n",
         "[[workspace.mcp]]\nname = \"a\"\ncommand = \"x\"\nsecret = \"t\"\n",
+        "[[workspace.mcp]]\nname = \"a\"\ncommand = \"x\"\nenabled = \"no\"\n",
+        "[[workspace.mcp]]\nname = \"a\"\ncommand = \"\"\nenabled = false\n",
     ] {
         assert!(ws(bad, "").is_err(), "{bad}");
     }

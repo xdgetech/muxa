@@ -292,7 +292,8 @@ extension DemoContent {
                                                             access: "read"), secret: .set),
                     SettingsConnection(spec: ConnectionSpec(name: "linear", env: "LINEAR_API_KEY"), secret: .missing),
                 ],
-                mcp: [McpSpec(name: "docs", command: "npx", args: ["-y", "docs-mcp"])],
+                mcp: [McpSpec(name: "docs", command: "npx", args: ["-y", "docs-mcp"]),
+                      McpSpec(name: "notes", url: "https://notes.example/mcp", enabled: false)],
                 routines: [
                     SettingsRoutine(
                         spec: RoutineSpec(name: "dependency-digest", at: "09:00", timezone: "Europe/Berlin",

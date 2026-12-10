@@ -627,6 +627,7 @@ pub fn slug(title: &str) -> String {
 }
 
 /// Both directions need a target login and MCP servers usable by Codex.
+/// A server that is off reaches neither agent (ADR 0117).
 fn check_fallback(
     names: &[String],
     all: &[Subscription],
@@ -648,7 +649,7 @@ fn check_fallback(
     }
     if let Some(s) = mcp
         .iter()
-        .find(|s| matches!(s.transport, super::mcp::Transport::Sse { .. }))
+        .find(|s| s.enabled && matches!(s.transport, super::mcp::Transport::Sse { .. }))
     {
         return Err(format!(
             "agent fallback: MCP server {:?} is an SSE server, which Codex cannot use; use its HTTP url",

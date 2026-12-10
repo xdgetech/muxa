@@ -35,7 +35,9 @@ struct SettingsOpTests {
              #"{"name":"gh","op":"connection-secret","secret":"s","workspace":"w"}"#),
             (.connectionRemove(workspace: "w", name: "gh"), #"{"name":"gh","op":"connection-remove","workspace":"w"}"#),
             (.mcpAdd(workspace: "w", mcp: McpSpec(name: "d", url: "https://d", transport: "sse")),
-             #"{"mcp":{"connections":[],"env":{},"headers":{},"name":"d","type":"sse","url":"https:\/\/d"},"op":"mcp-add","workspace":"w"}"#),
+             #"{"mcp":{"connections":[],"enabled":true,"env":{},"headers":{},"name":"d","type":"sse","url":"https:\/\/d"},"op":"mcp-add","workspace":"w"}"#),
+            (.mcpUpdate(workspace: "w", mcp: McpSpec(name: "d", url: "https://d", enabled: false)),
+             #"{"mcp":{"connections":[],"enabled":false,"env":{},"headers":{},"name":"d","url":"https:\/\/d"},"op":"mcp-update","workspace":"w"}"#),
             (.mcpRemove(workspace: "w", name: "d"), #"{"name":"d","op":"mcp-remove","workspace":"w"}"#),
             (.routineAdd(workspace: "w", routine: RoutineSpec(name: "r", at: "08:00", instructions: "r.md"), instructionsText: "Do.\n"),
              #"{"instructions_text":"Do.\n","op":"routine-add","routine":{"at":"08:00","direct_writes":false,"enabled":true,"instructions":"r.md","name":"r","read_only":false},"workspace":"w"}"#),
@@ -97,7 +99,7 @@ struct SettingsOpTests {
         let json = #"""
             {"revision":"abc","workspaces":[{"name":"w","root":"~/w","agent":{"env":[{"key":"MY_VAR","set":true}]},
               "connections":[{"name":"gh","env":"GH_TOKEN","secret":"rotating"}],
-              "mcp":[{"name":"d","command":"npx","env":{"API_BASE":"x"}}],
+              "mcp":[{"name":"d","command":"npx","env":{"API_BASE":"x"}},{"name":"o","url":"https://o","enabled":false}],
               "routines":[{"name":"r","instructions":"r.md","enabled":false}]}]}
             """#
         let s = try Coding.plainDecoder.decode(Settings.self, from: Data(json.utf8))
@@ -107,6 +109,7 @@ struct SettingsOpTests {
         #expect(w.agent.env == [EnvKey(key: "MY_VAR")])
         #expect(w.connections[0].secret == .unknown("rotating"))
         #expect(w.mcp[0].env == ["API_BASE": "x"], "variable names keep their case")
+        #expect(w.mcp[0].enabled && !w.mcp[1].enabled, "a server without enabled is on")
         #expect(w.routines[0].spec.enabled == false && w.routines[0].instructionsText == nil)
     }
 }

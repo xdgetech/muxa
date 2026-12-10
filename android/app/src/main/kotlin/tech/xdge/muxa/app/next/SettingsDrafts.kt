@@ -73,6 +73,8 @@ data class McpDraft(
     /** `Name: value` per line. */
     val headers: String = "",
     val connections: Set<String> = emptySet(),
+    /** Kept as it is: the row's switch turns a server on or off, not the dialog. */
+    val enabled: Boolean = true,
 ) {
     /** What keeps it from being saved, or null. */
     val problem: String?
@@ -86,9 +88,15 @@ data class McpDraft(
         }
 
     fun spec(): McpSpec = if (remote) {
-        McpSpec(name.trim(), url = url.trim(), type = type, headers = pairs(headers, ':').orEmpty(), connections = connections.sorted())
+        McpSpec(
+            name.trim(), url = url.trim(), type = type, headers = pairs(headers, ':').orEmpty(), connections = connections.sorted(),
+            enabled = enabled,
+        )
     } else {
-        McpSpec(name.trim(), command = command.trim(), args = lines(args), env = pairs(env, '=').orEmpty(), connections = connections.sorted())
+        McpSpec(
+            name.trim(), command = command.trim(), args = lines(args), env = pairs(env, '=').orEmpty(), connections = connections.sorted(),
+            enabled = enabled,
+        )
     }
 
     fun op(workspace: String): SettingsOp = if (isNew) SettingsOp.McpAdd(workspace, spec()) else SettingsOp.McpUpdate(workspace, spec())
@@ -99,7 +107,7 @@ data class McpDraft(
 
         fun of(m: McpSpec) = McpDraft(
             false, m.name, m.url != null, m.command.orEmpty(), m.args.orEmpty().joinToString("\n"), pairsText(m.env, "="),
-            m.url.orEmpty(), m.type ?: HTTP, pairsText(m.headers, ": "), m.connections.toSet(),
+            m.url.orEmpty(), m.type ?: HTTP, pairsText(m.headers, ": "), m.connections.toSet(), m.enabled,
         )
     }
 }

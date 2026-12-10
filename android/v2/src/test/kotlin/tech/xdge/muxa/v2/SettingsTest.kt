@@ -21,7 +21,9 @@ class SettingsTest {
                 """{"op":"connection-add","workspace":"w","connection":{"name":"gh","env":"GH_TOKEN","access":"read"},"secret":"s3cret"}""",
             SettingsOp.ConnectionSecret("w", "gh", "x") to """{"op":"connection-secret","workspace":"w","name":"gh","secret":"x"}""",
             SettingsOp.McpAdd("w", McpSpec("api", url = "https://api.example.com/mcp", type = "sse")) to
-                """{"op":"mcp-add","workspace":"w","mcp":{"name":"api","url":"https://api.example.com/mcp","type":"sse","env":{},"headers":{},"connections":[]}}""",
+                """{"op":"mcp-add","workspace":"w","mcp":{"name":"api","url":"https://api.example.com/mcp","type":"sse","env":{},"headers":{},"connections":[],"enabled":true}}""",
+            SettingsOp.McpUpdate("w", McpSpec("api", url = "https://api.example.com/mcp", enabled = false)) to
+                """{"op":"mcp-update","workspace":"w","mcp":{"name":"api","url":"https://api.example.com/mcp","env":{},"headers":{},"connections":[],"enabled":false}}""",
             SettingsOp.RoutineAdd("w", RoutineSpec("d", at = "08:00", instructions = "routines/d.md"), "Hi.\n") to
                 """{"op":"routine-add","workspace":"w","routine":{"name":"d","at":"08:00","instructions":"routines/d.md","enabled":true,"direct_writes":false,"read_only":false},"instructions_text":"Hi.\n"}""",
             SettingsOp.BotAdd("w", BotSpec("pr-watch", description = "Watches PRs"), "I watch PRs.\n") to
@@ -154,6 +156,10 @@ class SettingsTest {
         assertEquals(BotRules(), w.botRules)
         val rules = json.decodeFromString<Settings>("""{"revision":"r","workspaces":[{"name":"w","root":"~/w","bot_rules":{"allow":["WebSearch"]}}]}""")
         assertEquals(BotRules(allow = listOf("WebSearch")), rules.workspaces.single().botRules)
+        val mcp = json.decodeFromString<Settings>(
+            """{"revision":"r","workspaces":[{"name":"w","root":"~/w","mcp":[{"name":"a","command":"x"},{"name":"b","url":"https://b","enabled":false}]}]}""",
+        ).workspaces.single().mcp
+        assertEquals(listOf(true, false), mcp.map { it.enabled })
         val counts = json.decodeFromString<Inbox>(
             """{"revision":1,"items":[],"done":[],"bots":[{"workspace":"w","bot":"b","done":1,"deleted":0,"day":"2026-11-23","added":2},{"workspace":"w","bot":"old","done":0,"deleted":0}]}""",
         ).bots

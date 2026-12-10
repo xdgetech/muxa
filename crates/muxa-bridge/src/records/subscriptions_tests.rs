@@ -397,6 +397,15 @@ fn fallback_needs_a_codex_login_a_claude_agent_and_no_mcp_yet() {
          [[workspace.mcp]]\nname = 'old'\ntype = 'sse'\nurl = 'https://x/sse'\n",
         "SSE",
     );
+    // An SSE server that is off reaches no agent, so it does not block (ADR 0117).
+    load(
+        &home,
+        "subscriptions = ['work', 'chatgpt']\n[workspace.agent]\nfallback = 'codex'\n\
+         [[workspace.mcp]]\nname = 'old'\ntype = 'sse'\nurl = 'https://x/sse'\nenabled = false\n",
+        "",
+        "",
+    )
+    .unwrap();
     // Codex gets the Workspace's servers (ADR 0114 §3).
     load(
         &home,

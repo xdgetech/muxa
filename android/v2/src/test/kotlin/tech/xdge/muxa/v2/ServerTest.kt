@@ -428,7 +428,10 @@ class ServerTest {
                         loop = WorkspaceLoop(LoopChecks.List(listOf("make test"))),
                         routinesEnabled = true, directWrites = false,
                         connections = listOf(SettingsConnection("github", "GITHUB_TOKEN", "me@example.com", "read", SecretState.SET)),
-                        mcp = listOf(McpSpec("docs", command = "npx", args = listOf("-y", "docs-mcp"))),
+                        mcp = listOf(
+                            McpSpec("docs", command = "npx", args = listOf("-y", "docs-mcp")),
+                            McpSpec("web", url = "https://web.example/mcp", enabled = false),
+                        ),
                         routines = listOf(
                             SettingsRoutine(
                                 "digest", at = "08:00", timezone = "Europe/Berlin", instructions = "routines/digest.md",

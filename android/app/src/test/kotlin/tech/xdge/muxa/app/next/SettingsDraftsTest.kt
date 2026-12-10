@@ -43,6 +43,9 @@ class SettingsDraftsTest {
         assertEquals(McpSpec("linear", url = "https://x/mcp", type = "sse", headers = mapOf("X-Team" to "core")), url.spec())
         assertEquals("Write each variable as KEY=value.", cmd.copy(env = "nokey").problem)
         assertEquals(cmd.spec(), McpDraft.of(cmd.spec()).spec())
+        // Editing a server that is off keeps it off (ADR 0117).
+        val off = url.spec().copy(enabled = false)
+        assertEquals(off, McpDraft.of(off).copy(url = "https://x/mcp").spec())
     }
 
     @Test

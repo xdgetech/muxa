@@ -72,8 +72,9 @@ struct SettingsPage<Content: View>: View {
 struct EveryAgentNote: View {
     var body: some View {
         Label {
-            Text("Every agent of this Workspace gets all its connections and MCP servers: each Task, restart and Routine run. "
-                + "Listing any MCP server makes MCP strict: Claude Code then loads only these servers, unless claude.ai connectors are allowed.")
+            Text("Every agent of this Workspace gets all its connections and the MCP servers that are on: each Task, restart and Routine run. "
+                + "Listing any MCP server, on or off, makes MCP strict: Claude Code then loads only the servers that are on, "
+                + "unless claude.ai connectors are allowed.")
         } icon: {
             Image(systemName: "lock")
         }

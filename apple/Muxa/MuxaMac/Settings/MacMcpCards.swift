@@ -10,13 +10,19 @@ struct MacMcpCards: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Every agent in this Workspace gets these MCP servers. muxa writes them into the agent's config "
-                + "(Claude Code and Codex) when it starts. Listing any MCP server makes MCP strict: "
-                + "Claude Code then loads only these servers, unless claude.ai connectors are allowed below.")
+            Text("Every agent in this Workspace gets the MCP servers that are on. muxa writes them into the agent's config "
+                + "(Claude Code and Codex) when it starts. Listing any MCP server, on or off, makes MCP strict: "
+                + "Claude Code then loads only the servers that are on, unless claude.ai connectors are allowed below. "
+                + McpEnabledToggle.note)
                 .foregroundStyle(Palette.textSecondary)
                 .lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(workspace.mcp) { card($0) }
+            ForEach(workspace.mcp) { m in
+                HStack(spacing: 12) {
+                    card(m)
+                    McpEnabledToggle(workspace: workspace.name, spec: m).toggleStyle(.switch)
+                }
+            }
             MacAddButton(title: "+ Add MCP server", id: "mcp.add") { editing = McpDraft() }
             VStack(alignment: .leading, spacing: 6) {
                 ClaudeConnectorsToggle(workspace: workspace).toggleStyle(.switch)
@@ -59,6 +65,7 @@ struct MacMcpCards: View {
                     HStack(spacing: 4) {
                         Text(m.name).fontWeight(.semibold)
                         Text("· \(kind)").foregroundStyle(Palette.textTertiary)
+                        if !m.enabled { Badge(text: "off") }
                     }
                     Text(detail).font(.system(size: 12)).foregroundStyle(Palette.textTertiary)
                         .lineLimit(1).truncationMode(.tail)
@@ -75,7 +82,7 @@ struct MacMcpCards: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(m.name), \(kind), \(detail), \(usage)")
+        .accessibilityLabel("\(m.name), \(kind)\(m.enabled ? "" : ", off"), \(detail), \(usage)")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("mcp.\(m.name)")
     }

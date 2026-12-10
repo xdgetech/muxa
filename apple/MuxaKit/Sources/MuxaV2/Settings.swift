@@ -466,7 +466,8 @@ public struct SettingsConnection: Codable, Equatable, Sendable, Identifiable {
 }
 
 /// `[[workspace.mcp]]`: `command` with `args`, or `url` with `transport`.
-/// Nothing here is a secret. Every agent of the Workspace gets it (ADR 0075).
+/// Nothing here is a secret. Every agent of the Workspace gets it while it
+/// is on (ADR 0075, 0117).
 public struct McpSpec: Codable, Equatable, Sendable, Identifiable {
     public var name: String
     public var command: String?
@@ -478,11 +479,15 @@ public struct McpSpec: Codable, Equatable, Sendable, Identifiable {
     public var headers: [String: String]
     /// The connections whose variables the server gets.
     public var connections: [String]
+    /// Off keeps the definition but no agent gets the server. Always sent,
+    /// so an update says it; absent on the wire means on.
+    public var enabled: Bool
 
     public var id: String { name }
 
     public init(name: String, command: String? = nil, args: [String]? = nil, url: String? = nil, transport: String? = nil,
-                env: [String: String] = [:], headers: [String: String] = [:], connections: [String] = []) {
+                env: [String: String] = [:], headers: [String: String] = [:], connections: [String] = [],
+                enabled: Bool = true) {
         self.name = name
         self.command = command
         self.args = args
@@ -491,10 +496,11 @@ public struct McpSpec: Codable, Equatable, Sendable, Identifiable {
         self.env = env
         self.headers = headers
         self.connections = connections
+        self.enabled = enabled
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, command, args, url, env, headers, connections
+        case name, command, args, url, env, headers, connections, enabled
         case transport = "type"
     }
 
@@ -508,6 +514,7 @@ public struct McpSpec: Codable, Equatable, Sendable, Identifiable {
         env = try c.decode(.env, or: [:])
         headers = try c.decode(.headers, or: [:])
         connections = try c.decode(.connections, or: [])
+        enabled = try c.decode(.enabled, or: true)
     }
 }
 

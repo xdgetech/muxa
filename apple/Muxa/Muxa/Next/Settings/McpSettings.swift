@@ -28,30 +28,42 @@ struct WorkspaceMcpForm: View {
     }
 
     private var list: some View {
-        Section("MCP servers") {
+        Section {
             ForEach(workspace.mcp) { m in
                 let used = model.settings.usage[workspace.name]?.mcp.first { $0.name == m.name }
-                Button { editing = McpDraft(m) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
-                            Spacer()
-                            StateTag(text: m.url == nil ? "command" : (m.transport ?? "http"))
-                        }
-                        Text(Self.detail(m)).monospaced().font(.caption).foregroundStyle(Palette.textSecondary)
-                            .lineLimit(2)
-                        UsageLine(usedBy: used?.usedBy, lastUsed: used?.lastUsed)
-                    }
-                    .padding(.vertical, 2)
-                    .contentShape(Rectangle())
+                HStack(spacing: 12) {
+                    row(m, used: used)
+                    McpEnabledToggle(workspace: workspace.name, spec: m)
                 }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("mcp.\(m.name)")
             }
             Button("Add MCP Server", systemImage: "plus") { editing = McpDraft() }
                 .accessibilityIdentifier("mcp.add")
+        } header: {
+            Text("MCP servers")
+        } footer: {
+            Text(McpEnabledToggle.note)
         }
+    }
+
+    private func row(_ m: McpSpec, used: WorkspaceMcp?) -> some View {
+        Button { editing = McpDraft(m) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Palette.text)
+                    Spacer()
+                    if !m.enabled { StateTag(text: "off") }
+                    StateTag(text: m.url == nil ? "command" : (m.transport ?? "http"))
+                }
+                Text(Self.detail(m)).monospaced().font(.caption).foregroundStyle(Palette.textSecondary)
+                    .lineLimit(2)
+                UsageLine(usedBy: used?.usedBy, lastUsed: used?.lastUsed)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("mcp.\(m.name)")
     }
 
     static func detail(_ m: McpSpec) -> String {
@@ -77,6 +89,8 @@ struct McpDraft: Identifiable {
     var env = ""
     var headers = ""
     var connections: Set<String> = []
+    /// Kept as it is: the row's switch turns a server on or off, not the editor.
+    var enabled = true
     var id: String { existing ?? "+" }
 
     init() {}
@@ -92,6 +106,7 @@ struct McpDraft: Identifiable {
         env = Lines.join(m.env, separator: "=")
         headers = Lines.join(m.headers, separator: ": ")
         connections = Set(m.connections)
+        enabled = m.enabled
     }
 
     func spec() -> McpSpec? {
@@ -100,11 +115,11 @@ struct McpDraft: Identifiable {
         case .command:
             guard let command = Lines.optional(command) else { return nil }
             return McpSpec(name: name, command: command, args: Lines.split(args), env: Lines.pairs(env, separator: "="),
-                           connections: connections.sorted())
+                           connections: connections.sorted(), enabled: enabled)
         case .url:
             guard let url = Lines.optional(url) else { return nil }
             return McpSpec(name: name, url: url, transport: transport, headers: Lines.pairs(headers, separator: ":"),
-                           connections: connections.sorted())
+                           connections: connections.sorted(), enabled: enabled)
         }
     }
 }

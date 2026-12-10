@@ -25,7 +25,7 @@ pub fn brief(bot: &Bot, team: &[&Bot], ws: &Workspace) -> Result<BotBrief, Strin
                 .iter()
                 .map(|c| format!("{} (${})", c.name, c.env))
                 .collect(),
-            mcp: ws.mcp.iter().map(|m| m.name.clone()).collect(),
+            mcp: super::mcp::chosen(ws).into_iter().map(|m| m.name).collect(),
             claude_connectors: ws.claude_connectors,
             allow: ws.bot_rules.allow.clone(),
             deny: ws.bot_rules.deny.clone(),
@@ -69,7 +69,11 @@ pub fn bot_rules(
     rules.extend(ws.bot_rules.deny.iter().cloned());
     let mut allow = vec![path_rule("Edit", dir), path_rule("Read", &ws.root)];
     allow.extend(read_dirs.iter().map(|d| path_rule("Read", d)));
-    allow.extend(ws.mcp.iter().map(|m| format!("mcp__{}", m.name)));
+    allow.extend(
+        super::mcp::chosen(ws)
+            .iter()
+            .map(|m| format!("mcp__{}", m.name)),
+    );
     allow.extend(ws.bot_rules.allow.iter().cloned());
     allow.extend(commands.iter().map(|c| format!("Bash({c})")));
     (rules, allow)

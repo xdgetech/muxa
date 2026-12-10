@@ -623,6 +623,22 @@ class DemoTest {
         }
     }
 
+    /** ADR 0117: a server Settings turns off reaches no new agent, and the listing says only what agents get. */
+    @Test
+    fun aServerThatIsOffReachesNoNewAgent() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            val s = c.settings()
+            val docs = s.workspaces.first { it.name == "app" }.mcp.first { it.name == "docs" }
+            val after = c.settingsUpdate(s.revision, listOf(SettingsOp.McpUpdate("app", docs.copy(enabled = false))))
+            assertEquals(false, after.workspaces.first { it.name == "app" }.mcp.first { it.name == "docs" }.enabled)
+            val (t, _) = c.startTask("app", "Triage")
+            assertEquals(null, t.labels["muxa.mcp"])
+            assertTrue(c.workspaces().first { it.name == "app" }.mcp.isEmpty())
+            c.close()
+        }
+    }
+
     @Test
     fun requestChangesTypesTheCommentToTheAgent() = runBlocking {
         withTimeout(10_000) {
@@ -737,7 +753,7 @@ class DemoTest {
             assertEquals(listOf("app", "Personal"), s.workspaces.map { it.name })
             val app = s.workspaces[0]
             assertEquals(SecretState.SET, app.connections.single().secret)
-            assertEquals("docs", app.mcp.single().name)
+            assertEquals(listOf("docs" to true, "notes" to false), app.mcp.map { it.name to it.enabled })
             assertTrue(app.routines.all { it.instructionsText.orEmpty().isNotEmpty() })
             val bot = app.bots.single()
             assertEquals("pr-watch", bot.name)

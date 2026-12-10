@@ -61,8 +61,7 @@ pub fn to_v2(
                 last_used: usage.connections.get(&c.name).copied(),
             })
             .collect(),
-        mcp: ws
-            .mcp
+        mcp: super::mcp::chosen(ws)
             .iter()
             .map(|m| WorkspaceMcp {
                 name: m.name.clone(),
@@ -141,6 +140,7 @@ mod tests {
                 env: [("DOCS_HOST".into(), "internal.example".into())].into(),
                 headers: Default::default(),
                 connections: vec!["github".into()],
+                enabled: true,
             }],
             claude_connectors: false,
             bot_rules: Default::default(),

@@ -401,10 +401,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         if (bot != null && !BOT_NAME.matches(bot)) return send(error(id, "bad-request", "a Bot's name is lowercase letters, digits, - and _"))
         val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
         if (chrome && bot == null && workspace?.agent != CLAUDE) return send(error(id, "bad-request", "Claude in Chrome is for Claude Code only"))
-        // Every agent gets all the Workspace's connections and servers (ADR 0075);
-        // `connections` and `mcp` in the request are ignored.
+        // Every agent gets all the Workspace's connections and the servers that
+        // are on (ADR 0075, 0117); `connections` and `mcp` in the request are ignored.
         val named = workspace?.connections.orEmpty().map { it.name }
-        val servers = workspace?.mcp.orEmpty().map { it.name }
+        val off = mcpOff(wsName)
+        val servers = workspace?.mcp.orEmpty().map { it.name }.filter { it !in off }
         val specs = places.mapNotNull { it as? JsonObject }
         val first = specs.firstOrNull { it.str("kind") == "branch" }
         val branch = first?.str("branch")
@@ -473,11 +474,17 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     /** [ws] with its live Task agents under every connection and MCP server, as the server answers (ADR 0075). */
     private fun withTasks(ws: Workspace): Workspace {
         val agents = terminals.filter { it.live && it.isTaskAgent && it.labels["muxa.workspace"] == ws.name }.map { it.id }
+        val off = mcpOff(ws.name)
         return ws.copy(
             connections = ws.connections.map { it.copy(usedBy = it.usedBy.copy(tasks = agents)) },
-            mcp = ws.mcp.map { it.copy(usedBy = it.usedBy.copy(tasks = agents)) },
+            mcp = ws.mcp.filter { it.name !in off }.map { it.copy(usedBy = it.usedBy.copy(tasks = agents)) },
         )
     }
+
+    /** The servers Settings turned off: the server lists only what agents get (ADR 0117). */
+    private fun mcpOff(workspace: String?): Set<String> =
+        settings.current.workspaces.firstOrNull { it.name == workspace }?.mcp.orEmpty()
+            .filter { !it.enabled }.map { it.name }.toSet()
 
     private fun armLoop(terminal: String, spec: LoopSpec, previous: LoopInfo?): LoopInfo {
         val lp = LoopInfo(
@@ -1238,7 +1245,10 @@ private val DEMO_SETTINGS = Settings(
             connections = listOf(
                 SettingsConnection("github", "GITHUB_TOKEN", "demo@example.com", "read", secret = SecretState.SET),
             ),
-            mcp = listOf(McpSpec("docs", command = "npx", args = listOf("-y", "docs-mcp"))),
+            mcp = listOf(
+                McpSpec("docs", command = "npx", args = listOf("-y", "docs-mcp")),
+                McpSpec("notes", url = "https://notes.example/mcp", enabled = false),
+            ),
             routines = listOf(
                 SettingsRoutine(
                     "dependency-digest", at = "09:00", timezone = "Europe/Berlin", instructions = "routines/dependency-digest.md",

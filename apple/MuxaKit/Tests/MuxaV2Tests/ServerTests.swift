@@ -241,7 +241,8 @@ struct ServerTests {
                     connections: [SettingsConnection(
                         spec: ConnectionSpec(name: "github", env: "GITHUB_TOKEN", account: "me@example.com", access: "read"),
                         secret: .set)],
-                    mcp: [McpSpec(name: "docs", command: "npx", args: ["-y", "docs-mcp"])],
+                    mcp: [McpSpec(name: "docs", command: "npx", args: ["-y", "docs-mcp"]),
+                          McpSpec(name: "web", url: "https://web.example/mcp", enabled: false)],
                     routines: [SettingsRoutine(
                         spec: RoutineSpec(name: "digest", at: "08:00", timezone: "Europe/Berlin",
                                           instructions: "routines/digest.md"),

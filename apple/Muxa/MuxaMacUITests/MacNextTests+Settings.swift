@@ -148,6 +148,24 @@ extension MacNextTests {
         control.click()
         XCTAssertTrue(waitFor(control, valueContaining: "1"))
     }
+
+    /// ADR 0117: the card's switch turns a server off, and editing it keeps it off.
+    @MainActor
+    func testAnMcpServerIsTurnedOffAndStaysOffWhenEdited() throws {
+        let app = launch()
+        openWorkspace(app, tab: "ws.tab.mcp")
+        let id = "mcp.docs.enabled"
+        XCTAssertTrue(app.descendants(matching: .any)[id].firstMatch.waitForExistence(timeout: 5))
+        let control = app.checkBoxes[id].exists ? app.checkBoxes[id] : app.switches[id]
+        XCTAssertTrue(waitFor(control, valueContaining: "1"))
+        control.click()
+        XCTAssertTrue(waitFor(control, valueContaining: "0"))
+        let card = app.descendants(matching: .any)["mcp.docs"]
+        XCTAssertTrue(waitFor(card, labelContaining: "off"))
+        card.click()
+        app.buttons["editor.save"].click()
+        XCTAssertTrue(waitFor(control, valueContaining: "0"))
+    }
 }
 
 /// Removing a Bot that owns Routines moves them first, in one save.

@@ -1602,6 +1602,106 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
+    /// ADR 0117: a server that is off reaches neither agent, and a
+    /// Workspace whose servers are all off still keeps the login's out.
+    #[tokio::test]
+    async fn a_server_that_is_off_is_left_out_and_all_off_stays_strict() {
+        let off = "[[workspace.mcp]]\nname = \"web\"\nurl = \"https://web.example/sse\"\ntype = \"sse\"\nenabled = false\n";
+        let (host, base) = host("mcp-off", off);
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        assert_eq!(ready.mcp, ["docs"]);
+        let text = std::fs::read_to_string(ready.dir.join(".muxa/mcp.json")).unwrap();
+        assert!(!text.contains("web"), "{text}");
+        let listed = host.workspace_list().await.unwrap();
+        let names: Vec<&str> = listed[0].mcp.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, ["docs"], "the listing says what agents get");
+        assert!(
+            ready.argv[2].contains(" --strict-mcp-config "),
+            "{}",
+            ready.argv[2]
+        );
+
+        let toml = base.join("workspaces.toml");
+        let all_off = std::fs::read_to_string(&toml).unwrap() + "enabled = false\n";
+        std::fs::write(&toml, all_off).unwrap();
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        assert!(ready.mcp.is_empty());
+        let text = std::fs::read_to_string(ready.dir.join(".muxa/mcp.json")).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value, serde_json::json!({"mcpServers": {}}));
+        assert!(
+            ready.argv[2].contains(" --strict-mcp-config "),
+            "{}",
+            ready.argv[2]
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn every_server_off_with_claude_connectors_lets_only_connectors_in() {
+        let off = "claude_connectors = true\n[[workspace.mcp]]\nname = \"web\"\nurl = \"https://web.example/mcp\"\nenabled = false\n";
+        let (host, base) = host("mcp-off-connectors", off);
+        let toml = base.join("workspaces.toml");
+        let all_off = std::fs::read_to_string(&toml).unwrap() + "enabled = false\n";
+        std::fs::write(&toml, all_off).unwrap();
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        let line = &ready.argv[2];
+        assert!(line.starts_with("claude --mcp-config "), "{line}");
+        assert!(
+            !line.contains("--strict-mcp-config"),
+            "connectors load: {line}"
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn codex_never_gets_a_server_that_is_off_even_an_sse_one() {
+        let (host, base) = host(
+            "codex-off",
+            "[workspace.agent]\ncommand = \"codex\"\n\
+             [[workspace.mcp]]\nname = \"web\"\nurl = \"https://web.example/sse\"\ntype = \"sse\"\nenabled = false\n",
+        );
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        let line = &ready.argv[2];
+        assert!(line.contains("mcp_servers.docs.command"), "{line}");
+        assert!(!line.contains("mcp_servers.web"), "{line}");
+        assert_eq!(ready.mcp, ["docs"]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn a_restart_takes_the_servers_that_are_on_now() {
+        let (host, base) = host("restart-off", "");
+        let ready = host.prepare(&spec(&[])).await.unwrap();
+        assert_eq!(ready.mcp, ["docs"]);
+        let toml = base.join("workspaces.toml");
+        let off = std::fs::read_to_string(&toml).unwrap() + "enabled = false\n";
+        std::fs::write(&toml, off).unwrap();
+        let places = serde_json::json!([{"kind": "folder", "path": ready.dir}]);
+        let ended = muxa_backend::TerminalInfo {
+            id: muxa_backend::TerminalId::new("t1"),
+            name: Some("Fix".into()),
+            live: false,
+            labels: muxa_backend::Labels::from([
+                (WORKSPACE.to_owned(), "w".to_owned()),
+                (DIR.to_owned(), ready.dir.display().to_string()),
+                (PLACES.to_owned(), places.to_string()),
+                (muxa_server::tasks::MCP.to_owned(), r#"["docs"]"#.to_owned()),
+            ]),
+            status: None,
+            size: muxa_backend::Size { cols: 80, rows: 24 },
+            exit: None,
+            pid: None,
+            status_since_ms: None,
+        };
+        let p = host.restart(&ended).await.unwrap();
+        assert!(p.mcp.is_empty(), "{:?}", p.mcp);
+        let text = std::fs::read_to_string(ready.dir.join(".muxa/mcp.json")).unwrap();
+        assert!(!text.contains("docs-mcp"), "{text}");
+        assert!(p.argv[2].contains(" --strict-mcp-config "), "{}", p.argv[2]);
+        let _ = std::fs::remove_dir_all(base);
+    }
+
     #[tokio::test]
     async fn claude_in_chrome_comes_before_plan_mode_and_the_prompt() {
         let (host, base) = host("chrome", "");

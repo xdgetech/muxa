@@ -447,6 +447,23 @@ struct DemoTests {
         #expect(after.mcp[0].usedBy.tasks == ["t1", "t2", "t7", "t9", t.id])
     }
 
+    /// ADR 0117: a server Settings turns off reaches no new agent, and the
+    /// listing says only what agents get.
+    @Test(.timeLimit(.minutes(1)))
+    func aServerThatIsOffReachesNoNewAgent() async throws {
+        let c = try await open()
+        let settings = try await c.settings()
+        let app = try #require(settings.workspaces.first { $0.name == "app" })
+        #expect(app.mcp.map(\.enabled) == [true, false])
+        var docs = try #require(app.mcp.first)
+        docs.enabled = false
+        let after = try await c.settingsUpdate(revision: settings.revision, ops: [.mcpUpdate(workspace: "app", mcp: docs)])
+        #expect(after.workspaces.first { $0.name == "app" }?.mcp.first?.enabled == false)
+        let (t, _) = try await c.startTask(workspace: "app", title: "Triage")
+        #expect(t.labels["muxa.mcp"] == nil)
+        #expect(try await c.workspaces().first?.mcp.isEmpty == true)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func requestChangesTypesTheCommentIntoTheAgent() async throws {
         let c = try await open()
@@ -489,7 +506,7 @@ struct DemoTests {
         #expect(s.workspaces.map(\.name) == ["app", "Personal"])
         let app = s.workspaces[0]
         #expect(app.connections.map(\.secret) == [.set, .missing])
-        #expect(app.mcp.map(\.name) == ["docs"])
+        #expect(app.mcp.map(\.name) == ["docs", "notes"] && app.mcp.map(\.enabled) == [true, false])
         #expect(app.routines.first?.instructionsText?.isEmpty == false)
         #expect(s.workers.map(\.name) == ["reviewer"])
     }

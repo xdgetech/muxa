@@ -941,11 +941,12 @@ actor DemoServer {
             labels["muxa.subscription"] = pick.login
         }
         labels[Terminal.agentLabel] = program
-        // Every agent gets all the Workspace's connections and servers (ADR 0075);
-        // `connections` and `mcp` in the request are ignored.
+        // Every agent gets all the Workspace's connections and the servers that
+        // are on (ADR 0075, 0117); `connections` and `mcp` in the request are ignored.
         let connections = workspace.connections.map(\.name)
         if !connections.isEmpty { labels["muxa.connections"] = jsonText(connections) }
-        let servers = workspace.mcp.map(\.name)
+        let off = mcpOff(workspace.name)
+        let servers = workspace.mcp.map(\.name).filter { !off.contains($0) }
         if !servers.isEmpty { labels["muxa.mcp"] = jsonText(servers) }
         let t = Terminal(
             id: newTerminalID(), name: title, live: true,
@@ -980,9 +981,17 @@ actor DemoServer {
             .filter { $0.live && $0.isTaskAgent && $0.labels["muxa.workspace"] == ws.name }
             .map(\.id)
         var out = ws
+        let off = mcpOff(ws.name)
+        out.mcp.removeAll { off.contains($0.name) }
         for i in out.connections.indices { out.connections[i].usedBy.tasks = agents }
         for i in out.mcp.indices { out.mcp[i].usedBy.tasks = agents }
         return out
+    }
+
+    /// The servers Settings turned off: the server lists only what agents get.
+    private func mcpOff(_ workspace: String) -> Set<String> {
+        let ws = content.settings.workspaces.first { $0.name == workspace }
+        return Set((ws?.mcp ?? []).filter { !$0.enabled }.map(\.name))
     }
 
     private func jsonText(_ names: [String]) -> String {

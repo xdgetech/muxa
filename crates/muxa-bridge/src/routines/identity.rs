@@ -54,14 +54,14 @@ pub fn section(name: &str, reach: &Reach, place: Place<'_>) -> String {
         connections = list(&reach.connections),
         mcp = list(&reach.mcp),
     );
-    // ADR 0087: a Bot has its Workspace's access. muxa keeps other servers out
-    // when the Workspace lists some, unless it lets claude.ai connectors in.
+    // ADR 0087: a Bot has its Workspace's access. muxa keeps every other
+    // server out, unless the Workspace lets claude.ai connectors in.
     out.push_str(if reach.claude_connectors {
         "- The user's claude.ai connectors (such as Calendar or Sheets) load too. In a run their tools are \
          refused unless this Workspace's Bot rules allow them, one rule per connector, such as \
          `mcp__claude_ai_Google_Calendar`.\n"
     } else if reach.mcp.is_empty() {
-        "- No other MCP servers are set for you here; what the Workspace's agent loads by itself may also work.\n"
+        "- No MCP servers load for you here; the user's claude.ai connectors do not either.\n"
     } else {
         "- Only those MCP servers load; the user's claude.ai connectors do not.\n"
     });
@@ -179,10 +179,9 @@ mod tests {
             claude_connectors: false,
             ..reach()
         };
-        assert!(
-            section("scout", &none, Place::Run)
-                .contains("No other MCP servers are set for you here")
-        );
+        // A Bot is always strict (ADR 0087), also when every server is off
+        // (ADR 0117): nothing of the login's loads.
+        assert!(section("scout", &none, Place::Run).contains("No MCP servers load for you here"));
     }
 
     #[test]

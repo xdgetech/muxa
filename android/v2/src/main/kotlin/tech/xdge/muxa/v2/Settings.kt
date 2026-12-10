@@ -209,7 +209,7 @@ data class ConnectionSpec(
 )
 
 /** A `[[workspace.mcp]]`: [command] with [args], or [url] with [type] `http` (default) or `sse`. Nothing here is a secret.
- * Every agent of the Workspace gets it (ADR 0075). */
+ * Every agent of the Workspace gets it while it is on (ADR 0075, 0117). */
 @Serializable
 data class McpSpec(
     val name: String,
@@ -220,6 +220,8 @@ data class McpSpec(
     val env: Map<String, String> = emptyMap(),
     val headers: Map<String, String> = emptyMap(),
     val connections: List<String> = emptyList(),
+    /** Off keeps the definition, but no agent gets the server. Always sent in ops; absent on the wire means on. */
+    val enabled: Boolean = true,
 )
 
 /**

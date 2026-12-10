@@ -513,6 +513,7 @@ fn mcp_servers_workers_and_workspaces_come_and_go() {
         env: Default::default(),
         headers: Default::default(),
         connections: vec!["linear".into()],
+        enabled: None,
     };
     let worker = WorkerSpec {
         name: "reviewer".into(),
@@ -952,6 +953,50 @@ fn a_workspaces_env_login_is_found_and_adopted_without_its_path_crossing_the_wir
 }
 
 /// ADR 0103 §4: only switching off is written; on is the default again.
+/// ADR 0117: `enabled = false` only when off; an update without `enabled`,
+/// as an older client sends it, keeps the server as it is.
+#[test]
+fn an_mcp_server_is_turned_off_and_on_and_an_old_clients_edit_keeps_it() {
+    let h = host("mcp-enabled");
+    let rev = h.store.view().unwrap().revision;
+    let add = json!({"op": "mcp-add", "workspace": "Work", "mcp": {
+        "name": "docs", "url": "https://docs.example/mcp",
+        "headers": {"Authorization": "Bearer ${LINEAR_API_KEY}"}, "connections": ["linear"]}});
+    let s = h.store.update(&rev, vec![op(add)]).unwrap();
+    assert!(s.workspaces[0].mcp[0].is_on());
+    assert!(!text(&h).contains("enabled = false"), "{}", text(&h));
+    let off = json!({"op": "mcp-update", "workspace": "Work", "mcp": {
+        "name": "docs", "url": "https://docs.example/mcp",
+        "headers": {"Authorization": "Bearer ${LINEAR_API_KEY}"}, "connections": ["linear"],
+        "enabled": false}});
+    let s = h.store.update(&s.revision, vec![op(off)]).unwrap();
+    assert_eq!(s.workspaces[0].mcp[0].enabled, Some(false));
+    let after = text(&h);
+    assert!(
+        after.contains("enabled = false") && after.contains("Bearer ${LINEAR_API_KEY}"),
+        "the definition stays: {after}"
+    );
+    let loaded = Workspaces::load(&h.file, Some(&h.dir)).unwrap();
+    assert!(!loaded.get("Work").unwrap().mcp[0].enabled);
+    let old_client = json!({"op": "mcp-update", "workspace": "Work", "mcp": {
+        "name": "docs", "url": "https://docs.example/v2/mcp",
+        "headers": {"Authorization": "Bearer ${LINEAR_API_KEY}"}, "connections": ["linear"]}});
+    let s = h.store.update(&s.revision, vec![op(old_client)]).unwrap();
+    assert_eq!(s.workspaces[0].mcp[0].enabled, Some(false));
+    assert!(text(&h).contains("docs.example/v2/mcp"));
+    let on = json!({"op": "mcp-update", "workspace": "Work", "mcp": {
+        "name": "docs", "url": "https://docs.example/v2/mcp",
+        "headers": {"Authorization": "Bearer ${LINEAR_API_KEY}"}, "connections": ["linear"],
+        "enabled": true}});
+    let s = h.store.update(&s.revision, vec![op(on)]).unwrap();
+    assert!(s.workspaces[0].mcp[0].is_on());
+    assert_eq!(
+        s.workspaces[0].mcp[0].enabled, None,
+        "the view sends it only when off"
+    );
+    assert!(!text(&h).contains("enabled = false"), "{}", text(&h));
+}
+
 #[test]
 fn a_workspaces_switching_is_written_only_when_off() {
     let h = host("switching");

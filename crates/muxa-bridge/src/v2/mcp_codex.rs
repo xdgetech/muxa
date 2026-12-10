@@ -222,6 +222,7 @@ mod tests {
             env: BTreeMap::new(),
             headers: BTreeMap::new(),
             connections: Vec::new(),
+            enabled: true,
         }
     }
 

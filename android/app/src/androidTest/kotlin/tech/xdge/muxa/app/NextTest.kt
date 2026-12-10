@@ -294,7 +294,7 @@ class NextTest {
         launch()
         compose.openWorkspaceSettings("app")
         compose.onNodeWithTag("settings.tab.CONNECTIONS").performClick()
-        compose.onNodeWithTag("settings.tools.app").assert(hasText("gets all its connections and MCP servers", substring = true))
+        compose.onNodeWithTag("settings.tools.app").assert(hasText("gets all its connections and MCP servers that are on", substring = true))
         compose.onNodeWithTag("settings.connection.app.github").performScrollTo()
         compose.waitUntil(TIMEOUT) {
             val text = compose.nodeText(compose.onNodeWithTag("settings.connection.app.github").fetchSemanticsNode().id)
@@ -304,7 +304,7 @@ class NextTest {
         compose.onNodeWithTag("settings.connection.app.github.secret", useUnmergedTree = true).assert(hasText("set"))
         compose.onNodeWithTag("settings.tab.MCP").performScrollTo().performClick()
         compose.onNodeWithTag("settings.mcp.app.docs").performScrollTo()
-        compose.onNodeWithTag("settings.strict.app").performScrollTo().assert(hasText("only these MCP servers", substring = true))
+        compose.onNodeWithTag("settings.strict.app").performScrollTo().assert(hasText("only the MCP servers that are on", substring = true))
         compose.onNodeWithTag("settings.back").performScrollTo().performClick()
         compose.openWorkspaceSettings("Personal")
         compose.onNodeWithTag("settings.tab.MCP").performClick()
@@ -354,6 +354,26 @@ class NextTest {
         compose.onNodeWithTag("settings.form.save").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("settings.mcp.app.search"), TIMEOUT)
         compose.onNodeWithTag("settings.mcp.app.search").assert(hasText("npx search-mcp", substring = true))
+    }
+
+    // ADR 0117: the row's switch turns a server off, and editing it keeps it off.
+    @Test
+    fun anMcpServerIsTurnedOffAndStaysOffWhenEdited() {
+        launch()
+        compose.openWorkspaceSettings("app")
+        compose.onNodeWithTag("settings.tab.MCP").performClick()
+        val toggle = compose.onNodeWithTag("settings.mcp.app.docs.enabled", useUnmergedTree = true)
+        toggle.performScrollTo().assertIsOn().performClick()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasTestTag("settings.mcp.app.docs.enabled") and isOff(), useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("settings.mcp.app.docs").assert(hasText("off", substring = true))
+        compose.onNodeWithTag("settings.mcp.app.docs").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("mcp.name"), TIMEOUT)
+        compose.onNodeWithTag("settings.form.save").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("mcp.name"), TIMEOUT)
+        compose.onNodeWithTag("settings.mcp.app.docs.enabled", useUnmergedTree = true).assertIsOff()
     }
 
     @Test

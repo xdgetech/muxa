@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 
 use muxa_protocol::settings::{
-    EnvKey, LibraryWorkspace, SecretState, Settings, SettingsAgent, SettingsBot,
+    EnvKey, LibraryWorkspace, McpSpec, SecretState, Settings, SettingsAgent, SettingsBot,
     SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine, SettingsWorkspace,
 };
 
@@ -78,6 +78,14 @@ fn put<T>(list: &mut Vec<T>, item: T, add: bool, name: impl Fn(&T) -> &str) -> R
         (None, false) => return Err(format!("there is no {key:?}")),
     }
     Ok(())
+}
+
+/// As the host's view: `enabled` only when the server is off (ADR 0117).
+fn off_only(mcp: McpSpec) -> McpSpec {
+    McpSpec {
+        enabled: (!mcp.is_on()).then_some(false),
+        ..mcp
+    }
 }
 
 fn remove<T>(list: &mut Vec<T>, key: &str, name: impl Fn(&T) -> &str) -> Result<(), String> {
@@ -263,10 +271,20 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             remove(&mut workspace(s, &w)?.connections, &name, |c| &c.spec.name)
         }
         SettingsOp::McpAdd { workspace: w, mcp } => {
-            put(&mut workspace(s, &w)?.mcp, mcp, true, |m| &m.name)
+            put(&mut workspace(s, &w)?.mcp, off_only(mcp), true, |m| &m.name)
         }
-        SettingsOp::McpUpdate { workspace: w, mcp } => {
-            put(&mut workspace(s, &w)?.mcp, mcp, false, |m| &m.name)
+        SettingsOp::McpUpdate {
+            workspace: w,
+            mut mcp,
+        } => {
+            let list = &mut workspace(s, &w)?.mcp;
+            if mcp.enabled.is_none() {
+                mcp.enabled = list
+                    .iter()
+                    .find(|m| m.name == mcp.name)
+                    .and_then(|m| m.enabled);
+            }
+            put(list, off_only(mcp), false, |m| &m.name)
         }
         SettingsOp::McpRemove { workspace: w, name } => {
             remove(&mut workspace(s, &w)?.mcp, &name, |m| &m.name)
@@ -552,5 +570,55 @@ fn known_subscriptions(s: &Settings, names: &[String]) -> Result<(), String> {
     {
         Some(n) => Err(format!("subscriptions: {n:?} is not a [[subscription]]")),
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn op(v: serde_json::Value) -> SettingsOp {
+        serde_json::from_value(v).unwrap()
+    }
+
+    /// ADR 0117, as the host does it: an update without `enabled` keeps it.
+    #[test]
+    fn an_mcp_server_stays_off_through_an_older_clients_edit() {
+        let start: Settings = serde_json::from_value(serde_json::json!({
+            "revision": "1", "read_only": false, "problem": null,
+            "workspaces": [], "workers": []}))
+        .unwrap();
+        let s = MemorySettings::new(start);
+        let mcp = |extra: serde_json::Value| {
+            let mut m = serde_json::json!({"name": "docs", "url": "https://d/mcp"});
+            m.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            m
+        };
+        let v = s
+            .update(
+                "1",
+                vec![
+                    op(serde_json::json!({"op": "workspace-add", "name": "w", "root": "/w"})),
+                    op(serde_json::json!({"op": "mcp-add", "workspace": "w", "mcp": mcp(serde_json::json!({"enabled": false}))})),
+                ],
+            )
+            .unwrap();
+        assert_eq!(v.workspaces[0].mcp[0].enabled, Some(false));
+        let v = s
+            .update(
+                &v.revision,
+                vec![op(serde_json::json!({"op": "mcp-update", "workspace": "w", "mcp": mcp(serde_json::json!({}))}))],
+            )
+            .unwrap();
+        assert_eq!(v.workspaces[0].mcp[0].enabled, Some(false));
+        let v = s
+            .update(
+                &v.revision,
+                vec![op(serde_json::json!({"op": "mcp-update", "workspace": "w", "mcp": mcp(serde_json::json!({"enabled": true}))}))],
+            )
+            .unwrap();
+        assert_eq!(v.workspaces[0].mcp[0].enabled, None);
     }
 }

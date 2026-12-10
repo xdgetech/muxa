@@ -166,7 +166,7 @@ If the Task's agent is still running in that working place, the reply has it wit
 
 Every agent gets all of its Workspace's connections as environment variables (ADR 0075). Their secrets come from the host's Keychain and never cross the wire back. A missing or locked secret fails the start before any place is made.
 
-Every agent gets all of its Workspace's MCP servers (ADR 0075). In a Workspace that lists any, Claude Code gets them in `.muxa/mcp.json` with `--strict-mcp-config`, so no other configured server loads; a Workspace without any adds no MCP flags. The connections a server needs go into the agent's environment, never into the file. Codex gets them as `-c mcp_servers.<name>.*` options, with each connection's variable by name, and the login's own servers turned off (ADR 0114 §3). An SSE server cannot reach Codex. For an agent that is neither Claude Code nor Codex, in a Workspace with servers, `start-task` is `bad-request`, before any place is made.
+Every agent gets all of its Workspace's MCP servers that are on (ADR 0075, ADR 0117). In a Workspace that lists any, on or off, Claude Code gets the ones that are on in `.muxa/mcp.json` with `--strict-mcp-config`, so no other configured server loads; a Workspace without any adds no MCP flags. The connections a server needs go into the agent's environment, never into the file. Codex gets them as `-c mcp_servers.<name>.*` options, with each connection's variable by name, and the login's own servers turned off (ADR 0114 §3). An SSE server cannot reach Codex. For an agent that is neither Claude Code nor Codex, in a Workspace with servers, `start-task` is `bad-request`, before any place is made.
 
 A Workspace with `agent.fallback` (ADRs 0113 and 0115) starts a new Task on the other agent while every eligible primary login is at 95% or more and a fallback login has room. The agent gets `muxa.agent` and `muxa.fallback`. Routine runs, Bot talks and team members use the same rule, subject to the Bot policy (ADR 0114). Scheduled work that can fall back skips the wait for the primary reset. Claude in Chrome and adopted places bypass fallback. A client can keep the primary agent for one Task with `agent: "claude-code"` or `agent: "codex"`. The latter requires a Codex primary. Other values receive `bad-request`. Codex handles `plan` through its first prompt. A restart keeps the Task’s agent and login.
 
@@ -371,7 +371,7 @@ ADR 0072. The actions of a Review or Failed item, and the Workspaces a client of
 - `agent`: the program name of the Workspace's agent, such as `claude` or `codex`. Never its arguments or environment.
 - `loop`: `null` when the Workspace runs no Task Loops, else `{"checks":"any"}` or `{"checks":["make test",...]}`.
 - `connections`: names only. A connection's variable, account and secret never cross the wire.
-- `mcp`: the `[[workspace.mcp]]` servers, by name only. Their command, URL and variables never cross the wire.
+- `mcp`: the `[[workspace.mcp]]` servers that are on (ADR 0117), by name only. Their command, URL and variables never cross the wire.
 
 `Use` says who uses a connection or an MCP server (ADR 0069 §7, ADR 0075): `{"name","default","used_by":{"routines":[...],"tasks":[...]},"last_used"}`.
 - `default` is always `true` since ADR 0075: every agent of the Workspace gets it. It stays so older clients keep decoding.
@@ -501,7 +501,7 @@ ADR 0074. A client reads and edits the host's `workspaces.toml`, each Workspace'
 
 `ConnectionSpec`, in ops: `{"name","env","account"?,"access"?}`. Every agent of the Workspace gets every connection and MCP server (ADR 0075), so neither has `default`, and a Routine names none. A `default` sent by an older client is ignored.
 
-`McpSpec`: `{"name","command"?,"args"?,"url"?,"type"?,"env":{},"headers":{},"connections":[...]}`, as `[[workspace.mcp]]`: either `command` with `args`, or `url` with `type` `"http"` (default) or `"sse"`. Nothing here is a secret.
+`McpSpec`: `{"name","command"?,"args"?,"url"?,"type"?,"env":{},"headers":{},"connections":[...],"enabled"?}`, as `[[workspace.mcp]]`: either `command` with `args`, or `url` with `type` `"http"` (default) or `"sse"`. Nothing here is a secret. `enabled` (ADR 0117): `false` keeps the server but gives it to no agent; `settings` sends it only when `false`. In `mcp-add`, absent is on; in `mcp-update`, absent keeps the server's state, so an older client's edit never turns it back on. A Workspace whose servers are all off is still strict. A server that is off does not count for fallback's SSE check. A running agent keeps its servers until it next starts or restarts.
 
 `SettingsRoutine`: a `RoutineSpec` plus `"instructions_text"`, the instruction file's content, or `null` when it cannot be read.
 
@@ -527,7 +527,7 @@ ADR 0074. A client reads and edits the host's `workspaces.toml`, each Workspace'
 | `connection-add`, `connection-update` | `workspace`, `connection`: ConnectionSpec, `secret`? | Adds a connection, or changes the one named `connection.name`. `secret` goes to the Keychain |
 | `connection-secret` | `workspace`, `name`, `secret` | Replaces the connection's Keychain secret |
 | `connection-remove` | `workspace`, `name` | Removes the connection and its Keychain secret |
-| `mcp-add`, `mcp-update` | `workspace`, `mcp`: McpSpec | Adds a server, or replaces the one named `mcp.name` |
+| `mcp-add`, `mcp-update` | `workspace`, `mcp`: McpSpec | Adds a server, or replaces the one named `mcp.name`; `mcp-update` without `enabled` keeps it |
 | `mcp-remove` | `workspace`, `name` | |
 | `routine-add`, `routine-update` | `workspace`, `routine`: RoutineSpec, `instructions_text`? | Adds a Routine, or changes the one named `routine.name`. `instructions_text` replaces the instruction file's content |
 | `routine-remove` | `workspace`, `name` | Removes the Routine. Its instruction file stays |

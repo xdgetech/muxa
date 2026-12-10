@@ -108,6 +108,24 @@ extension NextTests {
         XCTAssertTrue(row.label.contains("npx search-mcp"))
     }
 
+    /// ADR 0117: the row's switch turns a server off, and editing it keeps it off.
+    @MainActor
+    func testAnMcpServerIsTurnedOffAndStaysOffWhenEdited() throws {
+        let app = launch()
+        openWorkspace(app, tab: "ws.tab.mcp")
+        let toggle = app.switches["mcp.docs.enabled"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitFor(toggle, valueContaining: "1"))
+        toggle.tap()
+        XCTAssertTrue(waitFor(toggle, valueContaining: "0"))
+        let row = app.descendants(matching: .any)["mcp.docs"]
+        XCTAssertTrue(waitFor(row, labelContaining: "off"))
+        row.tap()
+        app.buttons["editor.save"].tap()
+        XCTAssertTrue(waitFor(toggle, valueContaining: "0"))
+        XCTAssertTrue(waitFor(row, labelContaining: "off"))
+    }
+
     @MainActor
     func testARoutinesInstructionsAreEdited() throws {
         let app = launch()

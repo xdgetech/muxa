@@ -31,6 +31,8 @@ pub struct McpServer {
     pub headers: BTreeMap<String, String>,
     /// The workspace's connections whose variables the server needs.
     pub connections: Vec<String>,
+    /// Off: no agent gets it, but the definition stays (ADR 0117).
+    pub enabled: bool,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +50,8 @@ pub(super) struct RawMcp {
     headers: BTreeMap<String, String>,
     #[serde(default)]
     connections: Vec<String>,
+    #[serde(default = "on")]
+    enabled: bool,
     /// Read and ignored: every agent gets every server (ADR 0075).
     default: Option<bool>,
 }
@@ -121,6 +125,7 @@ impl RawMcp {
             env: self.env,
             headers: self.headers,
             connections: self.connections,
+            enabled: self.enabled,
         })
     }
 
@@ -163,6 +168,10 @@ impl RawMcp {
             _ => Err("give either command (with args) or url".into()),
         }
     }
+}
+
+fn on() -> bool {
+    true
 }
 
 /// Checks a workspace's list against its connections: each name once.

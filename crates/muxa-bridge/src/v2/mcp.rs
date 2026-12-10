@@ -1,5 +1,5 @@
-//! What an agent gets of its workspace's MCP servers (ADR 0069, 0075): all
-//! of them. Once a workspace lists
+//! What an agent gets of its workspace's MCP servers (ADR 0069, 0075, 0117):
+//! every one that is on. Once a workspace lists
 //! any `[[workspace.mcp]]`, Claude Code gets them in `.muxa/mcp.json` with
 //! `--strict-mcp-config`, so no other configured server loads. The file holds
 //! `${VAR}` references, never a secret: the values reach the agent's
@@ -21,14 +21,16 @@ const STRICT_FLAG: &str = "--strict-mcp-config";
 
 /// muxa owns the agent's MCP config only in a workspace that lists servers.
 /// Without any, the agent keeps the servers and connectors of its own login,
-/// so a workspace set up before E2b works as before.
+/// so a workspace set up before E2b works as before. A server that is off
+/// still counts: turning every server off must not let the login's in.
 pub fn managed(ws: &Workspace) -> bool {
     !ws.mcp.is_empty()
 }
 
-/// The servers every agent of `ws` gets: all of them, in the workspace's order.
+/// The servers every agent of `ws` gets: those that are on, in the
+/// workspace's order.
 pub fn chosen(ws: &Workspace) -> Vec<McpServer> {
-    ws.mcp.clone()
+    ws.mcp.iter().filter(|s| s.enabled).cloned().collect()
 }
 
 /// Claude Code and Codex take muxa's MCP servers (ADR 0114 §3); any other

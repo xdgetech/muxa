@@ -41,12 +41,15 @@ impl Usage {
     }
 }
 
-/// What every agent of `ws` gets (ADR 0075): all its connections and MCP
-/// servers, as names for [`record`].
+/// What every agent of `ws` gets (ADR 0075, 0117): all its connections and
+/// the MCP servers that are on, as names for [`record`].
 pub fn given(ws: &Workspace) -> (Vec<String>, Vec<String>) {
     (
         crate::connections::names(ws),
-        ws.mcp.iter().map(|m| m.name.clone()).collect(),
+        crate::v2::mcp::chosen(ws)
+            .into_iter()
+            .map(|m| m.name)
+            .collect(),
     )
 }
 

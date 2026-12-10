@@ -74,8 +74,8 @@ fun WorkspaceSettings(
 @Composable
 fun WorkspaceToolsNote(ws: SettingsWorkspace) {
     SettingsInfo(
-        "Every agent of ${ws.name}, its Tasks and its Routines, gets all its connections and MCP servers. " +
-            "Listing an MCP server makes MCP strict: its agents get only the servers listed here.",
+        "Every agent of ${ws.name}, its Tasks and its Routines, gets all its connections and MCP servers that are on. " +
+            "Listing an MCP server, on or off, makes MCP strict: its agents get only the servers that are on here.",
         "settings.tools.${ws.name}",
     )
 }

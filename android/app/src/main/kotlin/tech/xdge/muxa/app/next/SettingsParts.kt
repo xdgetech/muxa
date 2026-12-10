@@ -199,9 +199,17 @@ private fun UsageLine(text: String) {
     Text(text, color = Palette.textSecondary, fontSize = 12.5.sp)
 }
 
-/** An item of a card: a badge or dot, a title line with chips, detail lines. */
+/** An item of a card: a badge or dot, a title line with chips, detail lines, and an optional control at the end. */
 @Composable
-fun EntryRow(tag: String, enabled: Boolean, onClick: () -> Unit, badge: String?, lead: @Composable () -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
+fun EntryRow(
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    badge: String?,
+    lead: @Composable () -> Unit = {},
+    trailing: @Composable () -> Unit = {},
+    body: @Composable ColumnScope.() -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag(tag),
@@ -215,6 +223,7 @@ fun EntryRow(tag: String, enabled: Boolean, onClick: () -> Unit, badge: String?,
         }
         lead()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp), content = body)
+        trailing()
     }
 }
 

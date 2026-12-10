@@ -508,6 +508,33 @@ async fn a_bots_run_may_call_its_workspaces_mcp_servers() {
     );
 }
 
+/// ADR 0117: a Bot gets neither the server that is off nor a rule for it,
+/// and with every server off it still runs strict.
+#[tokio::test]
+async fn a_bots_run_never_gets_a_server_that_is_off() {
+    let h = Host::with_workspace(
+        "bot-mcp-off",
+        "bot = \"b\"\n[[bot]]\nname = \"b\"\nenabled = true\n",
+        "[[workspace.mcp]]\nname = \"docs\"\ncommand = \"docs-mcp\"\nenabled = false\n",
+    );
+    let backend = FakeBackend::new();
+    let t = h.started(&backend).await;
+    let dir = PathBuf::from(&t.labels["muxa.dir"]);
+    let settings = std::fs::read_to_string(dir.join(".muxa/claude-settings.json")).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    let allow = v["permissions"]["allow"].as_array().unwrap();
+    assert!(!allow.contains(&json!("mcp__docs")), "{allow:?}");
+    let config = std::fs::read_to_string(dir.join(".muxa/mcp.json")).unwrap();
+    let config: serde_json::Value = serde_json::from_str(&config).unwrap();
+    assert_eq!(config, json!({"mcpServers": {}}));
+    assert!(!t.labels.contains_key("muxa.mcp"), "{:?}", t.labels);
+    let brief = std::fs::read_to_string(dir.join(".muxa/TASK.md")).unwrap();
+    assert!(
+        brief.contains("No MCP servers load for you here"),
+        "{brief}"
+    );
+}
+
 #[tokio::test]
 async fn a_bots_run_is_claude_code_with_its_workspaces_bot_rules() {
     let h = Host::with_workspace(

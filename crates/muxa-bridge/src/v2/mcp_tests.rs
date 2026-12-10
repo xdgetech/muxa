@@ -21,6 +21,7 @@ fn server(name: &str, transport: Transport, connections: &[&str]) -> McpServer {
         env: BTreeMap::new(),
         headers: BTreeMap::new(),
         connections: connections.iter().map(|c| (*c).to_owned()).collect(),
+        enabled: true,
     }
 }
 
@@ -88,6 +89,23 @@ fn every_agent_gets_every_server_of_its_workspace() {
         ..ws(Path::new("/w"))
     };
     assert!(chosen(&none).is_empty() && !managed(&none));
+}
+
+#[test]
+fn a_server_that_is_off_reaches_no_agent_but_keeps_the_config_muxas() {
+    let mut w = ws(Path::new("/w"));
+    w.mcp[1].enabled = false;
+    assert_eq!(names(&chosen(&w)), ["linear", "slack"]);
+    let text = config_text(&chosen(&w), &w.connections);
+    assert!(!text.contains("docs.example"), "{text}");
+    for s in &mut w.mcp {
+        s.enabled = false;
+    }
+    assert!(chosen(&w).is_empty());
+    assert!(
+        managed(&w),
+        "every server off is still muxa's config, so the login's servers stay out"
+    );
 }
 
 #[test]

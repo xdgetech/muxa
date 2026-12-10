@@ -441,7 +441,14 @@ pub fn workspace(
         subscriptions: w.subscriptions,
         switch_subscriptions: w.switch_subscriptions.unwrap_or(true),
         connections,
-        mcp: w.mcp,
+        mcp: w
+            .mcp
+            .into_iter()
+            .map(|m| McpSpec {
+                enabled: (!m.is_on()).then_some(false),
+                ..m
+            })
+            .collect(),
         routines: list,
         bots: bot_list,
         routines_problem: problem,

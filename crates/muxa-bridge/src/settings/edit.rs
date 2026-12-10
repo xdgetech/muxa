@@ -819,6 +819,16 @@ fn write_mcp(t: &mut Table, m: &McpSpec) {
     set_map(t, "env", &m.env);
     set_map(t, "headers", &m.headers);
     set_list(t, "connections", &m.connections);
+    // None is an older client's update: the server stays as it is (ADR 0117).
+    match m.enabled {
+        Some(true) => {
+            t.remove("enabled");
+        }
+        Some(false) if t.get("enabled").and_then(Item::as_bool) != Some(false) => {
+            t.insert("enabled", value(false));
+        }
+        _ => {}
+    }
     t.remove("default");
 }
 

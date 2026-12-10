@@ -325,7 +325,7 @@ pub struct ConnectionSpec {
 }
 
 /// `[[workspace.mcp]]`. Nothing here is a secret. Every agent of the
-/// Workspace gets it (ADR 0075); there is no `default`.
+/// Workspace gets it while it is on (ADR 0075, 0117); there is no `default`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpSpec {
     pub name: String,
@@ -343,6 +343,16 @@ pub struct McpSpec {
     pub headers: BTreeMap<String, String>,
     #[serde(default)]
     pub connections: Vec<String>,
+    /// Absent is on. In `mcp-update`, absent keeps the server's state, so an
+    /// older client's edit never turns a server back on (ADR 0117).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+}
+
+impl McpSpec {
+    pub fn is_on(&self) -> bool {
+        self.enabled != Some(false)
+    }
 }
 
 /// `[[routine]]` with `[routine.output]` flattened. A run gets all its

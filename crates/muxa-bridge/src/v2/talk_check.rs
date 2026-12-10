@@ -307,7 +307,12 @@ fn reach(ws: &SettingsWorkspace, bot: Option<&SettingsBot>) -> Reach {
             .iter()
             .map(|c| format!("{} (${})", c.spec.name, c.spec.env))
             .collect(),
-        mcp: ws.mcp.iter().map(|m| m.name.clone()).collect(),
+        mcp: ws
+            .mcp
+            .iter()
+            .filter(|m| m.is_on())
+            .map(|m| m.name.clone())
+            .collect(),
         claude_connectors: ws.claude_connectors,
         allow: ws.bot_rules.allow.clone(),
         deny: ws.bot_rules.deny.clone(),
