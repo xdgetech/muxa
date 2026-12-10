@@ -18,7 +18,7 @@ Proposed (2026-12-09). Adds to ADR 0095 and brings back ADR 0046 decision 4. Wir
 4. **Bulk deletes skip protected items.** `inbox-delete-older` skips them on the host, so an older app cannot remove them either. `inbox-delete-category {days, category}` deletes items older than `days` in one category; `""` is the items with no category. Both delete as ADR 0095 decision 2.
 5. **`inbox-delete` still deletes a protected item.** The apps ask first. An older app that does not know Protect still deletes.
 6. **Done items keep their limit.** The host keeps the newest 100 done items, protected or not, as ADR 0046 said: only a delete skips a protected item.
-7. **The apps** filter by category next to kind and show the category and a lock on each row. Delete Older asks for a scope (all, one category, no category) and an age (1, 3, 5, 7 or 30 days), and its count leaves out protected items.
+7. **The apps** show the category on each row as an outlined label under the Kind chip, in a color picked by a stable hash of the label from the theme's status colors (not failure red), and a lock when protected. The Kind chip stays: it says how to answer. A category bar above the list (All, each label, No category) shows the picked category, its counts and the way back; the title says `Inbox · <category>`. Kind and Workspace stay in the filter menu, and a strip shows them with a button to clear each. Show Done follows the filter. A new filter keeps the selected item while it shows, else selects the first that does. Delete Older asks for a scope (all, one category, no category) and an age (1, 3, 5, 7 or 30 days), and its count leaves out protected items.
 
 ## Consequences
 
@@ -30,5 +30,9 @@ Proposed (2026-12-09). Adds to ADR 0095 and brings back ADR 0046 decision 4. Wir
   - A category per Bot: one Bot may publish news and family events.
   - A fixed set of categories: the developer chose a free label.
   - A section per category: the Inbox stays one list in the user's order.
+  - The category in place of the Read chip: it hides how to answer.
+  - A list of categories in the host's Settings: more model, and a free label already does the job.
+  - Categories as their own sidebar rows: one more level, and no phone form.
+  - The category picker in the filter menu only (the first version): the picked category was hard to see and to clear.
   - Refuse `inbox-delete` on a protected item: an older app could not delete it and could not unprotect it.
   - Keep protected done items past 100: the developer chose ADR 0046's rule.
