@@ -134,6 +134,34 @@ extension NextTests {
         XCTAssertTrue(app.descendants(matching: .any)["bot.conversation"].waitForExistence(timeout: 10))
     }
 
+    /// A Bot's chat, opened or come back to from Terminal, takes typing with no tap.
+    @MainActor
+    func testABotChatOpensWithItsMessageFieldFocused() throws {
+        let app = launch()
+        showBots(app)
+        let bot = app.buttons["bot.app.scout"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 10))
+        bot.tap()
+        let field = app.textViews["chat.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForFocus(field))
+        app.typeText("Hello")
+        XCTAssertEqual(field.value as? String, "Hello")
+
+        app.buttons["focus.terminal"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 5))
+        app.buttons["focus.chat"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForFocus(field))
+        app.typeText(" again")
+        XCTAssertEqual(field.value as? String, "Hello again")
+    }
+
+    func waitForFocus(_ e: XCUIElement) -> Bool {
+        let p = NSPredicate(format: "hasKeyboardFocus == true")
+        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: e)], timeout: 5) == .completed
+    }
+
     @MainActor
     func testChatReturnAddsALineAndDraftSurvivesTerminal() throws {
         let app = launch()

@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -181,7 +183,7 @@ fun NeedsYouBar(p: ChatPrompt, pick: (String) -> Unit, modifier: Modifier = Modi
 
 /**
  * A Task's multiline message field. The Send button submits the draft.
- * [round] is the phone's pill shape.
+ * [round] is the phone's pill shape. [takesFocus] gives it the keyboard each time it turns true.
  */
 @Composable
 fun Composer(
@@ -191,7 +193,10 @@ fun Composer(
     onDraftChange: (String) -> Unit,
     round: Boolean,
     modifier: Modifier = Modifier,
+    takesFocus: Boolean = false,
 ) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(terminal.id, takesFocus) { if (takesFocus) focus.requestFocus() }
     fun send() {
         val text = draft.trim()
         if (text.isEmpty()) return
@@ -203,7 +208,7 @@ fun Composer(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicTextField(
                 draft, onDraftChange,
-                Modifier.weight(1f).testTag("chat.field").semantics { contentDescription = "Reply" },
+                Modifier.weight(1f).focusRequester(focus).testTag("chat.field").semantics { contentDescription = "Reply" },
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Palette.accent),
                 maxLines = 8,

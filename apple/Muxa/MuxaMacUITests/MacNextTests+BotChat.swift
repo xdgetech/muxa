@@ -34,6 +34,33 @@ extension MacNextTests {
         XCTAssertTrue(waitFor(upload, valueContaining: "uploaded"))
     }
 
+    /// A Bot's chat, opened or come back to from Terminal, takes typing with no click.
+    @MainActor
+    func testABotChatOpensWithItsMessageFieldFocused() throws {
+        let app = launch()
+        app.typeKey("b", modifierFlags: .command)
+        let bot = app.descendants(matching: .any)["bot.app.pr-watch"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 5))
+        bot.click()
+        let field = app.textViews["chat.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForFocus(field))
+        app.typeText("Hello")
+        XCTAssertEqual(field.value as? String, "Hello")
+
+        app.buttons["bot.view.terminal"].click()
+        XCTAssertTrue(waitForGone(field))
+        app.buttons["bot.view.chat"].click()
+        XCTAssertTrue(waitForFocus(field))
+        app.typeText(" again")
+        XCTAssertEqual(field.value as? String, "Hello again")
+    }
+
+    private func waitForFocus(_ e: XCUIElement) -> Bool {
+        let p = NSPredicate(format: "hasKeyboardFocus == true")
+        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: e)], timeout: 5) == .completed
+    }
+
     @MainActor
     func testAChatMessageIsSelectedAndCopied() throws {
         let app = launch()

@@ -140,6 +140,7 @@ struct TaskBody<Footer: View>: View {
     @Environment(NextNavigation.self) private var nav
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
+    var focusesChat = false
     @ViewBuilder var footer: (String) -> Footer
     @State private var picked: String?
     @State private var draft = ""
@@ -165,7 +166,7 @@ struct TaskBody<Footer: View>: View {
             .accessibilityHidden(mode != .terminal)
             .ignoresSafeArea(mode == .terminal ? [] : .keyboard, edges: .bottom)
             switch mode {
-            case .chat: ChatView(terminal: terminal, chat: $chat, draft: $draft)
+            case .chat: ChatView(terminal: terminal, chat: $chat, draft: $draft, focusesOnOpen: focusesChat)
             case .reader: ReaderPanel(terminal: terminal).id(terminal.id).background(Palette.ground)
             case .terminal: EmptyView()
             }

@@ -34,12 +34,13 @@ extension View {
 struct ChatPanel: View {
     let terminal: MuxaV2.Terminal
     let visible: Bool
+    var focusesOnOpen = false
     @State private var chat: UInt32?
     @State private var draft = ""
 
     var body: some View {
         if visible {
-            ChatView(terminal: terminal, chat: $chat, draft: $draft)
+            ChatView(terminal: terminal, chat: $chat, draft: $draft, focusesOnOpen: focusesOnOpen)
                 .chatLink(terminal.id, chat: $chat)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Palette.surface)
@@ -55,6 +56,8 @@ struct ChatView: View {
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
     @Binding var draft: String
+    /// A Bot chat takes the keyboard when it opens, so the user types at once.
+    var focusesOnOpen = false
     @FocusState private var fieldFocused: Bool
     /// The text just sent: an input method that commits it again after the clear is undone.
     @State private var sent: String?
@@ -121,6 +124,8 @@ struct ChatView: View {
                 .scrollContentBackground(.hidden)
                 .frame(height: 72)
                 .focused($fieldFocused)
+                // Once per appearance, so a growing transcript never takes focus back.
+                .onAppear { if focusesOnOpen { fieldFocused = true } }
                 .accessibilityLabel("Message the agent")
                 .onChange(of: draft) { _, typed in
                     guard let sent else { return }

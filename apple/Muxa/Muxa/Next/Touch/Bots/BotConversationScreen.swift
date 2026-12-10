@@ -27,7 +27,7 @@ struct BotConversationScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 8)
             }
-            TaskBody(terminal: terminal, chat: $chat) { pane in
+            TaskBody(terminal: terminal, chat: $chat, focusesChat: true) { pane in
                 KeyRow(terminal: pane)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)

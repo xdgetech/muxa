@@ -219,7 +219,8 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
         }
         if (shown != TalkView.TERMINAL) {
             Composer(model, terminal, draft, { draft = it }, round = phone,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp))
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                takesFocus = shown == TalkView.CHAT)
         }
         TaskRequestError(model)
     }

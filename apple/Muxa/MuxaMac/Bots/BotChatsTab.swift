@@ -144,7 +144,7 @@ struct BotConversation: View {
             TerminalPane(terminal: terminal, active: view == .terminal).id(terminal.id)
                 .allowsHitTesting(view == .terminal)
                 .accessibilityHidden(view != .terminal)
-            ChatPanel(terminal: terminal, visible: view == .chat).id("chat.\(terminal.id)")
+            ChatPanel(terminal: terminal, visible: view == .chat, focusesOnOpen: true).id("chat.\(terminal.id)")
             if view == .reader {
                 ReaderPanel(terminal: terminal).id("reader.\(terminal.id)")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

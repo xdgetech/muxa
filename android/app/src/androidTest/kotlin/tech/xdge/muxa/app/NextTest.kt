@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
@@ -468,6 +469,22 @@ class NextTest {
         compose.onNodeWithTag("bot.app.pr-watch").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("bot.conversation"), TIMEOUT)
         compose.onNodeWithTag("focus.upload").assertIsDisplayed().performClick()
+    }
+
+    // Opening a Bot's chat, or coming back to Chat from Terminal, puts the keyboard in its message field.
+    @Test
+    fun aBotChatOpensWithItsMessageFieldFocused() {
+        launch()
+        compose.onNodeWithTag("home.part.Bots").performClick()
+        compose.onNodeWithTag("bot.app.pr-watch").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
+        val field = compose.onNodeWithTag("chat.field")
+        field.assertIsFocused()
+        field.performTextInput("Draft")
+        compose.onNodeWithTag("bot.view.terminal").performClick()
+        field.assertDoesNotExist()
+        compose.onNodeWithTag("bot.view.chat").performClick()
+        field.assertIsFocused().assert(hasText("Draft"))
     }
 
     // A Bot without a live talk lands on Home; its talk field starts a chat with the text as the first message.
