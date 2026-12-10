@@ -29,7 +29,7 @@ struct PhoneInbox: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScreenTitle(title: "Inbox") {
+            ScreenTitle(title: filter.title) {
                 HostMenu()
                 InboxFilterMenu(filter: $filter, items: model.inbox.items, reordering: $reordering,
                                 deleteOlder: $deleteOlder)
@@ -37,6 +37,8 @@ struct PhoneInbox: View {
             if model.isConnected { HostSummary(look: .chip) }
             NeedsYouBanner(open: nav.open) { nav.tab = .tasks }
             CaptureField()
+            InboxCategoryBar(filter: $filter, inbox: model.inbox)
+            InboxFilterStrip(filter: $filter, total: model.inbox.items.count, shown: visible.count)
         }
         .padding(.horizontal, 18)
         .padding(.top, 8)
@@ -56,13 +58,14 @@ struct PhoneInbox: View {
             }
             .onMove(perform: filter.isActive ? nil : { model.move(in: visible, from: $0, to: $1) })
             if visible.isEmpty, !model.getStarted {
-                Text(model.inbox.items.isEmpty ? "Nothing to do." : "Nothing matches the filter.")
+                Text(filter.emptyText(inboxEmpty: model.inbox.items.isEmpty))
                     .foregroundStyle(Palette.textSecondary)
                     .cardRow(vertical: 12, horizontal: 18)
             }
-            if filter.showDone, !model.inbox.done.isEmpty {
+            let done = filter.apply(model.inbox.done)
+            if filter.showDone, !done.isEmpty {
                 Section {
-                    ForEach(model.inbox.done) { item in
+                    ForEach(done) { item in
                         Button { path.append(item.id) } label: { ItemCard(item: item) }
                             .buttonStyle(.plain)
                             .cardRow()

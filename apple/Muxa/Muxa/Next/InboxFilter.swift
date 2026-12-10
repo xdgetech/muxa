@@ -27,14 +27,30 @@ enum InboxCategory: Hashable {
         }
     }
 
+    var tint: Color? {
+        switch self {
+        case let .label(c): CategoryColors.of(c)
+        case .none: nil
+        }
+    }
+
     /// The labels the items carry, sorted.
     static func labels(in items: [InboxItem]) -> [String] {
         Array(Set(items.compactMap(\.category))).sorted()
     }
+
+    /// Each label, then No Category; none while no item has a category,
+    /// except `picked`, which stays so it can be cleared.
+    static func options(in items: [InboxItem], picked: InboxCategory?) -> [InboxCategory] {
+        let labels = labels(in: items)
+        guard !labels.isEmpty else { return picked.map { [$0] } ?? [] }
+        let all = labels.map(InboxCategory.label) + [.none]
+        return picked.map { all.contains($0) ? all : all + [$0] } ?? all
+    }
 }
 
 /// Which Inbox items show: a kind, a Workspace, a category and Done.
-struct InboxFilter {
+struct InboxFilter: Equatable {
     var kind: ItemKind?
     var workspace: String?
     var category: InboxCategory?
@@ -43,13 +59,33 @@ struct InboxFilter {
     /// Dragging reorders only the whole list: a filtered one has gaps.
     var isActive: Bool { kind != nil || workspace != nil || category != nil }
 
-    var changesList: Bool { isActive || showDone }
+    /// The menu's own filters; the category shows on its bar.
+    var menuIsOn: Bool { kind != nil || workspace != nil || showDone }
 
+    /// `Inbox · News` while a category is picked.
+    var title: String { category.map { "Inbox · \($0.title)" } ?? "Inbox" }
+
+    /// What an empty list says.
+    func emptyText(inboxEmpty: Bool) -> String {
+        if inboxEmpty { return "Nothing to do." }
+        if let category, kind == nil, workspace == nil { return "Nothing in \(category.title)." }
+        return "Nothing matches the filter."
+    }
+
+    /// Open or done items that pass the filter.
     func apply(_ items: [InboxItem]) -> [InboxItem] {
         items.filter { item in
             (kind == nil || item.kind == kind) && (workspace == nil || item.workspace == workspace)
                 && (category?.contains(item) ?? true)
         }
+    }
+
+    /// The item to show after the filter changed: `id` while it still shows,
+    /// else the first item that does.
+    func selection(keeping id: String?, in inbox: Inbox) -> String? {
+        let shown = apply(inbox.items) + (showDone ? apply(inbox.done) : [])
+        if let id, shown.contains(where: { $0.id == id }) { return id }
+        return shown.first?.id
     }
 
     /// The item to show after `id` leaves the list.
@@ -59,7 +95,15 @@ struct InboxFilter {
     }
 }
 
-/// The filter as an icon menu. `reordering`, where given, adds Reorder;
+/// The filter and the ids it shows, so one `onChange` tells a new filter
+/// from items that left the list.
+struct InboxListState: Equatable {
+    let filter: InboxFilter
+    let ids: [String]
+}
+
+/// Kind, Workspace and Done as an icon menu; the category is on
+/// `InboxCategoryBar`. `reordering`, where given, adds Reorder;
 /// `deleteOlder` adds Delete Older Than.
 struct InboxFilterMenu: View {
     @Binding var filter: InboxFilter
@@ -77,14 +121,6 @@ struct InboxFilterMenu: View {
                 Text("Every Workspace").tag(String?.none)
                 ForEach(workspaces, id: \.self) { Text($0).tag(Optional($0)) }
             }
-            if !categories.isEmpty || filter.category != nil {
-                Picker("Category", selection: $filter.category) {
-                    Text("Every Category").tag(InboxCategory?.none)
-                    ForEach(categories, id: \.self) { Text($0).tag(Optional(InboxCategory.label($0))) }
-                    Text(InboxCategory.none.title).tag(Optional(InboxCategory.none))
-                }
-                .accessibilityIdentifier("inbox.filter.category")
-            }
             Toggle("Show Done", isOn: $filter.showDone)
             if let reordering, !filter.isActive {
                 Toggle("Reorder", isOn: reordering)
@@ -94,10 +130,10 @@ struct InboxFilterMenu: View {
                 InboxDeleteOlderMenu(pick: deleteOlder, filter: filter.category)
             }
         } label: {
-            Image(systemName: filter.changesList
+            Image(systemName: filter.menuIsOn
                 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 .font(.system(size: 20))
-                .foregroundStyle(filter.changesList ? Palette.accent : Palette.textSecondary)
+                .foregroundStyle(filter.menuIsOn ? Palette.accent : Palette.textSecondary)
                 .frame(minWidth: minTouch, minHeight: minTouch)
                 .contentShape(Rectangle())
                 .accessibilityLabel("Filter")
@@ -107,13 +143,6 @@ struct InboxFilterMenu: View {
 
     private var workspaces: [String] {
         Array(Set(items.compactMap(\.workspace))).sorted()
-    }
-
-    /// The picked one stays listed so it can be cleared.
-    private var categories: [String] {
-        var labels = InboxCategory.labels(in: items)
-        if case let .label(c)? = filter.category, !labels.contains(c) { labels = (labels + [c]).sorted() }
-        return labels
     }
 }
 

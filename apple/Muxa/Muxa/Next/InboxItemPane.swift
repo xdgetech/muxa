@@ -67,6 +67,7 @@ struct InboxItemPane: View {
     private var header: some View {
         HStack(spacing: 10) {
             KindChip(kind: item.kind)
+            if let category = item.category { DetailCategoryChip(label: category) }
             if let position { Text("#\(position)") }
             if let bot = item.bot { BotChip(bot: bot) }
             Text(item.origin).lineLimit(1)

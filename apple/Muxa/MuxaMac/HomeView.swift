@@ -39,14 +39,24 @@ struct HomeView: View {
         .background(Palette.ground)
         .onAppear {
             if let id = nav.showItem {
-                // A Bot's page asked for this item; Done items show with the Done filter.
-                if model.inbox.done.contains(where: { $0.id == id }) { filter.showDone = true }
+                // A Bot's page asked for this item; Done items show with the Done filter,
+                // and a filter that would hide it is cleared.
+                let done = model.inbox.done.contains(where: { $0.id == id })
+                let item = (model.inbox.items + model.inbox.done).first { $0.id == id }
+                if let item, filter.apply([item]).isEmpty { filter = InboxFilter(showDone: filter.showDone) }
+                if done { filter.showDone = true }
                 selected = id
                 nav.showItem = nil
             }
             keepSelection(was: [])
         }
-        .onChange(of: visible.map(\.id)) { old, _ in keepSelection(was: old) }
+        .onChange(of: InboxListState(filter: filter, ids: visible.map(\.id))) { old, new in
+            if old.filter != new.filter {
+                selected = filter.selection(keeping: selected, in: model.inbox)
+            } else {
+                keepSelection(was: old.ids)
+            }
+        }
     }
 
     private var visible: [InboxItem] { filter.apply(model.inbox.items) }
@@ -62,7 +72,8 @@ struct HomeView: View {
                 .id(item.id)
         } else {
             ContentUnavailableView(
-                model.inbox.items.isEmpty ? "Inbox zero" : "Select an item",
+                model.inbox.items.isEmpty ? "Inbox zero"
+                    : visible.isEmpty ? filter.emptyText(inboxEmpty: false) : "Select an item",
                 systemImage: "tray")
         }
     }
@@ -71,10 +82,8 @@ struct HomeView: View {
     /// (Done, Later), the item that took its place, the one below, is picked;
     /// the last one when it was at the end.
     private func keepSelection(was old: [String]) {
-        let all = model.inbox.items + (filter.showDone ? model.inbox.done : [])
-        if let selected, all.contains(where: { $0.id == selected }), visible.contains(where: { $0.id == selected }) || filter.showDone {
-            return
-        }
+        let shown = visible + (filter.showDone ? filter.apply(model.inbox.done) : [])
+        if let selected, shown.contains(where: { $0.id == selected }) { return }
         guard !visible.isEmpty else { return selected = nil }
         let at = selected.flatMap { old.firstIndex(of: $0) } ?? 0
         selected = visible[min(at, visible.count - 1)].id

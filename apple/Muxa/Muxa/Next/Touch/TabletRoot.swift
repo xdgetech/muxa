@@ -98,13 +98,23 @@ struct TabletRoot: View {
                     }
                     .id(item.id)
                 } else {
-                    ContentUnavailableView(model.inbox.items.isEmpty ? "Inbox zero" : "Select an item", systemImage: "tray")
+                    let empty = filter.apply(model.inbox.items).isEmpty
+                    ContentUnavailableView(
+                        model.inbox.items.isEmpty ? "Inbox zero"
+                            : empty ? filter.emptyText(inboxEmpty: false) : "Select an item",
+                        systemImage: "tray")
                 }
             }
-            .onChange(of: filter.apply(model.inbox.items).map(\.id)) { old, new in
+            .onChange(of: InboxListState(filter: filter, ids: filter.apply(model.inbox.items).map(\.id))) { old, new in
+                // A new filter: keep the picked item if it still shows, else the first that does.
+                guard old.filter == new.filter else {
+                    if selectedItem != nil { selectedItem = filter.selection(keeping: selectedItem, in: model.inbox) }
+                    return
+                }
                 // Done or Later took the picked item away: pick the one that took its place.
-                guard let id = selectedItem, let at = old.firstIndex(of: id), !new.contains(id), !new.isEmpty else { return }
-                selectedItem = new[min(at, new.count - 1)]
+                guard let id = selectedItem, let at = old.ids.firstIndex(of: id), !new.ids.contains(id),
+                      !new.ids.isEmpty else { return }
+                selectedItem = new.ids[min(at, new.ids.count - 1)]
             }
         }
     }

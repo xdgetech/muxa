@@ -112,7 +112,7 @@ struct ItemRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            KindChip(kind: item.kind).padding(.top, 1)
+            ItemLeadColumn(item: item).padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
                     .font(.system(size: 15))

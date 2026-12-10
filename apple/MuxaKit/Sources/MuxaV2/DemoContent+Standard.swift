@@ -140,6 +140,11 @@ extension DemoContent {
                 category(item("d15", .read, "Tech news: a browser drops an old API",
                               source: "routine", routine: RoutineRef(workspace: "app", name: "tech-news")),
                          "News"),
+                // A work briefing and a capture to read, so News, briefings and plain reads show side by side.
+                category(item("d16", .read, "Morning briefing", note: "Two meetings moved; the launch review is at 15:00.",
+                              source: "routine", routine: RoutineRef(workspace: "app", name: "morning-briefing")),
+                         "Chief of Staff"),
+                item("d17", .read, "Notes from the design review", workspace: "Personal", source: "capture"),
             ],
             routines: [
                 // t5 runs it.

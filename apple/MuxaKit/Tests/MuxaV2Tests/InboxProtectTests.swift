@@ -60,8 +60,8 @@ struct InboxProtectTests {
         #expect(news.items.count == before.items.count - 2)
         #expect(news.items.contains { $0.category == "Work" })
         let none = try await c.inbox(.inboxDeleteCategory(days: 1, category: ""))
-        // d6 is protected; the Work item has a category.
-        #expect(Set(none.items.map(\.id)) == ["d4", "d6"])
+        // d6 is protected; the Work and Chief of Staff items have a category.
+        #expect(Set(none.items.map(\.id)) == ["d4", "d6", "d16"])
         await #expect(throws: (any Error).self) { try await c.inbox(.inboxDeleteCategory(days: 0, category: "News")) }
     }
 

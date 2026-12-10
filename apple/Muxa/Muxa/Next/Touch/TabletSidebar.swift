@@ -62,7 +62,7 @@ struct TabletSidebar: View {
         case .tasks: "Tasks"
         case .bots: "Bots"
         case .hosts: "Settings"
-        default: "Inbox"
+        default: filter.title
         }
     }
 
@@ -83,6 +83,8 @@ struct TabletSidebar: View {
             Group {
                 NeedsYouBanner(open: nav.open) { nav.focus = true }
                 CaptureField()
+                InboxCategoryBar(filter: $filter, inbox: model.inbox)
+                InboxFilterStrip(filter: $filter, total: model.inbox.items.count, shown: visible.count)
             }
             .cardRow(vertical: 4)
             if model.getStarted { GetStartedCard().cardRow() }
@@ -96,13 +98,14 @@ struct TabletSidebar: View {
             }
             .onMove(perform: filter.isActive ? nil : { model.move(in: visible, from: $0, to: $1) })
             if visible.isEmpty, !model.getStarted {
-                Text(model.inbox.items.isEmpty ? "Nothing to do." : "Nothing matches the filter.")
+                Text(filter.emptyText(inboxEmpty: model.inbox.items.isEmpty))
                     .foregroundStyle(Palette.textSecondary)
                     .cardRow(vertical: 12, horizontal: 18)
             }
-            if filter.showDone, !model.inbox.done.isEmpty {
+            let done = filter.apply(model.inbox.done)
+            if filter.showDone, !done.isEmpty {
                 Section {
-                    ForEach(model.inbox.done) { item in
+                    ForEach(done) { item in
                         Button { selectedItem = item.id } label: {
                             ItemCard(item: item, picked: item.id == selectedItem)
                         }

@@ -47,6 +47,7 @@ struct HomeDetailPane: View {
     private var meta: some View {
         HStack(spacing: 8) {
             KindChip(kind: item.kind)
+            if let category = item.category { DetailCategoryChip(label: category) }
             if let position {
                 Text("#\(position)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textMid)
             } else {

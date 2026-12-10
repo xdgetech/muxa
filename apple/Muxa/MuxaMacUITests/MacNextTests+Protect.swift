@@ -38,10 +38,22 @@ extension MacNextTests {
     func testACategoryChipFiltersTheInbox() throws {
         let app = launch()
         let any = app.descendants(matching: .any)
-        let news = any["inbox.filter.category.News"]
+        let news = any["inbox.category.News"]
         XCTAssertTrue(news.waitForExistence(timeout: 5))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "mac-inbox-categories-default"
+        shot.lifetime = .keepAlways
+        add(shot)
         news.click()
         XCTAssertTrue(waitForGone(any["item.d1"]))
         XCTAssertTrue(any["item.d14"].exists && any["item.d15"].exists)
+        XCTAssertFalse(any["item.d16"].exists, "the Chief of Staff briefing is not News")
+        XCTAssertTrue(app.staticTexts["Inbox · News"].exists)
+        let picked = XCTAttachment(screenshot: app.screenshot())
+        picked.name = "mac-inbox-categories-news"
+        picked.lifetime = .keepAlways
+        add(picked)
+        any["inbox.category.all"].click()
+        XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 5))
     }
 }

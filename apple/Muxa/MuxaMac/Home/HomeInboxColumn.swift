@@ -17,13 +17,13 @@ struct HomeInboxColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Inbox").font(.system(size: 22, weight: .bold))
+                Text(filter.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
                 Text(lead).foregroundStyle(Palette.textTertiary).lineLimit(1)
                 Spacer(minLength: 0)
                 moreMenu
             }
             captureButton
-            InboxFilterChips(filter: $filter, items: model.inbox.items)
+            InboxFilterChips(filter: $filter, inbox: model.inbox)
             rows
         }
         .padding(EdgeInsets(top: 16, leading: 20, bottom: 10, trailing: 16))
@@ -81,16 +81,17 @@ struct HomeInboxColumn: View {
                     row(item, position: position(of: item.id))
                 }
                 if visible.isEmpty, !model.getStarted {
-                    Text(model.inbox.items.isEmpty ? "Nothing to do." : "Nothing matches the filter.")
+                    Text(filter.emptyText(inboxEmpty: model.inbox.items.isEmpty))
                         .foregroundStyle(Palette.textSecondary)
                         .padding(.vertical, 12)
                 }
-                if filter.showDone, !model.inbox.done.isEmpty {
-                    SectionLabel(title: "Done", count: model.inbox.done.count)
+                let done = filter.apply(model.inbox.done)
+                if filter.showDone, !done.isEmpty {
+                    SectionLabel(title: "Done", count: done.count)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 14)
                         .padding(.bottom, 4)
-                    ForEach(model.inbox.done) { row($0, position: nil) }
+                    ForEach(done) { row($0, position: nil) }
                 }
             }
             .padding(.top, 4)
@@ -137,7 +138,7 @@ struct HomeInboxColumn: View {
     }
 
     private func step(_ direction: MoveCommandDirection) {
-        let ids = visible.map(\.id) + (filter.showDone ? model.inbox.done.map(\.id) : [])
+        let ids = visible.map(\.id) + (filter.showDone ? filter.apply(model.inbox.done).map(\.id) : [])
         guard !ids.isEmpty else { return }
         let at = selected.flatMap { ids.firstIndex(of: $0) }
         switch direction {

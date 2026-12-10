@@ -25,7 +25,7 @@ struct HomeInboxRow: View {
                 .frame(width: 18, alignment: .trailing)
                 .accessibilityHidden(true)
             HStack(alignment: .top, spacing: 10) {
-                KindChip(kind: item.kind).padding(.top, 1)
+                ItemLeadColumn(item: item).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
                         .font(.system(size: 13.5))

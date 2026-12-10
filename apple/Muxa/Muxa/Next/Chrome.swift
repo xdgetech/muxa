@@ -206,6 +206,54 @@ struct KindChip: View {
     }
 }
 
+/// An item's category as an outlined chip in the category's color, as wide
+/// as `KindChip` when `width` is set (ADR 0118).
+struct CategoryChip: View {
+    let label: String
+    var width: CGFloat? = 56
+
+    var body: some View {
+        let color = CategoryColors.of(label)
+        Text(label)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, width == nil ? 7 : 3)
+            .frame(width: width)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(color.opacity(0.6)))
+    }
+}
+
+/// A row's lead: the kind, which says how to answer, and under it the
+/// category of a Routine's item.
+struct ItemLeadColumn: View {
+    let item: InboxItem
+
+    var body: some View {
+        VStack(spacing: 4) {
+            KindChip(kind: item.kind)
+            if let category = item.category {
+                CategoryChip(label: category)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.category.map { "\(item.kind.title), category \($0)" } ?? item.kind.title)
+    }
+}
+
+/// The detail's category, in full.
+struct DetailCategoryChip: View {
+    let label: String
+
+    var body: some View {
+        CategoryChip(label: label, width: nil)
+            .accessibilityLabel("Category \(label)")
+            .accessibilityIdentifier("detail.category")
+    }
+}
+
 /// A group's title in a list: small capitals in the group's color, and a count.
 struct GroupHeader: View {
     let title: String

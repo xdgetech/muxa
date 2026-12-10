@@ -39,22 +39,11 @@ struct ItemProtectedLine: View {
     }
 }
 
-/// A row's small marks: its category and a lock when protected.
+/// A row's lock when the item is protected. The category is in the row's lead.
 struct ItemMarks: View {
     let item: InboxItem
 
     var body: some View {
-        if let category = item.category {
-            Text(category)
-                .font(.system(size: 11))
-                .foregroundStyle(Palette.textMid)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 1)
-                .background(Palette.pill, in: RoundedRectangle(cornerRadius: 5))
-                .accessibilityLabel("Category \(category)")
-                .accessibilityIdentifier("item.\(item.id).category")
-        }
         if item.protected != nil {
             Image(systemName: Icon.protected)
                 .font(.system(size: 10))

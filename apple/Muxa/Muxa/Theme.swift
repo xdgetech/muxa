@@ -151,6 +151,12 @@ extension ItemKind {
     }
 }
 
+/// An Inbox category's color (ADR 0118), by its label. The chip is outlined,
+/// so it does not read as a kind.
+enum CategoryColors {
+    static func of(_ label: String) -> Color { ThemeStore.shared.color(CategoryTint.token(for: label)) }
+}
+
 /// One SF Symbol per concept, used everywhere that concept appears.
 enum Icon {
     static let host = "desktopcomputer"

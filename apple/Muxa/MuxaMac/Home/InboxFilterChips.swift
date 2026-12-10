@@ -1,42 +1,28 @@
 import MuxaV2
 import SwiftUI
 
-/// The Inbox's filter as the mock's chips: All and each kind with its count,
-/// each category with its count when items have one (ADR 0118), then the
+/// The Inbox's filter as the mock's chips: the category bar when items have
+/// a category (ADR 0118), then All kinds and each kind with its count, and the
 /// Workspace and Done as small menus.
 struct InboxFilterChips: View {
     @Binding var filter: InboxFilter
-    let items: [InboxItem]
+    let inbox: Inbox
 
     var body: some View {
-        // Kind counts ignore the kind and category counts the category, so
-        // each chip says what picking it shows.
-        let pool = InboxFilter(workspace: filter.workspace, category: filter.category).apply(items)
-        let byCategory = InboxFilter(kind: filter.kind, workspace: filter.workspace).apply(items)
-        ChipFlow(spacing: 6) {
-            chip("All", count: pool.count, on: filter.kind == nil, id: "inbox.filter.all") { filter.kind = nil }
-            ForEach(kinds(in: pool), id: \.self) { kind in
-                chip(kind.title, count: pool.filter { $0.kind == kind }.count, on: filter.kind == kind,
-                     id: "inbox.filter.\(kind.rawValue)") { filter.kind = filter.kind == kind ? nil : kind }
-            }
-            ForEach(categories, id: \.self) { category in
-                chip(category.title, count: byCategory.filter(category.contains).count, on: filter.category == category,
-                     id: "inbox.filter.category.\(category.id)") {
-                    filter.category = filter.category == category ? nil : category
+        // Kind counts ignore the kind, so each chip says what picking it shows.
+        let pool = InboxFilter(workspace: filter.workspace, category: filter.category).apply(inbox.items)
+        VStack(alignment: .leading, spacing: 6) {
+            InboxCategoryBar(filter: $filter, inbox: inbox)
+            ChipFlow(spacing: 6) {
+                chip("All kinds", count: pool.count, on: filter.kind == nil, id: "inbox.filter.all") { filter.kind = nil }
+                ForEach(kinds(in: pool), id: \.self) { kind in
+                    chip(kind.title, count: pool.filter { $0.kind == kind }.count, on: filter.kind == kind,
+                         id: "inbox.filter.\(kind.rawValue)") { filter.kind = filter.kind == kind ? nil : kind }
                 }
+                if !workspaces.isEmpty { workspaceMenu }
+                showMenu
             }
-            if !workspaces.isEmpty { workspaceMenu }
-            showMenu
         }
-    }
-
-    /// Each label, then No Category; none while no item has a category,
-    /// except the picked one so it can be cleared.
-    private var categories: [InboxCategory] {
-        let labels = InboxCategory.labels(in: items)
-        guard !labels.isEmpty else { return filter.category.map { [$0] } ?? [] }
-        let all = labels.map(InboxCategory.label) + [.none]
-        return filter.category.map { all.contains($0) ? all : all + [$0] } ?? all
     }
 
     /// Kinds present in the list, plus the picked one so it can be cleared.
@@ -45,7 +31,7 @@ struct InboxFilterChips: View {
     }
 
     private var workspaces: [String] {
-        Array(Set(items.compactMap(\.workspace))).sorted()
+        Array(Set(inbox.items.compactMap(\.workspace))).sorted()
     }
 
     private func chip(_ title: String, count: Int, on: Bool, id: String, action: @escaping () -> Void) -> some View {
