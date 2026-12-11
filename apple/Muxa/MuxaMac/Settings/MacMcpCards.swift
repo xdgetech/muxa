@@ -10,13 +10,6 @@ struct MacMcpCards: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Every agent in this Workspace gets the MCP servers that are on. muxa writes them into the agent's config "
-                + "(Claude Code and Codex) when it starts. Listing any MCP server, on or off, makes MCP strict: "
-                + "Claude Code then loads only the servers that are on, unless claude.ai connectors are allowed below. "
-                + McpEnabledToggle.note)
-                .foregroundStyle(Palette.textSecondary)
-                .lineSpacing(4)
-                .fixedSize(horizontal: false, vertical: true)
             ForEach(workspace.mcp) { m in
                 HStack(spacing: 12) {
                     card(m)
