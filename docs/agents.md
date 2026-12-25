@@ -127,12 +127,13 @@ Rules for an adapter:
   - `isSidechain` (subagents) and `isMeta` lines are skipped, and so is thinking.
 - `/clear` and `/resume` keep the process but change `sessionId`. The source then resets to the new transcript.
 - After `/compact` or a rewind, the file is not linear. The chat may show messages that Claude Code no longer shows.
+- A compaction (by hand, automatic, or "Compacted while idle" while the user is away) appends a `system` line with `subtype: compact_boundary`, then a `user` line with `isCompactSummary: true` that holds the summary (`docs/findings/agent-transcripts.md`). The summary is left out; the boundary shows as the notice "Conversation compacted". So the latest reply stays the last message.
 - While it waits (`status: waiting`), the last transcript line is the `tool_use` it waits on, with its full input. This was checked with 2.1.310 for a permission, AskUserQuestion and ExitPlanMode. The menu itself is not in the transcript. `claude/prompt.rs` offers the keys that held in every menu seen:
   - a permission: `1` allows, `Escape` denies and interrupts the turn;
   - one AskUserQuestion question with a single answer: the option's number picks it;
   - ExitPlanMode: `Escape` keeps planning. Which mode `1` approves with depends on settings, so the card offers only Keep planning (`docs/findings/claude-code-plan-menu.md`).
 
-  With several open calls, several questions or several answers, no prompt is offered. Neither is one while a subagent (`Task`, `Agent`) runs: it asks about its own calls, which are sidechain lines.
+  With several questions or several answers, the prompt has the questions and their choices as Markdown and no options: the user answers in the terminal. With several open calls no prompt is offered. Neither is one while a subagent (`Task`, `Agent`) runs: it asks about its own calls, which are sidechain lines.
 - A folder Claude Code does not trust holds the agent on its trust dialog. Trusting the workspace root once trusts every folder in it (`docs/findings/claude-code-trust.md`). muxa never writes Claude Code's config.
 
 ### Codex
@@ -143,4 +144,6 @@ Checked with Codex CLI 0.160.0 and 0.172.0. Codex runs as a Task's agent, a Rout
 - `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`: one conversation. The first line, `session_meta`, holds its `cwd`. `response_item` lines hold the messages and tool calls; `event_msg` lines `task_started` and `task_complete` give the state.
 - Codex records no process id. The adapter takes the `codex` processes whose working directory is the folder: `ps` cannot show it, so it reads `/proc/<pid>/cwd` on Linux and asks `/usr/sbin/lsof` on macOS. With none, there is no Chat. The conversation is the newest rollout whose `cwd` is the folder, changed since the oldest such process started. Only the newest 7 day directories and the newest 64 rollouts are read. A Chat opened before the first prompt picks up the rollout when Codex writes it, and follows `/new`. The Chat ends when no `codex` runs in the folder. Not checked with a real Codex yet: that its process keeps the folder as its working directory.
 - The state comes only from `task_started` (working) and `task_complete` or `turn_aborted` (idle).
+- Codex's own subagents (the approval reviewer, `thread_spawn`, `review`) write their own rollouts with the same `cwd`. Their `session_meta` has `source: {"subagent": …}` and `parent_thread_id`, and the adapter skips them. Otherwise the reviewer's newer rollout became the Chat, with a log of the session as its prompt and a JSON verdict as its reply.
 - Codex does not record an approval prompt, so its Chat offers none.
+- Codex asks a question with a `request_user_input` call: `{"questions":[{"header","id","question","options":[{"label","description"}]}]}`, the shape of Claude Code's AskUserQuestion. Its answer is the call's `function_call_output`. While the call has no output and the turn has not ended, the prompt is a question with every question as Markdown and no options: its menu's keys are not checked, so the user answers in the terminal.

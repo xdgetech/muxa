@@ -93,6 +93,17 @@ public final class PaneTerminalView: UIView {
         onUpdate(true)
     }
 
+    /// A new grid for the screen already shown, as after a RESIZE: no paint follows
+    /// (PROTOCOL-v2), and the program redraws at the new size. Until then the
+    /// screen keeps its lines.
+    public func resize(cols: Int, rows: Int) {
+        guard max(cols, 1) != self.cols || max(rows, 1) != self.rows else { return }
+        self.cols = max(cols, 1)
+        self.rows = max(rows, 1)
+        onGridChange()
+        fit(force: true)
+    }
+
     public func feed(_ data: Data) {
         mouse.feed(data)
         terminalView.feed(byteArray: [UInt8](data)[...])
@@ -198,6 +209,9 @@ public final class PaneTerminalView: UIView {
             x: max(0, ((size.width - width) / 2).rounded(.down)), y: 0, width: width, height: height)
         // The font last: setting it recomputes cols and rows from the frame just set.
         if terminalView.font.pointSize != fontSize { terminalView.font = font }
+        // SwiftTerm takes a new frame's grid in its layout, keeping the program's modes;
+        // its `resize` below soft-resets them.
+        terminalView.layoutIfNeeded()
 
         // A fallback. It soft-resets, which clears a screen already fed.
         let grid = terminalView.terminalDimensions

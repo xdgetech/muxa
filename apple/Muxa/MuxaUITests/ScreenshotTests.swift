@@ -60,6 +60,44 @@ final class ScreenshotTests: XCTestCase {
         save(dir, "host")
     }
 
+    /// Agents waiting on questions (`-demo-asking`): a long question in Chat and
+    /// on the Terminal, and one answered in the Terminal.
+    @MainActor
+    func testQuestions() throws {
+        guard let dir = ProcessInfo.processInfo.environment["MUXA_SCREENSHOT_DIR"], !dir.isEmpty else {
+            throw XCTSkip("MUXA_SCREENSHOT_DIR is not set")
+        }
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-asking"]
+        app.launch()
+        let any = app.descendants(matching: .any)
+        XCTAssertTrue(app.buttons["needsyou.t2"].waitForExistence(timeout: 10))
+        app.buttons["needsyou.t2"].tap()
+        XCTAssertTrue(any["focus.pane"].waitForExistence(timeout: 10))
+        save(dir, "question-terminal")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        save(dir, "question-terminal-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        save(dir, "question-terminal-portrait-again")
+        app.buttons["focus.chat"].tap()
+        XCTAssertTrue(any["chat.prompt"].waitForExistence(timeout: 10))
+        save(dir, "question-chat")
+        app.textViews["chat.field"].tap()
+        save(dir, "question-chat-keyboard")
+        app.launch()
+        XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["mode.focus"].tap()
+        } else {
+            app.tabBars.buttons["Workspaces"].tap()
+        }
+        XCTAssertTrue(any["terminal.t1"].waitForExistence(timeout: 5))
+        any["terminal.t1"].tap()
+        app.buttons["focus.chat"].tap()
+        XCTAssertTrue(any["chat.prompt.terminal"].waitForExistence(timeout: 10))
+        save(dir, "question-handoff")
+    }
+
     /// The Reader's pages and the sheets, to check their colors against the mocks.
     @MainActor
     func testPagesAndSheets() throws {

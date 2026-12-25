@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -39,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +54,7 @@ import tech.xdge.muxa.app.ui.StateColors
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.app.ui.Tone
 import tech.xdge.muxa.v2.ChatEntry
+import tech.xdge.muxa.v2.ChatOption
 import tech.xdge.muxa.v2.ChatPrompt
 import tech.xdge.muxa.v2.Terminal
 
@@ -107,7 +112,20 @@ fun ChatView(link: ChatLink, modifier: Modifier) {
 @Composable
 private fun Conversation(entries: List<ChatEntry>, modifier: Modifier) {
     val list = rememberLazyListState()
-    LaunchedEffect(entries.size) { if (entries.isNotEmpty()) list.scrollToItem(entries.size - 1) }
+    // Follows the end until the user scrolls away from it, and again once they come
+    // back. Rows grow after their first layout (Markdown), so one scroll on open is
+    // not enough: each time more content appears below, it scrolls again.
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(list) {
+        snapshotFlow { list.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) follow = !list.canScrollForward
+        }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { list.canScrollForward to list.layoutInfo.totalItemsCount }.collect { (more, count) ->
+            if (more && follow && count > 0 && !list.isScrollInProgress) list.scrollToItem(count - 1, END_OFFSET)
+        }
+    }
     LazyColumn(modifier.testTag("chat.list"), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(entries, key = { it.id }) { ChatRow(it) }
     }
@@ -145,41 +163,88 @@ private fun ChatRow(e: ChatEntry) {
 
 /**
  * The choice the agent waits on, as the amber Needs-you bar. Each option sends
- * the input the adapter checked (ADR 0009); the first is the filled one.
+ * the input the adapter checked (ADR 0009); the first is the filled one. A
+ * prompt without options, or none while the agent waits ([p] null), is answered
+ * in the terminal: [openTerminal] shows it. [expanded] shows the whole question
+ * and every option; otherwise the first lines and only short options, so the
+ * terminal keeps its room.
  */
-
 @Composable
-fun NeedsYouBar(p: ChatPrompt, pick: (String) -> Unit, modifier: Modifier = Modifier) {
-    val ask = p.question ?: when (p.kind) {
+fun NeedsYouBar(
+    p: ChatPrompt?,
+    pick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = true,
+    openTerminal: (() -> Unit)? = null,
+) {
+    val title = when (p?.kind) {
+        null -> "the agent waits in the terminal"
         "permission" -> "the agent asks to go on"
         "question" -> "the agent asks"
         "plan" -> "the agent asks to leave plan mode"
         else -> "the agent waits"
     }
-    Row(
+    val options = p?.options.orEmpty()
+    Column(
         modifier
             .fillMaxWidth()
             .background(StateColors.needsYouBackground, RoundedCornerShape(12.dp))
             .border(1.dp, StateColors.needsYouBorder, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("chat.prompt"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Dot(StateColors.needsYou)
-        Text("Needs you: $ask", Modifier.weight(1f), fontSize = 14.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            p.options.forEachIndexed { i, o ->
-                val tag = Modifier.testTag("chat.option.${o.label}")
-                if (i == 0) {
-                    PrimaryButton(o.label, { pick(o.input) }, tag, tone = Tone.NEEDS_YOU)
-                } else {
-                    SecondaryButton(o.label, { pick(o.input) }, tag)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Dot(StateColors.needsYou)
+            Text("Needs you: $title", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+        }
+        p?.question?.let { q ->
+            if (expanded) {
+                Box(Modifier.heightIn(max = MAX_QUESTION.dp).verticalScroll(rememberScrollState()).testTag("chat.prompt.question")) {
+                    MarkdownText(q, fontSize = 14.sp)
+                }
+            } else {
+                val plain = q.replace("**", "").lines().filter { it.isNotBlank() }.joinToString(" ")
+                Text(plain, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (options.isEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Answer it in the Terminal.", Modifier.weight(1f), fontSize = 13.sp, color = Palette.textSecondary)
+                openTerminal?.let {
+                    PrimaryButton("Open Terminal", it, Modifier.testTag("chat.prompt.terminal"), tone = Tone.NEEDS_YOU)
                 }
             }
+        } else if (options.all { it.label.length <= SHORT_LABEL } && options.size <= 2) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                options.forEachIndexed { i, o -> OptionButton(i, o, pick, Modifier) }
+            }
+        } else if (!expanded) {
+            // Long options would push the terminal off a phone's screen.
+            Text("Answer it in the terminal below, or in Chat.", fontSize = 13.sp, color = Palette.textSecondary)
+        } else {
+            options.forEachIndexed { i, o -> OptionButton(i, o, pick, Modifier.fillMaxWidth(), maxLines = 4) }
         }
     }
 }
+
+@Composable
+private fun OptionButton(i: Int, o: ChatOption, pick: (String) -> Unit, modifier: Modifier, maxLines: Int = 1) {
+    val tag = modifier.testTag("chat.option.${o.label}")
+    if (i == 0 && o.cancel != true) {
+        PrimaryButton(o.label, { pick(o.input) }, tag, tone = Tone.NEEDS_YOU, maxLines = maxLines)
+    } else {
+        SecondaryButton(o.label, { pick(o.input) }, tag, maxLines = maxLines)
+    }
+}
+
+/** Past any row's height: a scroll to the last row with it lands at the list's end. */
+private const val END_OFFSET = 1_000_000
+
+/** A longer question scrolls inside the bar, so the options and the field stay on screen. */
+private const val MAX_QUESTION = 180
+/** Options this short sit side by side on a phone. */
+private const val SHORT_LABEL = 14
 
 /**
  * A Task's multiline message field. The Send button submits the draft.

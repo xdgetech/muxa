@@ -37,12 +37,14 @@ class MainActivity : ComponentActivity() {
         windowId = app.windows.claim(savedInstanceState?.getString(KEY_WINDOW) ?: intent.getStringExtra(EXTRA_WINDOW))
         model = app.windows.model(windowId)
         // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
-        // hosts, `demo_twice` for one host reached two ways, or `demo-empty` for a host just set up.
+        // hosts, `demo_twice` for one host reached two ways, `demo-empty` for a host just set up, or
+        // `demo-asking` for agents waiting on questions.
         val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
         val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
         val empty = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)
-        if (demo2 || twice || empty || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
-            app.connections.startDemo(second = demo2, twice = twice, empty = empty)
+        val asking = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_ASKING, false)
+        if (demo2 || twice || empty || asking || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking)
         } else {
             // The app's start or a new window: every host with its flag (ADR 0109).
             app.connections.connectAll()
@@ -109,5 +111,8 @@ class MainActivity : ComponentActivity() {
 
         /** The demo as a host just set up, for Get started's UI tests. */
         const val EXTRA_DEMO_EMPTY = "demo-empty"
+
+        /** The demo with agents waiting on questions. */
+        const val EXTRA_DEMO_ASKING = "demo-asking"
     }
 }

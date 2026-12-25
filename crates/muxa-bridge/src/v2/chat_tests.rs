@@ -172,3 +172,37 @@ async fn an_entry_changed_in_the_same_poll_keeps_its_place() {
         Some("ok")
     );
 }
+
+#[tokio::test]
+async fn opening_a_chat_waiting_on_an_unchecked_question_sends_its_text_and_no_options() {
+    let multi =
+        sample("waiting-question.jsonl").replace(r#""multiSelect":false"#, r#""multiSelect":true"#);
+    let f = Fixture::new("asking", "waiting", &multi);
+    let (_, first) = f.chats().open(&f.task).await.unwrap();
+    let prompt = first.prompt.unwrap();
+    assert_eq!(prompt.kind, PromptKind::Question);
+    assert!(prompt.options.is_empty());
+    assert!(
+        prompt
+            .question
+            .unwrap()
+            .contains("Which format should the config use?")
+    );
+}
+
+#[tokio::test]
+async fn a_chat_opened_after_a_compaction_ends_with_the_reply() {
+    let f = Fixture::new("compacted", "idle", &sample("compacted.jsonl"));
+    let (_, first) = f.chats().open(&f.task).await.unwrap();
+    let kinds: Vec<ChatKind> = first.entries.iter().map(|e| e.kind).collect();
+    assert_eq!(
+        kinds[kinds.len() - 2..],
+        [ChatKind::Assistant, ChatKind::Notice]
+    );
+    assert!(
+        first
+            .entries
+            .iter()
+            .all(|e| e.kind != ChatKind::User || !e.text.contains("Summary"))
+    );
+}

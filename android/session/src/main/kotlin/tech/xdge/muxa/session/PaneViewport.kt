@@ -22,7 +22,7 @@ data class PaneViewport(val cols: Int, val rows: Int) {
          * The default font, in sp: a phone-sized window gets more columns from a smaller
          * font, never below the 9 sp floor.
          */
-        fun fontSize(compact: Boolean): Float = maxOf(if (compact) 10f else 13f, PaneFit.MINIMUM_FONT_SIZE)
+        fun fontSize(compact: Boolean): Float = maxOf(if (compact) 12f else 13f, PaneFit.MINIMUM_FONT_SIZE)
 
         /**
          * The cells of [cellWidth] x [cellHeight] that fit in [width] x [height], with the

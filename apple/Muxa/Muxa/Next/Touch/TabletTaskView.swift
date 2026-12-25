@@ -123,7 +123,8 @@ private struct ReplyBar: View {
     /// `? Allow edits?  › 1. Allow  2. Deny`
     static func line(_ prompt: ChatPrompt) -> String {
         let options = prompt.options.enumerated().map { "\($0.offset + 1). \($0.element.label)" }
-        return "? \(prompt.question ?? prompt.title)  › \(options.joined(separator: "  "))"
+        let answers = options.isEmpty ? "answer it in the terminal" : options.joined(separator: "  ")
+        return "? \(prompt.plainQuestion ?? prompt.title)  › \(answers)"
     }
 
     private func send() {

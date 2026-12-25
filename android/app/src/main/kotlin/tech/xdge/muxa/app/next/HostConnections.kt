@@ -97,11 +97,17 @@ class HostConnections(
     /**
      * Try the Demo: the in-app server as one host, or as two with [second], in place of the hosts; their
      * flags stay. [twice] reaches the first demo host a second way, for the UI tests; [empty] makes it a
-     * host just set up, for Get started (ADR 0111). Each start begins afresh.
+     * host just set up, for Get started (ADR 0111); [asking] has agents waiting on questions. Each start
+     * begins afresh.
      */
-    fun startDemo(second: Boolean = false, twice: Boolean = false, empty: Boolean = false) {
+    fun startDemo(second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false) {
         list.forEach(::remove)
-        val demos = listOf(DEMO to if (empty) DemoContent.EMPTY_HOST else DemoContent.STANDARD) +
+        val first = when {
+            empty -> DemoContent.EMPTY_HOST
+            asking -> DemoContent.ASKING
+            else -> DemoContent.STANDARD
+        }
+        val demos = listOf(DEMO to first) +
             (if (second) listOf(DEMO_SECOND to DemoContent.SECOND) else emptyList()) +
             (if (twice) listOf(DEMO_TWICE to DemoContent.STANDARD) else emptyList())
         for ((key, content) in demos) {

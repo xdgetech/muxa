@@ -16,6 +16,8 @@ enum HostRef: Hashable, Sendable {
 
     /// The demo host with no Workspace, for Get started (ADR 0111).
     static let emptyDemo = 4
+    /// The demo host whose agents wait on questions.
+    static let askingDemo = 5
 
     var stable: String {
         switch self {

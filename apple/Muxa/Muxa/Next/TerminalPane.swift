@@ -15,6 +15,7 @@ final class V2PaneView: UIView {
             guard oldValue != active else { return }
             if active {
                 if window != nil { input.focusIfKeyboard() }
+                claimGrid()
             } else {
                 input.resignFirstResponder()
             }
@@ -41,6 +42,8 @@ final class V2PaneView: UIView {
         pan.allowedScrollTypesMask = .all
         addGestureRecognizer(pan)
         input.accessibilityIdentifier = "focus.pane"
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(foreground), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -48,6 +51,17 @@ final class V2PaneView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil, active { input.focusIfKeyboard() }
+    }
+
+    @objc private func foreground() {
+        if active { claimGrid() }
+    }
+
+    /// Sends this view's grid again, unchanged. Another device may have resized
+    /// the terminal since; the last viewer to resize sets its size, and output
+    /// laid out for another width overprints this screen.
+    private func claimGrid() {
+        if let grid { onGrid(grid) }
     }
 
     @objc private func tapped() {
@@ -144,10 +158,17 @@ struct TerminalPane: UIViewRepresentable {
         private func gridChanged(_ grid: PaneViewport) {
             self.grid = grid
             if let channel {
-                Task { await model.resize(channel, cols: UInt16(grid.cols), rows: UInt16(grid.rows)) }
+                resize(channel, to: grid)
             } else {
                 attach()
             }
+        }
+
+        /// The screen takes the grid with the terminal: no paint follows a resize, and
+        /// a screen left at the old grid is fitted into the new area with a smaller font.
+        private func resize(_ channel: UInt32, to grid: PaneViewport) {
+            view?.screen.resize(cols: grid.cols, rows: grid.rows)
+            Task { await model.resize(channel, cols: UInt16(grid.cols), rows: UInt16(grid.rows)) }
         }
 
         private func attach() {
@@ -158,7 +179,9 @@ struct TerminalPane: UIViewRepresentable {
                     terminal, cols: UInt16(grid.cols), rows: UInt16(grid.rows)
                 ) { [weak self] event in self?.handle(event) }
                 attaching = false
-                if channel != nil, view == nil { unbind() }
+                if channel != nil, view == nil { return unbind() }
+                // The view may have changed size while the attach was on the wire.
+                if let channel, let now = self.grid, now != grid { resize(channel, to: now) }
             }
         }
 

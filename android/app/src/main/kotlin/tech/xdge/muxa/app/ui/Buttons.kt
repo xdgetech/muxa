@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -35,18 +36,28 @@ enum class Tone {
 
 /** The main action: filled, 44 dp tall, 600-weight text. */
 @Composable
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tone: Tone = Tone.ACCENT) {
+fun PrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tone: Tone = Tone.ACCENT,
+    maxLines: Int = 1,
+) {
     val (fill, content) = when (tone) {
         Tone.ACCENT -> Palette.accent to Palette.ground
         Tone.NEEDS_YOU -> StateColors.needsYou to StateColors.onNeedsYou
     }
-    MuxaButton(text, onClick, modifier, enabled, filled(fill, content), border = null, FontWeight.SemiBold)
+    MuxaButton(text, onClick, modifier, enabled, filled(fill, content), border = null, FontWeight.SemiBold, maxLines)
 }
 
 /** A quiet action beside a primary one. */
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    MuxaButton(text, onClick, modifier, enabled, filled(Palette.secondaryFill, Palette.text), BorderStroke(1.dp, Palette.secondaryBorder), FontWeight.Medium)
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, maxLines: Int = 1) {
+    MuxaButton(
+        text, onClick, modifier, enabled, filled(Palette.secondaryFill, Palette.text), BorderStroke(1.dp, Palette.secondaryBorder),
+        FontWeight.Medium, maxLines,
+    )
 }
 
 /** An action that deletes or loses work: Delete, Remove Anyway, Remove Workspace. */
@@ -77,12 +88,13 @@ private fun MuxaButton(
     colors: ButtonColors,
     border: BorderStroke?,
     weight: FontWeight,
+    maxLines: Int = 1,
 ) {
     Button(
         onClick, modifier.heightIn(min = MIN_TOUCH), enabled = enabled, shape = Corners.button, colors = colors,
         border = border,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-    ) { Text(text, fontSize = 14.sp, fontWeight = weight, maxLines = 1) }
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (maxLines > 1) 8.dp else 0.dp),
+    ) { Text(text, fontSize = 14.sp, fontWeight = weight, maxLines = maxLines, textAlign = TextAlign.Center) }
 }
 
 @Composable

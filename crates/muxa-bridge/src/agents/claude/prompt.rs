@@ -1,12 +1,14 @@
 //! The menus Claude Code shows while it waits on a tool call, as seen in 2.1.310
 //! (`tests/data/claude-code/waiting-*.jsonl`). Only keys that picked the same
 //! choice in every menu seen are offered. The menus' other options vary with
-//! settings, so they stay in the terminal.
+//! settings, so they stay in the terminal. A question whose keys were not
+//! checked comes with its text and no options: it is answered in the terminal.
 
 use muxa_protocol::{ChatPrompt, PromptKind, PromptOption};
 use serde_json::Value;
 
 use crate::agents::log::{MAX_SUMMARY, MAX_TEXT, cap};
+use crate::agents::question;
 
 /// "1. Yes" is first in every permission menu.
 const ALLOW: &str = "1";
@@ -24,11 +26,14 @@ pub fn prompt(entry: &str, name: &str, input: &Value) -> Option<ChatPrompt> {
         return None;
     }
     let (kind, question, options) = match name {
-        "AskUserQuestion" => (
-            PromptKind::Question,
-            Some(question(input)?),
-            answers(input)?,
-        ),
+        "AskUserQuestion" => match (single(input), answers(input)) {
+            (Some(q), Some(options)) => (PromptKind::Question, Some(q), options),
+            _ => (
+                PromptKind::Question,
+                Some(question::text(input)?),
+                Vec::new(),
+            ),
+        },
         "ExitPlanMode" => (
             PromptKind::Plan,
             None,
@@ -70,7 +75,7 @@ fn only_question(input: &Value) -> Option<&Value> {
     (!multi).then_some(q)
 }
 
-fn question(input: &Value) -> Option<String> {
+fn single(input: &Value) -> Option<String> {
     let text = only_question(input)?.get("question")?.as_str()?;
     Some(cap(text, MAX_TEXT))
 }

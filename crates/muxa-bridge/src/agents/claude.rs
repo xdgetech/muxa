@@ -11,6 +11,7 @@ use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatPrompt, ChatTool
 use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
+use super::question;
 use super::tail::{INITIAL_TAIL, JsonlTail, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, Error, Processes};
 
@@ -327,12 +328,24 @@ impl Conversation {
             return Vec::new();
         };
         let flag = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-        if flag("isSidechain") || flag("isMeta") {
+        // A compaction's summary is Claude Code's own context, written as a
+        // user line after the last reply (`docs/agents.md`).
+        if flag("isSidechain") || flag("isMeta") || flag("isCompactSummary") {
             return Vec::new();
         }
         let uuid = v.get("uuid").and_then(Value::as_str).unwrap_or("");
         let content = &v["message"]["content"];
         match v.get("type").and_then(Value::as_str) {
+            Some("system")
+                if v.get("subtype").and_then(Value::as_str) == Some("compact_boundary") =>
+            {
+                vec![self.upsert(ChatEntry {
+                    id: format!("c:{uuid}"),
+                    kind: ChatKind::Notice,
+                    text: "Conversation compacted".to_owned(),
+                    tool: None,
+                })]
+            }
             Some("user") => self.user(uuid, content),
             Some("assistant") => {
                 let id = v["message"]["id"].as_str().unwrap_or(uuid);
@@ -468,6 +481,9 @@ impl Conversation {
 
 /// One line about a tool call: the command, file, pattern or URL it works on.
 fn summary(name: &str, input: &Value) -> String {
+    if name == "AskUserQuestion" {
+        return question::first(input).unwrap_or_default();
+    }
     let key = match name {
         "Bash" => "command",
         "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => "file_path",

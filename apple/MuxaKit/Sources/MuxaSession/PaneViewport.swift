@@ -19,7 +19,7 @@ public struct PaneViewport: Equatable, Sendable {
     /// The default font, in points: a phone-sized area gets more columns from a
     /// smaller font, never below the 9 pt floor.
     public static func fontSize(compact: Bool) -> CGFloat {
-        max(compact ? 10 : 13, PaneFit.minimumFontSize)
+        max(compact ? 12 : 13, PaneFit.minimumFontSize)
     }
 
     /// A pane no larger than this grid fits whole at the default font or larger,

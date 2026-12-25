@@ -9,7 +9,7 @@ import org.junit.Test
 class ViewportTest {
     @Test
     fun aPhoneGetsASmallerDefaultFontThanATablet() {
-        assertEquals(10f, PaneViewport.fontSize(compact = true))
+        assertEquals(12f, PaneViewport.fontSize(compact = true))
         assertEquals(13f, PaneViewport.fontSize(compact = false))
         assertTrue(PaneViewport.fontSize(compact = true) >= PaneFit.MINIMUM_FONT_SIZE)
     }

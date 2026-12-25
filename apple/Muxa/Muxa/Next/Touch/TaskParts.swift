@@ -99,7 +99,7 @@ struct NeedsYouBar: View {
         if prompt != nil || model.needsYou.contains(terminal) {
             HStack(spacing: 10) {
                 StateDot(color: TaskState.needsYou.color)
-                Text("Needs you: \(prompt?.question ?? prompt?.title ?? "answer in the terminal")")
+                Text("Needs you: \(prompt?.plainQuestion ?? prompt?.title ?? "answer in the terminal")")
                     .font(.system(size: 14))
                     .foregroundStyle(Palette.text)
                     .lineLimit(2)

@@ -98,7 +98,46 @@ data class DemoContent(
          * its Workspaces is also named `app`. Its Task `t2` waits on the user.
          */
         val SECOND: DemoContent = secondContent()
+
+        /**
+         * [STANDARD] with agents waiting on questions: docs-audit (`t2`) asks one whose options wrap on a phone,
+         * after a long conversation, and Codex's fix-login (`t1`) asks one muxa cannot answer by key.
+         */
+        val ASKING: DemoContent = askingContent()
     }
+}
+
+private fun askingContent(): DemoContent {
+    val standard = standardContent()
+    val history = listOf(ChatEntry("u0", "user", "Audit the docs and fix what is out of date.")) +
+        (1..12).map { ChatEntry("a$it", "assistant", "Checked page $it of the guide. Its examples still match the current API, so it stays.") } +
+        ChatEntry("a13", "assistant", "Three pages moved. The README links each of them, and the old links now return 404.") +
+        ChatEntry("t:q", "tool", tool = ChatTool("AskUserQuestion", "How should I fix the README links?"))
+    val question = ChatPrompt(
+        "t:q", "question",
+        question = "How should I fix the README links to the three pages that moved to the new documentation site last week?",
+        options = listOf(
+            ChatOption("Point each link at the page's new address on the documentation site", "1"),
+            ChatOption("Remove the links and describe the pages in the README", "2"),
+            ChatOption("Keep the old links and add redirects on the old site", "3"),
+        ),
+    )
+    val codex = standard.chats.getValue("t1")
+    val ask = ChatPrompt(
+        "t:ask", "question",
+        question = "**Store**\n\nWhich session store should the refresh use?\n- Redis (Recommended): Shared by every server.\n" +
+            "- Memory: Lost on restart.\n\n**Timing**\n\nHow early should it refresh?\n- 60 s before expiry\n- 5 min before expiry",
+        options = emptyList(),
+    )
+    return standard.copy(
+        chats = standard.chats + mapOf(
+            "t2" to ChatUpdate(reset = true, entries = history, prompt = question),
+            "t1" to codex.copy(
+                entries = codex.entries + ChatEntry("t:ask", "tool", tool = ChatTool("request_user_input", "Which session store should the refresh use?")),
+                prompt = ask,
+            ),
+        ),
+    )
 }
 
 /** A Reader file of the demo: its list entry and its content. */

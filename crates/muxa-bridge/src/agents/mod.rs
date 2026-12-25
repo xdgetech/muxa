@@ -6,6 +6,7 @@
 pub mod claude;
 pub mod codex;
 pub mod log;
+mod question;
 pub mod tail;
 
 use std::collections::HashMap;

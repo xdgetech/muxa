@@ -421,18 +421,6 @@ fn no_prompt_unless_waiting_on_one_known_call() {
     source.poll().unwrap();
     assert_eq!(source.prompt(), None);
 
-    // Several questions, or several answers, use keys not checked.
-    let multi =
-        sample("waiting-question.jsonl").replace(r#""multiSelect":false"#, r#""multiSelect":true"#);
-    let f = Fixture::new("multiselect");
-    f.session("200.json", 200, SESSION_ID, |v| {
-        v["status"] = "waiting".into()
-    });
-    f.transcript(SESSION_ID, &multi);
-    let mut source = f.open(&procs()).unwrap();
-    source.poll().unwrap();
-    assert_eq!(source.prompt(), None);
-
     // A subagent asks about its own calls, which the chat does not show.
     assert_eq!(prompt::prompt("t:1", "Task", &Value::Null), None);
 
@@ -443,4 +431,89 @@ fn no_prompt_unless_waiting_on_one_known_call() {
     }
     conv.apply(br#"{"type":"assistant","uuid":"a3","message":{"id":"msg_1","content":[{"type":"tool_use","id":"toolu_p2","name":"Bash","input":{"command":"ls"}}]}}"#);
     assert_eq!(conv.open.len(), 2);
+}
+
+#[test]
+fn a_question_with_unchecked_keys_shows_its_text_and_no_options() {
+    // Several answers use keys not checked: the question goes to the terminal.
+    let multi =
+        sample("waiting-question.jsonl").replace(r#""multiSelect":false"#, r#""multiSelect":true"#);
+    let f = Fixture::new("multiselect");
+    f.session("200.json", 200, SESSION_ID, |v| {
+        v["status"] = "waiting".into()
+    });
+    f.transcript(SESSION_ID, &multi);
+    let mut source = f.open(&procs()).unwrap();
+    source.poll().unwrap();
+    let prompt = source.prompt().unwrap();
+    assert_eq!(prompt.entry, "t:toolu_q1");
+    assert_eq!(prompt.kind, PromptKind::Question);
+    assert!(prompt.options.is_empty());
+    assert_eq!(
+        prompt.question.as_deref(),
+        Some(
+            "**Format**\n\nWhich format should the config use?\n- TOML: Like Cargo.toml\n- JSON: No comments"
+        )
+    );
+    // The call's line in the chat names the question.
+    let entries = source.entries();
+    let tool = entries.last().unwrap().tool.as_ref().unwrap();
+    assert_eq!(tool.summary, "Which format should the config use?");
+}
+
+#[test]
+fn a_compaction_shows_as_a_notice_after_the_last_reply() {
+    let entries = normalize(&sample("compacted.jsonl"));
+    let kinds: Vec<_> = entries.iter().map(|e| (e.kind, e.text.as_str())).collect();
+    assert_eq!(
+        kinds,
+        [
+            (ChatKind::User, "Rename the config loader"),
+            (ChatKind::Tool, ""),
+            (
+                ChatKind::Assistant,
+                "Renamed `load` to `read` in `src/config.rs`. The tests pass."
+            ),
+            (ChatKind::Notice, "Conversation compacted"),
+        ]
+    );
+}
+
+#[test]
+fn a_compaction_while_away_keeps_the_reply_last_live_and_on_reopen() {
+    let all = sample("compacted.jsonl");
+    let lines: Vec<&str> = all.lines().collect();
+    let boundary = lines
+        .iter()
+        .position(|l| l.contains("compact_boundary"))
+        .unwrap();
+    let f = Fixture::new("compact");
+    f.session("200.json", 200, SESSION_ID, |v| v["status"] = "idle".into());
+    let path = f.transcript(SESSION_ID, &(lines[..boundary].join("\n") + "\n"));
+    let mut source = f.open(&procs()).unwrap();
+    source.poll().unwrap();
+
+    // Claude Code compacts while idle: only a notice follows the reply.
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    for line in &lines[boundary..] {
+        writeln!(file, "{line}").unwrap();
+    }
+    let events = source.poll().unwrap();
+    let [ChatEvent::Upsert(entry)] = events.as_slice() else {
+        panic!("expected one upsert, got {events:?}")
+    };
+    assert_eq!(entry.kind, ChatKind::Notice);
+
+    // Opened again later: the same history, the summary nowhere.
+    let mut again = f.open(&procs()).unwrap();
+    let events = again.poll().unwrap();
+    let [ChatEvent::Reset { entries, .. }] = events.as_slice() else {
+        panic!("expected a reset, got {events:?}")
+    };
+    assert_eq!(entries, &source.entries());
+    assert!(entries.iter().all(|e| !e.text.contains("continued from")));
+    assert_eq!(entries[entries.len() - 2].kind, ChatKind::Assistant);
 }

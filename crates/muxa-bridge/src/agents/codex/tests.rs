@@ -427,3 +427,85 @@ fn abort_and_undated_completion_are_idle_without_completion_time() {
         })
     );
 }
+
+#[test]
+fn a_subagent_rollout_in_the_folder_is_not_the_chat() {
+    let f = Fixture::new("subagent");
+    let own = f.rollout("rollout-a.jsonl", FOLDER);
+    // Codex's approval reviewer writes its own rollout in the folder, later.
+    std::thread::sleep(Duration::from_millis(20));
+    for (name, source) in [
+        (
+            "rollout-b.jsonl",
+            serde_json::json!({"subagent": {"other": "guardian"}}),
+        ),
+        ("rollout-c.jsonl", serde_json::json!({"subagent": "review"})),
+    ] {
+        let path = f.rollout(name, FOLDER);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (first, rest) = text.split_once('\n').unwrap();
+        let mut meta: Value = serde_json::from_str(first).unwrap();
+        meta["payload"]["source"] = source;
+        meta["payload"]["parent_thread_id"] = "01a19faa-0000-7000-8000-000000000009".into();
+        std::fs::write(&path, format!("{meta}\n{rest}")).unwrap();
+    }
+    assert_eq!(
+        find_rollout(std::slice::from_ref(&f.dir), Path::new(FOLDER), started()).unwrap(),
+        Some(own)
+    );
+}
+
+#[test]
+fn a_question_waits_in_the_terminal_until_answered() {
+    let f = Fixture::new("asking");
+    let path = f.rollout("rollout-a.jsonl", FOLDER);
+    let mut source = f.source(|| Ok(procs()));
+    source.poll().unwrap();
+    assert_eq!(source.prompt(), None);
+
+    let asking = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/codex/asking.jsonl"
+    ))
+    .unwrap();
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    write!(file, "{asking}").unwrap();
+    let events = source.poll().unwrap();
+    let Some(ChatEvent::Upsert(call)) = events.last() else {
+        panic!("expected the call, got {events:?}")
+    };
+    assert_eq!(
+        call.tool.as_ref().unwrap().summary,
+        "How should clients trust the server?"
+    );
+    let prompt = source.prompt().unwrap();
+    assert_eq!(prompt.entry, "t:call_q9");
+    assert_eq!(prompt.kind, PromptKind::Question);
+    assert!(prompt.options.is_empty(), "Codex's keys are not checked");
+    assert_eq!(
+        prompt.question.as_deref(),
+        Some(
+            "**Sharing**\n\nHow should clients trust the server?\n- Device certificate (Recommended): Made on the device.\n- Admin certificate: Supplied by an admin.\n\n**Cloud**\n\nKeep the cloud sign-in?\n- Disable it: Until it is safe."
+        )
+    );
+
+    // Answered in the terminal: Codex writes the call's output.
+    writeln!(file, r#"{{"type":"response_item","payload":{{"type":"function_call_output","call_id":"call_q9","output":"{{\"answers\":{{}}}}"}}}}"#).unwrap();
+    source.poll().unwrap();
+    assert_eq!(source.prompt(), None);
+
+    // A turn that ends drops a question left open.
+    write!(file, "{asking}").unwrap();
+    source.poll().unwrap();
+    assert!(source.prompt().is_some());
+    writeln!(
+        file,
+        r#"{{"type":"event_msg","payload":{{"type":"turn_aborted"}}}}"#
+    )
+    .unwrap();
+    source.poll().unwrap();
+    assert_eq!(source.prompt(), None);
+}

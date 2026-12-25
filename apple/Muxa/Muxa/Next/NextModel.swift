@@ -115,9 +115,11 @@ final class NextModel {
 
     /// The demo hosts the launch arguments ask for, nil for none: `-demo`,
     /// `-demo2` adds Studio, `-demo-twice` reaches Demo's host a second way,
-    /// `-demo-empty` is a host just set up, for Get started (ADR 0111).
+    /// `-demo-empty` is a host just set up, for Get started (ADR 0111),
+    /// `-demo-asking` has agents waiting on questions.
     static func demoHosts(_ args: [String]) -> [Int]? {
         if args.contains("-demo-empty") { return [HostRef.emptyDemo] }
+        if args.contains("-demo-asking") { return [HostRef.askingDemo] }
         if args.contains("-demo-twice") { return [1, 3] }
         if args.contains("-demo2") { return [1, 2] }
         if args.contains("-demo") { return [1] }
@@ -218,6 +220,7 @@ final class NextModel {
             switch n {
             case 2: return DemoChannel(content: .second)
             case HostRef.emptyDemo: return DemoChannel(content: .emptyHost)
+            case HostRef.askingDemo: return DemoChannel(content: .asking)
             default: return DemoChannel(content: .standard)
             }
         }

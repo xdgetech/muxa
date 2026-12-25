@@ -62,6 +62,9 @@ struct ChatView: View {
     /// The text just sent: an input method that commits it again after the clear is undone.
     @State private var sent: String?
     @State private var selecting: SelectableNote?
+    /// The last entry is on screen. A reader of older entries keeps their place
+    /// when the conversation grows.
+    @State private var atEnd = true
 
     var body: some View {
         Group {
@@ -100,6 +103,8 @@ struct ChatView: View {
                             .listRowSeparator(.hidden)
                     }
                     Color.clear.frame(height: 1).id("end").listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .onAppear { atEnd = true }
+                        .onDisappear { atEnd = false }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -107,9 +112,13 @@ struct ChatView: View {
                 .sheet(item: $selecting) { SelectTextSheet(title: $0.title, text: $0.text) }
                 .onAppear { proxy.scrollTo("end", anchor: .bottom) }
                 // The last entry also changes in place: a reply grows, a tool gets its result.
-                .onChange(of: entries.last) { proxy.scrollTo("end", anchor: .bottom) }
+                .onChange(of: entries.last) { if atEnd { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            if let prompt { PromptCard(prompt: prompt) { send($0) } }
+            if let prompt {
+                PromptCard(prompt: prompt, pick: send)
+            } else if model.needsYou.contains(where: { $0.id == terminal.id }) {
+                PromptCard(prompt: nil, pick: send)
+            }
             composer
             if let error = model.requestError {
                 Text(error).font(.caption).foregroundStyle(Palette.late).padding(.bottom, 4)
@@ -160,6 +169,7 @@ struct ChatView: View {
         fieldFocused = false
         sent = text
         draft = ""
+        atEnd = true
         Task { await model.sendMessage(text, to: terminal.id) }
         Task { @MainActor in
             draft = ""
@@ -220,29 +230,32 @@ private struct ChatRow: View {
 }
 
 /// The choice the agent waits on, as buttons that send the checked input.
+/// Without checked options, or with no prompt known while the agent waits,
+/// it sends the user to the terminal: muxa never guesses a menu's keys.
 private struct PromptCard: View {
-    let prompt: ChatPrompt
+    @Environment(NextNavigation.self) private var nav
+    let prompt: ChatPrompt?
     var pick: (String) -> Void
+    @State private var questionHeight: CGFloat = 0
+    /// A long question scrolls inside the card, so the options and the field stay on screen.
+    private let maxQuestion: CGFloat = 200
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 StateDot(color: TaskState.needsYou.color)
-                Text(prompt.title).font(.headline).foregroundStyle(Palette.text)
+                Text(prompt?.title ?? "The agent waits in the terminal")
+                    .font(.headline).foregroundStyle(Palette.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            if let q = prompt.question { Text(q).foregroundStyle(Palette.text) }
-            HStack {
-                ForEach(prompt.options) { o in
-                    if o.cancel == true {
-                        Button(o.label, role: .cancel) { pick(o.input) }
-                            .buttonStyle(QuietButtonStyle())
-                            .accessibilityIdentifier("chat.option.\(o.label)")
-                    } else {
-                        Button(o.label) { pick(o.input) }
-                            .buttonStyle(FilledButtonStyle(fill: TaskState.needsYou.color, text: Palette.onAmber))
-                            .accessibilityIdentifier("chat.option.\(o.label)")
-                    }
+            if let q = prompt?.question { question(q) }
+            if let options = prompt?.options, !options.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons(options, wide: false) }
+                    VStack(spacing: 8) { buttons(options, wide: true) }
                 }
+            } else {
+                handoff
             }
         }
         .padding(12)
@@ -252,6 +265,56 @@ private struct PromptCard: View {
         .padding(.horizontal, 10)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("chat.prompt")
+    }
+
+    private func question(_ text: String) -> some View {
+        ScrollView {
+            MarkdownText(text: text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { questionHeight = $0 }
+        }
+        .frame(height: min(max(questionHeight, 1), maxQuestion))
+        .accessibilityIdentifier("chat.prompt.question")
+    }
+
+    /// One line each side by side when they fit, else one full-width button per row.
+    @ViewBuilder private func buttons(_ options: [ChatOption], wide: Bool) -> some View {
+        ForEach(options) { o in
+            Button { pick(o.input) } label: {
+                Text(o.label)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(wide ? nil : 1)
+                    .fixedSize(horizontal: !wide, vertical: true)
+                    .padding(.vertical, wide ? 8 : 0)
+                    .frame(maxWidth: wide ? .infinity : nil)
+            }
+            .modifier(OptionStyle(cancel: o.cancel == true))
+            .accessibilityIdentifier("chat.option.\(o.label)")
+        }
+    }
+
+    private var handoff: some View {
+        HStack(spacing: 10) {
+            Text("Answer it in the Terminal.")
+                .font(.subheadline).foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Open Terminal") { nav.taskView = .terminal }
+                .buttonStyle(FilledButtonStyle(fill: TaskState.needsYou.color, text: Palette.onAmber))
+                .accessibilityIdentifier("chat.prompt.terminal")
+        }
+    }
+}
+
+private struct OptionStyle: ViewModifier {
+    let cancel: Bool
+
+    func body(content: Content) -> some View {
+        if cancel {
+            content.buttonStyle(QuietButtonStyle())
+        } else {
+            content.buttonStyle(FilledButtonStyle(fill: TaskState.needsYou.color, text: Palette.onAmber))
+        }
     }
 }
 
@@ -266,8 +329,14 @@ extension ChatPrompt {
         }
     }
 
-    /// The option a single Approve button sends: the first that goes on.
-    var approve: ChatOption? { options.first { $0.cancel != true } }
+    /// The question on one plain line, for a bar with no room for Markdown.
+    var plainQuestion: String? {
+        question.map { $0.replacingOccurrences(of: "**", with: "").split(whereSeparator: \.isNewline).joined(separator: " ") }
+    }
+
+    /// The option a single Approve button sends: the first that goes on. A question
+    /// has none: its first option is one answer among several, not "go on".
+    var approve: ChatOption? { kind == "question" ? nil : options.first { $0.cancel != true } }
 }
 
 extension ChatEntry {

@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -68,6 +70,13 @@ class NextTest {
     private fun launch() {
         val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO, true))
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
+    }
+
+    /** The demo with agents waiting on questions (`--ez demo-asking true`). */
+    private fun launchAsking() {
+        val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO_ASKING, true))
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
     }
 
@@ -1172,6 +1181,51 @@ class NextTest {
         compose.onNodeWithTag("chat.option.Allow").performClick()
         // The demo's program echoes what the option sends.
         compose.waitUntilAtLeastOneExists(screenContains("(y/n) y"), TIMEOUT)
+    }
+
+    @Test
+    fun aLongQuestionsOptionsStackAndTheChosenOneReachesTheAgent() {
+        launchAsking()
+        compose.onNodeWithTag("needsyou.t2").performClick()
+        compose.onNodeWithTag("focus.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.prompt.question"), TIMEOUT)
+        val labels = listOf(
+            "Point each link at the page's new address on the documentation site",
+            "Remove the links and describe the pages in the README",
+            "Keep the old links and add redirects on the old site",
+        )
+        val bounds = labels.map { compose.onNodeWithTag("chat.option.$it").assertIsDisplayed().getBoundsInRoot() }
+        // One option per row, none over another.
+        bounds.zipWithNext { a, b -> assertTrue(a.bottom <= b.top) }
+        compose.onNodeWithTag("chat.option.${labels[1]}").performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("(y/n) 2"), TIMEOUT)
+    }
+
+    @Test
+    fun chatOpensAtTheLatestReply() {
+        launchAsking()
+        compose.onNodeWithTag("needsyou.t2").performClick()
+        compose.onNodeWithTag("focus.chat").performClick()
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasText("old links now return 404", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("old links now return 404", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Audit the docs and fix what is out of date.").assertIsNotDisplayed()
+    }
+
+    @Test
+    fun aQuestionWithoutCheckedKeysSendsTheUserToTheTerminal() {
+        launchAsking()
+        compose.onNodeWithTag("mode.focus").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
+        compose.onNodeWithTag("terminal.t1").performClick()
+        compose.onNodeWithTag("focus.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.prompt.terminal"), TIMEOUT)
+        compose.onNodeWithText("Answer it in the Terminal.").assertExists()
+        val option = SemanticsMatcher("an option") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("chat.option.") == true }
+        compose.onAllNodes(option).assertCountEquals(0)
+        compose.onNodeWithTag("chat.prompt.terminal").performClick()
+        compose.onNodeWithTag("chat.list").assertDoesNotExist()
     }
 
     @Test

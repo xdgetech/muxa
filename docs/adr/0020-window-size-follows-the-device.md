@@ -77,7 +77,7 @@ A bridge whose client sent `viewport` takes part in window sizing like a desktop
 
 ### Apps
 
-- iOS and Android compute cols x rows for the pane area at a default font. Regular size class or Medium/Expanded window: 13 pt (sp). Compact: 10 pt (sp). Never below the 9 pt (sp) floor. The cell size is measured the way each renderer measures it (`CellMetrics` on iOS, JediTerm's on Android).
+- iOS and Android compute cols x rows for the pane area at a default font. Regular size class or Medium/Expanded window: 13 pt (sp). Compact: 10 pt (sp); 12 pt (sp) since ADR 0119. Never below the 9 pt (sp) floor. The cell size is measured the way each renderer measures it (`CellMetrics` on iOS, JediTerm's on Android).
 - They send `viewport` before `watch` and after every change of the pane area, debounced by 300 ms.
 - They render the `screen` they get, with today's fit modes. When the pane matches the viewport, `.whole` gives the default font.
 - The demo bridges honour `viewport`: the demo pane takes the viewport's size.

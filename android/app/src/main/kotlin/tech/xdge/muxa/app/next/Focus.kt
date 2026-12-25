@@ -145,7 +145,15 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
     }
     val switcher: @Composable (Modifier) -> Unit = { m -> Segmented(segments, order.indexOf(shown), { view = order[it] }, m) }
     val prompt = chat?.prompt
-    val needsYou: @Composable (Modifier) -> Unit = { m -> prompt?.let { p -> NeedsYouBar(p, { model.send(it, terminal.id) }, m) } }
+    val waits = prompt != null || model.needsYou.any { it.id == terminal.id }
+    val needsYou: @Composable (Modifier) -> Unit = { m ->
+        if (waits) {
+            NeedsYouBar(
+                prompt, { model.send(it, terminal.id) }, m, expanded = shown == View.CHAT,
+                openTerminal = { view = View.TERMINAL }.takeIf { shown != View.TERMINAL },
+            )
+        }
+    }
 
     Column(modifier.then(viewKeys)) {
         Header(model, terminal, back, { loopOpen = true }, inbox, { inbox = !inbox }, if (phone) null else switcher)
@@ -170,7 +178,7 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
             }
             if (inbox && !phone) InboxPanel(model, Modifier.width(PANEL_WIDTH.dp).fillMaxHeight().background(Palette.surface))
         }
-        if (shown != View.TERMINAL || (!phone && prompt != null)) {
+        if (shown != View.TERMINAL || (!phone && waits)) {
             Column(
                 Modifier.fillMaxWidth().then(if (phone) Modifier else Modifier.background(Palette.surface).topBorder())
                     .padding(horizontal = if (phone) 10.dp else 24.dp, vertical = 10.dp),

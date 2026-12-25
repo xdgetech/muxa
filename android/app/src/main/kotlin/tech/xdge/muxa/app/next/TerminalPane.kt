@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.pane.TerminalColors
 import tech.xdge.muxa.app.pane.TerminalPaneView
@@ -98,6 +100,8 @@ fun TerminalPane(model: NextModel, terminal: String, modifier: Modifier = Modifi
     LaunchedEffect(view, acceptsInput, hardware) {
         if (acceptsInput && hardware) view?.focusIfKeyboard()
     }
+    LaunchedEffect(active) { if (active) link.claimGrid() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (active) link.claimGrid() }
     DisposableEffect(link) {
         onDispose {
             link.unbind()
@@ -120,6 +124,17 @@ private class TerminalLink(private val model: NextModel, private val terminal: S
         grid = fit
         val ch = channel
         if (ch == null) attach() else resize(ch, fit)
+    }
+
+    /**
+     * Sends this view's grid again, unchanged. Another device may have resized the
+     * terminal since; the last viewer to resize sets its size, and output laid out
+     * for another width overprints this screen.
+     */
+    fun claimGrid() {
+        val ch = channel ?: return
+        val fit = grid ?: return
+        model.resize(ch, fit.cols, fit.rows)
     }
 
     fun unbind() {

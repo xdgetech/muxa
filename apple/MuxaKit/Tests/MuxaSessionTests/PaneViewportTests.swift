@@ -5,7 +5,7 @@ import Testing
 
 struct PaneViewportTests {
     @Test func aPhoneGetsASmallerDefaultFontThanATablet() {
-        #expect(PaneViewport.fontSize(compact: true) == 10)
+        #expect(PaneViewport.fontSize(compact: true) == 12)
         #expect(PaneViewport.fontSize(compact: false) == 13)
         #expect(PaneViewport.fontSize(compact: true) >= PaneFit.minimumFontSize)
     }

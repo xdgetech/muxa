@@ -3,6 +3,8 @@
 //! (`session_meta`) names its cwd. Codex records no process id, so a folder's
 //! agent is a `codex` process whose cwd is the folder, and its conversation is
 //! the newest rollout for that folder written since the process started.
+//! Rollouts of Codex's own subagents (an approval reviewer, a spawned thread)
+//! share the folder and are skipped.
 //! The format is private to Codex; anything unexpected is skipped, never guessed.
 
 use std::collections::HashMap;
@@ -12,10 +14,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatTool};
+use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatPrompt, ChatTool, PromptKind};
 use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
+use super::question;
 use super::tail::{INITIAL_TAIL, JsonlTail, MAX_LINE, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, CwdsFn, Error, Processes};
 
@@ -32,6 +35,8 @@ const DAY: Duration = Duration::from_secs(86_400);
 const MAX_DAYS: usize = 7;
 /// The newest rollouts whose first line is read, across every Codex home.
 const MAX_FILES: usize = 64;
+/// The tool Codex asks the user a question with.
+const ASK: &str = "request_user_input";
 
 type ListProcesses = Box<dyn Fn() -> Result<Processes, Error> + Send>;
 type Cwds = Arc<CwdsFn>;
@@ -123,7 +128,7 @@ fn find_rollout(
         .into_iter()
         .take(MAX_FILES)
         .map(|(_, path)| path)
-        .find(|path| meta_cwd(path).is_some_and(|c| canonical(Path::new(&c)) == cwd)))
+        .find(|path| main_cwd(path).is_some_and(|c| canonical(Path::new(&c)) == cwd)))
 }
 
 /// The `.jsonl` files in `day` changed since `since`, with their mtime. A day
@@ -184,8 +189,9 @@ fn day_key(t: SystemTime) -> String {
     format!("{year:04}/{month:02}/{day:02}")
 }
 
-/// The cwd in a rollout's first line (`session_meta`).
-fn meta_cwd(path: &Path) -> Option<String> {
+/// The cwd in a rollout's first line (`session_meta`); None for a subagent's
+/// rollout, which names its parent thread.
+fn main_cwd(path: &Path) -> Option<String> {
     let file = File::open(path).ok()?;
     let mut line = Vec::new();
     BufReader::new(file.take(MAX_LINE as u64))
@@ -195,7 +201,13 @@ fn meta_cwd(path: &Path) -> Option<String> {
     if v.get("type")?.as_str()? != "session_meta" {
         return None;
     }
-    Some(v["payload"].get("cwd")?.as_str()?.to_owned())
+    let p = &v["payload"];
+    let subagent = p.get("parent_thread_id").is_some_and(|t| !t.is_null())
+        || p["source"].get("subagent").is_some();
+    if subagent {
+        return None;
+    }
+    Some(p.get("cwd")?.as_str()?.to_owned())
 }
 
 /// Codex records when a turn starts and ends; it records no approval wait.
@@ -328,6 +340,18 @@ impl ChatSource for CodexSource {
     fn status(&self) -> Option<Agent> {
         self.status.clone()
     }
+
+    /// A question Codex asked and got no answer to yet. Its menu's keys are
+    /// not checked, so it has no options: it is answered in the terminal.
+    fn prompt(&self) -> Option<ChatPrompt> {
+        let (entry, text) = self.conv.asking.as_ref()?;
+        Some(ChatPrompt {
+            entry: entry.clone(),
+            kind: PromptKind::Question,
+            question: Some(text.clone()),
+            options: Vec::new(),
+        })
+    }
 }
 
 /// The normalized conversation so far. A call's output arrives in a later line
@@ -338,6 +362,8 @@ struct Conversation {
     /// call_id -> entry id
     calls: HashMap<String, String>,
     turn: Option<Agent>,
+    /// The open `request_user_input` call: its entry id and the questions.
+    asking: Option<(String, String)>,
 }
 
 impl Conversation {
@@ -347,6 +373,9 @@ impl Conversation {
             return Vec::new();
         };
         if let Some(turn) = turn_event(&v) {
+            if turn.state == AgentState::Idle {
+                self.asking = None;
+            }
             self.turn = Some(turn);
             return Vec::new();
         }
@@ -400,13 +429,22 @@ impl Conversation {
             .unwrap_or("");
         let id = format!("t:{call_id}");
         self.calls.insert(call_id.to_owned(), id.clone());
+        let args = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+        let asked = (name == ASK).then(|| question::text(&args)).flatten();
+        let summary = match &asked {
+            Some(_) => question::first(&args).unwrap_or_default(),
+            None => summary(input),
+        };
+        if let Some(text) = asked {
+            self.asking = Some((id.clone(), text));
+        }
         Some(self.upsert(ChatEntry {
             id,
             kind: ChatKind::Tool,
             text: String::new(),
             tool: Some(ChatTool {
                 name: name.to_owned(),
-                summary: summary(input),
+                summary,
                 result: None,
                 error: false,
             }),
@@ -417,6 +455,9 @@ impl Conversation {
         let call_id = p.get("call_id")?.as_str()?;
         // An output whose call was before the initial cut has nothing to attach to.
         let entry_id = self.calls.get(call_id)?.clone();
+        if self.asking.as_ref().is_some_and(|(id, _)| *id == entry_id) {
+            self.asking = None;
+        }
         let mut entry = self.log.get(&entry_id)?.clone();
         entry.tool.as_mut()?.result = Some(cap(&output_text(p.get("output")), MAX_RESULT));
         Some(self.upsert(entry))

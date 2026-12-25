@@ -205,7 +205,13 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
         }
         Segmented(segments, order.indexOf(shown), { view = order[it] }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
         proposal?.let { key(it.id) { ProposalBar(model, it, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) } }
-        chat?.prompt?.let { p -> NeedsYouBar(p, { model.send(it, terminal.id) }, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp)) }
+        val prompt = chat?.prompt
+        if (prompt != null || model.needsYou.any { it.id == terminal.id }) {
+            NeedsYouBar(
+                prompt, { model.send(it, terminal.id) }, Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                expanded = shown == TalkView.CHAT, openTerminal = { view = TalkView.TERMINAL }.takeIf { shown != TalkView.TERMINAL },
+            )
+        }
         val inset = if (phone) Modifier.padding(horizontal = 6.dp) else Modifier.padding(horizontal = 12.dp)
         Box(Modifier.weight(1f).fillMaxWidth().then(inset).clip(RoundedCornerShape(10.dp))) {
             key(terminal.id) { TerminalPane(model, terminal.id, Modifier.fillMaxSize(), active = shown == TalkView.TERMINAL) }

@@ -262,12 +262,12 @@ The check's output is in `.muxa/CHECK.md` and `.muxa/checks/<n>.log`, which the 
 
 ### Chat
 
-Plan F4. The conversation of a Task's agent, read from the agent's own records through its adapter (`docs/agents.md`): Claude Code's session whose working folder is the agent's `muxa.dir`. Another terminal, or a folder where no Claude Code runs, is `bad-request`. The server reads each open chat about every 0.7 s. A chat ends with the connection; after a resume the client opens it again.
+Plan F4. The conversation of a Task's agent, read from the agent's own records through its adapter (`docs/agents.md`): Claude Code's session, or Codex's main conversation, whose working folder is the agent's `muxa.dir`. A compaction's summary is the agent's own context and is left out. Another terminal, or a folder where no Claude Code runs, is `bad-request`. The server reads each open chat about every 0.7 s. A chat ends with the connection; after a resume the client opens it again.
 
 `ChatUpdate`: `{"reset"?,"entries":[ChatEntry...],"truncated"?,"prompt"?}`.
 - With `reset`, `entries` replace everything the client has; `truncated` says older entries exist. Without it, each entry replaces the one with its `id`, or is added at the end. `chat-open`'s update always has `reset`.
 - `ChatEntry`: `{"id","kind","text"?,"tool"?}`, as in protocol v1: `kind` is `user`, `assistant`, `tool` or `notice`; `tool` is `{"name","summary","result"?,"error"?}`.
-- `prompt`: what the agent waits on now, `{"entry","kind","question"?,"options":[{"label","input","cancel"?}]}`; `kind` is `permission`, `question` or `plan`. Every update carries the current one; absent means none is known. A client picks an option by sending its `input` as the terminal's input. The server offers only keys the adapter checked against that agent's menu; muxa never answers a menu by itself (ADR 0009).
+- `prompt`: what the agent waits on now, `{"entry","kind","question"?,"options":[{"label","input","cancel"?}]}`; `kind` is `permission`, `question` or `plan`. Every update carries the current one; absent means none is known. A client picks an option by sending its `input` as the terminal's input. The server offers only keys the adapter checked against that agent's menu; muxa never answers a menu by itself (ADR 0009). `options` is empty when the agent waits on a question whose keys no adapter checked (several questions, several answers, or Codex's `request_user_input`): `question` then holds every question and its choices as Markdown, and the client sends the user to the terminal to answer.
 
 Conversation text never reaches the server's log.
 
