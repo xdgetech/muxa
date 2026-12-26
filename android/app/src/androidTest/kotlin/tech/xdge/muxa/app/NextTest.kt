@@ -862,10 +862,9 @@ class NextTest {
         compose.onNodeWithTag("detail.starttask").assertDoesNotExist()
         compose.onNodeWithTag("detail.resume").performClick()
         compose.waitUntilAtLeastOneExists(screenContains("Starting the agent for Tidy the release notes"), TIMEOUT)
-        // A phone shows the terminal alone: Back leads to the tabs.
-        if (compose.onAllNodesWithTag("focus.back").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("focus.back").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("home.part.Inbox"), TIMEOUT)
-        compose.onNodeWithTag("home.part.Inbox").performClick()
+        // Back leads to the item the Task was resumed from (ADR 0127), which a phone shows alone.
+        compose.onNodeWithTag("focus.back").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.title"), TIMEOUT)
         compose.backToList()
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
         // Scrolling the whole list finds no d9.
@@ -931,7 +930,7 @@ class NextTest {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
         // The demo ships one paused Task.
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th3") and hasText("paused"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th4") and hasText("paused"), TIMEOUT)
         openThread("th1")
         compose.onNodeWithTag("thread.task.t1").performScrollTo().performTouchInput { longClick() }
         compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.pause"), TIMEOUT)
@@ -969,7 +968,7 @@ class NextTest {
         compose.onNodeWithTag("work.field").performTextInput("The login fails after an hour")
         compose.onNodeWithTag("work.send").performClick()
         compose.waitUntilAtLeastOneExists(hasText("The Bot has your message."), TIMEOUT)
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th4"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th5"), TIMEOUT)
         compose.onNodeWithTag("focus.pane").assertDoesNotExist()
     }
 
@@ -1027,7 +1026,7 @@ class NextTest {
     /** Work, the Thread of the demo's Task [id], then the Task. */
     private fun openTask(id: String) {
         compose.onNodeWithTag("mode.work").performClick()
-        openThread(mapOf("t1" to "th1", "t2" to "th2", "t9" to "th3").getValue(id))
+        openThread(mapOf("t1" to "th1", "t2" to "th2", "t9" to "th4").getValue(id))
         compose.onNodeWithTag("thread.task.$id").performScrollTo().performClick()
     }
 
@@ -1058,7 +1057,7 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close.confirm"), TIMEOUT)
         compose.onNodeWithTag("paused.close.confirm").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
-        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th3"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th4"), TIMEOUT)
     }
 
     @Test
