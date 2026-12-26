@@ -232,10 +232,12 @@ private struct ChatRow: View {
 /// The choice the agent waits on, as buttons that send the checked input.
 /// Without checked options, or with no prompt known while the agent waits,
 /// it sends the user to the terminal: muxa never guesses a menu's keys.
-private struct PromptCard: View {
+struct PromptCard: View {
     @Environment(NextNavigation.self) private var nav
     let prompt: ChatPrompt?
     var pick: (String) -> Void
+    /// Shows the terminal; nil switches the Task screen to it.
+    var openTerminal: (() -> Void)?
     @State private var questionHeight: CGFloat = 0
     /// A long question scrolls inside the card, so the options and the field stay on screen.
     private let maxQuestion: CGFloat = 200
@@ -299,7 +301,7 @@ private struct PromptCard: View {
                 .font(.subheadline).foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button("Open Terminal") { nav.taskView = .terminal }
+            Button("Open Terminal") { if let openTerminal { openTerminal() } else { nav.taskView = .terminal } }
                 .buttonStyle(FilledButtonStyle(fill: TaskState.needsYou.color, text: Palette.onAmber))
                 .accessibilityIdentifier("chat.prompt.terminal")
         }

@@ -194,15 +194,17 @@ struct StateDot: View {
 /// The kind as a colored chip of one width, so the titles line up.
 struct KindChip: View {
     let kind: ItemKind
+    /// Its agent waits on the user: the chip says Blocked (ADR 0121).
+    var waiting = false
 
     var body: some View {
         let colors = kind.chipColors
-        Text(kind.title)
+        Text(waiting ? "Blocked" : kind.title)
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(colors.text)
+            .foregroundStyle(waiting ? TaskState.needsYou.color : colors.text)
             .frame(width: 56)
             .padding(.vertical, 3)
-            .background(colors.back, in: RoundedRectangle(cornerRadius: 6))
+            .background(waiting ? Palette.bannerBack : colors.back, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -233,7 +235,7 @@ struct ItemLeadColumn: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            KindChip(kind: item.kind)
+            KindChip(kind: item.kind, waiting: item.isWaiting)
             if let category = item.category {
                 CategoryChip(label: category)
             }

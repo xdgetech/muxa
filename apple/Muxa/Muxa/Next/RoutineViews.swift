@@ -139,7 +139,7 @@ struct NeedsYouBanner: View {
     var showAll: () -> Void
 
     var body: some View {
-        let waiting = model.needsYou
+        let waiting = model.needsYouWithoutItem
         if let first = waiting.first {
             let one = waiting.count == 1
             Button {

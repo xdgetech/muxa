@@ -9,6 +9,8 @@ struct TaskSeed: Identifiable, Equatable {
     var workspace: String?
     /// The host to start it on; nil lets Start Task pick (ADR 0109).
     var host: HostRef?
+    /// The Thread the Task joins (ADR 0123), on `host` and in `workspace`.
+    var thread: WorkThread?
 }
 
 /// One `start-task` request (protocol v2, Task actions).
@@ -26,6 +28,8 @@ struct TaskRequest: Equatable {
     /// `claude-code`: start on Claude even where the Workspace would fall back
     /// to Codex (ADR 0113). Nil lets the host pick.
     var agent: String? = nil
+    /// The Thread it joins, by its qualified id; nil makes a new one (ADR 0123).
+    var thread: String? = nil
     /// The host that runs it; nil is the host in scope.
     var host: HostRef? = nil
 }

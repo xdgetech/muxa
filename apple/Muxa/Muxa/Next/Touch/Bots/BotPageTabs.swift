@@ -84,7 +84,7 @@ struct BotHomeList: View {
     private func itemRow(_ item: InboxItem, done: Bool = false) -> some View {
         NavigationLink(value: BotsDestination.item(id: item.id)) {
             HStack(spacing: 10) {
-                if done { StateTag(text: "Done") } else { KindChip(kind: item.kind) }
+                if done { StateTag(text: "Done") } else { KindChip(kind: item.kind, waiting: item.isWaiting) }
                 TimelineView(.everyMinute) { context in
                     let age = item.age(at: context.date)
                     BotListRow(title: item.title, subtitle: done ? age : "\(item.origin) · \(age)")

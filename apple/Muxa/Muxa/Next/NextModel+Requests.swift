@@ -282,7 +282,7 @@ extension NextModel {
         let (t, _) = try await c.connected().startTask(
             workspace: request.workspace, title: request.title, goal: request.goal, places: request.places,
             plan: request.plan, loop: request.loop, bot: request.bot, chrome: request.chrome ? true : nil,
-            agent: request.agent)
+            agent: request.agent, thread: request.thread.flatMap(resolve)?.1)
         Self.keep(t, in: c)
         if request.bot == nil { lastStartHost = c.key }
         return qualify(t, c)
@@ -440,6 +440,24 @@ extension NextModel {
         }
         requestError = nil
         await input(ch, Array(text.utf8))
+    }
+
+    /// Sends a prompt's choice to an agent whose terminal may not be on screen
+    /// (ADR 0121). It attaches at the terminal's own size, so nothing resizes.
+    func answer(_ input: String, to terminal: Terminal) async {
+        if channelOf[terminal.id] != nil { return await send(input, to: terminal.id) }
+        requestError = nil
+        guard let (c, raw) = resolve(terminal.id), let client = c.client else {
+            requestError = "Not connected. Try again when the host is back."
+            return
+        }
+        do {
+            let ch = try await client.attach(raw, cols: terminal.cols, rows: terminal.rows)
+            do { try await client.input(ch, Array(input.utf8)) } catch { requestError = Self.describe(error) }
+            try? await client.detach(ch)
+        } catch {
+            requestError = Self.describe(error)
+        }
     }
 
     /// Types a message and sends it: the text, then Return on its own

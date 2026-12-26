@@ -51,6 +51,12 @@ final class NextNavigation {
     var showPalette = false
     /// The Start Task sheet is open with this seed.
     var newTask: TaskSeed?
+    /// The Thread sheet is open on this Thread (ADR 0123).
+    var thread: ThreadLink?
+    /// What opens once the Thread sheet is gone; two sheets cannot swap at once.
+    var afterThread: AfterThread?
+
+    enum AfterThread { case newTask(TaskSeed), open(MuxaV2.Terminal) }
     /// An item Home picks when it shows next, e.g. from a Bot's page.
     var showItem: String?
     /// iOS: the Bot page to show, and the terminal to open on it (ADR 0086).
@@ -103,6 +109,22 @@ final class NextNavigation {
     func taskStarted(_ t: MuxaV2.Terminal?) {
         newTask = nil
         if let t { open(t) }
+    }
+
+    /// Closes the Thread sheet, then goes on to `next`.
+    func leaveThread(_ next: AfterThread) {
+        afterThread = next
+        thread = nil
+    }
+
+    func threadClosed() {
+        let next = afterThread
+        afterThread = nil
+        switch next {
+        case .newTask(let seed): newTask = seed
+        case .open(let t): open(t)
+        case nil: break
+        }
     }
 
     /// The pane to the right of the active one, or the first after the last.

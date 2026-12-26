@@ -38,6 +38,8 @@ struct InboxItemPane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .card(radius: 12, border: true)
                 }
+                if position != nil { ItemWaiting(item: item, onDone: onDone) }
+                ItemFiles(item: item)
                 ItemSources(item: item)
                 ItemAssist(item: item, live: position != nil, onDone: onDone)
                 actions
@@ -66,7 +68,7 @@ struct InboxItemPane: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            KindChip(kind: item.kind)
+            KindChip(kind: item.kind, waiting: item.isWaiting)
             if let category = item.category { DetailCategoryChip(label: category) }
             if let position { Text("#\(position)") }
             if let bot = item.bot { BotChip(bot: bot) }
@@ -112,6 +114,7 @@ struct InboxItemPane: View {
 
     private var more: some View {
         Menu {
+            if let t = item.terminal { ThreadButton(terminal: t) }
             ItemProtectButton(item: item)
             Button("Delete", role: .destructive) {
                 if item.protected != nil { deleting = item } else { Task { await act(.inboxDelete(item: item.id)) } }

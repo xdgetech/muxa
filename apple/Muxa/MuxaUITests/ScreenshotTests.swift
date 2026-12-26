@@ -71,8 +71,11 @@ final class ScreenshotTests: XCTestCase {
         app.launchArguments = ["-demo-asking"]
         app.launch()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(app.buttons["needsyou.t2"].waitForExistence(timeout: 10))
-        app.buttons["needsyou.t2"].tap()
+        XCTAssertTrue(any["item.d0"].waitForExistence(timeout: 10))
+        any["item.d0"].tap()
+        XCTAssertTrue(any["chat.prompt"].waitForExistence(timeout: 10))
+        save(dir, "question-inbox")
+        app.buttons["detail.open"].firstMatch.tap()
         XCTAssertTrue(any["focus.pane"].waitForExistence(timeout: 10))
         save(dir, "question-terminal")
         XCUIDevice.shared.orientation = .landscapeLeft

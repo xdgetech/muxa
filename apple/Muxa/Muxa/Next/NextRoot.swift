@@ -17,6 +17,7 @@ struct NextRoot: View {
                     .sheet(item: Bindable(nav).newTask) { seed in
                         StartTaskSheet(seed: seed, onClose: nav.taskStarted)
                     }
+                    .sheet(item: Bindable(nav).thread, onDismiss: nav.threadClosed) { ThreadSheet(id: $0.id) }
                     .background { modeKeys }
                     #if os(macOS)
                     .overlay { if nav.showPalette { PaletteOverlay() } }

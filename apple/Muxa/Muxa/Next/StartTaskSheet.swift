@@ -77,6 +77,9 @@ struct StartTaskSheet: View {
                 ForEach(workspaces ?? []) { Text($0.name).tag($0.name) }
             }
             .accessibilityIdentifier("task.workspace")
+            if let thread = joined(ws) {
+                LabeledContent("Thread", value: thread.title).accessibilityIdentifier("task.thread")
+            }
             TextField("Title", text: $draft.title)
                 .accessibilityIdentifier("task.title")
             TextField("Goal", text: $draft.goal, axis: .vertical)
@@ -133,6 +136,12 @@ struct StartTaskSheet: View {
         }
     }
 
+    /// The seed's Thread, while the form still points at its host and Workspace.
+    private func joined(_ ws: Workspace) -> WorkThread? {
+        guard let thread = seed.thread, thread.workspace == ws.name, seed.host == nil || host == seed.host else { return nil }
+        return thread
+    }
+
     private func start() async {
         guard let ws = current else { return }
         starting = true
@@ -141,6 +150,7 @@ struct StartTaskSheet: View {
             error = nil
             var request = draft.request(in: ws)
             request.host = host
+            request.thread = joined(ws)?.id
             onClose(try await model.startTask(request))
         } catch {
             self.error = NextModel.describe(error)

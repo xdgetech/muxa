@@ -81,7 +81,7 @@ struct FocusWorkspaces: View {
         let showMore = allRepos.contains(g.id)
         ForEach(showMore ? g.repos : used) { repo in
             repoRow(repo, in: g)
-            ForEach(repo.tasks) { task($0, style: .task) }
+            tasks(repo.tasks, style: .task)
         }
         if !more.isEmpty {
             Button {
@@ -108,7 +108,7 @@ struct FocusWorkspaces: View {
             .foregroundStyle(Palette.textTertiary)
             .padding(.leading, 26)
             .padding(.vertical, 3)
-            ForEach(g.loose) { task($0, style: .loose) }
+            tasks(g.loose, style: .loose)
         }
     }
 
@@ -151,8 +151,18 @@ struct FocusWorkspaces: View {
         .accessibilityIdentifier("repo.\(key)")
     }
 
-    private func task(_ t: MuxaV2.Terminal, style: FocusTaskRow.Style) -> some View {
-        FocusTaskRow(terminal: t, style: style, loop: model.loops[t.id], indent: 36, selected: t.id == selected) {
+    /// The Tasks of a Thread with several stay together under its title (ADR 0123).
+    private func tasks(_ list: [MuxaV2.Terminal], style: FocusTaskRow.Style) -> some View {
+        ForEach(model.threadRows(list)) { rows in
+            if let thread = rows.thread {
+                ThreadHeader(thread: thread, size: 12).padding(.leading, 46).padding(.trailing, 10).padding(.vertical, 3)
+            }
+            ForEach(rows.tasks) { task($0, style: style, indent: rows.thread == nil ? 36 : 48) }
+        }
+    }
+
+    private func task(_ t: MuxaV2.Terminal, style: FocusTaskRow.Style, indent: CGFloat) -> some View {
+        FocusTaskRow(terminal: t, style: style, loop: model.loops[t.id], indent: indent, selected: t.id == selected) {
             selected = t.id
         }
     }

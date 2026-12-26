@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// What an item can do with the Task or Routine behind it (ADR 0072):
-/// Request changes, Retry, Open in Focus, Resume Task, Start Task and Make it a Task.
+/// Request changes or Reply, Retry, Open in Focus, Resume Task, Start Task and Make it a Task.
 struct ItemTaskActions: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -26,12 +26,13 @@ struct ItemTaskActions: View {
 
     @ViewBuilder
     private var buttons: some View {
-        if item.closesTask {
-            Button("Request Changes", systemImage: "text.bubble") {
+        if item.canReply {
+            Button(item.replyTitle, systemImage: "text.bubble") {
                 requesting.toggle()
                 commentFocused = requesting
             }
-            .keyboardShortcut("r", modifiers: .command)
+            // ⌘R is Retry on a Failed item.
+            .keyboardShortcut(item.canRetry ? nil : KeyboardShortcut("r", modifiers: .command))
             .accessibilityIdentifier("detail.requestchanges")
         }
         if item.canRetry {
@@ -71,7 +72,7 @@ struct ItemTaskActions: View {
     /// confirmed for the agents yet (ADR 0072 decision 3).
     private var commentField: some View {
         HStack {
-            TextField("What should the agent change?", text: $comment)
+            TextField(item.replyPrompt, text: $comment)
                 .focused($commentFocused)
                 .submitOnReturn { Task { await requestChanges() } }
                 .fieldWell(radius: 10)

@@ -118,7 +118,7 @@ struct BotHomeTab: View {
         } label: {
             TimelineView(.everyMinute) { context in
                 BotRow {
-                    if done { Badge(text: "Done") } else { KindChip(kind: item.kind) }
+                    if done { Badge(text: "Done") } else { KindChip(kind: item.kind, waiting: item.isWaiting) }
                 } title: {
                     Text(item.title).foregroundStyle(done ? Palette.textSecondary : Palette.text)
                 } subtitle: {

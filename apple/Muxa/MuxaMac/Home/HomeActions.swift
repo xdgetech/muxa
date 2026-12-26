@@ -51,12 +51,12 @@ struct HomeActions: View {
         .buttonStyle(ActionButtonStyle(kind: .primary))
         .keyboardShortcut(.return, modifiers: .command)
         .accessibilityIdentifier("detail.main")
-        if item.closesTask {
+        if item.canReply {
             Button { requesting.toggle(); commentFocused = requesting } label: {
-                ActionLabel(title: "Request changes", key: Shortcut.retry.display)
+                ActionLabel(title: item.replyTitle, key: item.canRetry ? nil : Shortcut.retry.display)
             }
             .buttonStyle(ActionButtonStyle())
-            .keyboardShortcut("r", modifiers: .command)
+            .keyboardShortcut(item.canRetry ? nil : KeyboardShortcut("r", modifiers: .command))
             .accessibilityIdentifier("detail.requestchanges")
         }
         if item.canRetry {
@@ -118,6 +118,7 @@ struct HomeActions: View {
 
     private var moreMenu: some View {
         Menu {
+            if let t = item.terminal { ThreadButton(terminal: t) }
             ItemProtectButton(item: item)
             Button("Delete", role: .destructive) {
                 if item.protected != nil { deleting = item } else { Task { await act(.inboxDelete(item: item.id)) } }
@@ -150,7 +151,7 @@ struct HomeActions: View {
     /// confirmed for the agents yet (ADR 0072 decision 3).
     private var commentField: some View {
         HStack(spacing: 8) {
-            TextField("What should the agent change?", text: $comment)
+            TextField(item.replyPrompt, text: $comment)
                 .textFieldStyle(.plain)
                 .focused($commentFocused)
                 .onSubmit { Task { await requestChanges() } }

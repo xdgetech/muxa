@@ -115,9 +115,16 @@ private struct WorkspaceCard: View {
             .padding(.horizontal, 14)
             .padding(.top, 12)
             .padding(.bottom, 8)
-            ForEach(tasks) { t in
-                Divider().overlay(Palette.divider)
-                TaskRow(terminal: t) { nav.open(t) }
+            ForEach(model.threadRows(tasks)) { rows in
+                if let thread = rows.thread {
+                    Divider().overlay(Palette.divider)
+                    ThreadHeader(thread: thread).padding(.horizontal, 14).frame(minHeight: minTouch)
+                }
+                ForEach(rows.tasks) { t in
+                    Divider().overlay(Palette.divider)
+                    TaskRow(terminal: t) { nav.open(t) }
+                        .padding(.leading, rows.thread == nil ? 0 : 14)
+                }
             }
             .opacity(stale ? 0.55 : 1)
             Divider().overlay(Palette.divider)

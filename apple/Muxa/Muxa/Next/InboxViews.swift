@@ -18,11 +18,22 @@ extension InboxItem {
     /// A Task's Review: Approve closes the Task (ADR 0072).
     var closesTask: Bool { kind == .review && terminal != nil }
 
+    /// Made by a Task: its agent takes a reply, also after it ended or paused (ADR 0122).
+    /// A waiting one is answered with its own choices instead.
+    var canReply: Bool { terminal != nil && !isWaiting }
+
+    /// Its agent waits on the user now (ADR 0121).
+    var isWaiting: Bool { waiting == true }
+
+    var replyTitle: String { closesTask ? "Request Changes" : "Reply" }
+
+    var replyPrompt: String { closesTask ? "What should the agent change?" : "Reply to the agent" }
+
     /// A Failed item that knows what made it can run that again.
     var canRetry: Bool { kind == .failed && (terminal != nil || routine != nil) }
 
     /// Work the user may hand to a new Task. A Task of muxa v1 resumes instead.
-    var canStartTask: Bool { [.reply, .decide, .todo].contains(kind) && place == nil }
+    var canStartTask: Bool { [.reply, .decide, .todo].contains(kind) && place == nil && !isWaiting }
 
     /// A Task of muxa v1: its agent starts again in the place it worked.
     var canResumeTask: Bool { place != nil }

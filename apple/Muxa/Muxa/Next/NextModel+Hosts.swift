@@ -150,12 +150,19 @@ extension NextModel {
         return all
     }
 
-    /// Agents waiting on the user: a short-lived state, never an Inbox item.
+    /// Agents waiting on the user. A Task's also has an Inbox item (ADR 0121).
     /// Every kind counts, Routine runs and team members too (ADR 0086 §6).
     var needsYou: [Terminal] {
         terminals.filter {
             $0.live && $0.labels["muxa.role"] == "agent" && ["blocked", "waiting"].contains($0.status?.state ?? "")
         }
+    }
+
+    /// The waiting agents Home has no item for: Routine runs, talks, and the
+    /// Tasks of a host before ADR 0121.
+    var needsYouWithoutItem: [Terminal] {
+        let listed = Set(inbox.items.filter(\.isWaiting).compactMap(\.terminal))
+        return needsYou.filter { !listed.contains($0.id) }
     }
 
     /// Every host's Inbox in one list: each host's order is kept, and the

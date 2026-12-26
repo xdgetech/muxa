@@ -13,10 +13,49 @@ extension NextTests {
         return app
     }
 
+    /// docs-audit's Task, from its Blocked item.
+    @MainActor
+    func openWaiting(_ app: XCUIApplication) {
+        app.descendants(matching: .any)["item.d0"].tap()
+        let open = app.buttons["detail.open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        open.tap()
+    }
+
+    /// The question is answered from the Inbox, without the Task's screen (ADR 0121).
+    @MainActor
+    func testABlockedItemIsAnsweredInTheInbox() throws {
+        let app = launchAsking()
+        let item = app.descendants(matching: .any)["item.d0"]
+        XCTAssertFalse(app.buttons["needsyou.t2"].exists)
+        item.tap()
+        let option = app.buttons["chat.option.Remove the links and describe the pages in the README"]
+        XCTAssertTrue(option.waitForExistence(timeout: 10))
+        option.tap()
+        XCTAssertTrue(waitForGone(item))
+        XCTAssertFalse(app.descendants(matching: .any)["detail.error"].exists)
+    }
+
+    /// A Task's file opens over the Inbox, not in Focus (ADR 0122).
+    @MainActor
+    func testAReviewsFileOpensOverTheInbox() throws {
+        let app = launchAsking()
+        app.descendants(matching: .any)["item.d1"].tap()
+        let file = app.buttons["detail.file.PLAN.md"]
+        XCTAssertTrue(file.waitForExistence(timeout: 10))
+        file.tap()
+        let done = app.buttons["detail.reader.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["focus.pane"].exists)
+        done.tap()
+        XCTAssertTrue(waitForGone(done))
+        XCTAssertTrue(file.exists)
+    }
+
     @MainActor
     func testALongQuestionsOptionsWrapAndTheChosenOneReachesTheAgent() throws {
         let app = launchAsking()
-        app.buttons["needsyou.t2"].tap()
+        openWaiting(app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         app.buttons["focus.chat"].tap()
@@ -64,7 +103,7 @@ extension NextTests {
     @MainActor
     func testChatOpensAtTheLatestReply() throws {
         let app = launchAsking()
-        app.buttons["needsyou.t2"].tap()
+        openWaiting(app)
         app.buttons["focus.chat"].tap()
         let latest = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'old links now return 404'")).firstMatch
         XCTAssertTrue(latest.waitForExistence(timeout: 10))
@@ -78,7 +117,7 @@ extension NextTests {
     @MainActor
     func testANewPaneSizeChangesTheGridNotTheFont() throws {
         let app = launchAsking()
-        app.buttons["needsyou.t2"].tap()
+        openWaiting(app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         let lines = { (pane.value as? String)?.components(separatedBy: "\n").count ?? 0 }

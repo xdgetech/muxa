@@ -1,0 +1,172 @@
+import MuxaV2
+import SwiftUI
+
+/// A Thread (ADR 0123): its Tasks, what was said, a new Task in it, and Done.
+struct ThreadSheet: View {
+    @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var log: [ThreadEntry]?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let thread = model.thread(id) {
+                    content(thread)
+                } else {
+                    Text("This Thread is not on the host any more.").foregroundStyle(Palette.textSecondary).padding(24)
+                }
+            }
+            .background(Palette.ground)
+            .navigationTitle("Thread")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Close") { dismiss() }.accessibilityIdentifier("thread.close")
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(minWidth: 480, minHeight: 520)
+        #endif
+        .task(id: model.threadsChanged(id)) { log = await model.threadLog(id) ?? log }
+    }
+
+    private func content(_ thread: WorkThread) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(thread.title)
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Palette.text)
+                    .accessibilityIdentifier("thread.title")
+                Text([thread.workspace, thread.isDone ? "Done" : "Open"].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.textSecondary)
+                    .accessibilityIdentifier("thread.state")
+            }
+            HStack(spacing: 10) {
+                Button("New Task", systemImage: "plus") {
+                    nav.leaveThread(.newTask(TaskSeed(workspace: thread.workspace, host: model.hostRef(of: thread.id), thread: thread)))
+                }
+                .buttonStyle(FilledButtonStyle())
+                .accessibilityIdentifier("thread.newtask")
+                Button(thread.isDone ? "Open Again" : "Mark Done") {
+                    Task { await model.setThread(id, done: !thread.isDone) }
+                }
+                .buttonStyle(QuietButtonStyle())
+                .accessibilityIdentifier("thread.done")
+            }
+            if let error = model.requestError {
+                Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure)
+            }
+            section("Tasks") {
+                ForEach(Array(thread.tasks.enumerated()), id: \.offset) { task($0.element) }
+            }
+            if let log, !log.isEmpty {
+                section("History") {
+                    ForEach(Array(log.enumerated()), id: \.offset) { entry($0.element, in: thread) }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
+            rows()
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 12, border: true)
+    }
+
+    /// A Task whose agent is live or paused opens; the others only have their title.
+    @ViewBuilder private func task(_ t: ThreadTask) -> some View {
+        let agent = model.focusTasks.first { $0.id == t.terminal }
+        let state = agent.map(model.taskState)
+        Button { if let agent { nav.leaveThread(.open(agent)) } } label: {
+            HStack(spacing: 10) {
+                StateDot(color: state?.color ?? Palette.textTertiary)
+                Text(t.title).foregroundStyle(Palette.text).multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text(t.isClosed ? "closed" : state?.title.lowercased() ?? "ended")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(state?.color ?? Palette.textTertiary)
+            }
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(agent == nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("thread.task.\(t.terminal)")
+    }
+
+    private func entry(_ e: ThreadEntry, in thread: WorkThread) -> some View {
+        let title = thread.tasks.count > 1 ? thread.tasks.first { $0.terminal == e.terminal }?.title : nil
+        let when = Date(timeIntervalSince1970: TimeInterval(e.at)).formatted(.relative(presentation: .named))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text([e.heading, title, when].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.textTertiary)
+            if let text = e.text, !text.isEmpty {
+                Text(text).font(.system(size: 14)).foregroundStyle(Palette.text).textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("thread.log.\(e.kind)")
+    }
+}
+
+extension ThreadEntry {
+    /// The entry's kind in words; a kind a newer host added stays as it is.
+    var heading: String {
+        switch kind {
+        case "task": "Task started"
+        case "review": "Review asked"
+        case "reply": "You replied"
+        case "approved": "Approved"
+        case "closed": "Closed"
+        default: kind
+        }
+    }
+}
+
+/// Opens the Thread of a Task's agent, from a menu; nothing on a host without Threads.
+struct ThreadButton: View {
+    @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
+    let terminal: String
+
+    var body: some View {
+        if let thread = model.thread(of: terminal) {
+            Button("Show Thread", systemImage: "text.bubble") { nav.thread = ThreadLink(id: thread.id) }
+        }
+    }
+}
+
+/// The title over a Thread's Tasks in a list; it opens the Thread.
+struct ThreadHeader: View {
+    @Environment(NextNavigation.self) private var nav
+    let thread: WorkThread
+    var size: CGFloat = 13.5
+
+    var body: some View {
+        Button { nav.thread = ThreadLink(id: thread.id) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "text.bubble").font(.system(size: size - 2))
+                Text(thread.title).font(.system(size: size, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 4)
+            }
+            .foregroundStyle(Palette.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Thread \(thread.title)")
+        .accessibilityIdentifier("thread.\(thread.id)")
+    }
+}
