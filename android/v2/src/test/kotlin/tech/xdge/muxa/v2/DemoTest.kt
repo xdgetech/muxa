@@ -659,6 +659,21 @@ class DemoTest {
         }
     }
 
+    /** ADR 0122: any item of a Task takes a reply; one without a Task does not. */
+    @Test
+    fun aReplyNeedsATask() = runBlocking {
+        withTimeout(10_000) {
+            val c = open()
+            try {
+                c.inbox(V2Request.InboxRequestChanges("d2", "Go on"))
+                fail("a reply to a capture")
+            } catch (e: V2Error.Refused) {
+                assertEquals("bad-request", e.code)
+            }
+            c.close()
+        }
+    }
+
     @Test
     fun retryRunsTheRoutineOfAFailedItem() = runBlocking {
         withTimeout(10_000) {

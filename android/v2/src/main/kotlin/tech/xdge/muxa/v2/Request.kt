@@ -30,7 +30,14 @@ sealed interface V2Request {
         val chrome: Boolean = false,
         /** [Terminal.CLAUDE_CODE]: start on Claude even when the Workspace would fall back to Codex (ADR 0113). Null: the host picks. */
         val agent: String? = null,
+        /** The Thread it joins (ADR 0123); null: a new one. */
+        val thread: String? = null,
     ) : V2Request
+
+    /** Every Thread without its log, the newest first (ADR 0123). */
+    data object Threads : V2Request
+    data class Thread(val thread: String) : V2Request
+    data class ThreadDone(val thread: String, val done: Boolean) : V2Request
     data object Watch : V2Request
     data object GetInbox : V2Request
 
@@ -161,6 +168,7 @@ sealed interface V2Request {
                 opt("bot", r.bot)
                 if (r.chrome) put("chrome", true)
                 opt("agent", r.agent)
+                opt("thread", r.thread)
             }
             Watch -> type("watch")
             GetInbox -> type("inbox")
@@ -190,6 +198,9 @@ sealed interface V2Request {
             is ResumeTask -> { type("resume-task"); put("terminal", r.terminal) }
             is RestartTask -> { type("restart-task"); put("terminal", r.terminal); put("chrome", r.chrome) }
             PausedTasks -> type("paused-tasks")
+            Threads -> type("threads")
+            is Thread -> { type("thread"); put("thread", r.thread) }
+            is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done) }
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }
             is InboxRequestChanges -> { type("inbox-request-changes"); put("item", r.item); put("comment", r.comment) }

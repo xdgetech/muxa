@@ -481,6 +481,35 @@ struct DemoTests {
         #expect(try await c.terminals().contains { $0.id == "t1" })
     }
 
+    /// ADR 0122: any item of a Task takes a reply, but not while its agent is at a menu.
+    @Test(.timeLimit(.minutes(1)))
+    func aReplyIsRefusedAtAMenuAndWithoutATask() async throws {
+        let c = try await open()
+        for (item, code) in [("d8", "conflict"), ("d2", "bad-request")] {
+            do {
+                _ = try await c.inbox(.inboxRequestChanges(item: item, comment: "Go on"))
+                Issue.record("a reply to \(item)")
+            } catch let V2Error.refused(refused, _) {
+                #expect(refused == code)
+            }
+        }
+        #expect(try await c.inbox(.inbox).items.first { $0.id == "d1" }?.files == ["PLAN.md", "screenshots/login.png"])
+    }
+
+    /// ADR 0121: an answer ends the wait; its item goes without being Done.
+    @Test(.timeLimit(.minutes(1)))
+    func anAnswerRemovesTheWaitingItem() async throws {
+        let c = try await V2Client.open(DemoChannel(content: .asking), name: "test")
+        let before = try await c.inbox(.inbox)
+        #expect(before.items.first?.id == "d0" && before.items.first?.waiting == true)
+        let ch = try await c.attach("t2", cols: 80, rows: 24)
+        try await c.input(ch, Array("1".utf8))
+        try await c.detach(ch)
+        let after = try await c.inbox(.inbox)
+        #expect(!after.items.contains { $0.id == "d0" } && !after.done.contains { $0.id == "d0" })
+        #expect(try await c.terminals().first { $0.id == "t2" }?.status?.state == "working")
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func retryRunsWhatFailedAgain() async throws {
         let c = try await open()

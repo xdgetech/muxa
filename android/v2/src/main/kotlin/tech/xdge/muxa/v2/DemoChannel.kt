@@ -137,6 +137,13 @@ private fun askingContent(): DemoContent {
                 prompt = ask,
             ),
         ),
+        // As the host does for an agent that waits (ADR 0121).
+        inbox = listOf(
+            InboxItem(
+                "d0", ItemKind.DECIDE, "docs-audit waits on you", workspace = "app", created = 1_764_000_000,
+                source = "task", terminal = "t2", waiting = true,
+            ),
+        ) + standard.inbox,
     )
 }
 
@@ -160,6 +167,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val tokenUsage = content.tokenUsage
     private var inbox = Inbox(1, content.inbox, emptyList(), content.botCounts)
     private val paused = content.paused.toMutableList()
+    private val threads = DemoThreads(content.terminals, content.paused, ::now)
     private val host = content.host
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
@@ -205,6 +213,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             } else {
                 // The demo's program echoes; Return starts a new line.
                 show(id, bytes.flatMap { if (it == CR) listOf(CR, LF) else listOf(it) }.toByteArray())
+                answered(id)
             }
         }
         write(Frame.ack(n, seq))
@@ -325,6 +334,14 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "pause-task" -> pauseTask(id, m.str("terminal") ?: "")
             "resume-task" -> resumeTask(id, m.str("terminal") ?: "")
             "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
+            "threads" -> reply(id, "threads" to enc(threads.list))
+            "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
+            "thread-done" -> if (threads.setDone(m.str("thread"), (m["done"] as? JsonPrimitive)?.booleanOrNull == true)) {
+                reply(id)
+                sendThreads()
+            } else {
+                noThread(id)
+            }
             "paused-tasks" -> reply(id, "paused" to enc(paused.toList()))
             "opened" -> opened(id, m.str("terminal") ?: "")
             "upload" -> upload(id, m)
@@ -431,6 +448,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val loop = m["loop"] as? JsonObject
         val wsName = m.str("workspace") ?: "app"
         val workspace = workspaces.firstOrNull { it.name == wsName }
+        val thread = m.str("thread")
+        if (thread != null && threads.record(thread) == null) return noThread(id)
         val bot = m.str("bot")
         if (bot != null && !BOT_NAME.matches(bot)) return send(error(id, "bad-request", "a Bot's name is lowercase letters, digits, - and _"))
         val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
@@ -485,6 +504,10 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
         // An agent in a paused Task's place ends the pause (ADR 0104).
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
+        if (bot == null) {
+            threads.start(t, thread, m.str("goal"))
+            sendThreads()
+        }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
     }
 
@@ -544,7 +567,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val terminal = review.terminal ?: return send(error(id, "bad-request", "$item has no Task"))
         losesWork[item]?.takeIf { !force }?.let { return send(error(id, "would-lose-work", it)) }
         removeWithShells(terminal)
+        threads.close(terminal, "approved")
         resolve(id, review)
+        sendThreads()
     }
 
     /** A shell beside a live Task agent, in its folder; three at most (ADR 0079). */
@@ -617,8 +642,10 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         } else {
             removeWithShells(agent.id)
         }
+        threads.close(agent.id, "closed")
         val ids = open.map { it.id }.toSet()
         change(id) { i -> i.copy(items = i.items.filter { it.id !in ids }, done = open + i.done) }
+        sendThreads()
     }
 
     /** Keeps a Task's agent as a record, then stops its loop and removes it with its shells (ADR 0104). */
@@ -704,6 +731,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     /** Drops the paused Task [from] and moves its open items to the agent [to]. */
     private fun unpause(from: String, to: String) {
         paused.removeAll { it.terminal.id == from }
+        threads.move(from, to)
         if (inbox.items.any { it.terminal == from }) {
             inbox = inbox.copy(
                 revision = inbox.revision + 1,
@@ -712,6 +740,13 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             if (watching) send(buildJsonObject { put("type", "inbox"); put("inbox", enc(inbox)) })
         }
         sendPaused()
+        sendThreads()
+    }
+
+    private fun noThread(id: Long) = send(error(id, "not-found", "no such Thread"))
+
+    private fun sendThreads() {
+        if (watching) send(buildJsonObject { put("type", "threads"); put("threads", enc(threads.list)) })
     }
 
     private fun sendPaused() {
@@ -741,13 +776,37 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private fun newTerminalId(): String = generateSequence(terminals.size + 1) { it + 1 }.map { "t$it" }
         .first { id -> terminals.none { it.id == id } && paused.none { it.terminal.id == id } }
 
-    /** Types the comment to the Task's agent, as the user would. */
+    /** Gives the user's reply to the Task's agent; an ended one runs again first (ADR 0122). */
     private fun requestChanges(id: Long, item: String, comment: String) {
-        val review = openItem(id, item, ItemKind.REVIEW) ?: return
-        val terminal = review.terminal ?: return send(error(id, "bad-request", "$item has no Task"))
+        val found = openItem(id, item) ?: return
+        val at = terminals.indexOfFirst { it.id == found.terminal }
+        if (at < 0) return send(error(id, "bad-request", "$item has no Task to reply to"))
         if (comment.isBlank()) return send(error(id, "bad-request", "the comment is empty"))
-        show(terminal, "$comment\r\n".toByteArray(Charsets.UTF_8))
-        resolve(id, review)
+        if (terminals[at].status?.state in setOf("blocked", "waiting")) {
+            return send(error(id, "conflict", "the agent waits on a choice; answer it in the Task's Chat first"))
+        }
+        if (!terminals[at].live) wake(at)
+        show(terminals[at].id, "$comment\r\n".toByteArray(Charsets.UTF_8))
+        threads.said(terminals[at].id, "reply", comment)
+        resolve(id, found)
+        sendThreads()
+    }
+
+    /** Input to an agent with a waiting item answers it: the agent goes on and the item goes, without Done (ADR 0121). */
+    private fun answered(terminal: String) {
+        val item = inbox.items.firstOrNull { it.waiting && it.terminal == terminal } ?: return
+        val at = terminals.indexOfFirst { it.id == terminal }
+        if (at < 0) return
+        inbox = inbox.copy(revision = inbox.revision + 1, items = inbox.items - item)
+        if (watching) send(buildJsonObject { put("type", "inbox"); put("inbox", enc(inbox)) })
+        wake(at)
+    }
+
+    /** The agent at [at] runs and works again. */
+    private fun wake(at: Int) {
+        val t = terminals[at].copy(live = true, status = TerminalStatus("working", terminals[at].status?.app), stateSinceMs = nowMs())
+        terminals[at] = t
+        if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
     }
 
     /** Runs the item's Routine again, or wakes its Task's agent. */
@@ -763,9 +822,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             terminal != null -> {
                 val at = terminals.indexOfFirst { it.id == terminal }
                 if (at < 0) return send(error(id, "bad-request", "the Task's agent is gone"))
-                val t = terminals[at].copy(live = true, status = TerminalStatus("working", terminals[at].status?.app), stateSinceMs = nowMs())
-                terminals[at] = t
-                if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
+                wake(at)
             }
             else -> return send(error(id, "bad-request", "$item has no Routine or Task to retry"))
         }
@@ -828,10 +885,12 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     }
 
     /** The open item of [kind], or null after an error. */
-    private fun openItem(id: Long, item: String, kind: ItemKind): InboxItem? {
+    private fun openItem(id: Long, item: String, kind: ItemKind? = null): InboxItem? {
         val open = inbox.items.firstOrNull { it.id == item }
         if (open == null && inbox.done.none { it.id == item }) return null.also { send(error(id, "not-found", "no such item")) }
-        if (open == null || open.kind != kind) return null.also { send(error(id, "bad-request", "$item is not an open ${kind.wire} item")) }
+        if (open == null || (kind != null && open.kind != kind)) {
+            return null.also { send(error(id, "bad-request", "$item is not an open ${kind?.wire.orEmpty()} item")) }
+        }
         return open
     }
 
@@ -1056,7 +1115,8 @@ private fun standardContent(): DemoContent {
             "t8" to "● Listing the PRs that wait for review\r\n",
         ),
         inbox = listOf(
-            item("d1", ItemKind.REVIEW, "Review fix-login", note = "Draft PR #42: refresh the session before it expires.", source = "task", terminal = "t1"),
+            item("d1", ItemKind.REVIEW, "Review fix-login", note = "Draft PR #42: refresh the session before it expires.", source = "task", terminal = "t1")
+                .copy(files = listOf("PLAN.md", "screenshots/login.png")),
             item("d2", ItemKind.REPLY, "Reply to Anna about the launch date", workspace = "Personal", due = "2026-11-27", source = "capture"),
             item(
                 "d3", ItemKind.DECIDE, "Upgrade the database to Postgres 17?",

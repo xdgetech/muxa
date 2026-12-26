@@ -2,6 +2,7 @@ package tech.xdge.muxa.app.next
 
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -39,6 +40,7 @@ import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.TokenUsage
 import tech.xdge.muxa.v2.V2Client
 import tech.xdge.muxa.v2.V2Event
+import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.Workspace
 import kotlin.time.Duration.Companion.seconds
 
@@ -99,6 +101,13 @@ class HostConnection internal constructor(
     /** The paused Tasks (ADR 0104), oldest first. */
     var paused by mutableStateOf(emptyList<Paused>())
         internal set
+    /** The host's Threads (ADR 0123), the newest first; empty on an older host. */
+    var threads by mutableStateOf(emptyList<WorkThread>())
+        internal set
+
+    /** Counts the changes: a new log entry leaves [threads] equal. */
+    var threadsChanged by mutableIntStateOf(0)
+        private set
     var routines by mutableStateOf(emptyList<Routine>())
         internal set
     var routineProblems by mutableStateOf(emptyList<RoutineProblem>())
@@ -444,6 +453,10 @@ class HostConnection internal constructor(
             is V2Event.Loops -> loops = e.loops.associateBy { it.terminal }
             is V2Event.Host -> hostReport = e.report
             is V2Event.PausedChanged -> paused = e.paused
+            is V2Event.ThreadsChanged -> {
+                threads = e.threads
+                threadsChanged++
+            }
             is V2Event.Reader -> readerHandle[e.reader]?.let { h ->
                 if (h in readerContents) readerContents = readerContents + (h to e.content)
             }
@@ -510,6 +523,11 @@ class HostConnection internal constructor(
             // A watch ends with its connection.
             if (hostWatchers > 0) startHostWatch(c)
             paused = c.pausedTasks(PAUSED_WAIT) ?: emptyList()
+            // On its own: a host before ADR 0123 never answers, and the lists below must not wait for it.
+            scope.launch {
+                threads = runCatching { c.threads(PAUSED_WAIT) }.getOrNull() ?: emptyList()
+                threadsChanged++
+            }
             workspaceList = c.workspaces()
             workspaceAgents = agentsOf(workspaceList)
             asOf = System.currentTimeMillis()

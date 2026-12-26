@@ -15,7 +15,11 @@ public enum V2Request: Sendable {
     case startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
         mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,
-        agent: String? = nil)
+        agent: String? = nil, thread: String? = nil)
+    /// Every Thread without its log, the newest first (ADR 0123).
+    case threads
+    case thread(String)
+    case threadDone(thread: String, done: Bool)
     case watch
     case inbox
     /// `today` is the device's local date, `YYYY-MM-DD`.
@@ -111,10 +115,13 @@ public enum V2Request: Sendable {
         case let .attach(terminal, cols, rows, history):
             set("attach", ["terminal": terminal, "cols": cols, "rows": rows, "history": history])
         case let .detach(channel): set("detach", ["channel": channel])
-        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent):
+        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread):
             set("start-task", ["workspace": workspace, "title": title, "goal": goal,
                                "places": places.map(\.json), "connections": connections, "mcp": mcp,
-                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome, "agent": agent])
+                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome, "agent": agent, "thread": thread])
+        case .threads: set("threads", [:])
+        case let .thread(id): set("thread", ["thread": id])
+        case let .threadDone(thread, done): set("thread-done", ["thread": thread, "done": done])
         case .watch: set("watch", [:])
         case .inbox: set("inbox", [:])
         case let .parseCapture(text, today): set("parse-capture", ["text": text, "today": today])

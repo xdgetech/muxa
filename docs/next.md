@@ -16,7 +16,7 @@ The assistant layer goes: the secretary, staff, delegates, plans, policies and t
 | Concept | What it is | Where you see it |
 |---|---|---|
 | Inbox item | Something **you** have to do: Review, Reply, Decide, Read, To do, Failed | Home |
-| Needs you | A running agent waits on you now (a question, an approval) | A strip in Home, the sidebar in Focus. Never an Inbox item |
+| Needs you | A running agent waits on you now (a question, an approval) | A Task's: a Blocked item in Home. Others: a strip in Home. All: the sidebar in Focus |
 | Task | One piece of work with its sessions and panes | Focus, and linked from items |
 | Place | Where a Task works: a folder, a repo branch, a repo read only. A Task can have several | Under the Task's name |
 | Routine | A scheduled agent run | Silent while it works. Its output or failure becomes an item |
@@ -36,7 +36,7 @@ The assistant layer goes: the secretary, staff, delegates, plans, policies and t
 | To do | "Book the venue" | Capture with no kind word |
 | Failed | "Delivery digest failed: gh login expired" | A Routine run that failed after its retries, or a Task whose agent failed |
 
-A session that waits on you is not an item. It is short-lived and shows as Needs you. A turn that ends with nothing to review also shows there. A Task ready for review is an item, because it can wait for days. The full rules, and what each old kind becomes, are in ADR 0066.
+A Task's agent that waits on you is a Blocked item with its question and choices; the item goes when the agent goes on (ADR 0121). A Routine run or a talk that waits shows as Needs you. A turn that ends with nothing to review also shows there. A Task ready for review is an item, because it can wait for days. The full rules, and what each old kind becomes, are in ADR 0066.
 
 ### Order and due dates
 

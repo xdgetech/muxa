@@ -1,0 +1,336 @@
+//! Threads (ADR 0123): the user's pieces of work, each with its Tasks and a
+//! log of what the user and the work said. A Task is named by its agent's
+//! terminal id, which moves on a restart. The host gives the place to save;
+//! the text never reaches a log.
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use muxa_backend::{SessionBackend, TerminalInfo};
+use muxa_inbox::Inbox;
+use muxa_protocol::v2::{ItemKind, Thread, ThreadEntry, ThreadRecord, ThreadTask};
+use tokio::sync::watch;
+
+use crate::task_items::is_agent;
+use crate::tasks::{BOT, DIR, Host, TITLE, WORKSPACE};
+
+/// Log entries a Thread keeps; the oldest go first.
+const MAX_LOG: usize = 200;
+/// One entry's text, in bytes.
+const MAX_TEXT: usize = 8 * 1024;
+/// Done Threads the host keeps.
+const MAX_DONE: usize = 200;
+/// All log text together; past it, the oldest done Threads go.
+const MAX_TOTAL: usize = 16 << 20;
+
+type Save = Box<dyn Fn(&[ThreadRecord]) -> Result<(), String> + Send + Sync>;
+
+/// What starts a Task in a Thread.
+pub struct Started<'a> {
+    pub terminal: &'a TerminalInfo,
+    /// An open or done Thread; none makes a new one.
+    pub thread: Option<&'a str>,
+    pub title: &'a str,
+    pub goal: Option<&'a str>,
+}
+
+/// The Threads in memory, oldest first. Memory changes only after `save`
+/// accepted the new list.
+pub struct Threads {
+    list: Mutex<Vec<ThreadRecord>>,
+    changes: watch::Sender<u64>,
+    save: Save,
+}
+
+impl Threads {
+    pub fn new(list: Vec<ThreadRecord>, save: Save) -> Self {
+        Threads {
+            list: Mutex::new(list),
+            changes: watch::Sender::new(0),
+            save,
+        }
+    }
+
+    pub fn memory() -> Self {
+        Self::new(Vec::new(), Box::new(|_| Ok(())))
+    }
+
+    /// Every Thread without its log, the newest first.
+    pub fn list(&self) -> Vec<Thread> {
+        self.lock().iter().rev().map(|r| r.thread.clone()).collect()
+    }
+
+    pub fn get(&self, id: &str) -> Option<ThreadRecord> {
+        self.lock().iter().find(|r| r.thread.id == id).cloned()
+    }
+
+    pub fn changes(&self) -> watch::Receiver<u64> {
+        self.changes.subscribe()
+    }
+
+    /// Puts a started Task into its Thread. A Task that is already in one
+    /// stays there.
+    pub fn started(&self, s: &Started<'_>) -> Result<(), String> {
+        let terminal = s.terminal.id.as_str();
+        let task = ThreadTask {
+            terminal: terminal.to_owned(),
+            title: s.title.to_owned(),
+            dir: s.terminal.labels.get(DIR).cloned(),
+            closed: false,
+        };
+        self.change(|list, now| {
+            if find_task(list, terminal).is_some() {
+                return false;
+            }
+            let at = s
+                .thread
+                .and_then(|id| list.iter().position(|r| r.thread.id == id));
+            let at = at.unwrap_or_else(|| {
+                let id = next_id(list);
+                list.push(ThreadRecord {
+                    thread: Thread {
+                        id,
+                        workspace: s.terminal.labels.get(WORKSPACE).cloned(),
+                        title: s.title.to_owned(),
+                        created: now,
+                        done: false,
+                        tasks: Vec::new(),
+                    },
+                    log: Vec::new(),
+                });
+                list.len() - 1
+            });
+            let r = &mut list[at];
+            r.thread.done = false;
+            r.thread.tasks.push(task);
+            push(r, now, "task", s.goal.or(Some(s.title)), Some(terminal));
+            true
+        })
+    }
+
+    /// The Task's agent runs again as `new`.
+    pub fn retarget(&self, old: &str, new: &str) -> Result<(), String> {
+        self.change(|list, _| {
+            let Some((r, t)) = find_task(list, old) else {
+                return false;
+            };
+            // The new agent may already have made its own entry here.
+            if list[r].thread.tasks.iter().any(|t| t.terminal == new) {
+                list[r].thread.tasks.remove(t);
+            } else {
+                list[r].thread.tasks[t].terminal = new.to_owned();
+            }
+            for e in &mut list[r].log {
+                if e.terminal.as_deref() == Some(old) {
+                    e.terminal = Some(new.to_owned());
+                }
+            }
+            true
+        })
+    }
+
+    /// Adds what was said about the Task of `terminal`. The same review text
+    /// twice in a row is one entry.
+    pub fn said(&self, terminal: &str, kind: &str, text: Option<&str>) -> Result<(), String> {
+        self.change(|list, now| {
+            let Some((r, _)) = find_task(list, terminal) else {
+                return false;
+            };
+            let last = list[r]
+                .log
+                .iter()
+                .rev()
+                .find(|e| e.terminal.as_deref() == Some(terminal));
+            let text = text.map(cut);
+            if kind == "review" && last.is_some_and(|e| e.kind == kind && e.text == text) {
+                return false;
+            }
+            push(&mut list[r], now, kind, text.as_deref(), Some(terminal));
+            true
+        })
+    }
+
+    /// The Task is approved or closed. The Thread is done with its last one.
+    pub fn closed(&self, terminal: &str, kind: &str) -> Result<(), String> {
+        self.change(|list, now| {
+            let Some((r, t)) = find_task(list, terminal) else {
+                return false;
+            };
+            let r = &mut list[r];
+            r.thread.tasks[t].closed = true;
+            r.thread.done = r.thread.tasks.iter().all(|t| t.closed);
+            push(r, now, kind, None, Some(terminal));
+            true
+        })
+    }
+
+    /// Marks a Thread done, or open again. False when there is none.
+    pub fn set_done(&self, id: &str, done: bool) -> Result<bool, String> {
+        let mut found = false;
+        self.change(|list, _| {
+            let Some(r) = list.iter_mut().find(|r| r.thread.id == id) else {
+                return false;
+            };
+            found = true;
+            std::mem::replace(&mut r.thread.done, done) != done
+        })?;
+        Ok(found)
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Vec<ThreadRecord>, u64) -> bool) -> Result<(), String> {
+        let mut list = self.lock();
+        let mut next = list.clone();
+        if !f(&mut next, now()) {
+            return Ok(());
+        }
+        prune(&mut next);
+        (self.save)(&next)?;
+        *list = next;
+        drop(list);
+        self.changes.send_modify(|r| *r += 1);
+        Ok(())
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Vec<ThreadRecord>> {
+        // A panic while holding the lock left a whole list; it stays usable.
+        self.list.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+/// Gives every live or paused Task without a Thread one of its own (the
+/// migration of ADR 0123), then logs each review that reaches the Inbox
+/// until the Inbox goes away. Talks with a Bot have no Thread.
+pub async fn watch<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+) -> Result<(), muxa_backend::BackendError> {
+    let Some(threads) = host.threads() else {
+        return Ok(());
+    };
+    let live = backend.list().await?.into_iter().filter(|t| t.live);
+    let paused = host.paused().await;
+    let paused = paused.iter().map(crate::paused::info_of);
+    for t in live.chain(paused) {
+        adopt(threads, &t);
+    }
+    let mut revisions = inbox.subscribe();
+    loop {
+        for i in inbox.view().items {
+            if i.kind == ItemKind::Review
+                && let Some(terminal) = &i.terminal
+            {
+                kept(
+                    terminal,
+                    threads.said(terminal, "review", i.note.as_deref()),
+                );
+            }
+        }
+        if revisions.changed().await.is_err() {
+            return Ok(());
+        }
+    }
+}
+
+/// A Task that runs already gets a Thread with its title.
+pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
+    if !is_agent(t) || t.labels.contains_key(BOT) {
+        return;
+    }
+    let started = Started {
+        terminal: t,
+        thread: None,
+        title: title(t),
+        goal: None,
+    };
+    kept(t.id.as_str(), threads.started(&started));
+}
+
+fn title(t: &TerminalInfo) -> &str {
+    let dir = || {
+        let dir = Path::new(t.labels.get(DIR)?);
+        dir.file_name()?.to_str()
+    };
+    t.labels
+        .get(TITLE)
+        .or(t.name.as_ref())
+        .map(String::as_str)
+        .or_else(dir)
+        .unwrap_or("Task")
+}
+
+/// The Task itself went on, so a Thread that was not saved is only logged.
+pub(crate) fn kept(terminal: &str, saved: Result<(), String>) {
+    if let Err(e) = saved {
+        tracing::warn!(terminal, error = %e, "a Thread was not updated");
+    }
+}
+
+fn find_task(list: &[ThreadRecord], terminal: &str) -> Option<(usize, usize)> {
+    list.iter().enumerate().find_map(|(r, record)| {
+        let tasks = &record.thread.tasks;
+        tasks
+            .iter()
+            .position(|t| t.terminal == terminal)
+            .map(|t| (r, t))
+    })
+}
+
+fn next_id(list: &[ThreadRecord]) -> String {
+    let last = list
+        .iter()
+        .filter_map(|r| r.thread.id.strip_prefix("th").and_then(|n| n.parse().ok()))
+        .max()
+        .unwrap_or(0u64);
+    format!("th{}", last + 1)
+}
+
+fn push(r: &mut ThreadRecord, at: u64, kind: &str, text: Option<&str>, terminal: Option<&str>) {
+    r.log.push(ThreadEntry {
+        at,
+        kind: kind.to_owned(),
+        text: text.map(cut),
+        terminal: terminal.map(str::to_owned),
+    });
+    let over = r.log.len().saturating_sub(MAX_LOG);
+    r.log.drain(..over);
+}
+
+/// At most [`MAX_TEXT`] bytes, cut between characters.
+fn cut(text: &str) -> String {
+    let mut end = text.len().min(MAX_TEXT);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_owned()
+}
+
+/// Drops the oldest done Threads past the limits. An open one always stays.
+fn prune(list: &mut Vec<ThreadRecord>) {
+    let size = |r: &ThreadRecord| -> usize {
+        r.log
+            .iter()
+            .filter_map(|e| e.text.as_ref())
+            .map(String::len)
+            .sum()
+    };
+    let mut total: usize = list.iter().map(size).sum();
+    let mut done = list.iter().filter(|r| r.thread.done).count();
+    while (done > MAX_DONE || total > MAX_TOTAL)
+        && let Some(at) = list.iter().position(|r| r.thread.done)
+    {
+        total -= size(&list.remove(at));
+        done -= 1;
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+#[cfg(test)]
+#[path = "threads_tests.rs"]
+mod tests;

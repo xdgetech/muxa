@@ -151,12 +151,12 @@ public actor V2Client {
     public func startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
         mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,
-        agent: String? = nil
+        agent: String? = nil, thread: String? = nil
     ) async throws -> (Terminal, existing: Bool) {
         let reply = try await request(
             .startTask(
                 workspace: workspace, title: title, goal: goal, places: places, connections: connections, mcp: mcp,
-                plan: plan, loop: loop, bot: bot, chrome: chrome, agent: agent))
+                plan: plan, loop: loop, bot: bot, chrome: chrome, agent: agent, thread: thread))
         return (try field("terminal", of: reply), try field("existing", of: reply))
     }
 
@@ -321,6 +321,23 @@ public actor V2Client {
         try field("loop", of: await request(.loopStop(terminal: terminal)))
     }
 
+    // MARK: Threads
+
+    /// Every Thread, the newest first. `timeout`: a host before ADR 0123 never answers.
+    public func threads(timeout: Duration? = nil) async throws -> [WorkThread] {
+        try field("threads", of: await request(.threads, timeout: timeout))
+    }
+
+    public func thread(_ id: String) async throws -> ThreadRecord {
+        let reply = try await request(.thread(id))
+        return ThreadRecord(thread: try field("thread", of: reply), log: try field("log", of: reply))
+    }
+
+    /// Marks the Thread done, or open again.
+    public func setThread(_ id: String, done: Bool) async throws {
+        _ = try await request(.threadDone(thread: id, done: done))
+    }
+
     // MARK: Paused Tasks
 
     /// Stops the Task of the agent `terminal` and keeps it (ADR 0104).
@@ -444,6 +461,8 @@ public actor V2Client {
             if let h: HostReport = try? field("host", of: data) { eventsOut.yield(.host(h)) }
         case "paused":
             if let p: [Paused] = try? field("paused", of: data) { eventsOut.yield(.paused(p)) }
+        case "threads":
+            if let t: [WorkThread] = try? field("threads", of: data) { eventsOut.yield(.threads(t)) }
         case "reader":
             guard let n = (msg["reader"] as? NSNumber)?.uint32Value,
                   let content: ReaderContent = try? field("content", of: data) else { return }

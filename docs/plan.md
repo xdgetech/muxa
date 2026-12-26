@@ -27,10 +27,10 @@ What works today:
 
 **Inbox first** (ordered 2026-12-26): the user follows a Task from the Inbox without Focus.
 1. Done: the agent asks for review with `.muxa/review.json` (ADR 0120).
-2. A reply from an item, which also starts an ended or paused agent again.
-3. The changes, documents and images of a Task in its item.
-4. A waiting agent as an item (ADR 0121).
-5. A check of the whole way, from Start Task to Approve, without Focus.
+2. Done: a reply from any item of a Task, which also starts an ended or paused agent again (ADR 0122).
+3. Done: the changes, documents and images of a Task in its item (ADR 0122).
+4. Done: a waiting agent as a Blocked item, answered in the Inbox (ADR 0121).
+5. Done with a fake agent: the whole way from Start Task to Approve without Focus (`crates/muxa-bridge/src/v2/journey_tests.rs`). By hand: the same with a real agent, after `make install`.
 
 Order (ADR 0026, 0027). Each phase lists parallel lanes; the details follow below.
 

@@ -28,6 +28,8 @@ use crate::records::workers::LaunchCommand;
 use crate::routines::runs::{StartError, When};
 use crate::settings::{SettingsError, SettingsStore};
 
+/// A clone shares every store.
+#[derive(Clone)]
 pub struct BridgeHost {
     /// `--task-command`: the agent when the Workspace names none.
     command: String,
@@ -45,6 +47,7 @@ pub struct BridgeHost {
     /// Samples the host for `host` (ADR 0105).
     resources: Arc<super::resources::Resources>,
     paused: Arc<PausedStore>,
+    threads: Arc<muxa_server::threads::Threads>,
     /// Where Task start says why the build disk was not used.
     inbox: Option<Arc<Inbox>>,
     /// The herdr-core program the host check probes.
@@ -63,6 +66,7 @@ impl BridgeHost {
             agents_in: adopt::host_lookup(),
             resources: Arc::default(),
             paused: Arc::new(PausedStore::open(records.state_dir.as_deref())),
+            threads: Arc::new(super::thread_store::open(records.state_dir.as_deref())),
             records,
             inbox: None,
             hc: "hc".to_owned(),
@@ -1275,6 +1279,10 @@ impl Host for BridgeHost {
         self.loops.as_ref().map(|l| l.subscribe())
     }
 
+    fn threads(&self) -> Option<&muxa_server::threads::Threads> {
+        Some(&self.threads)
+    }
+
     async fn paused(&self) -> Vec<muxa_protocol::v2::Paused> {
         self.paused.list()
     }
@@ -1368,6 +1376,9 @@ fn shell_line(line: String) -> Vec<String> {
     vec!["/bin/sh".into(), "-c".into(), line]
 }
 
+#[cfg(test)]
+#[path = "journey_tests.rs"]
+mod journey_tests;
 #[cfg(test)]
 #[path = "resume_tests.rs"]
 mod resume_tests;

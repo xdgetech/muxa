@@ -55,6 +55,10 @@ final class HostConnection {
     var chatEnded: [UInt32: String] = [:]
     var loops: [String: LoopInfo] = [:]
     var paused: [Paused] = []
+    /// The host's Threads (ADR 0123), the newest first; empty on an older host.
+    var threads: [WorkThread] = []
+    /// Counts the changes: a new log entry leaves `threads` equal.
+    private(set) var threadsChanged = 0
     var workspaceList: [Workspace] = []
     var readerContents: [UInt32: ReaderContent] = [:]
     var readerEnded: [UInt32: String] = [:]
@@ -182,6 +186,7 @@ final class HostConnection {
         case .resync:
             terminals = (try? await c.terminals()) ?? terminals
             loadPaused(from: c)
+            loadThreads(from: c)
         case .output(let ch, _), .paint(let ch), .closed(let ch, _): sinks[ch]?(e)
         case .chat(let n, let update):
             guard let entries = chats[n] else { break }
@@ -194,6 +199,9 @@ final class HostConnection {
         case .loops(let all): loops = Dictionary(all.map { ($0.terminal, $0) }) { _, b in b }
         case .host(let r): report = r
         case .paused(let all): paused = all
+        case .threads(let all):
+            threads = all
+            threadsChanged += 1
         case .reader(let n, let content):
             if readerContents[n] != nil { readerContents[n] = content }
         case .readerEnded(let n, let reason):
@@ -253,6 +261,7 @@ final class HostConnection {
             failed(NextModel.describe(error))
         }
         loadPaused(from: c)
+        loadThreads(from: c)
     }
 
     /// A Task in a Workspace the list lacks, such as one added since: the list
@@ -273,6 +282,14 @@ final class HostConnection {
     /// event; it has no paused Tasks to show.
     private func loadPaused(from c: V2Client) {
         Task { self.paused = (try? await c.pausedTasks(timeout: Self.pausedLoadTimeout)) ?? [] }
+    }
+
+    /// As `loadPaused`: a host before ADR 0123 never answers.
+    private func loadThreads(from c: V2Client) {
+        Task {
+            self.threads = (try? await c.threads(timeout: Self.pausedLoadTimeout)) ?? []
+            self.threadsChanged += 1
+        }
     }
 
     private func drop() async {

@@ -16,16 +16,16 @@ use super::super::adopt::tests::{git, repo};
 use super::super::v1::tests::record;
 use super::BridgeHost;
 
-struct Fixture {
-    base: PathBuf,
-    root: PathBuf,
+pub(super) struct Fixture {
+    pub base: PathBuf,
+    pub root: PathBuf,
     claude: PathBuf,
 }
 
 impl Fixture {
     /// A Workspace `w` whose agent is `claude`, a state dir and a Claude Code
     /// config dir, all under a temp dir.
-    fn new(name: &str) -> Self {
+    pub fn new(name: &str) -> Self {
         let base = std::env::temp_dir().join(format!("muxa-resume-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("root/tasks")).unwrap();
@@ -46,7 +46,7 @@ impl Fixture {
         }
     }
 
-    fn host(&self, busy: Option<&Path>) -> BridgeHost {
+    pub fn host(&self, busy: Option<&Path>) -> BridgeHost {
         let config = crate::config::Config {
             state_dir: Some(self.base.join("state")),
             workspaces: Some(self.base.join("workspaces.toml")),
@@ -215,7 +215,11 @@ async fn claude_continues_only_where_it_kept_a_conversation() {
 }
 
 /// A client of the server on `host`, past its welcome.
-async fn connect(host: BridgeHost, inbox: Arc<Inbox>, backend: FakeBackend) -> DuplexStream {
+pub(super) async fn connect(
+    host: BridgeHost,
+    inbox: Arc<Inbox>,
+    backend: FakeBackend,
+) -> DuplexStream {
     let (client, server_end) = tokio::io::duplex(1 << 20);
     tokio::spawn(async move {
         let (r, w) = tokio::io::split(server_end);
@@ -259,7 +263,7 @@ async fn read(client: &mut DuplexStream) -> Value {
     }
 }
 
-async fn request(client: &mut DuplexStream, msg: Value) -> Value {
+pub(super) async fn request(client: &mut DuplexStream, msg: Value) -> Value {
     send(client, &msg).await;
     read(client).await
 }

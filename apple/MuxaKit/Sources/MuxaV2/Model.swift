@@ -24,6 +24,10 @@ public struct InboxItem: Codable, Equatable, Sendable, Identifiable {
     public var place: ItemPlace? = nil
     /// Pages the item is about, e.g. a PR or a Slack thread (ADR 0082).
     public var links: [ItemLink]? = nil
+    /// Files of the Task to look at first, relative to its working place (ADR 0120).
+    public var files: [String]? = nil
+    /// The agent of `terminal` waits on the user now; the host removes the item when it goes on (ADR 0121).
+    public var waiting: Bool? = nil
     /// What a Decide item proposes; Start Task takes it as the goal.
     public var proposal: ItemProposal? = nil
     /// The Bot of `workspace` whose run made the item.
@@ -39,7 +43,7 @@ public struct InboxItem: Codable, Equatable, Sendable, Identifiable {
     public var protected: Int64? = nil
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, title, note, workspace, due, created, source, terminal, routine, place, links
+        case id, kind, title, note, workspace, due, created, source, terminal, routine, place, links, files, waiting
         case proposal, bot, suggestion, category, protected
     }
 }
@@ -837,6 +841,8 @@ public enum V2Event: Equatable, Sendable {
     case host(HostReport)
     /// A Task was paused, resumed or closed; every paused Task, oldest first.
     case paused([Paused])
+    /// A Thread changed; every Thread, the newest first.
+    case threads([WorkThread])
     /// An open Reader file changed.
     case reader(reader: UInt32, content: ReaderContent)
     /// An open Reader file ended; the reader is closed.

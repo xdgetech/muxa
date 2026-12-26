@@ -1,0 +1,51 @@
+import Foundation
+
+/// The user's piece of work (ADR 0123): one or more Tasks.
+public struct WorkThread: Codable, Equatable, Sendable, Identifiable {
+    public var id: String
+    public var workspace: String?
+    public var title: String
+    /// Unix seconds.
+    public var created: Int64
+    public var done: Bool?
+    /// The oldest first.
+    public var tasks: [ThreadTask]
+
+    public var isDone: Bool { done == true }
+
+    public init(id: String, workspace: String?, title: String, created: Int64, done: Bool? = nil, tasks: [ThreadTask] = []) {
+        self.id = id
+        self.workspace = workspace
+        self.title = title
+        self.created = created
+        self.done = done
+        self.tasks = tasks
+    }
+}
+
+public struct ThreadTask: Codable, Equatable, Sendable {
+    /// The Task's agent; a restart changes it.
+    public var terminal: String
+    public var title: String
+    public var dir: String?
+    /// Approved or closed.
+    public var closed: Bool?
+
+    public var isClosed: Bool { closed == true }
+}
+
+/// What the user or the work said.
+public struct ThreadEntry: Codable, Equatable, Sendable {
+    /// Unix seconds.
+    public var at: Int64
+    /// `task`, `review`, `reply`, `approved`, `closed`, or one a newer host added.
+    public var kind: String
+    public var text: String?
+    public var terminal: String?
+}
+
+/// A Thread with its log, the oldest entry first.
+public struct ThreadRecord: Codable, Equatable, Sendable {
+    public var thread: WorkThread
+    public var log: [ThreadEntry]
+}

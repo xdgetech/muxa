@@ -101,6 +101,7 @@ actor DemoServer {
     private var nextReader: UInt32 = 1
     private var loops: [String: LoopInfo] = [:]
     private var paused: [Paused]
+    private var threads: DemoThreads
     private var nextChat: UInt32 = 1
     private var nextTerminal = 1
     private var watching = false
@@ -109,6 +110,7 @@ actor DemoServer {
         self.content = content
         self.out = out
         paused = content.paused
+        threads = DemoThreads(terminals: content.terminals, paused: content.paused)
         inbox = Inbox(revision: 1, items: content.inbox, done: [])
         // pr-watch has used two of its three items today, as a host counts them.
         let today = Date.now.formatted(.iso8601.year().month().day())
@@ -146,6 +148,7 @@ actor DemoServer {
                     content.screens[id, default: ""] += String(decoding: echo, as: UTF8.self)
                     write(Frame.withU64(n, offsets[n, default: 0], echo))
                     offsets[n, default: 0] += UInt64(echo.count)
+                    answered(id)
                 }
             }
             write(Frame(channel: n, kind: .ack, payload: le(seq)))
@@ -267,7 +270,9 @@ actor DemoServer {
                 return send(["type": "error", "id": id, "code": "would-lose-work", "message": why])
             }
             closeWithShells(terminal)
+            threads.close(terminal, "approved")
             resolve(id, item)
+            sendThreads()
         case "task-shell":
             taskShell(id, m["terminal"] as? String)
         case "login-start":
@@ -286,6 +291,15 @@ actor DemoServer {
             resumeTask(id, m["terminal"] as? String ?? "")
         case "restart-task":
             restartTask(id, m["terminal"] as? String ?? "", chrome: m["chrome"] as? Bool ?? false)
+        case "threads":
+            reply(id, ["threads": json(threads.list)])
+        case "thread":
+            guard let r = threads.record(m["thread"] as? String ?? "") else { return noThread(id) }
+            reply(id, ["thread": json(r.thread), "log": json(r.log)])
+        case "thread-done":
+            guard threads.setDone(m["thread"] as? String ?? "", m["done"] as? Bool == true) else { return noThread(id) }
+            reply(id, [:])
+            sendThreads()
         case "paused-tasks":
             reply(id, ["paused": json(paused)])
         case "opened":
@@ -293,13 +307,24 @@ actor DemoServer {
         case "upload":
             upload(id, m)
         case "inbox-request-changes":
-            guard let review = reviewItem(id, item), let terminal = review.terminal else { return }
+            // Any item of a Task takes a reply (ADR 0122).
+            guard let found = openItem(id, item) else { return }
+            guard let terminal = found.terminal, let at = content.terminals.firstIndex(where: { $0.id == terminal }) else {
+                return send(["type": "error", "id": id, "code": "bad-request", "message": "this item has no Task to reply to"])
+            }
             let comment = m["comment"] as? String ?? ""
             guard !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 return send(["type": "error", "id": id, "code": "bad-request", "message": "the comment is empty"])
             }
+            if ["blocked", "waiting"].contains(content.terminals[at].status?.state ?? "") {
+                return send(["type": "error", "id": id, "code": "conflict",
+                             "message": "the agent waits on a choice; answer it in the Task's Chat first"])
+            }
+            if !content.terminals[at].live { wake(at) }
             type(terminal, Array((comment + "\r\n").utf8))
+            threads.said(terminal, "reply", comment)
             resolve(id, item)
+            sendThreads()
         case "inbox-retry":
             retry(id, item)
         case "inbox-apply":
@@ -529,14 +554,30 @@ actor DemoServer {
         if let routine = failed.routine {
             guard runRoutine(id, workspace: routine.workspace, name: routine.name) else { return }
         } else if let terminal = failed.terminal, let at = content.terminals.firstIndex(where: { $0.id == terminal }) {
-            content.terminals[at].live = true
-            content.terminals[at].status = TerminalStatus(state: "working", app: content.terminals[at].status?.app)
-            content.terminals[at].stateSinceMs = TaskOrder.nowMs()
-            if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
+            wake(at)
         } else {
             return refuse()
         }
         resolve(id, item)
+    }
+
+    /// Input to an agent with a waiting item answers it: the agent goes on and
+    /// the item goes, without Done (ADR 0121).
+    private func answered(_ terminal: String) {
+        guard let item = inbox.items.firstIndex(where: { $0.waiting == true && $0.terminal == terminal }),
+              let at = content.terminals.firstIndex(where: { $0.id == terminal }) else { return }
+        inbox.items.remove(at: item)
+        inbox.revision += 1
+        if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
+        wake(at)
+    }
+
+    /// The agent at `at` runs and works again.
+    private func wake(_ at: Int) {
+        content.terminals[at].live = true
+        content.terminals[at].status = TerminalStatus(state: "working", app: content.terminals[at].status?.app)
+        content.terminals[at].stateSinceMs = TaskOrder.nowMs()
+        if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
     }
 
     /// Moves an open item to done.
@@ -657,6 +698,7 @@ actor DemoServer {
         } else {
             closeWithShells(target)
         }
+        threads.close(target, "closed")
         change(id) { inbox in
             for item in open {
                 guard let at = inbox.items.firstIndex(where: { $0.id == item }) else { continue }
@@ -664,6 +706,7 @@ actor DemoServer {
             }
             return true
         }
+        sendThreads()
     }
 
     /// Keeps the Task's agent as it was, stops its loop, then ends the agent and
@@ -753,6 +796,7 @@ actor DemoServer {
     /// move to the new agent.
     private func endPause(_ old: String, movingTo new: String) {
         paused.removeAll { $0.id == old }
+        threads.move(old, to: new)
         let moving = inbox.items.indices.filter { inbox.items[$0].terminal == old }
         for i in moving { inbox.items[i].terminal = new }
         if !moving.isEmpty {
@@ -760,6 +804,7 @@ actor DemoServer {
             if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
         }
         sendPaused()
+        sendThreads()
     }
 
     /// Records when the user opened a Task, as the server does (ADR 0106).
@@ -776,6 +821,14 @@ actor DemoServer {
         } else {
             send(["type": "error", "id": id, "code": "not-found", "message": "no terminal \(terminal)"])
         }
+    }
+
+    private func noThread(_ id: UInt64) {
+        send(["type": "error", "id": id, "code": "not-found", "message": "no such Thread"])
+    }
+
+    private func sendThreads() {
+        if watching { send(["type": "threads", "threads": json(threads.list)]) }
     }
 
     private func sendPaused() {
@@ -905,6 +958,8 @@ actor DemoServer {
         guard let workspace = allWorkspaces.first(where: { $0.name == name }) else {
             return refuse("no Workspace \(name)")
         }
+        let thread = m["thread"] as? String
+        if let thread, threads.record(thread) == nil { return noThread(id) }
         let loopSpec = m["loop"] as? [String: Any]
         if let loopSpec, let refusal = loopRefusal(loopSpec, workspace) { return refuse(refusal) }
         let bot = m["bot"] as? String
@@ -979,6 +1034,10 @@ actor DemoServer {
         if watching { send(["type": "changed", "terminal": json(t)]) }
         // An agent in a paused Task's working place ends the pause (ADR 0104).
         if let record = paused.first(where: { $0.terminal.taskDir == dir }) { endPause(record.id, movingTo: t.id) }
+        if bot == nil {
+            threads.start(t, in: thread, goal: m["goal"] as? String)
+            sendThreads()
+        }
     }
 
     /// The Codex login a new Task of `workspace` falls back to, by the host's

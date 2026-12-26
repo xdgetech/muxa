@@ -48,6 +48,10 @@ data class InboxItem(
     val place: ItemPlace? = null,
     /** Pages the item is about, e.g. a PR or a Slack thread (ADR 0082). */
     val links: List<ItemLink> = emptyList(),
+    /** Files of the Task to look at first, relative to its working place (ADR 0120). */
+    val files: List<String> = emptyList(),
+    /** The agent of [terminal] waits on the user now; the host removes the item when it goes on (ADR 0121). */
+    val waiting: Boolean = false,
     /** What a Decide item proposes; Start Task takes it as the goal. */
     val proposal: ItemProposal? = null,
     /** The Bot of [workspace] whose run made this item. */
@@ -556,6 +560,9 @@ sealed interface V2Event {
     data class Host(val report: HostReport) : V2Event
     /** A Task was paused, resumed or closed; every paused Task as it is now. */
     data class PausedChanged(val paused: List<Paused>) : V2Event
+
+    /** A Thread changed: every Thread, the newest first. */
+    data class ThreadsChanged(val threads: List<WorkThread>) : V2Event
 
     /** An open Reader file changed. */
     data class Reader(val reader: Int, val content: ReaderContent) : V2Event

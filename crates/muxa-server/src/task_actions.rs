@@ -17,6 +17,7 @@ use crate::session::{code_of, start_code, task_code};
 use crate::shells;
 use crate::task_items::is_agent;
 use crate::tasks::{self, DIR, Host, PLACES};
+use crate::threads::kept;
 
 pub(crate) type Refusal = (ErrorCode, String);
 
@@ -39,6 +40,10 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
     let item = linked(inbox, id, ItemKind::Review)?;
     let agent = task_agent(backend, &item).await?;
     end_task(backend, host, on_purpose, &agent, mode).await?;
+    if let Some(threads) = host.threads() {
+        let id = agent.id.as_str();
+        kept(id, threads.closed(id, "approved"));
+    }
     done(inbox, id)
 }
 
@@ -67,6 +72,9 @@ pub(crate) async fn close_task<B: SessionBackend, H: Host>(
         return Err((ErrorCode::BadRequest, message));
     }
     end_task(backend, host, on_purpose, &agent, mode).await?;
+    if let Some(threads) = host.threads() {
+        kept(terminal, threads.closed(terminal, "closed"));
+    }
     // A pause whose terminal was not removed ends with it.
     host.pause_drop(terminal).await.map_err(refused)?;
     done_all(inbox, terminal)
@@ -193,21 +201,39 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
         ));
     };
     let comment = checked_comment(comment)?;
-    if paused::find(host, terminal).await.is_some() {
-        let (agent, existing) =
-            paused::resume(backend, host, inbox, terminal, Some(&comment)).await?;
-        if existing {
-            send_reply(backend, &agent, &comment).await?;
-        }
-        return done(inbox, id);
-    }
-    let agent = task_agent(backend, &item).await?;
-    if agent.live {
-        send_reply(backend, &agent, &comment).await?;
-    } else {
-        restart_agent(backend, host, inbox, &agent, Some(&comment)).await?;
-    }
+    give_reply(backend, host, inbox, &item, terminal, &comment).await?;
     done(inbox, id)
+}
+
+async fn give_reply<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+    item: &InboxItem,
+    terminal: &str,
+    comment: &str,
+) -> Result<(), Refusal> {
+    let now_on = if paused::find(host, terminal).await.is_some() {
+        let (agent, existing) =
+            paused::resume(backend, host, inbox, terminal, Some(comment)).await?;
+        if existing {
+            send_reply(backend, &agent, comment).await?;
+        }
+        agent.id
+    } else {
+        let agent = task_agent(backend, item).await?;
+        if agent.live {
+            send_reply(backend, &agent, comment).await?;
+            agent.id
+        } else {
+            restart_agent(backend, host, inbox, &agent, Some(comment)).await?
+        }
+    };
+    if let Some(threads) = host.threads() {
+        let id = now_on.as_str();
+        kept(id, threads.said(id, "reply", Some(comment)));
+    }
+    Ok(())
 }
 
 /// Types the reply. An agent at a menu gets none: the text and its Return
@@ -429,7 +455,7 @@ async fn restart_agent<B: SessionBackend, H: Host>(
     inbox: &Inbox,
     ended: &TerminalInfo,
     reply: Option<&str>,
-) -> Result<(), Refusal> {
+) -> Result<TerminalId, Refusal> {
     let prepared = host.restart(ended, reply).await.map_err(refused)?;
     let (started, existing) = tasks::start(backend, host, prepared)
         .await
@@ -443,8 +469,12 @@ async fn restart_agent<B: SessionBackend, H: Host>(
             Ok(())
         })
         .map_err(inbox_refused)?;
+    if let Some(threads) = host.threads() {
+        let id = started.id.as_str();
+        kept(id, threads.retarget(ended.id.as_str(), id));
+    }
     remove_terminal(backend, &ended.id).await;
-    Ok(())
+    Ok(started.id)
 }
 
 fn done(inbox: &Inbox, id: &str) -> Result<(), Refusal> {

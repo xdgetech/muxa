@@ -1,0 +1,26 @@
+package tech.xdge.muxa.v2
+
+import kotlinx.serialization.Serializable
+
+/** The user's piece of work (ADR 0123): one or more Tasks. [created] is Unix seconds. */
+@Serializable
+data class WorkThread(
+    val id: String,
+    val workspace: String? = null,
+    val title: String,
+    val created: Long,
+    val done: Boolean = false,
+    /** The oldest first. */
+    val tasks: List<ThreadTask> = emptyList(),
+)
+
+/** [terminal] is the Task's agent, which a restart changes; [closed] is approved or closed. */
+@Serializable
+data class ThreadTask(val terminal: String, val title: String, val dir: String? = null, val closed: Boolean = false)
+
+/** What the user or the work said: `task`, `review`, `reply`, `approved`, `closed`, or a kind a newer host added. */
+@Serializable
+data class ThreadEntry(val at: Long, val kind: String, val text: String? = null, val terminal: String? = null)
+
+/** A Thread with its log, the oldest entry first. */
+data class ThreadRecord(val thread: WorkThread, val log: List<ThreadEntry>)

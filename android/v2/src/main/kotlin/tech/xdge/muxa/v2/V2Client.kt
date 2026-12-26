@@ -169,8 +169,9 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         bot: String? = null,
         chrome: Boolean = false,
         agent: String? = null,
+        thread: String? = null,
     ): Pair<Terminal, Boolean> {
-        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent))
+        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
     }
 
@@ -207,6 +208,20 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     suspend fun restartTask(terminal: String, chrome: Boolean): Pair<Terminal, Boolean> {
         val reply = request(V2Request.RestartTask(terminal, chrome))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
+    }
+
+    /** Every Thread, the newest first; null when no reply came [within]: a host before ADR 0123. */
+    suspend fun threads(within: Duration): List<WorkThread>? =
+        requestWithin(V2Request.Threads, within)?.let { field("threads", it) }
+
+    suspend fun thread(id: String): ThreadRecord {
+        val reply = request(V2Request.Thread(id))
+        return ThreadRecord(field("thread", reply), field("log", reply))
+    }
+
+    /** Marks the Thread done, or open again. */
+    suspend fun setThread(id: String, done: Boolean) {
+        request(V2Request.ThreadDone(id, done))
     }
 
     /** The paused Tasks, oldest first. */
@@ -427,6 +442,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
             "loops" -> runCatching { field<List<LoopInfo>>("loops", msg) }.getOrNull()?.let { out.trySend(V2Event.Loops(it)) }
             "host" -> runCatching { field<HostReport>("host", msg) }.getOrNull()?.let { out.trySend(V2Event.Host(it)) }
             "paused" -> runCatching { field<List<Paused>>("paused", msg) }.getOrNull()?.let { out.trySend(V2Event.PausedChanged(it)) }
+            "threads" -> runCatching { field<List<WorkThread>>("threads", msg) }.getOrNull()?.let { out.trySend(V2Event.ThreadsChanged(it)) }
             "reader" -> {
                 val n = (msg["reader"] as? JsonPrimitive)?.longOrNull?.toInt() ?: return
                 runCatching { field<ReaderContent>("content", msg) }.getOrNull()?.let { out.trySend(V2Event.Reader(n, it)) }

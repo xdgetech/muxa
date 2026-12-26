@@ -87,7 +87,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"terminals"}` | `{"terminals":[Terminal...]}`: the live terminals |
 | `{"type":"attach","terminal","cols","rows","history"}` | `{"channel"}`. A `paint` notification and the first output follow |
 | `{"type":"detach","channel"}` | `{}`. Same as CLOSE on the channel |
-| `{"type":"start-task","workspace","title","goal"?,"places"?,"connections"?,"mcp"?,"plan"?,"loop"?,"bot"?,"chrome"?}` | `{"terminal":Terminal,"existing"}`: the Task's agent terminal. `loop` (LoopSpec) also starts its Task Loop. `bot` talks to a Bot; see Talking to a Bot. `chrome`: see Claude in Chrome |
+| `{"type":"start-task","workspace","title","goal"?,"places"?,"connections"?,"mcp"?,"plan"?,"loop"?,"bot"?,"chrome"?,"thread"?}` | `{"terminal":Terminal,"existing"}`: the Task's agent terminal. `thread`: see Threads. `loop` (LoopSpec) also starts its Task Loop. `bot` talks to a Bot; see Talking to a Bot. `chrome`: see Claude in Chrome |
 | `{"type":"task-shell","terminal"}` | `{"terminal":Terminal,"existing":false}`: a new shell in the working place of the Task whose live agent is `terminal`. See Task shells |
 | `{"type":"close-terminal","terminal"}` | `{}`. Ends a Task's shell and removes its terminal; any other terminal is `bad-request` |
 | `{"type":"upload","terminal","name","data"}` | `{"path"}`: a file from the device into the Task's working place, at `path` relative to it. See Uploads |
@@ -95,6 +95,9 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"pause-task","terminal"}` | `{"paused":Paused}`. Stops the Task of the agent `terminal` and keeps it. See Paused Tasks |
 | `{"type":"resume-task","terminal"}` | `{"terminal":Terminal,"existing"}`: the agent that runs the paused Task `terminal` again. See Paused Tasks |
 | `{"type":"restart-task","terminal","chrome"}` | `{"terminal":Terminal,"existing"}`: the Task's agent again, with Claude in Chrome on or off. See Claude in Chrome |
+| `{"type":"threads"}` | `{"threads":[Thread...]}`: every Thread without its log, the newest first. See Threads |
+| `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...]}` |
+| `{"type":"thread-done","thread","done"}` | `{}`. Marks the Thread done, or open again |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
 | `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
 | `{"type":"watch"}` | `{}`. `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` notifications follow |
@@ -126,7 +129,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"host-watch"}`, `host-unwatch` | `{}`. `host` notifications start or stop. See Host |
 | `{"type":"host-check"}` | `{"host_check":HostCheck}`: what the host still needs before its first Task. See Host check |
 | `{"type":"inbox-approve","item","worktree"?}` | `{"inbox":Inbox}`. Closes the Task of a Review item; `worktree` is `remove` (the default) or `force`. See Task actions |
-| `{"type":"inbox-request-changes","item","comment"}` | `{"inbox":Inbox}`. Types the comment into the Task's agent and resolves the Review item |
+| `{"type":"inbox-request-changes","item","comment"}` | `{"inbox":Inbox}`. Gives the comment to the agent of the Task that made the item, and resolves the item (ADR 0122) |
 | `{"type":"inbox-retry","item"}` | `{"inbox":Inbox}`. Runs again what made a Failed item and resolves it |
 | `{"type":"inbox-apply","item"}` | `{"inbox":Inbox}`. Applies the item's `settings_proposal` and marks it Done. See Talking to a Bot |
 | `{"type":"inbox-suggestion","item","accept"}` | `{"inbox":Inbox}`. Accepts or dismisses the item's `suggestion`. See Capture assistant |
@@ -206,12 +209,24 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 | `{"type":"removed","terminal":"<id>"}` | After `watch`: the terminal is gone |
 | `{"type":"resync"}` | After `watch`: changes were lost. The client sends `terminals` again |
 | `{"type":"loops","loops":[Loop...]}` | After `watch`: a Task Loop changed. It carries every loop |
+| `{"type":"threads","threads":[Thread...]}` | After `watch`: a Thread changed. It carries every Thread |
 | `{"type":"paused","paused":[Paused...]}` | After `watch`: a Task was paused, resumed or closed. It carries every paused Task |
 | `{"type":"chat","chat","update":ChatUpdate}` | A followed conversation changed |
 | `{"type":"chat-ended","chat","reason"}` | A followed conversation ended, e.g. the agent exited. The chat is closed |
 | `{"type":"reader","reader","content":ReaderContent}` | An open Reader file changed. It carries the whole file as it is now |
 | `{"type":"reader-ended","reader","reason"}` | An open Reader file is gone, no longer listed, or cannot be read. The reader is closed |
 | `{"type":"host","host":HostReport}` | After `host-watch`: a new sample, every 10 s |
+
+### Threads
+
+ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
+
+- `Thread`: `{"id","workspace"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?}]}`. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
+- `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
+- A Thread is done when its last open Task is approved or closed.
+- When the daemon starts, each live or paused Task without a Thread gets one.
+- The host keeps the last 200 done Threads.
 
 ### Claude in Chrome
 
@@ -299,7 +314,7 @@ The server reads each open file every 2 s and sends `reader` only when it change
 
 ADR 0066. `Inbox`: `{"revision","items":[Item...],"done":[Item...],"bots"?:[{"workspace","bot","done","deleted","day"?,"added"}]}`. `added` is how many items the Bot's runs added on `day`, the host's local date (ADR 0086, 0094); its talks' items and proposals do not count. Servers before ADR 0086 send neither. `items` are the open items in the user's order; `done` the last 100 done, newest first. Each change adds 1 to `revision`.
 
-`Item`: `{"id","kind","title","note"?,"workspace"?,"due"?,"created","source","terminal"?,"routine"?,"place"?,"links"?,"proposal"?,"bot"?,"settings_proposal"?,"suggestion"?,"category"?,"protected"?}`. `settings_proposal` is on a Decide item of a talk with a Bot (ADR 0083); `suggestion` is the Capture assistant's (ADR 0084). ADR 0082: `links` are up to 10 `{"url","title"?}`, `http` or `https` pages the item is about; `proposal` is `{"action","target","content"}` on a Decide item, which Start Task takes as its goal, and muxa never performs by itself; `bot` names the Bot of `workspace` whose run made the item. `bots` counts, per Bot, its items that ended Done and those deleted while open. A Bot has no daily limit (ADR 0094): each item of its runs is its own item. Servers before ADR 0094 put the items past `daily_items` into one Read item titled `N more from <bot>`.
+`Item`: `{"id","kind","title","note"?,"workspace"?,"due"?,"created","source","terminal"?,"routine"?,"place"?,"links"?,"files"?,"waiting"?,"proposal"?,"bot"?,"settings_proposal"?,"suggestion"?,"category"?,"protected"?}`. `files` are up to 10 paths, relative to the Task's working place, to look at first (ADR 0120). `waiting` is `true` on the item of an agent that waits on the user now (ADR 0121). `settings_proposal` is on a Decide item of a talk with a Bot (ADR 0083); `suggestion` is the Capture assistant's (ADR 0084). ADR 0082: `links` are up to 10 `{"url","title"?}`, `http` or `https` pages the item is about; `proposal` is `{"action","target","content"}` on a Decide item, which Start Task takes as its goal, and muxa never performs by itself; `bot` names the Bot of `workspace` whose run made the item. `bots` counts, per Bot, its items that ended Done and those deleted while open. A Bot has no daily limit (ADR 0094): each item of its runs is its own item. Servers before ADR 0094 put the items past `daily_items` into one Read item titled `N more from <bot>`.
 - `kind`: `review`, `reply`, `decide`, `read`, `todo`, `failed`.
 - `due`: `YYYY-MM-DD`. `created`: Unix seconds.
 - Every open item is in `items`; a client hides none. Servers before ADR 0096 sent `later_until` on an item Later hid. A server since then never sends it, and on start it moves such stored items to the end of `items`.
@@ -311,8 +326,9 @@ ADR 0066. `Inbox`: `{"revision","items":[Item...],"done":[Item...],"bots"?:[{"wo
 `parse-capture` reads a line by ADR 0066's rules: a first word `reply`, `read` or `decide` sets the kind (else `todo`); `#name` sets the Workspace only when one has that name; `due` takes `today`, `tomorrow`, a weekday (the next one, today included), `M/D` (the next one) or `YYYY-MM-DD`. The client shows the fields, lets the user change them, and sends `inbox-add`. A title is 1 to 300 characters; a note at most 4 KiB.
 
 Items the server makes:
-- **Review** (`source: task`): on `task-review`. An agent can send it for its own Task (`muxa-cli v2 review` uses `HC_TERMINAL_ID`). While one is open, another `task-review` for the Task makes none. The host also makes it from `.muxa/review.json`, which a Task's agent writes when its work is ready (ADR 0120): the summary and the files to look at are its `note`, the pages its `links`. A newer file replaces both on the open item. A Task Loop's Review item carries them too.
+- **Review** (`source: task`): on `task-review`. An agent can send it for its own Task (`muxa-cli v2 review` uses `HC_TERMINAL_ID`). While one is open, another `task-review` for the Task makes none. The host also makes it from `.muxa/review.json`, which a Task's agent writes when its work is ready (ADR 0120): the summary is its `note`, the files to look at its `files`, the pages its `links`. A newer file replaces them on the open item. A Task Loop's Review item carries them too.
 - **Failed** (`source: task`): a Task's agent ended with a non-zero code, on a signal it did not get from a kill, or was lost. Once per terminal. A clean exit or a kill makes none.
+- **Decide** with `waiting` (`source: task`): a Task's agent reports `blocked` or `waiting` (ADR 0121). One per agent. The server removes it, without Done, when the agent reports another state, ends or is paused, and on start when it no longer waits. A talk with a Bot makes none.
 - **Read** and **Decide** (`source: routine`): a Routine's briefing and proposal entries; **Failed** for a Routine's failure. Once each. Entries from before the server first ran are not copied.
 - **Decide** (`source: host`): the place sweep kept a Task worktree that nothing holds, because removing it would lose work (ADR 0102). Once per worktree.
 
@@ -393,7 +409,7 @@ A Review item with no `terminal`, or another kind, is `bad-request`. A terminal 
 
 `close-task` runs steps 1 to 3 for the agent `terminal`, live, ended or paused, then marks every open item with that `terminal` Done. A terminal that is not a Task's agent is `bad-request`; one that is gone is `not-found`.
 
-`inbox-request-changes` types `comment` into the live agent of an open Review item as the user's input, then Enter, and marks the item Done. A comment is 1 to 8192 bytes, of text, newlines and tabs; `\r\n` counts as a newline. One line is typed as it is; several lines go as one bracketed paste (`ESC [200~` … `ESC [201~`). An ended agent is `bad-request`. The comment never reaches the server's log.
+`inbox-request-changes` gives `comment` to the agent of any open item with a `terminal`, and marks the item Done (ADR 0122). A live agent gets it typed as the user's input, then Enter; one that is `blocked` or `waiting` is `conflict`, because the text would answer its menu. An ended or paused agent starts again as `inbox-retry` and `resume-task` do, with the comment added at the end of `.muxa/TASK.md`; `bad-request` when its program takes no start message. A comment is 1 to 8192 bytes, of text, newlines and tabs; `\r\n` counts as a newline. One line is typed as it is; several lines go as one bracketed paste (`ESC [200~` … `ESC [201~`). An item without a `terminal` is `bad-request`. The comment never reaches the server's log.
 
 `inbox-retry` marks an open Failed item Done after it runs again what made it:
 - `routine`: the Routine runs now, as `run-routine`; `conflict` while it already runs.

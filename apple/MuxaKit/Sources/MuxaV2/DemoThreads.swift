@@ -1,0 +1,73 @@
+import Foundation
+
+/// The demo server's Threads, by the host's rules (ADR 0123).
+struct DemoThreads {
+    private(set) var records: [ThreadRecord] = []
+
+    init(terminals: [Terminal], paused: [Paused]) {
+        for t in terminals + paused.map(\.terminal) where t.isTaskAgent && t.bot == nil {
+            start(t, in: nil, goal: nil)
+        }
+    }
+
+    /// The newest first.
+    var list: [WorkThread] { records.reversed().map(\.thread) }
+
+    func record(_ id: String) -> ThreadRecord? { records.first { $0.thread.id == id } }
+
+    mutating func start(_ t: Terminal, in thread: String?, goal: String?) {
+        guard find(t.id) == nil else { return }
+        let title = t.taskTitle ?? t.name ?? "Task"
+        var at = records.firstIndex { $0.thread.id == thread }
+        if at == nil {
+            let new = WorkThread(id: "th\(records.count + 1)", workspace: t.labels["muxa.workspace"], title: title, created: now)
+            records.append(ThreadRecord(thread: new, log: []))
+            at = records.count - 1
+        }
+        guard let at else { return }
+        records[at].thread.done = nil
+        records[at].thread.tasks.append(ThreadTask(terminal: t.id, title: title, dir: t.taskDir))
+        log(at, "task", goal ?? title, t.id)
+    }
+
+    mutating func move(_ old: String, to new: String) {
+        guard let (r, t) = find(old) else { return }
+        if records[r].thread.tasks.contains(where: { $0.terminal == new }) {
+            records[r].thread.tasks.remove(at: t)
+        } else {
+            records[r].thread.tasks[t].terminal = new
+        }
+    }
+
+    mutating func said(_ terminal: String, _ kind: String, _ text: String?) {
+        guard let (r, _) = find(terminal) else { return }
+        log(r, kind, text, terminal)
+    }
+
+    mutating func close(_ terminal: String, _ kind: String) {
+        guard let (r, t) = find(terminal) else { return }
+        records[r].thread.tasks[t].closed = true
+        records[r].thread.done = records[r].thread.tasks.allSatisfy(\.isClosed) ? true : nil
+        log(r, kind, nil, terminal)
+    }
+
+    /// False when there is no such Thread.
+    mutating func setDone(_ id: String, _ done: Bool) -> Bool {
+        guard let at = records.firstIndex(where: { $0.thread.id == id }) else { return false }
+        records[at].thread.done = done ? true : nil
+        return true
+    }
+
+    private var now: Int64 { Int64(Date.now.timeIntervalSince1970) }
+
+    private mutating func log(_ at: Int, _ kind: String, _ text: String?, _ terminal: String) {
+        records[at].log.append(ThreadEntry(at: now, kind: kind, text: text, terminal: terminal))
+    }
+
+    private func find(_ terminal: String) -> (Int, Int)? {
+        for (r, record) in records.enumerated() {
+            if let t = record.thread.tasks.firstIndex(where: { $0.terminal == terminal }) { return (r, t) }
+        }
+        return nil
+    }
+}

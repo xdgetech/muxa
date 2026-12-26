@@ -293,6 +293,7 @@ impl Talk {
                 bot: Some(self.bot.clone()),
                 settings_proposal: None,
                 files: Vec::new(),
+                waiting: false,
                 category: None,
             },
         }

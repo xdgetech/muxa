@@ -9,6 +9,7 @@ mod host;
 mod inbox;
 mod reader;
 mod settings;
+mod threads;
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -25,6 +26,7 @@ use client::{Client, Event, State};
 
 const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] start-task --workspace W --title T [--goal G] [--folder] [--bot NAME]
+                [--thread THREAD]
                 [--branch REPO:BRANCH [--base REF]]... [--read REPO]... [--all-read]
                 [--existing PATH | --checkout REPO]
                 [--plan] [--chrome]
@@ -49,6 +51,9 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] resume-task TERMINAL [--json]
        muxa-cli v2 [--bridge CMD] restart-task TERMINAL --chrome|--no-chrome [--json]
        muxa-cli v2 [--bridge CMD] paused [--json]
+       muxa-cli v2 [--bridge CMD] threads [--json]
+       muxa-cli v2 [--bridge CMD] thread THREAD [--json]
+       muxa-cli v2 [--bridge CMD] thread-done|thread-reopen THREAD
        muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
        muxa-cli v2 [--bridge CMD] close-shell TERMINAL
@@ -83,7 +88,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
                  $HC_TERMINAL_ID, so its agent can say so itself
   approve        closes the Task of a Review item: ends its agent and removes its
                  branch worktrees when clean and merged; --force removes them anyway
-  request-changes  types COMMENT into the Task's agent and resolves the item
+  request-changes  gives COMMENT to the agent of the Task's item; starts an ended or
+                 paused one again
   retry          runs again what made a Failed item: its Routine, its Task Loop,
                  or its agent
   apply          applies the settings a Bot proposed in a talk; conflict when
@@ -101,6 +107,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   --chrome       Claude Code runs with Claude in Chrome; with --existing and
                  --checkout, absent keeps a paused Task's choice (--no-chrome: off)
   paused         the paused Tasks: id, title and working place
+  threads        the pieces of work, each with its Tasks; start-task --thread adds one
+  thread         what was asked, reviewed and answered in one Thread
   opened         tells the host the user opened this Task, as the apps do; its
                  Recent group in every app follows
   shell          starts a shell in the working place of the Task of an agent
@@ -197,6 +205,8 @@ enum Cmd {
         bot: Option<String>,
         /// Claude in Chrome (ADR 0107); `None`: not said.
         chrome: Option<bool>,
+        /// The Thread it joins (ADR 0123).
+        thread: Option<String>,
         json: bool,
     },
     Restart {
@@ -217,6 +227,7 @@ enum Cmd {
     Paused {
         json: bool,
     },
+    Threads(threads::Cmd),
     Opened {
         terminal: String,
     },
@@ -288,6 +299,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let (mut with_loop, mut reset) = (false, false);
     let mut spec = LoopSpec::default();
     let (mut workspace, mut title, mut goal) = (None, None, None);
+    let mut thread: Option<String> = None;
     let mut bot: Option<String> = None;
     let mut chrome: Option<bool> = None;
     let mut places: Vec<PlaceSpec> = Vec::new();
@@ -315,6 +327,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("workspace") => workspace = Some(p.value()?.string()?),
             Long("title") => title = Some(p.value()?.string()?),
             Long("goal") => goal = Some(p.value()?.string()?),
+            Long("thread") => thread = Some(p.value()?.string()?),
             Long("bot") => bot = Some(p.value()?.string()?),
             Long("folder") => places.push(PlaceSpec::Folder),
             Long("branch") => {
@@ -427,6 +440,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             task_loop: (with_loop || spec.check.is_some()).then(|| spec.clone()),
             bot,
             chrome,
+            thread,
             json,
         },
         ["loops"] => Cmd::Loops { json },
@@ -463,6 +477,15 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             json,
         },
         ["paused"] => Cmd::Paused { json },
+        ["threads"] => Cmd::Threads(threads::Cmd::List { json }),
+        ["thread", t] => Cmd::Threads(threads::Cmd::Show {
+            thread: (*t).to_owned(),
+            json,
+        }),
+        [which @ ("thread-done" | "thread-reopen"), t] => Cmd::Threads(threads::Cmd::Done {
+            thread: (*t).to_owned(),
+            done: *which == "thread-done",
+        }),
         ["opened", t] => Cmd::Opened {
             terminal: (*t).to_owned(),
         },
@@ -612,6 +635,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             task_loop,
             bot,
             chrome,
+            thread,
             json,
         } => {
             let (mut c, _child) = open(bridge, State::default()).await?;
@@ -622,6 +646,9 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             }
             if let Some(on) = chrome {
                 msg["chrome"] = json!(on);
+            }
+            if let Some(t) = thread {
+                msg["thread"] = json!(t);
             }
             if let Some(l) = task_loop {
                 msg["loop"] = json!(l);
@@ -704,6 +731,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             }
             Ok(())
         }
+        Cmd::Threads(cmd) => Box::pin(threads::run(bridge, cmd)).await,
         Cmd::Opened { terminal } => {
             let (mut c, _child) = open(bridge, State::default()).await?;
             c.request(json!({"type": "opened", "terminal": terminal}))
@@ -1425,6 +1453,7 @@ mod tests {
                 task_loop: None,
                 bot: None,
                 chrome: None,
+                thread: None,
                 json: false
             }
         );

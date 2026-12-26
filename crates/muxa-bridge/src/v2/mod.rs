@@ -32,6 +32,7 @@ mod talk_check;
 pub mod task_loop;
 mod tasks;
 mod team;
+mod thread_store;
 mod uploads;
 mod v1;
 mod workspaces;
@@ -233,6 +234,19 @@ pub fn spawn_reviews(herdr: Arc<Herdr>) {
     keep_watching(herdr, "task reviews", move |backend| {
         let inbox = Arc::clone(&inbox);
         async move { review_file::watch(&inbox, &backend).await }
+    });
+}
+
+/// Gives each Task a Thread and logs its reviews (ADR 0123).
+pub fn spawn_threads(herdr: Arc<Herdr>) {
+    let (host, inbox) = (herdr.host.clone(), Arc::clone(&herdr.inbox));
+    keep_watching(herdr, "threads", move |backend| {
+        let (host, inbox) = (host.clone(), Arc::clone(&inbox));
+        async move {
+            muxa_server::threads::watch(&backend, &host, &inbox)
+                .await
+                .map_err(|e| e.to_string())
+        }
     });
 }
 

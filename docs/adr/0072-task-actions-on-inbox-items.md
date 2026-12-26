@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-22). Builds on ADR 0043, 0066 and 0068. Wire: `protocol/PROTOCOL-v2.md`, Task actions.
+Proposed (2026-11-22). Builds on ADR 0043, 0066 and 0068. Wire: `protocol/PROTOCOL-v2.md`, Task actions. ADR 0122 extends Request changes to every item of a Task, and to an agent that ended or was paused.
 
 ## Context
 

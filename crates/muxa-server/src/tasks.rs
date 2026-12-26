@@ -327,6 +327,11 @@ pub trait Host: Send + Sync {
         async { Ok(()) }
     }
 
+    /// The Threads (ADR 0123); none on a host that keeps none.
+    fn threads(&self) -> Option<&crate::threads::Threads> {
+        None
+    }
+
     /// Bumped when a Task is paused or a pause ends, for `watch`.
     fn paused_changes(&self) -> Option<watch::Receiver<u64>> {
         None

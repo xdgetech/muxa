@@ -34,6 +34,10 @@ extension DemoContent {
             question: "**Store**\n\nWhich session store should the refresh use?\n- Redis (Recommended): Shared by every server.\n- Memory: Lost on restart.\n\n**Timing**\n\nHow early should it refresh?\n- 60 s before expiry\n- 5 min before expiry",
             options: [])
         content.chats["t1"] = codex
+        // As the host does for an agent that waits (ADR 0121).
+        content.inbox.insert(
+            InboxItem(id: "d0", kind: .decide, title: "docs-audit waits on you", note: nil, workspace: "app", due: nil,
+                      created: 1_764_000_000, source: "task", terminal: "t2", routine: nil, waiting: true), at: 0)
         return content
     }()
 }

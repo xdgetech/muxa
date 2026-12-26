@@ -39,6 +39,7 @@ use muxa_protocol::v2::{
 };
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
+use muxa_server::threads::Threads;
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, PARK, Prepared, ReaderOpen, RoutineList, Services, Sessions,
     TaskError, TaskSpec, serve,
@@ -48,6 +49,7 @@ use tokio::net::UnixListener;
 struct FakeHost {
     settings: MemorySettings,
     paused: MemoryPaused,
+    threads: Threads,
 }
 
 impl Host for FakeHost {
@@ -106,6 +108,10 @@ impl Host for FakeHost {
             chrome: label("muxa.chrome").is_some(),
             ..Prepared::default()
         })
+    }
+
+    fn threads(&self) -> Option<&Threads> {
+        Some(&self.threads)
     }
 
     async fn paused(&self) -> Vec<Paused> {
@@ -668,6 +674,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let host = Arc::new(FakeHost {
         settings: MemorySettings::new(start_settings()),
         paused: MemoryPaused::default(),
+        threads: Threads::memory(),
     });
     println!("ready");
     loop {

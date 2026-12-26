@@ -28,6 +28,11 @@ extension DemoContent {
                       created: 1_764_000_000, source: source, terminal: terminal, routine: routine,
                       place: place)
         }
+        func files(_ item: InboxItem, _ paths: [String]) -> InboxItem {
+            var i = item
+            i.files = paths
+            return i
+        }
         func bot(_ id: String, _ kind: ItemKind, _ title: String, note: String? = nil, due: String? = nil,
                  links: [ItemLink], proposal: ItemProposal? = nil) -> InboxItem {
             var i = item(id, kind, title, note: note, due: due, source: "routine",
@@ -108,8 +113,8 @@ extension DemoContent {
                 "t9": "› Which of our dependencies have open CVEs?\r\n\r\n● Checking the lockfile against the advisories…\r\n",
             ],
             inbox: [
-                item("d1", .review, "Review fix-login", note: "Draft PR #42: refresh the session before it expires.", source: "task",
-                     terminal: "t1"),
+                files(item("d1", .review, "Review fix-login", note: "Draft PR #42: refresh the session before it expires.", source: "task",
+                           terminal: "t1"), ["PLAN.md", "screenshots/login.png"]),
                 item("d2", .reply, "Reply to Anna about the launch date", workspace: "Personal", due: "2026-11-27", source: "capture"),
                 item("d3", .decide, "Upgrade the database to Postgres 17?",
                      note: "Two extensions need a new version first:\n\n- `pgvector` 0.8\n- `postgis` 3.5\n\n"

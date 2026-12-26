@@ -24,6 +24,7 @@ use crate::opened::Opened;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
 use crate::tasks::{self, Host, TaskError, TaskSpec};
+use crate::threads::{Started, Threads, kept};
 use crate::uploads;
 use crate::wire::{self, Incoming};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
@@ -80,6 +81,7 @@ struct Session<'a, B: SessionBackend, H: Host> {
     /// The host's Task Loop changes, after `watch`.
     loop_watch: Option<watch::Receiver<u64>>,
     paused_watch: Option<watch::Receiver<u64>>,
+    thread_watch: Option<watch::Receiver<u64>>,
     opened: &'a Opened,
     on_purpose: &'a EndedOnPurpose,
     /// Terminals the user opened on any device, after `watch`.
@@ -146,6 +148,7 @@ where
         inbox_watch: None,
         loop_watch: None,
         paused_watch: None,
+        thread_watch: None,
         opened: sessions.opened(),
         on_purpose: sessions.on_purpose(),
         opened_watch: None,
@@ -210,6 +213,10 @@ where
             }
             () = next_revision(&mut session.paused_watch) => {
                 session.send_paused().await;
+            }
+            () = next_revision(&mut session.thread_watch) => {
+                let threads = session.host.threads().map(Threads::list).unwrap_or_default();
+                send(&session.out, &ServerMsg::Threads { threads });
             }
             opened = next_opened(&mut session.opened_watch) => {
                 session.opened_changed(opened).await;
@@ -399,6 +406,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 bot,
                 chrome,
                 agent,
+                thread,
             } => {
                 match agent.as_deref() {
                     None | Some("claude-code" | "codex") => {}
@@ -423,7 +431,27 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     chrome,
                     agent_override: agent,
                 };
-                self.start_task(id, &spec, task_loop).await;
+                self.start_task(id, &spec, task_loop, thread.as_deref())
+                    .await;
+            }
+            ClientMsg::Threads { id } => {
+                let threads = self.host.threads().map(Threads::list).unwrap_or_default();
+                self.reply(id, Reply::ThreadList { threads });
+            }
+            ClientMsg::Thread { id, thread } => {
+                match self.host.threads().and_then(|t| t.get(&thread)) {
+                    Some(record) => self.reply(id, Reply::ThreadOne(record)),
+                    None => self.no_thread(id, &thread),
+                }
+            }
+            ClientMsg::ThreadDone { id, thread, done } => {
+                match self.host.threads().map(|t| t.set_done(&thread, done)) {
+                    Some(Ok(true)) => self.reply(id, Reply::Empty {}),
+                    Some(Err(e)) => {
+                        self.error(Some(id), task_code(&TaskError::Failed(String::new())), e)
+                    }
+                    Some(Ok(false)) | None => self.no_thread(id, &thread),
+                }
             }
             ClientMsg::Loops { id } => {
                 let loops = self.host.loops().await;
@@ -1006,9 +1034,39 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             .find(|t| t.live && task_items::is_agent(t) && wanted(t)))
     }
 
-    async fn start_task(&mut self, id: u64, spec: &TaskSpec, task_loop: Option<v2::LoopSpec>) {
+    fn no_thread(&self, id: u64, thread: &str) {
+        self.error(Some(id), ErrorCode::NotFound, format!("no Thread {thread}"));
+    }
+
+    /// The started Task joins its Thread. A talk with a Bot has none.
+    fn join_thread(&self, spec: &TaskSpec, terminal: &TerminalInfo, thread: Option<&str>) {
+        let Some(threads) = self.host.threads().filter(|_| spec.bot.is_none()) else {
+            return;
+        };
+        let started = Started {
+            terminal,
+            thread,
+            title: &spec.title,
+            goal: spec.goal.as_deref(),
+        };
+        kept(terminal.id.as_str(), threads.started(&started));
+    }
+
+    async fn start_task(
+        &mut self,
+        id: u64,
+        spec: &TaskSpec,
+        task_loop: Option<v2::LoopSpec>,
+        thread: Option<&str>,
+    ) {
+        if let Some(t) = thread
+            && self.host.threads().and_then(|all| all.get(t)).is_none()
+        {
+            return self.no_thread(id, t);
+        }
         match self.adopted_agent(spec).await {
             Ok(Some(terminal)) => {
+                self.join_thread(spec, &terminal, thread);
                 let (terminal, existing) = (self.wire(terminal), true);
                 return self.reply(id, Reply::Started { terminal, existing });
             }
@@ -1031,13 +1089,15 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         match tasks::start(self.backend, self.host, prepared).await {
             Ok((terminal, existing)) => {
                 tracing::info!(terminal = %terminal.id, existing, "task agent");
+                // A paused Task in this place keeps its Thread.
+                paused::end_pauses(self.host, self.inbox, &terminal).await;
+                self.join_thread(spec, &terminal, thread);
                 if let Some(l) = &task_loop
                     && let Err(e) = self.host.loop_start(&terminal, l, false).await
                 {
                     let message = format!("the Task started, but its loop did not: {e}");
                     return self.error(Some(id), task_code(&e), message);
                 }
-                paused::end_pauses(self.host, self.inbox, &terminal).await;
                 self.reply(
                     id,
                     Reply::Started {
@@ -1063,6 +1123,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     r
                 });
                 self.paused_watch = self.host.paused_changes().map(|mut r| {
+                    r.mark_unchanged();
+                    r
+                });
+                self.thread_watch = self.host.threads().map(|t| {
+                    let mut r = t.changes();
                     r.mark_unchanged();
                     r
                 });

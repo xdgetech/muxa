@@ -151,6 +151,7 @@ fn collect(states: &[RoutineState], since: i64) -> (Vec<NewItem>, Option<i64>) {
                     bot: e.bot.clone(),
                     settings_proposal: None,
                     files: Vec::new(),
+                    waiting: false,
                     category: None,
                 },
             });

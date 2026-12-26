@@ -67,6 +67,8 @@ pub struct Extra {
     pub links: Vec<ItemLink>,
     /// Files of the Task to look at first (ADR 0120).
     pub files: Vec<String>,
+    /// The agent waits on the user (ADR 0121).
+    pub waiting: bool,
     pub proposal: Option<ItemProposal>,
     /// The Bot in the item's Workspace.
     pub bot: Option<String>,
@@ -187,6 +189,7 @@ impl Book {
             place: new.place,
             links: new.extra.links,
             files: new.extra.files,
+            waiting: new.extra.waiting,
             proposal: new.extra.proposal,
             bot: new.extra.bot,
             settings_proposal: new.extra.settings_proposal,
@@ -226,6 +229,17 @@ impl Book {
             self.revision += 1;
         }
         Ok(Some(item.id.clone()))
+    }
+
+    /// Removes the open waiting items whose agent does not wait any more, by
+    /// terminal id. They are not Done: the user did not finish them.
+    pub fn end_waits(&mut self, still: impl Fn(&str) -> bool) {
+        let before = self.items.len();
+        self.items
+            .retain(|s| !s.item.waiting || s.item.terminal.as_deref().is_some_and(&still));
+        if self.items.len() != before {
+            self.revision += 1;
+        }
     }
 
     /// Adds a Bot's item and counts it on `day` (the host's local date). A key
@@ -727,6 +741,7 @@ mod tests {
                 proposal: None,
                 settings_proposal: None,
                 files: Vec::new(),
+                waiting: false,
                 category: None,
             },
             ..todo(title)

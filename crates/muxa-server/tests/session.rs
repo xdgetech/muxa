@@ -14,6 +14,7 @@ use muxa_protocol::v2::{
     Place, PlaceKind, ReaderContent, ReaderEntry, ReaderKind, ReaderList, RoutineRef, UsedBy,
     V1Status, V1Task, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp, WorktreeMode,
 };
+use muxa_server::threads::{self, Threads};
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, Prepared, ReaderOpen, RoutineList, ServeError, Services,
     Sessions, TaskError, TaskSpec, serve, watch_tasks,
@@ -285,6 +286,10 @@ impl Host for FakeTasks {
         Some(LOOP_CHANGES.with(|c| c.subscribe()))
     }
 
+    fn threads(&self) -> Option<&Threads> {
+        Some(THREADS.with(|t| *t))
+    }
+
     async fn paused(&self) -> Vec<Paused> {
         PAUSED.with(MemoryPaused::list)
     }
@@ -395,6 +400,7 @@ thread_local! {
     static RESETS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     /// The paused Tasks.
     static PAUSED: MemoryPaused = MemoryPaused::default();
+    static THREADS: &'static Threads = Box::leak(Box::new(Threads::memory()));
     /// The titles of the agents `agent_started` heard of.
     static STARTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
@@ -1512,6 +1518,129 @@ async fn a_failed_agent_makes_one_failed_item_and_a_kill_none() {
     );
     assert_eq!(view["items"][0]["note"], "It exited with code 1.");
     assert_eq!(view["items"][0]["kind"], "failed");
+}
+
+#[tokio::test]
+async fn an_agent_that_waits_has_an_item_until_it_goes_on() {
+    let backend = FakeBackend::new();
+    let inbox = Arc::new(Inbox::memory());
+    let sessions = Arc::new(Sessions::new());
+    let early = task_agent(&backend, "/work/early").await;
+    backend.set_status(&early, "blocked");
+    let watched = watch_with(&backend, &inbox, &sessions).await;
+    let waits = || -> Vec<Option<String>> {
+        let items = inbox.view().items;
+        assert!(
+            items
+                .iter()
+                .all(|i| i.waiting && i.kind == ItemKind::Decide)
+        );
+        items.into_iter().map(|i| i.terminal).collect()
+    };
+    let id = |t: &TerminalId| Some(t.as_str().to_owned());
+    let settle = || tokio::time::sleep(Duration::from_millis(50));
+    assert_eq!(waits(), [id(&early)], "it waited before the server ran");
+
+    let agent = task_agent(&backend, "/work/fix").await;
+    backend.set_status(&agent, "waiting");
+    backend.set_status(&agent, "blocked");
+    settle().await;
+    assert_eq!(waits(), [id(&agent), id(&early)], "one item per agent");
+    backend.set_status(&agent, "working");
+    settle().await;
+    assert_eq!(waits(), [id(&early)]);
+    backend.kill(&early).await.unwrap();
+    settle().await;
+    assert!(waits().is_empty());
+    assert!(inbox.view().done.is_empty(), "an ended wait is not Done");
+
+    // A wait that ended while the server was away goes on its next start.
+    backend.set_status(&agent, "blocked");
+    settle().await;
+    watched.abort();
+    backend.set_status(&agent, "working");
+    let watched = watch_with(&backend, &inbox, &sessions).await;
+    assert!(waits().is_empty());
+
+    // A talk with a Bot shows its wait on the Bot's page.
+    let launch = Launch {
+        labels: [
+            ("muxa.kind".to_owned(), "task".to_owned()),
+            ("muxa.role".to_owned(), "agent".to_owned()),
+            ("muxa.bot".to_owned(), "b".to_owned()),
+        ]
+        .into(),
+        ..Launch::default()
+    };
+    let talk = backend.run(&launch).await.unwrap().id;
+    backend.set_status(&talk, "blocked");
+    settle().await;
+    assert!(waits().is_empty());
+    watched.abort();
+}
+
+#[tokio::test]
+async fn a_task_joins_the_thread_it_names_or_gets_its_own() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let start = |id: u64, branch: &str, thread: Option<&str>| {
+        json!({"type": "start-task", "id": id, "workspace": "w", "title": branch, "thread": thread,
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": branch}]})
+    };
+    let missing = request(&mut client, start(1, "one", Some("th9"))).await;
+    assert_eq!(missing["code"], "not-found");
+    assert!(backend.list().await.unwrap().is_empty(), "nothing started");
+    request(&mut client, start(2, "one", None)).await;
+    request(&mut client, start(3, "two", Some("th1"))).await;
+    request(&mut client, start(4, "three", None)).await;
+    let list = request(&mut client, json!({"type": "threads", "id": 5})).await;
+    let shape: Vec<_> = list["threads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["title"].as_str().unwrap(),
+                t["tasks"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(shape, [("three", 1), ("one", 2)]);
+    let done = json!({"type": "thread-done", "id": 6, "thread": "th1", "done": true});
+    assert_eq!(request(&mut client, done).await["type"], "reply");
+    let one = request(
+        &mut client,
+        json!({"type": "thread", "id": 7, "thread": "th1"}),
+    )
+    .await;
+    assert_eq!(one["thread"]["done"], true);
+    assert_eq!(one["log"].as_array().unwrap().len(), 2);
+}
+
+/// The migration of ADR 0123: Tasks that ran before get a Thread each, once.
+#[tokio::test]
+async fn tasks_from_before_threads_get_one_each() {
+    let backend = FakeBackend::new();
+    task_agent(&backend, "/work/fix").await;
+    let talk = Launch {
+        labels: [
+            ("muxa.kind".to_owned(), "task".to_owned()),
+            ("muxa.role".to_owned(), "agent".to_owned()),
+            ("muxa.bot".to_owned(), "b".to_owned()),
+        ]
+        .into(),
+        ..Launch::default()
+    };
+    backend.run(&talk).await.unwrap();
+    let inbox = Inbox::memory();
+    for _ in 0..2 {
+        let watched = threads::watch(&backend, &FakeTasks, &inbox);
+        let _ = tokio::time::timeout(Duration::from_millis(50), watched).await;
+    }
+    let list = THREADS.with(|t| t.list());
+    assert_eq!(list.len(), 1);
+    assert_eq!((list[0].title.as_str(), list[0].tasks.len()), ("fix", 1));
 }
 
 #[tokio::test]

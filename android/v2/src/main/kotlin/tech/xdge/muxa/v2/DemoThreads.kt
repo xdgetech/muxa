@@ -1,0 +1,68 @@
+package tech.xdge.muxa.v2
+
+/** The demo server's Threads, by the host's rules (ADR 0123). */
+internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, private val now: () -> Long) {
+    private val records = mutableListOf<ThreadRecord>()
+
+    init {
+        (terminals + paused.map { it.terminal }).filter { it.isTaskAgent && it.bot == null }.forEach { start(it, null, null) }
+    }
+
+    /** The newest first. */
+    val list: List<WorkThread> get() = records.map { it.thread }.reversed()
+
+    fun record(id: String?): ThreadRecord? = records.firstOrNull { it.thread.id == id }
+
+    fun start(t: Terminal, thread: String?, goal: String?) {
+        if (indexOf(t.id) >= 0) return
+        val title = t.taskTitle ?: t.name ?: "Task"
+        var at = records.indexOfFirst { it.thread.id == thread }
+        if (at < 0) {
+            records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now()), emptyList())
+            at = records.lastIndex
+        }
+        edit(at) { it.copy(done = false, tasks = it.tasks + ThreadTask(t.id, title, t.taskDir)) }
+        log(at, "task", goal ?: title, t.id)
+    }
+
+    fun move(old: String, new: String) {
+        val at = indexOf(old)
+        if (at < 0) return
+        edit(at) { r ->
+            val known = r.tasks.any { it.terminal == new }
+            r.copy(tasks = if (known) r.tasks.filter { it.terminal != old } else r.tasks.map { if (it.terminal == old) it.copy(terminal = new) else it })
+        }
+    }
+
+    fun said(terminal: String, kind: String, text: String?) {
+        val at = indexOf(terminal)
+        if (at >= 0) log(at, kind, text, terminal)
+    }
+
+    fun close(terminal: String, kind: String) {
+        val at = indexOf(terminal)
+        if (at < 0) return
+        edit(at) { r ->
+            val tasks = r.tasks.map { if (it.terminal == terminal) it.copy(closed = true) else it }
+            r.copy(tasks = tasks, done = tasks.all { it.closed })
+        }
+        log(at, kind, null, terminal)
+    }
+
+    /** False when there is no such Thread. */
+    fun setDone(id: String?, done: Boolean): Boolean {
+        val at = records.indexOfFirst { it.thread.id == id }
+        if (at >= 0) edit(at) { it.copy(done = done) }
+        return at >= 0
+    }
+
+    private fun indexOf(terminal: String) = records.indexOfFirst { r -> r.thread.tasks.any { it.terminal == terminal } }
+
+    private fun edit(at: Int, change: (WorkThread) -> WorkThread) {
+        records[at] = records[at].let { it.copy(thread = change(it.thread)) }
+    }
+
+    private fun log(at: Int, kind: String, text: String?, terminal: String) {
+        records[at] = records[at].let { it.copy(log = it.log + ThreadEntry(now(), kind, text, terminal)) }
+    }
+}

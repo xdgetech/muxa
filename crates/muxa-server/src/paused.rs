@@ -16,6 +16,7 @@ use crate::shells;
 use crate::task_actions::{Refusal, done_all, end_agent, places_of, stop_left, stop_loop};
 use crate::task_items::is_agent;
 use crate::tasks::{self, CHROME, CHROME_ON, DIR, Host};
+use crate::threads::kept;
 
 /// Loop states a pause stops and a resume arms again.
 const ACTIVE: [&str; 3] = ["armed", "checking", "paused"];
@@ -241,6 +242,9 @@ pub(crate) async fn close<B: SessionBackend, H: Host>(
     })?;
     host.pause_drop(id).await.map_err(refused)?;
     tracing::info!(terminal = id, places = places.len(), "paused task closed");
+    if let Some(threads) = host.threads() {
+        kept(id, threads.closed(id, "closed"));
+    }
     done_all(inbox, id)
 }
 
@@ -281,6 +285,9 @@ pub(crate) async fn end_pauses<H: Host>(host: &H, inbox: &Inbox, started: &Termi
         });
         if let Err(e) = moved {
             tracing::warn!(paused = old, terminal = new, error = %e, "items stay on the paused id");
+        }
+        if let Some(threads) = host.threads() {
+            kept(new, threads.retarget(old, new));
         }
         if let Some(spec) = &paused.task_loop
             && active_loop(host, new).await.is_none()
@@ -345,7 +352,7 @@ fn v2_terminal(agent: &TerminalInfo) -> muxa_protocol::v2::Terminal {
 }
 
 /// The record as the ended agent terminal it was, for `Host::restart`.
-fn info_of(paused: &Paused) -> TerminalInfo {
+pub(crate) fn info_of(paused: &Paused) -> TerminalInfo {
     let t = &paused.terminal;
     TerminalInfo {
         id: TerminalId::new(t.id.clone()),

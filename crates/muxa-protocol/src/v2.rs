@@ -220,6 +220,56 @@ pub struct Paused {
     pub task_loop: Option<LoopSpec>,
 }
 
+/// The user's piece of work (ADR 0123): one or more Tasks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Thread {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    pub title: String,
+    /// Unix seconds.
+    pub created: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
+    /// The oldest first.
+    #[serde(default)]
+    pub tasks: Vec<ThreadTask>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadTask {
+    /// The Task's agent; a restart changes it.
+    pub terminal: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir: Option<String>,
+    /// Approved or closed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+}
+
+/// What the user or the work said, the oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadEntry {
+    /// Unix seconds.
+    pub at: u64,
+    /// `task`, `review`, `reply`, `approved` or `closed`; a client shows
+    /// another value as plain text.
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
+}
+
+/// A Thread with its log.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadRecord {
+    pub thread: Thread,
+    #[serde(default)]
+    pub log: Vec<ThreadEntry>,
+}
+
 /// A place a client asks for (ADR 0068). A repo is absolute, or relative
 /// to the Workspace's root as in ADR 0031.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -338,6 +388,24 @@ pub enum ClientMsg {
         /// back to Codex (ADR 0113). Absent: the host picks.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
+        /// The Thread the Task belongs to (ADR 0123). Absent: a new one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread: Option<String>,
+    },
+    /// Every Thread without its log, the newest first (ADR 0123).
+    Threads {
+        id: u64,
+    },
+    /// One Thread with its log.
+    Thread {
+        id: u64,
+        thread: String,
+    },
+    /// Marks a Thread done, or open again.
+    ThreadDone {
+        id: u64,
+        thread: String,
+        done: bool,
     },
     /// Asks for `changed`, `removed`, `resync` and `inbox` notifications.
     Watch {
@@ -1214,6 +1282,10 @@ pub struct InboxItem {
     /// (ADR 0120). The Reader opens the ones it lists.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// The agent of `terminal` waits on the user now (ADR 0121). The host
+    /// removes the item when it goes on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub waiting: bool,
     /// What a Decide item proposes. Start Task takes it as the goal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<ItemProposal>,
@@ -1542,6 +1614,10 @@ pub enum ServerMsg {
     Paused {
         paused: Vec<Paused>,
     },
+    /// After `watch`: a Thread changed. Every Thread.
+    Threads {
+        threads: Vec<Thread>,
+    },
     /// A followed conversation changed.
     Chat {
         chat: u32,
@@ -1635,6 +1711,10 @@ pub enum Reply {
     Zipped {
         zip: String,
     },
+    ThreadList {
+        threads: Vec<Thread>,
+    },
+    ThreadOne(ThreadRecord),
     PausedList {
         paused: Vec<Paused>,
     },

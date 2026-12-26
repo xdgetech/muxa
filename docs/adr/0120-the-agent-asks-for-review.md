@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-26), built. Adds to ADR 0066 decision 4. Wire: no change; `protocol/PROTOCOL-v2.md`, Items the server makes.
+Accepted by the developer (2026-12-26), built. Adds to ADR 0066 decision 4. Wire: `files` on an `Item`; `protocol/PROTOCOL-v2.md`, Items the server makes.
 
 ## Context
 
@@ -13,8 +13,8 @@ Accepted by the developer (2026-12-26), built. Adds to ADR 0066 decision 4. Wire
 ## Decision
 
 1. **The agent writes `.muxa/review.json` when the work is ready.** `.muxa/TASK.md` of a new Task tells it how: `{"summary", "files"?, "links"?}`. `summary` is Markdown. `files` are up to 10 paths in the working place to look at first. `links` are up to 10 web pages, for example the PR.
-2. **The host reads the file when the agent reports `done` or `idle`**, and also on start, for turns that ended while it was away. It makes the Task's Review item with the summary, the files as a list in the note, and the links. Then it removes the file, so one file asks once.
-3. **A Task has one open Review item.** A new file while it is open replaces its note and links, and the item keeps its place in the user's order. After Request changes or Done, a new file makes a new item.
+2. **The host reads the file when the agent reports `done` or `idle`**, and also on start, for turns that ended while it was away. It makes the Task's Review item with the summary, the files and the links. Then it removes the file, so one file asks once.
+3. **A Task has one open Review item.** A new file while it is open replaces its note, files and links, and the item keeps its place in the user's order. After Request changes or Done, a new file makes a new item.
 4. **A file muxa cannot use still makes the item.** The note says why the summary is missing. The agent said it is ready, so the user must hear it. A symlink is not followed, and a path outside the working place is refused.
 5. **A Task Loop decides first.** While a loop is armed, checking or paused, the file waits. When the check passes, the loop's Review item carries the summary.
 6. **A talk with a Bot is left out.** It has its own output file (ADR 0083).
@@ -23,7 +23,7 @@ Accepted by the developer (2026-12-26), built. Adds to ADR 0066 decision 4. Wire
 
 - An agent that does not write the file makes no item. The Task still shows as Done in the Task lists.
 - A Task that already has a `.muxa/TASK.md` does not get the new text. muxa never rewrites that file, because it holds the agent's notes.
-- `files` is text in the note for now. The preview in the item needs it as a field; that is a later step.
+- The apps show `files` in the item (ADR 0122).
 - Alternatives not taken:
   - An item for every ended turn: many turns have nothing to review, and the Inbox fills with notices again (ADR 0066, Context).
   - `muxa-cli v2 review` in the agent's instructions: a Mac set up by the app has `muxa-bridge` and `hc`, not `muxa-cli` (ADR 0111). The agent's sandbox may also refuse the socket.
