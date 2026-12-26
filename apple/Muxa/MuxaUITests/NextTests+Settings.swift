@@ -277,8 +277,9 @@ extension NextTests {
     func scrollInbox(to e: XCUIElement, in app: XCUIApplication) {
         let list = app.descendants(matching: .any)["inbox.list"]
         XCTAssertTrue(list.waitForExistence(timeout: 5))
-        for _ in 0..<6 where !(e.exists && e.isHittable) {
-            list.swipeUp()
+        for _ in 0..<12 where !(e.exists && e.isHittable) {
+            // Slow: a fling can carry the row past the screen, and the list drops it.
+            list.swipeUp(velocity: .slow)
         }
         XCTAssertTrue(e.waitForExistence(timeout: 5))
     }

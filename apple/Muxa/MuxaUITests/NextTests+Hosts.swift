@@ -30,9 +30,12 @@ extension NextTests {
         app.launchArguments = ["-demo-twice"]
         app.launch()
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
+        // Either way can connect first; the item's id says which one did.
+        let item = any.matching(NSPredicate(format: "identifier == 'item.d1' OR identifier BEGINSWITH 'item.d1@'"))
+        XCTAssertTrue(item.firstMatch.waitForExistence(timeout: 10))
         // Marks show only while two hosts are shown.
-        XCTAssertFalse(waitFor(any["item.d1"], labelContaining: "Demo"), "the second way to Demo shows nothing")
+        XCTAssertFalse(waitFor(item.firstMatch, labelContaining: "Demo"), "the second way to Demo shows nothing")
+        XCTAssertEqual(Set(item.allElementsBoundByIndex.map(\.identifier)).count, 1, "each item shows once")
     }
 
     @MainActor
