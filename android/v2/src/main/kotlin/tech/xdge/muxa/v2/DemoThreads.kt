@@ -13,12 +13,12 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
 
     fun record(id: String?): ThreadRecord? = records.firstOrNull { it.thread.id == id }
 
-    fun start(t: Terminal, thread: String?, goal: String?, byBot: Boolean = false) {
+    fun start(t: Terminal, thread: String?, goal: String?, byBot: Boolean = false, project: String? = null) {
         if (indexOf(t.id) >= 0) return
         val title = t.taskTitle ?: t.name ?: "Task"
         var at = records.indexOfFirst { it.thread.id == thread }
         if (at < 0) {
-            records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now()), emptyList())
+            records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now(), project = project), emptyList())
             at = records.lastIndex
         }
         edit(at) { it.copy(done = false, tasks = it.tasks + ThreadTask(t.id, title, t.taskDir, byBot = byBot)) }
@@ -55,7 +55,7 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
     }
 
     /** A plan of two steps, as the demo's Bot splits any work. */
-    fun propose(title: String, workspace: String, repo: String, goal: String): String {
+    fun propose(title: String, workspace: String, repo: String, goal: String, project: String?): String {
         val id = "th${records.size + 1}"
         fun place(branch: String) = PlanPlace("branch", repo, branch)
         val steps = listOf(
@@ -63,7 +63,7 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
             PlanStep("tests", "Add the tests", "Cover the change with tests.", place("bot/tests"), after = listOf("change")),
         )
         val plan = ThreadPlan("proposed", 1, "The change first, then its tests.", steps)
-        records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan), emptyList())
+        records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan, project = project), emptyList())
         return id
     }
 
@@ -73,6 +73,11 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
     }
 
     fun threadOf(terminal: String): String? = records.getOrNull(indexOf(terminal))?.thread?.id
+
+    fun setProject(id: String, project: String?) {
+        val at = records.indexOfFirst { it.thread.id == id }
+        if (at >= 0) edit(at) { it.copy(project = project) }
+    }
 
     /** False when there is no such Thread. */
     fun setDone(id: String?, done: Boolean): Boolean {

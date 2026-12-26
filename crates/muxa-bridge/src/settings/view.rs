@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use muxa_protocol::settings::{
-    BotRules, BotSpec, ConnectionSpec, EnvKey, FoundLogin, McpSpec, MemoryVersion, RoutineSpec,
-    SettingsAgent, SettingsAssistant, SettingsBot, SettingsBuild, SettingsConnection, SettingsLoop,
-    SettingsRoutine, SettingsWorkspace, SubscriptionSpec, WorkerSpec,
+    BotRules, BotSpec, ConnectionSpec, EnvKey, FoundLogin, McpSpec, MemoryVersion, ProjectSpec,
+    RoutineSpec, SettingsAgent, SettingsAssistant, SettingsBot, SettingsBuild, SettingsConnection,
+    SettingsLoop, SettingsRoutine, SettingsWorkspace, SubscriptionSpec, WorkerSpec,
 };
 use muxa_protocol::v2::LoopChecks;
 use serde::Deserialize;
@@ -58,6 +58,8 @@ pub struct FileWorkspace {
     connection: Vec<ConnectionSpec>,
     #[serde(default)]
     mcp: Vec<McpSpec>,
+    #[serde(default)]
+    project: Vec<ProjectSpec>,
     #[serde(default)]
     claude_connectors: bool,
     #[serde(default)]
@@ -458,6 +460,7 @@ pub fn workspace(
         library: w.library,
         shared_memory: !matches!(w.memory, Some(toml::Value::Boolean(false))),
         bots_on_codex,
+        projects: w.project,
     }
 }
 

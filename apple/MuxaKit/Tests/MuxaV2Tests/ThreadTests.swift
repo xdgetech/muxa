@@ -25,6 +25,26 @@ struct ThreadTests {
         }
     }
 
+    /// A Project (ADR 0126) comes from the request or the repo, and a Thread can move.
+    @Test(.timeLimit(.minutes(1)))
+    func aThreadBelongsToAProject() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        let revision = try await c.settings().revision
+        _ = try await c.settingsUpdate(revision: revision, ops: [
+            .projectAdd(workspace: "app", project: ProjectSpec(name: "Shop", repos: ["app"])),
+            .projectAdd(workspace: "app", project: ProjectSpec(name: "Tax")),
+        ])
+        #expect(try await c.workspaces().first?.projects.map(\.name) == ["Shop", "Tax"])
+        _ = try await c.startTask(workspace: "app", title: "Cart", places: [.branch(repo: "app", branch: "cart")])
+        let cart = try #require(try await c.threads().first)
+        #expect(cart.project == "Shop")
+        _ = try await c.startTask(workspace: "app", title: "Invoices", project: "Tax")
+        #expect(try await c.threads().first?.project == "Tax")
+        try await c.moveThread(cart.id, to: nil)
+        #expect(try await c.thread(cart.id).thread.project == nil)
+        await #expect(throws: V2Error.self) { try await c.moveThread(cart.id, to: "Gone") }
+    }
+
     /// A plan (ADR 0125) starts nothing before the user approves the one they saw.
     @Test(.timeLimit(.minutes(1)))
     func aPlanStartsAfterItsApproval() async throws {

@@ -1,4 +1,4 @@
-//! The Thread and Workspace Bot commands (ADRs 0123 to 0125).
+//! The Thread and Workspace Bot commands (ADRs 0123 to 0126).
 
 use serde_json::{Value, json};
 
@@ -17,6 +17,11 @@ pub enum Cmd {
     Done {
         thread: String,
         done: bool,
+    },
+    /// ADR 0126: to another Project, or to none.
+    Move {
+        thread: String,
+        project: Option<String>,
     },
     /// ADR 0125: the plan as `revision` shows it.
     ApprovePlan {
@@ -70,6 +75,11 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             c.request(json!({"type": "thread-done", "thread": thread, "done": done}))
                 .await?;
             println!("{} {thread}", if done { "done" } else { "reopened" });
+        }
+        Cmd::Move { thread, project } => {
+            let msg = json!({"type": "thread-project", "thread": thread, "project": project});
+            c.request(msg).await?;
+            println!("moved {thread}");
         }
         Cmd::ApprovePlan { thread, revision } => {
             c.request(json!({"type": "plan-approve", "thread": thread, "revision": revision}))

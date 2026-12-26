@@ -32,7 +32,7 @@ fn state(t: &Threads, id: &str) -> StepState {
 async fn running() -> (Threads, String, String) {
     let t = Threads::memory();
     let steps = vec![step("a", "one", &[]), step("b", "two", &["a"])];
-    let id = t.propose(None, "w", "Login", None, steps).unwrap();
+    let id = t.propose(None, ("w", None), "Login", None, steps).unwrap();
     t.approve_plan(&id, 1).unwrap();
     let agent = FakeBackend::new().run(&Launch::default()).await.unwrap();
     t.started(&Started {
@@ -42,6 +42,7 @@ async fn running() -> (Threads, String, String) {
         goal: None,
         by_bot: true,
         step: Some("a"),
+        project: None,
     })
     .unwrap();
     let terminal = agent.id.as_str().to_owned();
@@ -100,10 +101,22 @@ fn a_later_step_starts_from_the_branch_it_waits_for() {
 fn nothing_starts_before_the_approval_of_what_the_user_saw() {
     let t = Threads::memory();
     let id = t
-        .propose(None, "w", "Login", None, vec![step("a", "one", &[])])
+        .propose(
+            None,
+            ("w", None),
+            "Login",
+            None,
+            vec![step("a", "one", &[])],
+        )
         .unwrap();
     assert!(ready(&plan(&t)).is_none());
-    let again = t.propose(Some(&id), "w", "x", None, vec![step("b", "two", &[])]);
+    let again = t.propose(
+        Some(&id),
+        ("w", None),
+        "x",
+        None,
+        vec![step("b", "two", &[])],
+    );
     assert_eq!(again.unwrap(), id);
     assert_eq!(t.approve_plan(&id, 1), Err(Denied::Changed));
     assert_eq!(t.approve_plan("none", 2), Err(Denied::NotFound));
@@ -144,6 +157,7 @@ async fn an_accepted_step_lets_the_next_one_start_and_the_last_one_ends_the_plan
         goal: None,
         by_bot: true,
         step: Some("b"),
+        project: None,
     })
     .unwrap();
     assert!(t.took(&item(ItemKind::Review, b.id.as_str(), "Done.")));
@@ -217,7 +231,13 @@ async fn a_stopped_plan_starts_and_takes_nothing() {
 
     let t = Threads::memory();
     let id = t
-        .propose(None, "w", "Login", None, vec![step("a", "one", &[])])
+        .propose(
+            None,
+            ("w", None),
+            "Login",
+            None,
+            vec![step("a", "one", &[])],
+        )
         .unwrap();
     t.stop_plan(&id).unwrap();
     assert!(t.list()[0].done, "a refused plan leaves no open Thread");

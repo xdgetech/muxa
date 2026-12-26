@@ -15,6 +15,7 @@ pub mod owners;
 pub mod paused;
 pub mod plan_runner;
 pub mod plans;
+mod projects;
 pub mod reader;
 mod ring;
 mod session;

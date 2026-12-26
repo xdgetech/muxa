@@ -60,6 +60,15 @@ extension NextModel {
         await run(on: id) { _, client, raw in try await client.setThread(raw, done: done) }
     }
 
+    /// The Projects a Thread can move to: those of its Workspace.
+    func projects(for thread: WorkThread) -> [ProjectSpec] {
+        resolve(thread.id)?.0.workspaceList.first { $0.name == thread.workspace }?.projects ?? []
+    }
+
+    func moveThread(_ id: String, to project: String?) async {
+        await run(on: id) { _, client, raw in try await client.moveThread(raw, to: project) }
+    }
+
     /// The Thread of an item whose plan waits for the user.
     func planToAnswer(_ item: InboxItem) -> WorkThread? {
         guard item.kind == .decide, let thread = item.thread.flatMap({ thread($0) }), thread.plan?.answer != nil else { return nil }

@@ -13,11 +13,13 @@ use std::path::{Path, PathBuf};
 
 use crate::records::Workspace;
 use crate::records::library::LibrarySettings;
+use crate::records::projects::Project;
 
 pub const INSTRUCTIONS: &str = "INSTRUCTIONS.md";
 pub const RULES: &str = "rules";
 pub const SKILLS: &str = "skills";
 pub const WORKSPACES: &str = "workspaces";
+pub const PROJECTS: &str = "projects";
 pub const MEMORY: &str = "memory";
 pub const MEMORY_INDEX: &str = "MEMORY.md";
 pub const SKILL_FILE: &str = "SKILL.md";
@@ -70,6 +72,8 @@ pub struct Part {
     pub key: String,
     /// Claude's auto memory goes here.
     pub memory: bool,
+    /// Its memory goes to this Project's folder instead (ADR 0126).
+    pub project: Option<Project>,
 }
 
 impl Library {
@@ -95,6 +99,7 @@ impl Library {
         Some(Part {
             key: ws.library.folder.clone()?,
             memory: ws.library.memory,
+            project: None,
         })
     }
 
@@ -106,9 +111,19 @@ impl Library {
         }
     }
 
+    /// Where `part`'s agents write: its Project's memory, else the
+    /// Workspace's. It may not exist.
+    pub fn memory_path(&self, part: &Part) -> PathBuf {
+        let base = self.base(Some(part));
+        match &part.project {
+            Some(p) => base.join(PROJECTS).join(&p.name).join(MEMORY),
+            None => base.join(MEMORY),
+        }
+    }
+
     /// The memory folder of `part`. It is created, so Claude can write.
     pub fn memory_dir(&self, part: &Part) -> Result<PathBuf, LibraryError> {
-        let dir = self.base(Some(part)).join(MEMORY);
+        let dir = self.memory_path(part);
         std::fs::create_dir_all(&dir).map_err(|source| LibraryError::Read {
             path: dir.clone(),
             source,
@@ -173,7 +188,7 @@ impl Library {
 
     /// The first 200 lines or 25 KB of `part`'s `MEMORY.md`, whichever is less.
     pub fn memory_head(&self, part: &Part) -> Result<String, LibraryError> {
-        let path = self.base(Some(part)).join(MEMORY).join(MEMORY_INDEX);
+        let path = self.memory_path(part).join(MEMORY_INDEX);
         Ok(head(&self.read(&path, MAX_FILE)?))
     }
 

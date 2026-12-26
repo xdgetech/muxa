@@ -28,8 +28,8 @@ use muxa_backend::fake::FakeBackend;
 use muxa_backend::{Launch, SessionBackend};
 use muxa_protocol::ChangeStatus;
 use muxa_protocol::settings::{
-    Access, ConnectionSpec, EnvKey, McpSpec, RoutineSpec, SecretState, Settings, SettingsAgent,
-    SettingsBuild, SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine,
+    Access, ConnectionSpec, EnvKey, McpSpec, ProjectSpec, RoutineSpec, SecretState, Settings,
+    SettingsAgent, SettingsBuild, SettingsConnection, SettingsLoop, SettingsOp, SettingsRoutine,
     SettingsWorkspace, SubscriptionSpec, WorkerSpec,
 };
 use muxa_protocol::v2::{
@@ -322,6 +322,11 @@ impl Host for FakeHost {
                 last_used: None,
             }],
             branches: [("app".into(), "main".into())].into(),
+            projects: vec![ProjectSpec {
+                name: "Shop".into(),
+                description: Some("The web shop".into()),
+                repos: vec!["app".into()],
+            }],
         }])
     }
 
@@ -629,6 +634,11 @@ fn start_settings() -> Settings {
             library: None,
             shared_memory: true,
             bots_on_codex: None,
+            projects: vec![ProjectSpec {
+                name: "Shop".into(),
+                description: Some("The web shop".into()),
+                repos: vec!["app".into()],
+            }],
         }],
         assistant: None,
         build: Some(SettingsBuild {

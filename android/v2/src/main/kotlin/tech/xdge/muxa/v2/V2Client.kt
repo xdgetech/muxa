@@ -170,8 +170,9 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         chrome: Boolean = false,
         agent: String? = null,
         thread: String? = null,
+        project: String? = null,
     ): Pair<Terminal, Boolean> {
-        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread))
+        val reply = request(V2Request.StartTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread, project))
         return field<Terminal>("terminal", reply) to field<Boolean>("existing", reply)
     }
 
@@ -240,6 +241,11 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     /** Marks the Thread done, or open again. */
     suspend fun setThread(id: String, done: Boolean) {
         request(V2Request.ThreadDone(id, done))
+    }
+
+    /** Moves the Thread to [project] of its Workspace, or to none (ADR 0126). */
+    suspend fun moveThread(id: String, project: String?) {
+        request(V2Request.ThreadProject(id, project))
     }
 
     /** The paused Tasks, oldest first. */

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use crate::host_check::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
-pub use crate::settings::{Settings, SettingsOp};
+pub use crate::settings::{ProjectSpec, Settings, SettingsOp};
 
 pub const VERSION: u32 = 2;
 /// The largest payload of one frame.
@@ -226,6 +226,9 @@ pub struct Thread {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
+    /// The Workspace's Project it belongs to (ADR 0126).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     pub title: String,
     /// Unix seconds.
     pub created: u64,
@@ -517,6 +520,10 @@ pub enum ClientMsg {
         /// The Thread the Task belongs to (ADR 0123). Absent: a new one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thread: Option<String>,
+        /// The Project of a new Thread (ADR 0126). Absent: the one of the
+        /// first repo. A Task in a Thread gets the Thread's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
     },
     /// Every Thread without its log, the newest first (ADR 0123).
     Threads {
@@ -532,6 +539,13 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
         done: bool,
+    },
+    /// Moves the Thread to a Project of its Workspace, or to none (ADR 0126).
+    ThreadProject {
+        id: u64,
+        thread: String,
+        #[serde(default)]
+        project: Option<String>,
     },
     /// Approves the Thread's plan as the user saw it, or lets a plan that
     /// asks go on (ADR 0125).
@@ -1126,6 +1140,9 @@ pub struct Workspace {
     /// detached HEAD has none.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub branches: std::collections::BTreeMap<String, String>,
+    /// ADR 0126.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ProjectSpec>,
 }
 
 /// An MCP server's name only; its command, URL and variables stay on the host.
@@ -2194,6 +2211,7 @@ mod tests {
                 last_used: None,
             }],
             branches: Default::default(),
+            projects: Vec::new(),
         };
         let wire = serde_json::to_value(&ws).unwrap();
         assert_eq!(

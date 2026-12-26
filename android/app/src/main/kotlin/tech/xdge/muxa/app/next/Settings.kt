@@ -92,7 +92,7 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
     LaunchedEffect(editor) { editor.load() }
     // A save can add a subscription, and a running agent reports new limits: read them with each revision.
     LaunchedEffect(editor.settings?.revision, live) { model.loadPlanUsage() }
-    LaunchedEffect(live, editor) { model.workspaces()?.let { usage = it } }
+    LaunchedEffect(live, editor, editor.settings?.revision) { model.workspaces()?.let { usage = it } }
     var editingHost by remember { mutableStateOf<HostDraft?>(null) }
     editingHost?.let { HostEditor(model, it) { editingHost = null } }
 

@@ -42,13 +42,16 @@ final class SettingsModel {
             loadError = nil
             locked = settings?.readOnly == true
             // Usage is extra: settings still show when it fails.
-            if let list = try? await c.workspaces() {
-                usage = Dictionary(list.map { ($0.name, $0) }) { _, b in b }
-            }
+            await loadUsage(c)
             await loadPlanUsage()
         } catch {
             loadError = NextModel.describe(error)
         }
+    }
+
+    private func loadUsage(_ c: V2Client) async {
+        guard let list = try? await c.workspaces() else { return }
+        usage = Dictionary(list.map { ($0.name, $0) }) { _, b in b }
     }
 
     /// Reads the plan limits again; an older host answers none.
@@ -73,7 +76,10 @@ final class SettingsModel {
         saving = true
         defer { saving = false }
         do {
-            settings = try await client().settingsUpdate(revision: revision, ops: ops)
+            let c = try client()
+            settings = try await c.settingsUpdate(revision: revision, ops: ops)
+            // The repos a Project can take follow the root and the repo list.
+            await loadUsage(c)
             notice = nil
             return nil
         } catch V2Error.refused(let code, _) where code == "conflict" {

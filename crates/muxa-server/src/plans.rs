@@ -273,7 +273,7 @@ impl Threads {
     pub(crate) fn propose(
         &self,
         thread: Option<&str>,
-        workspace: &str,
+        (workspace, project): (&str, Option<&str>),
         title: &str,
         summary: Option<String>,
         steps: Vec<NewStep>,
@@ -293,6 +293,7 @@ impl Threads {
                         thread: Thread {
                             id: next_id(list),
                             workspace: Some(workspace.to_owned()),
+                            project: project.map(str::to_owned),
                             title: title.to_owned(),
                             created: now,
                             done: false,

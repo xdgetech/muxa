@@ -19,6 +19,7 @@ import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.v2.ItemSuggestion
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.SettingsOp
 import tech.xdge.muxa.v2.SettingsProposal
 
@@ -31,8 +32,15 @@ fun proposalLine(op: SettingsOp): String = when (op) {
     is SettingsOp.RoutineRemove -> "Remove Routine ${op.name}"
     is SettingsOp.BotAdd -> "Add Bot ${op.bot.name}"
     is SettingsOp.BotUpdate -> "Change Bot ${op.bot.name}"
+    is SettingsOp.ProjectAdd -> "Add Project ${projectFacts(op.project)}"
+    is SettingsOp.ProjectUpdate -> "Change Project ${projectFacts(op.project)}"
+    is SettingsOp.ProjectRemove -> "Remove Project ${op.name}"
     else -> op.op
 }
+
+/** All of it, so the user sees what they apply. */
+private fun projectFacts(p: ProjectSpec): String =
+    listOfNotNull(p.name, p.description, p.repos.takeIf { it.isNotEmpty() }?.joinToString(", ", prefix = "repos: ")).joinToString(" · ")
 
 /** The settings a Bot proposed. Apply sends them with the revision they were made against; [open] is false for a done item. */
 @Composable

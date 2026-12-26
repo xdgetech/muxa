@@ -30,6 +30,8 @@ struct TaskRequest: Equatable {
     var agent: String? = nil
     /// The Thread it joins, by its qualified id; nil makes a new one (ADR 0123).
     var thread: String? = nil
+    /// The Project of its new Thread; nil: the one of the repo (ADR 0126).
+    var project: String? = nil
     /// The host that runs it; nil is the host in scope.
     var host: HostRef? = nil
 }
@@ -47,6 +49,8 @@ struct TaskDraft {
     var workspace = ""
     /// Nil: no repo; the Task's folder, with every repo read only.
     var repo: String?
+    /// Nil: the one of the repo.
+    var project: String?
     var mode = RepoMode.branch
     var branch = ""
     var plan = false
@@ -66,6 +70,7 @@ struct TaskDraft {
     mutating func choose(_ ws: Workspace) {
         workspace = ws.name
         repo = nil
+        project = nil
         mode = .branch
         branch = ""
         chrome = false

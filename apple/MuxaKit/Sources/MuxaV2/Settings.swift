@@ -218,6 +218,8 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
     public var sharedMemory: Bool = true
     /// Whether its Bots start on Codex while Claude is full (ADR 0114); read only.
     public var botsOnCodex: BotsOnCodex?
+    /// `[[workspace.project]]` (ADR 0126).
+    public var projects: [ProjectSpec] = []
 
     public var id: String { name }
     /// The Workspace's folder name under the Library's `workspaces/`.
@@ -229,7 +231,8 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
                 routinesProblem: String? = nil, foundRepos: [String] = [], hiddenRepos: [String] = [],
                 botRules: BotRules = BotRules(), bots: [SettingsBot] = [], claudeConnectors: Bool = false,
                 subscriptions: [String] = [], switchSubscriptions: Bool = true, library: String? = nil,
-                sharedMemory: Bool = true, botsOnCodex: BotsOnCodex? = nil) {
+                sharedMemory: Bool = true, botsOnCodex: BotsOnCodex? = nil, projects: [ProjectSpec] = []) {
+        self.projects = projects
         self.library = library
         self.sharedMemory = sharedMemory
         self.botsOnCodex = botsOnCodex
@@ -255,7 +258,7 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, root, repos, agent, loop, connections, mcp, routines, bots, subscriptions, library
+        case name, root, repos, agent, loop, connections, mcp, routines, bots, subscriptions, library, projects
         case sharedMemory = "shared_memory"
         case botsOnCodex = "bots_on_codex"
         case parkAfter = "park_after"
@@ -293,6 +296,7 @@ public struct SettingsWorkspace: Codable, Equatable, Sendable, Identifiable {
         library = try c.decodeIfPresent(String.self, forKey: .library)
         sharedMemory = try c.decode(.sharedMemory, or: true)
         botsOnCodex = try c.decodeIfPresent(BotsOnCodex.self, forKey: .botsOnCodex)
+        projects = try c.decode(.projects, or: [])
     }
 }
 

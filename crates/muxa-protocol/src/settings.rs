@@ -245,6 +245,21 @@ pub struct SettingsWorkspace {
     /// How the Workspace's Bots fall back to Codex (ADR 0114); read only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bots_on_codex: Option<BotsOnCodex>,
+    /// `[[workspace.project]]` (ADR 0126).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ProjectSpec>,
+}
+
+/// A Project of a Workspace (ADR 0126).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectSpec {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// As `start-task` names them; each is in one Project at most.
+    #[serde(default)]
+    pub repos: Vec<String>,
 }
 
 /// Whether a Workspace's Bots start on Codex while Claude is full.
@@ -577,6 +592,19 @@ pub enum SettingsOp {
     WorkspaceRemove {
         workspace: String,
     },
+    ProjectAdd {
+        workspace: String,
+        project: ProjectSpec,
+    },
+    ProjectUpdate {
+        workspace: String,
+        project: ProjectSpec,
+    },
+    /// Its Threads and its memory stay.
+    ProjectRemove {
+        workspace: String,
+        name: String,
+    },
     EnvSet {
         workspace: String,
         key: String,
@@ -770,6 +798,9 @@ impl SettingsOp {
             Self::WorkspaceAdd { .. } => "workspace-add",
             Self::WorkspaceUpdate { .. } => "workspace-update",
             Self::WorkspaceRemove { .. } => "workspace-remove",
+            Self::ProjectAdd { .. } => "project-add",
+            Self::ProjectUpdate { .. } => "project-update",
+            Self::ProjectRemove { .. } => "project-remove",
             Self::EnvSet { .. } => "env-set",
             Self::EnvUnset { .. } => "env-unset",
             Self::LoopChecks { .. } => "loop-checks",
@@ -811,6 +842,9 @@ impl SettingsOp {
             Self::WorkspaceAdd { name, .. } => Some(name),
             Self::WorkspaceUpdate { workspace, .. }
             | Self::WorkspaceRemove { workspace }
+            | Self::ProjectAdd { workspace, .. }
+            | Self::ProjectUpdate { workspace, .. }
+            | Self::ProjectRemove { workspace, .. }
             | Self::EnvSet { workspace, .. }
             | Self::EnvUnset { workspace, .. }
             | Self::LoopChecks { workspace, .. }

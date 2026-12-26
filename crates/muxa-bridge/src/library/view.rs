@@ -11,6 +11,8 @@ const VIEWS: &str = "library-view";
 /// The Capture assistant's view: the user's part only. Workspace keys never
 /// start with a dot.
 const USER_KEY: &str = ".user";
+/// The views of Projects, in a folder no Workspace key can name.
+const PROJECT_VIEWS: &str = ".projects";
 const CLAUDE_MD: &str = "CLAUDE.md";
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -47,7 +49,14 @@ pub fn build(lib: &Library, part: Option<&Part>, state_dir: &Path) -> Result<Vie
         let _ = std::fs::remove_dir_all(&tmp);
         return Err(e);
     }
-    let dir = views.join(key);
+    let dir = match part.and_then(|p| p.project.as_ref()) {
+        Some(project) => {
+            let own = views.join(PROJECT_VIEWS).join(key);
+            std::fs::create_dir_all(&own).map_err(io(&own))?;
+            own.join(&project.name)
+        }
+        None => views.join(key),
+    };
     // rename(2) does not replace a folder that has entries: move the old
     // one aside first.
     let old = views.join(format!(".old-{}-{n}", std::process::id()));
@@ -105,7 +114,8 @@ fn fill(lib: &Library, part: Option<&Part>, tmp: &Path) -> Result<(), LibraryErr
     Ok(())
 }
 
-/// The user's instructions, then the Workspace's, as one text.
+/// The user's instructions, then the Workspace's, then what the agent must
+/// know about its Project, as one text.
 pub fn joined_instructions(lib: &Library, part: Option<&Part>) -> Result<String, LibraryError> {
     let mut out = lib.instructions(None)?;
     if let Some(p) = part {
@@ -116,6 +126,38 @@ pub fn joined_instructions(lib: &Library, part: Option<&Part>) -> Result<String,
             }
             out.push_str(&ws);
         }
+        if let Some(text) = project_text(lib, p)? {
+            if !out.is_empty() {
+                out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
+            }
+            out.push_str(&text);
+        }
     }
     Ok(out)
+}
+
+/// The Project, and the Workspace's memory: the agent reads both memories
+/// and writes only its Project's.
+fn project_text(lib: &Library, part: &Part) -> Result<Option<String>, LibraryError> {
+    let Some(project) = &part.project else {
+        return Ok(None);
+    };
+    let mut out = format!("## Project: {}\n", project.name);
+    if let Some(d) = &project.description {
+        out.push_str(&format!("\n{d}\n"));
+    }
+    if part.memory {
+        let shared = Part {
+            project: None,
+            ..part.clone()
+        };
+        out.push_str(&format!(
+            "\nYour memory folder belongs to this Project. No other Project gets it. \
+             The memory of the whole Workspace is in {}. Read it, but do not write there. \
+             Its MEMORY.md as it is now:\n\n{}",
+            lib.memory_path(&shared).display(),
+            lib.memory_head(&shared)?
+        ));
+    }
+    Ok(Some(out))
 }

@@ -96,6 +96,20 @@ extension Settings {
             try edit(workspace) { w in w.connections[try find(w.connections, name, \.name)].secret = .set }
         case let .connectionRemove(workspace, name):
             try edit(workspace) { w in w.connections.remove(at: try find(w.connections, name, \.name)) }
+        case let .projectAdd(workspace, project):
+            try edit(workspace) { w in
+                guard !w.projects.contains(where: { $0.name == project.name }) else { throw refusal("\(project.name) exists") }
+                try checkRepos(project, in: w)
+                w.projects.append(project)
+            }
+        case let .projectUpdate(workspace, project):
+            try edit(workspace) { w in
+                let at = try find(w.projects, project.name, \.name)
+                try checkRepos(project, in: w)
+                w.projects[at] = project
+            }
+        case let .projectRemove(workspace, name):
+            try edit(workspace) { w in w.projects.remove(at: try find(w.projects, name, \.name)) }
         case let .mcpAdd(workspace, mcp):
             try edit(workspace) { w in
                 guard !w.mcp.contains(where: { $0.name == mcp.name }) else { throw refusal("\(mcp.name) exists") }
@@ -265,6 +279,12 @@ private func checkTeam(_ b: BotSpec, in w: SettingsWorkspace) throws {
         guard member.spec.members.isEmpty else { throw refusal("\(m) leads a team itself") }
     }
     if let handoffs = b.handoffsPerDay, !(1...50).contains(handoffs) { throw refusal("handoffs_per_day is 1 to 50") }
+}
+
+/// A repo is in one Project at most (ADR 0126).
+private func checkRepos(_ p: ProjectSpec, in w: SettingsWorkspace) throws {
+    let taken = w.projects.filter { $0.name != p.name }.flatMap(\.repos)
+    if let repo = p.repos.first(where: { taken.contains($0) }) { throw refusal("repo \(repo) is in a Project already") }
 }
 
 private func find<T>(_ list: [T], _ name: String, _ key: KeyPath<T, String>) throws -> Int {

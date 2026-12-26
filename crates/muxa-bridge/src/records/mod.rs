@@ -13,6 +13,7 @@ pub mod library;
 pub mod lock;
 pub mod loops;
 pub mod mcp;
+pub mod projects;
 pub mod repos;
 pub mod routines;
 pub mod subscriptions;

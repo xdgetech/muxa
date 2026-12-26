@@ -21,6 +21,7 @@ The assistant layer goes: the secretary, staff, delegates, plans, policies and t
 | Plan | The steps the Workspace Bot proposes for larger work. You approve them once in the Inbox (ADR 0125) | The Decide item and its Thread |
 | Workspace Bot | You write what you want done; it starts a Task or tells the Task that works on it (ADR 0124) | The message button beside New Task; Ask the Bot in a Thread |
 | Thread | Your piece of work, with one or more Tasks and what was said (ADR 0123) | A Task's menu and an item's menu; over its Tasks when it has several |
+| Project | A group of Threads in a Workspace with its own memory (ADR 0126) | The Workspace's Settings, New Task, a Thread |
 | Place | Where a Task works: a folder, a repo branch, a repo read only. A Task can have several | Under the Task's name |
 | Routine | A scheduled agent run | Silent while it works. Its output or failure becomes an item |
 | Capture | The way to add an item from anywhere | Every device |

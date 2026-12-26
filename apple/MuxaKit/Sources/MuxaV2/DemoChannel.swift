@@ -317,6 +317,15 @@ actor DemoServer {
             guard threads.setDone(m["thread"] as? String ?? "", m["done"] as? Bool == true) else { return noThread(id) }
             reply(id, [:])
             sendThreads()
+        case "thread-project":
+            let thread = m["thread"] as? String ?? "", project = m["project"] as? String
+            guard let found = threads.record(thread)?.thread else { return noThread(id) }
+            if let project, !allWorkspaces.contains(where: { $0.name == found.workspace && $0.projects.contains { $0.name == project } }) {
+                return send(["type": "error", "id": id, "code": "bad-request", "message": "no Project \(project)"])
+            }
+            threads.setProject(thread, project)
+            reply(id, [:])
+            sendThreads()
         case "paused-tasks":
             reply(id, ["paused": json(paused)])
         case "opened":
@@ -672,7 +681,12 @@ actor DemoServer {
         let added = content.settings.workspaces
             .filter { w in !content.taskWorkspaces.contains { $0.name == w.name } }
             .map { Workspace(name: $0.name, root: $0.root, repos: $0.repos, agent: Self.program($0.agent.command)) }
-        return content.taskWorkspaces + added
+        // The Projects are the ones Settings shows.
+        return (content.taskWorkspaces + added).map { w in
+            var w = w
+            w.projects = content.settings.workspaces.first { $0.name == w.name }?.projects ?? []
+            return w
+        }
     }
 
     /// The agent's program name from a Workspace's command; unset runs `claude`.
@@ -983,6 +997,8 @@ actor DemoServer {
         }
         let thread = m["thread"] as? String
         if let thread, threads.record(thread) == nil { return noThread(id) }
+        let project = m["project"] as? String
+        if let project, !workspace.projects.contains(where: { $0.name == project }) { return refuse("no Project \(project)") }
         let loopSpec = m["loop"] as? [String: Any]
         if let loopSpec, let refusal = loopRefusal(loopSpec, workspace) { return refuse(refusal) }
         let bot = m["bot"] as? String
@@ -1058,7 +1074,8 @@ actor DemoServer {
         // An agent in a paused Task's working place ends the pause (ADR 0104).
         if let record = paused.first(where: { $0.terminal.taskDir == dir }) { endPause(record.id, movingTo: t.id) }
         if bot == nil {
-            threads.start(t, in: thread, goal: m["goal"] as? String)
+            let read = places.first { $0["kind"] as? String == "read" }?["repo"] as? String
+            threads.start(t, in: thread, goal: m["goal"] as? String, project: project ?? workspace.project(of: repo ?? read)?.name)
             sendThreads()
         }
     }
@@ -1151,7 +1168,8 @@ actor DemoServer {
             answer = "I changed the plan. Approve it in the Inbox."
         } else if picked == nil, text.lowercased().contains("plan") {
             let title = DemoWorkspaceBot.title(text)
-            let thread = threads.propose(title, workspace: workspace.name, repo: workspace.repos.first ?? "app", goal: text)
+            let thread = threads.propose(title, workspace: workspace.name, repo: workspace.repos.first ?? "app", goal: text,
+                                         project: workspace.project(of: workspace.repos.first)?.name)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(at: now, kind: "plan", title: title, thread: thread))
@@ -1166,7 +1184,7 @@ actor DemoServer {
             let title = DemoWorkspaceBot.title(text)
             let repo = workspace.repos.first ?? "app"
             let t = agent(title, "/demo/\(repo)-\(nextTerminal)", ["muxa.repo": repo, "muxa.branch": "bot/\(nextTerminal)"])
-            threads.start(t, in: picked, goal: text, byBot: true)
+            threads.start(t, in: picked, goal: text, byBot: true, project: workspace.project(of: workspace.repos.first)?.name)
             let thread = threads.thread(of: t.id)
             if picked == nil, let thread { threads.note(thread, "message", text) }
             workspaceBot.acted(workspace.name, WorkspaceBotAction(

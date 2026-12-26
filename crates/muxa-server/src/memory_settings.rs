@@ -123,6 +123,7 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
                 library: None,
                 shared_memory: true,
                 bots_on_codex: None,
+                projects: Vec::new(),
             };
             put(&mut s.workspaces, fresh, true, |w| &w.name)
         }
@@ -224,6 +225,17 @@ fn apply(s: &mut Settings, op: SettingsOp) -> Result<(), String> {
             w.routines_enabled = enabled;
             w.direct_writes = direct_writes;
             Ok(())
+        }
+        SettingsOp::ProjectAdd {
+            workspace: w,
+            project,
+        } => put(&mut workspace(s, &w)?.projects, project, true, |p| &p.name),
+        SettingsOp::ProjectUpdate {
+            workspace: w,
+            project,
+        } => put(&mut workspace(s, &w)?.projects, project, false, |p| &p.name),
+        SettingsOp::ProjectRemove { workspace: w, name } => {
+            remove(&mut workspace(s, &w)?.projects, &name, |p| &p.name)
         }
         SettingsOp::ConnectionAdd {
             workspace: w,

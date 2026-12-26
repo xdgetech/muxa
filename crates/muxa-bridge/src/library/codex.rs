@@ -39,7 +39,12 @@ pub fn instructions(
         if let (Some(p), Some(dir)) = (part, memory) {
             let head = lib.memory_head(p)?;
             let rule = format!(
-                "Shared memory for this Workspace is in {}. Save what later work should know as a file there, and add one line for it to MEMORY.md. MEMORY.md as it is now:",
+                "Shared memory for this {} is in {}. Save what later work should know as a file there, and add one line for it to MEMORY.md. MEMORY.md as it is now:",
+                if p.project.is_some() {
+                    "Project"
+                } else {
+                    "Workspace"
+                },
                 dir.display()
             );
             section(&mut out, Some("Memory"), &format!("{rule}\n\n{head}"));

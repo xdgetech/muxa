@@ -431,6 +431,7 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
             val (t, _) = client.startTask(
                 draft.workspace, draft.title, draft.goal, draft.places, plan = draft.plan, loop = draft.loop, bot = draft.bot, chrome = draft.chrome,
                 agent = draft.agent, thread = draft.thread?.let { HostIds.split(it).first },
+                project = draft.project.takeIf { draft.thread == null },
             )
             if (c.terminals.none { it.id == t.id }) c.terminals = c.terminals + t
             connections.lastStartHost = c.key

@@ -29,7 +29,7 @@ use crate::threads::Threads;
 use crate::uploads;
 use crate::wire::{self, Incoming};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
-use crate::{logins, shells, workspace_bot};
+use crate::{logins, projects, shells, workspace_bot};
 
 /// The most scrollback lines one attach may ask for.
 const MAX_HISTORY: u32 = 10_000;
@@ -414,6 +414,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 chrome,
                 agent,
                 thread,
+                project,
             } => {
                 match agent.as_deref() {
                     None | Some("claude-code" | "codex") => {}
@@ -437,8 +438,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     bot,
                     chrome,
                     agent_override: agent,
+                    project,
+                    background: None,
                 };
-                self.start_task(id, &spec, task_loop, thread.as_deref())
+                self.start_task(id, spec, task_loop, thread.as_deref())
                     .await;
             }
             ClientMsg::Threads { id } => {
@@ -458,6 +461,17 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                         self.error(Some(id), task_code(&TaskError::Failed(String::new())), e)
                     }
                     Some(Ok(false)) | None => self.no_thread(id, &thread),
+                }
+            }
+            ClientMsg::ThreadProject {
+                id,
+                thread,
+                project,
+            } => {
+                let moved = projects::move_thread(self.host, &thread, project.as_deref()).await;
+                match moved {
+                    Ok(()) => self.reply(id, Reply::Empty {}),
+                    Err((code, message)) => self.error(Some(id), code, message),
                 }
             }
             ClientMsg::PlanApprove {
@@ -1118,7 +1132,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
     async fn start_task(
         &mut self,
         id: u64,
-        spec: &TaskSpec,
+        spec: TaskSpec,
         task_loop: Option<v2::LoopSpec>,
         thread: Option<&str>,
     ) {
@@ -1134,6 +1148,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         let by = workspace_bot::By {
             thread,
             ..Default::default()
+        };
+        let spec = &match projects::placed(self.host, spec, thread).await {
+            Ok(spec) => spec,
+            Err((code, message)) => return self.error(Some(id), code, message),
         };
         match self.adopted_agent(spec).await {
             Ok(Some(terminal)) => {

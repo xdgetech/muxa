@@ -172,6 +172,20 @@ internal class DemoSettings(initial: Settings) {
             require(w.connections.any { it.name == op.name }) { "no connection ${op.name}" }
             w.copy(connections = w.connections.filter { it.name != op.name })
         }
+        is SettingsOp.ProjectAdd -> {
+            require(w.projects.none { it.name == op.project.name }) { "${op.project.name} exists" }
+            requireFreeRepos(op.project, w)
+            w.copy(projects = w.projects + op.project)
+        }
+        is SettingsOp.ProjectUpdate -> {
+            require(w.projects.any { it.name == op.project.name }) { "no Project ${op.project.name}" }
+            requireFreeRepos(op.project, w)
+            w.copy(projects = w.projects.map { if (it.name == op.project.name) op.project else it })
+        }
+        is SettingsOp.ProjectRemove -> {
+            require(w.projects.any { it.name == op.name }) { "no Project ${op.name}" }
+            w.copy(projects = w.projects.filter { it.name != op.name })
+        }
         is SettingsOp.McpAdd -> {
             require(w.mcp.none { it.name == op.mcp.name }) { "${op.mcp.name} exists" }
             w.copy(mcp = w.mcp + op.mcp)
@@ -247,6 +261,11 @@ internal class DemoSettings(initial: Settings) {
     }
 
     /** As the server checks `on` (ADR 0084): only `review`, and then no time. */
+    private fun requireFreeRepos(p: ProjectSpec, w: SettingsWorkspace) {
+        val taken = w.projects.filter { it.name != p.name }.flatMap { it.repos }
+        p.repos.firstOrNull { it in taken }?.let { throw IllegalArgumentException("repo $it is in a Project already") }
+    }
+
     private fun requireTiming(r: RoutineSpec) {
         val on = r.on ?: return
         require(on == "review") { "on is review or absent" }

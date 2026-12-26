@@ -3,6 +3,7 @@ package tech.xdge.muxa.app.next
 import tech.xdge.muxa.v2.BotSpec
 import tech.xdge.muxa.v2.ConnectionSpec
 import tech.xdge.muxa.v2.McpSpec
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.RoutineSpec
 import tech.xdge.muxa.v2.SettingsAssistant
 import tech.xdge.muxa.v2.SettingsBot
@@ -54,6 +55,27 @@ data class ConnectionDraft(
 
     companion object {
         fun of(c: SettingsConnection) = ConnectionDraft(false, c.name, c.env, c.account.orEmpty(), c.access)
+    }
+}
+
+/** A Project as its form edits it (ADR 0126). */
+data class ProjectDraft(val isNew: Boolean, val name: String = "", val description: String = "", val repos: Set<String> = emptySet()) {
+    fun op(workspace: String): SettingsOp {
+        val spec = ProjectSpec(name.trim(), description.trim().ifEmpty { null }, repos.sorted())
+        return if (isNew) SettingsOp.ProjectAdd(workspace, spec) else SettingsOp.ProjectUpdate(workspace, spec)
+    }
+
+    companion object {
+        fun of(p: ProjectSpec) = ProjectDraft(false, p.name, p.description.orEmpty(), p.repos.toSet())
+
+        /** A Project's name holds no slash: it is a folder in the Library. */
+        fun nameOf(repo: String): String = repo.replace('/', '-')
+
+        /** The [repos] without a Project whose name is free. */
+        fun freeRepos(projects: List<ProjectSpec>, repos: List<String>): List<String> {
+            val taken = projects.flatMap { it.repos }.toSet()
+            return repos.filter { r -> r !in taken && projects.none { it.name.equals(nameOf(r), ignoreCase = true) } }
+        }
     }
 }
 

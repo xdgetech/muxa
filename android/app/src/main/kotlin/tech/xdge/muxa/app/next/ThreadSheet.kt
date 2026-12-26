@@ -50,6 +50,8 @@ fun ThreadSheet(model: NextModel, id: String, close: () -> Unit, newTask: (TaskS
     val thread = model.threadById(id)
     var log by remember(id) { mutableStateOf(emptyList<ThreadEntry>()) }
     LaunchedEffect(id, model.threadsChanged(id)) { model.threadLog(id)?.let { log = it } }
+    // Settings may have changed the Projects since.
+    LaunchedEffect(id) { model.hostOf(id)?.key?.let { model.workspaces(it) } }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             (if (phone) Modifier.fillMaxSize() else Modifier.widthIn(max = 600.dp).heightIn(max = 720.dp)).testTag("thread.sheet"),
@@ -72,6 +74,11 @@ fun ThreadSheet(model: NextModel, id: String, close: () -> Unit, newTask: (TaskS
                             listOfNotNull(thread.workspace, if (thread.done) "Done" else "Open").joinToString(" · "),
                             Modifier.testTag("thread.state"), fontSize = 13.sp, color = Palette.textSecondary,
                         )
+                    }
+                    // The Project the Thread's next Tasks get their memory from (ADR 0126).
+                    val projects = model.projectsFor(thread)
+                    if (projects.isNotEmpty() || thread.project != null) {
+                        ProjectMenu(projects, thread.project, "No Project", "thread.project") { model.moveThread(thread.id, it) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PrimaryButton("New Task", {

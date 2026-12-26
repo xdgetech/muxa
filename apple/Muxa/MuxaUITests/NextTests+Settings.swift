@@ -108,6 +108,23 @@ extension NextTests {
         XCTAssertTrue(row.label.contains("npx search-mcp"))
     }
 
+    /// ADR 0126: one tap makes a repo a Project, and its description is edited.
+    @MainActor
+    func testARepoStartsAProject() throws {
+        let app = launch()
+        openWorkspace(app, tab: "ws.tab.general")
+        let start = app.buttons["project.from.app"]
+        scrollTo(start, in: app)
+        start.tap()
+        let row = app.descendants(matching: .any)["project.app"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+        row.tap()
+        type("The web shop", into: app.descendants(matching: .any)["project.description"])
+        app.buttons["editor.save"].tap()
+        XCTAssertTrue(waitFor(row, labelContaining: "The web shop"))
+    }
+
     /// ADR 0117: the row's switch turns a server off, and editing it keeps it off.
     @MainActor
     func testAnMcpServerIsTurnedOffAndStaysOffWhenEdited() throws {

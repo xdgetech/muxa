@@ -20,6 +20,11 @@ class SettingsTest {
             SettingsOp.ConnectionAdd("w", ConnectionSpec("gh", "GH_TOKEN", access = "read"), "s3cret") to
                 """{"op":"connection-add","workspace":"w","connection":{"name":"gh","env":"GH_TOKEN","access":"read"},"secret":"s3cret"}""",
             SettingsOp.ConnectionSecret("w", "gh", "x") to """{"op":"connection-secret","workspace":"w","name":"gh","secret":"x"}""",
+            SettingsOp.ProjectAdd("w", ProjectSpec("Shop", "The shop", listOf("app"))) to
+                """{"op":"project-add","workspace":"w","project":{"name":"Shop","description":"The shop","repos":["app"]}}""",
+            SettingsOp.ProjectUpdate("w", ProjectSpec("Shop")) to
+                """{"op":"project-update","workspace":"w","project":{"name":"Shop","repos":[]}}""",
+            SettingsOp.ProjectRemove("w", "Shop") to """{"op":"project-remove","workspace":"w","name":"Shop"}""",
             SettingsOp.McpAdd("w", McpSpec("api", url = "https://api.example.com/mcp", type = "sse")) to
                 """{"op":"mcp-add","workspace":"w","mcp":{"name":"api","url":"https://api.example.com/mcp","type":"sse","env":{},"headers":{},"connections":[],"enabled":true}}""",
             SettingsOp.McpUpdate("w", McpSpec("api", url = "https://api.example.com/mcp", enabled = false)) to

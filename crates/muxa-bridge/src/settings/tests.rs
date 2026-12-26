@@ -808,6 +808,8 @@ fn a_kept_memory_comes_back_and_the_current_one_is_kept() {
 
 #[path = "tests_bots.rs"]
 mod bots;
+#[path = "tests_projects.rs"]
+mod projects;
 
 #[test]
 fn the_build_disk_is_edited_and_checked() {

@@ -30,6 +30,7 @@ struct ThreadSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
         #endif
+        .task { await model.refreshWorkspaces() }
         .task(id: model.threadsChanged(id)) { log = await model.threadLog(id) ?? log }
     }
 
@@ -45,6 +46,7 @@ struct ThreadSheet: View {
                     .foregroundStyle(Palette.textSecondary)
                     .accessibilityIdentifier("thread.state")
             }
+            project(of: thread)
             HStack(spacing: 10) {
                 Button("New Task", systemImage: "plus") {
                     nav.leaveThread(.newTask(TaskSeed(workspace: thread.workspace, host: model.hostRef(of: thread.id), thread: thread)))
@@ -81,6 +83,32 @@ struct ThreadSheet: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The Project the Thread's next Tasks get their memory from (ADR 0126).
+    @ViewBuilder private func project(of thread: WorkThread) -> some View {
+        let all = model.projects(for: thread)
+        if !all.isEmpty || thread.project != nil {
+            Menu {
+                Picker("Project", selection: Binding(
+                    get: { thread.project },
+                    set: { to in Task { await model.moveThread(id, to: to) } })) {
+                    Text("No Project").tag(String?.none)
+                    ForEach(all) { Text($0.name).tag(Optional($0.name)) }
+                    // Removed in Settings; the Thread keeps the name.
+                    if let gone = thread.project, !all.contains(where: { $0.name == gone }) {
+                        Text("\(gone) (removed)").tag(Optional(gone))
+                    }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label(thread.project ?? "No Project", systemImage: "folder")
+                    .font(.system(size: 14))
+                    .frame(minHeight: minTouch)
+            }
+            .fixedSize()
+            .accessibilityIdentifier("thread.project")
+        }
     }
 
     private func planSection(_ plan: ThreadPlan, of thread: WorkThread) -> some View {

@@ -3,6 +3,7 @@ package tech.xdge.muxa.app.next
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.ThreadEntry
 import tech.xdge.muxa.v2.V2Client
@@ -49,6 +50,15 @@ suspend fun NextModel.threadLog(id: String): List<ThreadEntry>? {
 fun NextModel.setThread(id: String, done: Boolean) {
     val (c, raw) = connections.route(id) ?: return
     scope.launch { request(c) { _, client -> client.setThread(raw, done) } }
+}
+
+/** The Projects a Thread can move to: those of its Workspace. */
+fun NextModel.projectsFor(thread: WorkThread): List<ProjectSpec> =
+    connections.route(thread.id)?.first?.workspaceList?.firstOrNull { it.name == thread.workspace }?.projects.orEmpty()
+
+fun NextModel.moveThread(id: String, project: String?) {
+    val (c, raw) = connections.route(id) ?: return
+    scope.launch { request(c) { _, client -> client.moveThread(raw, project) } }
 }
 
 internal fun WorkThread.qualified(c: HostConnection): WorkThread =

@@ -128,6 +128,8 @@ data class SettingsWorkspace(
     @SerialName("shared_memory") val sharedMemory: Boolean = true,
     /** Whether its Bots fall back to Codex (ADR 0114); null from an older server. */
     @SerialName("bots_on_codex") val botsOnCodex: BotsOnCodex? = null,
+    /** `[[workspace.project]]` (ADR 0126). */
+    val projects: List<ProjectSpec> = emptyList(),
 ) {
     /** Its folder under the Library's `workspaces/`. */
     val libraryFolder: String get() = library ?: name

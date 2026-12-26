@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use muxa_protocol::settings::ProjectSpec;
 use muxa_protocol::v2::{
     self, LoopChecks, UsedBy, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
 };
@@ -66,6 +67,15 @@ pub fn to_v2(
             })
             .collect(),
         branches,
+        projects: ws
+            .projects
+            .iter()
+            .map(|p| ProjectSpec {
+                name: p.name.clone(),
+                description: p.description.clone(),
+                repos: p.repos.clone(),
+            })
+            .collect(),
     }
 }
 
@@ -159,6 +169,7 @@ mod tests {
             build: Default::default(),
             library: Default::default(),
             fallback: None,
+            projects: Vec::new(),
         }
     }
 

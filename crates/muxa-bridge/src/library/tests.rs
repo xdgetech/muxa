@@ -26,6 +26,7 @@ fn part(key: &str) -> Part {
     Part {
         key: key.into(),
         memory: true,
+        project: None,
     }
 }
 
@@ -195,6 +196,7 @@ fn delivery(base: &Path, lib_dir: &Path, memory: bool) -> deliver::Delivery {
     let p = Part {
         key: "app".into(),
         memory,
+        project: None,
     };
     let view = view::build(&lib, Some(&p), &base.join("state")).unwrap();
     deliver::Delivery {
@@ -278,4 +280,52 @@ fn codex_gets_its_options_and_the_user_skills_and_other_agents_nothing() {
         bare,
         "codex -c 'project_doc_fallback_filenames=[\"CLAUDE.md\"]'"
     );
+}
+
+#[test]
+fn a_project_has_its_own_memory_and_reads_the_workspaces() {
+    let base = temp("project");
+    let lib_dir = base.join("lib");
+    write(
+        &lib_dir.join("workspaces/app/memory/MEMORY.md"),
+        "- SHARED\n",
+    );
+    write(
+        &lib_dir.join("workspaces/app/projects/Tax/memory/MEMORY.md"),
+        "- TAX ONLY\n",
+    );
+    let lib = Library::at(&lib_dir);
+    let of = |name: &str| Part {
+        project: Some(Project {
+            name: name.into(),
+            description: Some("What it is".into()),
+            repos: Vec::new(),
+        }),
+        ..part("app")
+    };
+    let state = base.join("state");
+    let shop = view::build(&lib, Some(&of("Shop")), &state).unwrap();
+    let tax = view::build(&lib, Some(&of("Tax")), &state).unwrap();
+    let plain = view::build(&lib, Some(&part("app")), &state).unwrap();
+    assert_eq!(
+        shop.memory.unwrap(),
+        lib.root().join("workspaces/app/projects/Shop/memory")
+    );
+    let text = |dir: &Path| std::fs::read_to_string(dir.join("CLAUDE.md")).unwrap();
+    // Agents of two Projects at once read two views.
+    assert_ne!(shop.dir, tax.dir);
+    let read = text(&shop.dir);
+    assert!(read.contains("## Project: Shop\n\nWhat it is\n"), "{read}");
+    assert!(read.contains("- SHARED") && !read.contains("TAX ONLY"));
+    assert!(!text(&plain.dir).contains("Project"));
+
+    let codex = |name: &str| {
+        let part = of(name);
+        let memory = lib.memory_path(&part);
+        codex::instructions(Some(&lib), Some(&part), Some(&memory), &base, None).unwrap()
+    };
+    let (shop, tax) = (codex("Shop"), codex("Tax"));
+    assert!(tax.contains("- TAX ONLY") && tax.contains("- SHARED"));
+    assert!(!shop.contains("TAX ONLY"), "{shop}");
+    std::fs::remove_dir_all(base).unwrap();
 }

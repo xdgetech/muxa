@@ -466,7 +466,7 @@ fn made(
     brief::write_file(&dir, "TASK.md", &text)?;
     brief::write_file(&dir, STEP_FILE, &extra.step.max(1).to_string())?;
     crate::routines::prepare_at(config, &routine.workspace, &routine.name, &dir)?;
-    let library = crate::library::deliver::prepare(config, Some(ws));
+    let library = crate::library::deliver::prepare(config, Some(ws), None);
     let mut rules = bot_run::deny_rules(ws, &routine, &dir);
     rules.extend(extra.read_dirs.iter().map(|d| bot_run::deny(d)));
     // A Bot gets its Workspace’s Bot rules on either agent.

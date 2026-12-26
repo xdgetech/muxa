@@ -20,6 +20,7 @@ use tokio::sync::watch;
 use crate::paused;
 use crate::plan_runner;
 use crate::plans::{MAX_CHANGES, NewStep, Verdict};
+use crate::projects;
 use crate::session::{code_of, start_code, task_code};
 use crate::task_actions::{self, Refusal};
 use crate::task_items::{is_agent, turn_ended};
@@ -48,6 +49,8 @@ pub enum Action {
         goal: String,
         place: PlaceSpec,
         thread: Option<String>,
+        /// The Project of a new Thread (ADR 0126).
+        project: Option<String>,
     },
     Reply {
         /// The agent's terminal id, as the turn named it.
@@ -59,6 +62,7 @@ pub enum Action {
         title: String,
         summary: Option<String>,
         thread: Option<String>,
+        project: Option<String>,
         steps: Vec<NewStep>,
     },
     Accept {
@@ -294,6 +298,7 @@ pub(crate) async fn start_step<B: SessionBackend, H: Host>(
     check_running(backend, threads, workspace).await?;
     check_place(host, workspace, &step.place).await?;
     let spec = spec(workspace, &step.title, &step.goal, vec![step.place.clone()]);
+    let spec = projects::placed(host, spec, Some(thread)).await?;
     let by = By {
         thread: Some(thread),
         by_bot: true,
@@ -376,6 +381,8 @@ fn spec(workspace: &str, title: &str, goal: &str, places: Vec<PlaceSpec>) -> Tas
         bot: None,
         chrome: None,
         agent_override: None,
+        project: None,
+        background: None,
     }
 }
 
@@ -412,14 +419,16 @@ fn turn_notes(
                     json!({"task": t.terminal, "title": t.title, "state": state})
                 })
                 .collect();
-            let mut told = json!({"thread": t.id, "title": t.title, "goal": goal, "tasks": tasks});
+            let mut told = json!({
+                "thread": t.id, "project": t.project, "title": t.title, "goal": goal, "tasks": tasks,
+            });
             if let Some(plan) = &t.plan {
                 told["plan"] = plan_notes(live, plan);
             }
             told
         })
         .collect();
-    json!({"picked_thread": picked, "threads": open})
+    json!({"workspace": workspace, "picked_thread": picked, "threads": open})
 }
 
 /// The plan as the Bot needs it. `work` is where a step's changes are; the
@@ -575,6 +584,7 @@ async fn run<B: SessionBackend, H: Host>(
             goal,
             place,
             thread,
+            project,
         } => {
             picked(thread.as_deref())?;
             if let Some(id) = thread {
@@ -584,7 +594,11 @@ async fn run<B: SessionBackend, H: Host>(
             let goal = task_actions::checked_comment(goal)?;
             check_place(host, workspace, place).await?;
             check_running(backend, threads, workspace).await?;
-            let spec = spec(workspace, title, &goal, vec![place.clone()]);
+            let spec = TaskSpec {
+                project: project.clone(),
+                ..spec(workspace, title, &goal, vec![place.clone()])
+            };
+            let spec = projects::placed(host, spec, thread.as_deref()).await?;
             let by = By {
                 thread: thread.as_deref(),
                 by_bot: true,
@@ -613,6 +627,7 @@ async fn run<B: SessionBackend, H: Host>(
             title,
             summary,
             thread,
+            project,
             steps,
         } => {
             picked(thread.as_deref())?;
@@ -636,8 +651,13 @@ async fn run<B: SessionBackend, H: Host>(
                     ..s.clone()
                 });
             }
+            let first = checked.first().map(|s| s.place.clone());
+            let places: Vec<PlaceSpec> = first.into_iter().collect();
+            let project =
+                projects::of_new_thread(host, workspace, project.as_deref(), &places).await?;
+            let at = (workspace, project.as_deref());
             let id = threads
-                .propose(thread.as_deref(), workspace, title, summary, checked)
+                .propose(thread.as_deref(), at, title, summary, checked)
                 .map_err(bad)?;
             Ok(Ran {
                 thread: Some(id),
@@ -805,6 +825,7 @@ pub(crate) fn join<H: Host>(host: &H, spec: &TaskSpec, terminal: &TerminalInfo, 
         goal: spec.goal.as_deref(),
         by_bot: by.by_bot,
         step: by.step,
+        project: spec.project.as_deref(),
     };
     kept(terminal.id.as_str(), threads.started(&started));
 }

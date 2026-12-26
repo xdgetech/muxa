@@ -156,6 +156,11 @@ extension SettingsOp {
             // Every command is named, so the user sees what the Bot may run before applying it.
             "\(name) \(b.name)" + (b.members.isEmpty ? "" : " leads \(b.members.joined(separator: ", "))")
                 + (b.commands.isEmpty ? "" : " · may run: \(b.commands.joined(separator: "; "))")
+        // All of it, so the user sees what they apply.
+        case let .projectAdd(_, p), let .projectUpdate(_, p):
+            "\(name) \(p.name)" + (p.description.map { " · \($0)" } ?? "")
+                + (p.repos.isEmpty ? "" : " · repos: \(p.repos.joined(separator: ", "))")
+        case let .projectRemove(_, n): "\(name) \(n)"
         default: name
         }
     }

@@ -15,12 +15,13 @@ struct DemoThreads {
 
     func record(_ id: String) -> ThreadRecord? { records.first { $0.thread.id == id } }
 
-    mutating func start(_ t: Terminal, in thread: String?, goal: String?, byBot: Bool = false) {
+    mutating func start(_ t: Terminal, in thread: String?, goal: String?, byBot: Bool = false, project: String? = nil) {
         guard find(t.id) == nil else { return }
         let title = t.taskTitle ?? t.name ?? "Task"
         var at = records.firstIndex { $0.thread.id == thread }
         if at == nil {
-            let new = WorkThread(id: "th\(records.count + 1)", workspace: t.labels["muxa.workspace"], title: title, created: now)
+            var new = WorkThread(id: "th\(records.count + 1)", workspace: t.labels["muxa.workspace"], title: title, created: now)
+            new.project = project
             records.append(ThreadRecord(thread: new, log: []))
             at = records.count - 1
         }
@@ -57,7 +58,7 @@ struct DemoThreads {
     }
 
     /// A plan of two steps, as the demo's Bot splits any work.
-    mutating func propose(_ title: String, workspace: String, repo: String, goal: String) -> String {
+    mutating func propose(_ title: String, workspace: String, repo: String, goal: String, project: String?) -> String {
         let id = "th\(records.count + 1)"
         func place(_ branch: String) -> PlanPlace { PlanPlace(kind: "branch", repo: repo, branch: branch) }
         let steps = [
@@ -65,6 +66,7 @@ struct DemoThreads {
             PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change with tests.", place: place("bot/tests"), after: ["change"]),
         ]
         var new = WorkThread(id: id, workspace: workspace, title: title, created: now)
+        new.project = project
         new.plan = ThreadPlan(state: "proposed", revision: 1, summary: "The change first, then its tests.", steps: steps)
         records.append(ThreadRecord(thread: new, log: []))
         return id
@@ -77,6 +79,11 @@ struct DemoThreads {
     }
 
     func thread(of terminal: String) -> String? { find(terminal).map { records[$0.0].thread.id } }
+
+    mutating func setProject(_ id: String, _ project: String?) {
+        guard let at = records.firstIndex(where: { $0.thread.id == id }) else { return }
+        records[at].thread.project = project
+    }
 
     /// False when there is no such Thread.
     mutating func setDone(_ id: String, _ done: Bool) -> Bool {

@@ -97,6 +97,13 @@ sealed class SettingsOp(val op: String) {
     }
 
     data class ConnectionRemove(val workspace: String, val name: String) : SettingsOp("connection-remove")
+    data class ProjectAdd(val workspace: String, val project: ProjectSpec) : SettingsOp("project-add")
+
+    /** Replaces the Project named `project.name`. */
+    data class ProjectUpdate(val workspace: String, val project: ProjectSpec) : SettingsOp("project-update")
+
+    /** Its Threads and its memory stay. */
+    data class ProjectRemove(val workspace: String, val name: String) : SettingsOp("project-remove")
     data class McpAdd(val workspace: String, val mcp: McpSpec) : SettingsOp("mcp-add")
 
     /** Replaces the server named `mcp.name`. */
@@ -190,6 +197,9 @@ sealed class SettingsOp(val op: String) {
             is ConnectionUpdate -> workspace
             is ConnectionSecret -> workspace
             is ConnectionRemove -> workspace
+            is ProjectAdd -> workspace
+            is ProjectUpdate -> workspace
+            is ProjectRemove -> workspace
             is McpAdd -> workspace
             is McpUpdate -> workspace
             is McpRemove -> workspace
@@ -240,6 +250,9 @@ sealed class SettingsOp(val op: String) {
             is ConnectionUpdate -> connection(o.workspace, o.connection, o.secret)
             is ConnectionSecret -> { put("workspace", o.workspace); put("name", o.name); put("secret", o.secret) }
             is ConnectionRemove -> { put("workspace", o.workspace); put("name", o.name) }
+            is ProjectAdd -> { put("workspace", o.workspace); put("project", enc(o.project)) }
+            is ProjectUpdate -> { put("workspace", o.workspace); put("project", enc(o.project)) }
+            is ProjectRemove -> { put("workspace", o.workspace); put("name", o.name) }
             is McpAdd -> { put("workspace", o.workspace); put("mcp", enc(o.mcp)) }
             is McpUpdate -> { put("workspace", o.workspace); put("mcp", enc(o.mcp)) }
             is McpRemove -> { put("workspace", o.workspace); put("name", o.name) }
@@ -315,6 +328,9 @@ sealed class SettingsOp(val op: String) {
                 "connection-update" -> ConnectionUpdate(ws(), obj("connection") { opsJson.decodeFromJsonElement(it) }, s("secret"))
                 "connection-secret" -> ConnectionSecret(ws(), req("name"), req("secret"))
                 "connection-remove" -> ConnectionRemove(ws(), req("name"))
+                "project-add" -> ProjectAdd(ws(), obj("project") { opsJson.decodeFromJsonElement(it) })
+                "project-update" -> ProjectUpdate(ws(), obj("project") { opsJson.decodeFromJsonElement(it) })
+                "project-remove" -> ProjectRemove(ws(), req("name"))
                 "mcp-add" -> McpAdd(ws(), obj("mcp") { opsJson.decodeFromJsonElement(it) })
                 "mcp-update" -> McpUpdate(ws(), obj("mcp") { opsJson.decodeFromJsonElement(it) })
                 "mcp-remove" -> McpRemove(ws(), req("name"))

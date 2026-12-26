@@ -55,12 +55,20 @@ impl Delivery {
 /// Blocking. The Library for an agent of `ws`, or the user's part alone for
 /// the Capture assistant. None when the host has no Library or no state
 /// dir; a Library that cannot be read is logged and left out, so the
-/// agent still starts.
-pub fn prepare(config: &crate::config::Config, ws: Option<&Workspace>) -> Option<Delivery> {
+/// agent still starts. `project` picks whose memory a Task of `ws` gets; one
+/// that is gone counts as none.
+pub fn prepare(
+    config: &crate::config::Config,
+    ws: Option<&Workspace>,
+    project: Option<&str>,
+) -> Option<Delivery> {
     let all = config.load_workspaces().ok()?;
     let library = Library::open(all.library())?;
     let state_dir = config.state_dir.as_deref()?;
-    let part = ws.and_then(Library::part);
+    let mut part = ws.and_then(Library::part);
+    if let (Some(part), Some(ws), Some(name)) = (&mut part, ws, project) {
+        part.project = ws.project(name).cloned();
+    }
     if ws.is_some() && part.is_none() {
         tracing::warn!("the Workspace's name cannot be a Library folder; set library = \"<name>\"");
     }

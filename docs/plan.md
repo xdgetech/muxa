@@ -37,7 +37,8 @@ What works today:
 2. Done: the apps show a Thread, group its Tasks and start another Task in it.
 3. Done: the Workspace Bot (ADR 0124). The user writes to the Workspace, and the Bot starts a Task or replies to one in the right Thread. Not checked with a real agent yet.
 4. Done: plans (ADR 0125). The Bot splits larger work into steps, the user approves them once, the host starts them, and the Bot reviews each one before the user reviews the whole. Not checked with a real agent yet.
-5. Next: Projects and their memory. It needs its own ADR first.
+5. Done: Projects and their memory (ADR 0126). A Thread is in one Project or none, and a Project's Tasks read the Workspace's memory and keep their own. Not checked with a real agent yet.
+6. Next: the Inbox as the first screen, and Focus as the place to look closer. It needs its own ADR first.
 
 Order (ADR 0026, 0027). Each phase lists parallel lanes; the details follow below.
 
@@ -167,7 +168,7 @@ The domain definitions are in `docs/work-model.md`.
 
 Direction from `docs/vision.md`, not commitments:
 - **Workspace memory** (ADR 0022 release M, proposed): reviewed WORKSPACE.md close-out. ADR 0027 builds it as a Routine instead of its own transaction model. Per-worker environment/account overrides and exact reset are deferred. See `docs/findings/workers-design-review.md`.
-- **Workspace and Task foundation** (vision phase 2): after the first slice, Resources beyond one repo (documents, issue trackers), a Project entity if needed. Repos under workspace roots are ADR 0031.
+- **Workspace and Task foundation** (vision phase 2): after the first slice, Resources beyond one repo (documents, issue trackers). Projects are ADR 0126. Repos under workspace roots are ADR 0031.
 - **Managed agent execution** (phase 3): muxa starts and follows agent runs for a Task and keeps their history while no client is connected; context handoff between runs. The first part, recorded only while a bridge or the daemon handles a request, is in the first slice (ADR 0018, 0019).
 - **Workflow orchestration** (phase 4): Tasks in a graph, where one step's result starts the next. The host daemon (ADR 0019) can run it.
 - **Autonomous work** (phase 5): agents take and finish Tasks within approval gates and workspace isolation.
@@ -212,6 +213,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | The daemon, Routines, Task Loops, the Reader and Chat | `make check` (the runner, the loop engine and the chat source on the fake backend; the Reader on real git repos; the `install --print` golden files); `make test-herdr` (humans: against the running herdr-core); loading the real LaunchAgent or systemd unit by hand |
 | The protocol | `make check` (the server's session tests, `muxa-cli`'s end-to-end tests through a relay); `make test-apple-v2` and `make test-android-v2` against the real server on the fake backend |
 | The agent's review file (ADR 0120) | `make check` (`review_file` on the fake backend: one item per file, an update in place, a turn that ended while the host was away, a file muxa cannot use, a symlink, a working loop and a talk left alone; a loop's pass that carries the summary); by hand: a real Task writes the file |
+| Projects (ADR 0126) | `make check` (`projects_tests`, `project_journey_tests`, `tests_projects`, the Library's view and sync tests); `ThreadTests`, `SettingsOpTests`, `ThreadTest`, `SettingsTest`; `NextTests+Settings` and `NextTest` on the demo server; by hand: one Task in a Project on a real host, and what its agent remembers |
 | Plans (ADR 0125) | `make check` (`plans_tests`, `plan_journey_tests`); `ThreadTests`, `ThreadTest`; `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one plan of two steps on a real host |
 | Workspace Bot (ADR 0124) | `make check` (`workspace_talk_tests`, `workspace_journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one message to the Bot on a real host |
 | Threads (ADR 0123) | `make check` (`threads_tests`, the session tests for joining and migration, `journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+Threads` and `NextTest` on the demo server |

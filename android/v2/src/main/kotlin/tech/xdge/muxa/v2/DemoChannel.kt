@@ -198,9 +198,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     /** The fixed Workspaces, then the ones Settings added: a Workspace added in the app is one Start Task can pick. */
     private val workspaces: List<Workspace>
-        get() = fixedWorkspaces + settings.current.workspaces
+        get() = (fixedWorkspaces + settings.current.workspaces
             .filter { w -> fixedWorkspaces.none { it.name == w.name } }
-            .map { Workspace(it.name, it.root, it.repos, agent = it.agent.command?.trim()?.split(" ")?.first() ?: CLAUDE) }
+            .map { Workspace(it.name, it.root, it.repos, agent = it.agent.command?.trim()?.split(" ")?.first() ?: CLAUDE) })
+            // The Projects are the ones Settings shows.
+            .map { w -> w.copy(projects = settings.current.workspaces.firstOrNull { it.name == w.name }?.projects.orEmpty()) }
 
     /** Settings' Workspaces whose Routines are turned off, as the daemon reports them. */
     private fun routinesOff(): List<RoutinesOff> = settings.current.workspaces
@@ -350,6 +352,15 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             } else {
                 noThread(id)
             }
+            "thread-project" -> {
+                val found = threads.record(m.str("thread"))?.thread ?: return noThread(id)
+                val project = m.str("project")
+                val known = workspaces.firstOrNull { it.name == found.workspace }?.projects.orEmpty()
+                if (project != null && known.none { it.name == project }) return send(error(id, "bad-request", "no Project $project"))
+                threads.setProject(found.id, project)
+                reply(id)
+                sendThreads()
+            }
             "paused-tasks" -> reply(id, "paused" to enc(paused.toList()))
             "opened" -> opened(id, m.str("terminal") ?: "")
             "upload" -> upload(id, m)
@@ -462,6 +473,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val workspace = workspaces.firstOrNull { it.name == wsName }
         val thread = m.str("thread")
         if (thread != null && threads.record(thread) == null) return noThread(id)
+        val project = m.str("project")
+        if (project != null && workspace?.projects.orEmpty().none { it.name == project }) return send(error(id, "bad-request", "no Project $project"))
         val bot = m.str("bot")
         if (bot != null && !BOT_NAME.matches(bot)) return send(error(id, "bad-request", "a Bot's name is lowercase letters, digits, - and _"))
         val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
@@ -517,7 +530,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         // An agent in a paused Task's place ends the pause (ADR 0104).
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
         if (bot == null) {
-            threads.start(t, thread, m.str("goal"))
+            val read = specs.firstOrNull { it.str("kind") == "read" }?.str("repo")
+            threads.start(t, thread, m.str("goal"), project = project ?: workspace?.projectOf(repo ?: read)?.name)
             sendThreads()
         }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
@@ -620,7 +634,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "I changed the plan. Approve it in the Inbox."
         } else if (picked == null && text.contains("plan", ignoreCase = true)) {
             val title = DemoWorkspaceBot.title(text)
-            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text)
+            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text, workspace.projectOf(workspace.repos.firstOrNull())?.name)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "plan", title, thread))
@@ -635,7 +649,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             val repo = workspace.repos.firstOrNull() ?: "app"
             val n = terminals.size
             val t = agent(title, "/demo/$repo-$n", mapOf("muxa.repo" to repo, "muxa.branch" to "bot/$n"))
-            threads.start(t, picked, text, byBot = true)
+            threads.start(t, picked, text, byBot = true, project = workspace.projectOf(repo)?.name)
             val thread = threads.threadOf(t.id)
             if (picked == null && thread != null) threads.note(thread, "message", text)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "start-task", title, thread, t.id))

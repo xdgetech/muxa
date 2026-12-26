@@ -64,6 +64,7 @@ fn workspace(root: &Path, repos: Vec<PathBuf>) -> Workspace {
         build: Default::default(),
         library: Default::default(),
         fallback: None,
+        projects: Vec::new(),
     }
 }
 

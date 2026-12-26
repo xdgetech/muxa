@@ -15,6 +15,8 @@ data class WorkThread(
     val tasks: List<ThreadTask> = emptyList(),
     /** The steps the Workspace Bot proposed (ADR 0125). */
     val plan: ThreadPlan? = null,
+    /** The Workspace's Project it belongs to (ADR 0126). */
+    val project: String? = null,
 )
 
 /** [terminal] is the Task's agent, which a restart changes; [closed] is approved or closed. */

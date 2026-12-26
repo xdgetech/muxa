@@ -97,6 +97,8 @@ fn existing(path: &Path) -> TaskSpec {
         bot: None,
         chrome: None,
         agent_override: None,
+        project: None,
+        background: None,
     }
 }
 

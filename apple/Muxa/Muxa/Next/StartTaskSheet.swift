@@ -79,6 +79,12 @@ struct StartTaskSheet: View {
             .accessibilityIdentifier("task.workspace")
             if let thread = joined(ws) {
                 LabeledContent("Thread", value: thread.title).accessibilityIdentifier("task.thread")
+            } else if !ws.projects.isEmpty {
+                Picker("Project", selection: $draft.project) {
+                    Text(ws.project(of: draft.repo).map { "\($0.name) (from the repo)" } ?? "None").tag(String?.none)
+                    ForEach(ws.projects) { Text($0.name).tag(Optional($0.name)) }
+                }
+                .accessibilityIdentifier("task.project")
             }
             TextField("Title", text: $draft.title)
                 .accessibilityIdentifier("task.title")
@@ -151,6 +157,7 @@ struct StartTaskSheet: View {
             var request = draft.request(in: ws)
             request.host = host
             request.thread = joined(ws)?.id
+            if request.thread == nil { request.project = draft.project }
             onClose(try await model.startTask(request))
         } catch {
             self.error = NextModel.describe(error)

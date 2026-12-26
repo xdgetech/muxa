@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use muxa_protocol::settings::{
-    Access, BotSpec, ConnectionSpec, McpSpec, RoutineSpec, SettingsOp, SubscriptionSpec,
-    WorkerSpec, WriteOnly,
+    Access, BotSpec, ConnectionSpec, McpSpec, ProjectSpec, RoutineSpec, SettingsOp,
+    SubscriptionSpec, WorkerSpec, WriteOnly,
 };
 use muxa_protocol::v2::LoopChecks;
 use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, value};
@@ -152,6 +152,28 @@ pub fn apply(
             }
             list.remove(i);
             Ok(())
+        }
+        SettingsOp::ProjectAdd { workspace, project } => {
+            let t = find_ws(workspaces, &workspace)?;
+            if find_named(t, "project", &project.name)?.is_some() {
+                return Err(format!("project {:?} exists already", project.name));
+            }
+            let mut p = Table::new();
+            p.insert("name", value(project.name.clone()));
+            write_project(&mut p, &project);
+            aot(t, "project")?.push(p);
+            Ok(())
+        }
+        SettingsOp::ProjectUpdate { workspace, project } => {
+            let t = find_ws(workspaces, &workspace)?;
+            let p = find_named(t, "project", &project.name)?
+                .ok_or_else(|| format!("there is no project {:?}", project.name))?;
+            write_project(p, &project);
+            Ok(())
+        }
+        SettingsOp::ProjectRemove { workspace, name } => {
+            let t = find_ws(workspaces, &workspace)?;
+            remove_named(t, "project", &name)
         }
         SettingsOp::EnvSet {
             workspace,
@@ -804,6 +826,11 @@ fn write_connection(t: &mut Table, c: &ConnectionSpec) {
     set_str(t, "access", access);
     // Ignored since ADR 0075: an edit drops it.
     t.remove("default");
+}
+
+fn write_project(t: &mut Table, p: &ProjectSpec) {
+    set_str(t, "description", p.description.as_deref());
+    set_list(t, "repos", &p.repos);
 }
 
 fn write_mcp(t: &mut Table, m: &McpSpec) {

@@ -414,6 +414,22 @@ class NextTest {
         compose.onNodeWithTag("settings.mcp.app.search").assert(hasText("npx search-mcp", substring = true))
     }
 
+    /** ADR 0126: one tap makes a repo a Project, and its description is edited. */
+    @Test
+    fun aRepoStartsAProject() {
+        launch()
+        compose.openWorkspaceSettings("app")
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings.project.from.app"), TIMEOUT)
+        compose.onNodeWithTag("settings.project.from.app").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings.project.app"), TIMEOUT)
+        compose.onNodeWithTag("settings.project.from.app").assertDoesNotExist()
+        compose.onNodeWithTag("settings.project.app").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.description"), TIMEOUT)
+        compose.onNodeWithTag("project.description").performTextInput("The web shop")
+        compose.onNodeWithTag("settings.form.save").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings.project.app") and hasText("The web shop", substring = true), TIMEOUT)
+    }
+
     // ADR 0117: the row's switch turns a server off, and editing it keeps it off.
     @Test
     fun anMcpServerIsTurnedOffAndStaysOffWhenEdited() {

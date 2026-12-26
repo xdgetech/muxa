@@ -64,6 +64,7 @@ fn workspace(name: &str) -> Workspace {
         build: Default::default(),
         library: Default::default(),
         fallback: None,
+        projects: Vec::new(),
     }
 }
 
@@ -174,6 +175,7 @@ fn task_md_lists_each_place_with_its_mode() {
         &made,
         "Audit",
         Some("Find the gaps."),
+        None,
         "## Ending\n\nSay so.\n\n",
     );
     assert!(text.starts_with("# Audit\n\n## Goal\n\nFind the gaps.\n\n## Places\n\n"));

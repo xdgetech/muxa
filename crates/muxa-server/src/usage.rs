@@ -95,6 +95,7 @@ mod tests {
                 last_used: None,
             }],
             branches: Default::default(),
+            projects: Vec::new(),
         }
     }
 

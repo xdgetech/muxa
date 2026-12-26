@@ -73,6 +73,7 @@ fn ws(root: &Path) -> Workspace {
         build: Default::default(),
         library: Default::default(),
         fallback: None,
+        projects: Vec::new(),
     }
 }
 

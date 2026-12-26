@@ -18,7 +18,7 @@ use super::BridgeHost;
 use super::resume_tests::{Fixture, connect, request};
 
 pub(super) struct World {
-    f: Fixture,
+    pub f: Fixture,
     pub host: BridgeHost,
     pub backend: FakeBackend,
     pub inbox: Arc<Inbox>,
@@ -35,8 +35,15 @@ impl World {
             workspaces: Some(f.base.join("workspaces.toml")),
             home: None,
         });
+        let settings = Arc::new(crate::settings::SettingsStore::new(
+            records.workspaces.clone(),
+            None,
+            false,
+            Box::new(crate::settings::secrets::Fake::default()),
+        ));
+        let host = host.with_settings(Arc::clone(&settings));
         let (h, i, b) = (host.clone(), Arc::clone(&inbox), backend.clone());
-        tokio::spawn(async move { workspace_talk::watch(&b, &h, &i, &records).await });
+        tokio::spawn(async move { workspace_talk::watch(&b, &h, &i, &records, &settings).await });
         let client = connect(host.clone(), Arc::clone(&inbox), backend.clone()).await;
         World {
             f,

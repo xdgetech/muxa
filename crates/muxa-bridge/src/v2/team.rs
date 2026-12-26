@@ -279,7 +279,7 @@ fn member_launch(
     let command = bot_run::dont_ask(command);
     let kind = subscriptions::agent_of(&command);
     let hook = runner::hook_for(config, login.as_ref());
-    let library = crate::library::deliver::prepare(config, Some(ws));
+    let library = crate::library::deliver::prepare(config, Some(ws), None);
     let agent = runner::bot_agent_in(
         ws,
         command,

@@ -216,7 +216,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         .with_runner(Arc::clone(&runner))
         .with_loops(Arc::clone(&loops))
         .with_chats(chats)
-        .with_settings(settings)
+        .with_settings(Arc::clone(&settings))
         .with_inbox(Arc::clone(&inbox));
     crate::v2::feed::spawn(Arc::clone(&inbox), Arc::clone(&config));
     crate::thresholds::spawn(Arc::clone(&inbox), Arc::clone(&config));
@@ -228,7 +228,11 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
     crate::v2::assistant::spawn(Arc::clone(&herdr), assistant);
     crate::v2::spawn_loops(Arc::clone(&herdr), loops);
     crate::v2::spawn_talks(Arc::clone(&herdr), talks);
-    crate::v2::spawn_workspace_bots(Arc::clone(&herdr), Arc::clone(&config));
+    crate::v2::spawn_workspace_bots(
+        Arc::clone(&herdr),
+        Arc::clone(&config),
+        Arc::clone(&settings),
+    );
     crate::v2::spawn_reviews(Arc::clone(&herdr));
     crate::v2::spawn_threads(Arc::clone(&herdr));
     crate::v2::spawn_plans(Arc::clone(&herdr));

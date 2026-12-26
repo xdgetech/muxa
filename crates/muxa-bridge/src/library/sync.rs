@@ -15,8 +15,14 @@ use super::Library;
 pub const EVERY: Duration = Duration::from_secs(15 * 60);
 const STATE_FILE: &str = "library-sync.json";
 /// Kept in `.git/info/attributes`, so muxa changes no tracked file.
-const ATTRIBUTES: &str = "workspaces/*/memory/** merge=union";
-const MEMORY_PATHS: &str = ":(glob)workspaces/*/memory/**";
+const ATTRIBUTES: [&str; 2] = [
+    "workspaces/*/memory/** merge=union",
+    "workspaces/*/projects/*/memory/** merge=union",
+];
+const MEMORY_PATHS: [&str; 2] = [
+    ":(glob)workspaces/*/memory/**",
+    ":(glob)workspaces/*/projects/*/memory/**",
+];
 
 /// The last sync, kept in the state dir.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,16 +117,26 @@ pub fn sync_once(lib: &Library, host: &str, now: u64) -> Result<(), String> {
         return Err("the Library must be the top of its own git repo".into());
     }
     keep_attributes(root)?;
+    // git refuses a pathspec that matches nothing.
+    let mut paths = Vec::new();
+    for path in MEMORY_PATHS {
+        let mut c = git(root);
+        c.args(["ls-files", "--cached", "--others", "--", path]);
+        if !run(c)?.is_empty() {
+            paths.push(path);
+        }
+    }
     run({
         let mut c = git(root);
-        c.args(["add", "-A", "--", MEMORY_PATHS]);
+        c.args(["add", "-A", "--"]).args(&paths);
         c
     })?;
     let staged = git(root)
-        .args(["diff", "--cached", "--quiet", "--", MEMORY_PATHS])
+        .args(["diff", "--cached", "--quiet", "--"])
+        .args(&paths)
         .status()
         .map_err(|e| format!("cannot run git: {e}"))?;
-    if !staged.success() {
+    if !paths.is_empty() && !staged.success() {
         let (y, m, d) = crate::utc::date(now);
         let message = format!("memory: {host} {y:04}-{m:02}-{d:02}");
         let mut c = git(root);
@@ -133,7 +149,8 @@ pub fn sync_once(lib: &Library, host: &str, now: u64) -> Result<(), String> {
         {
             c.args(["-c", "user.name=muxa", "-c", "user.email=muxa@localhost"]);
         }
-        c.args(["commit", "-q", "-m", &message, "--only", "--", MEMORY_PATHS]);
+        c.args(["commit", "-q", "-m", &message, "--only", "--"])
+            .args(&paths);
         run(c)?;
     }
     let has_upstream = run({
@@ -187,15 +204,21 @@ fn keep_attributes(root: &Path) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let path = dir.join("attributes");
     let current = std::fs::read_to_string(&path).unwrap_or_default();
-    if current.lines().any(|l| l.trim() == ATTRIBUTES) {
+    let missing: Vec<&str> = ATTRIBUTES
+        .into_iter()
+        .filter(|a| !current.lines().any(|l| l.trim() == *a))
+        .collect();
+    if missing.is_empty() {
         return Ok(());
     }
     let mut text = current;
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }
-    text.push_str(ATTRIBUTES);
-    text.push('\n');
+    for line in missing {
+        text.push_str(line);
+        text.push('\n');
+    }
     std::fs::write(&path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
@@ -347,6 +370,8 @@ mod tests {
             "- one\n- from b\n",
         );
         write(&b.join("workspaces/app/memory/b.md"), "b topic\n");
+        let project = "workspaces/app/projects/Tax/memory/MEMORY.md";
+        write(&b.join(project), "- tax\n");
         sync_once(&Library::at(&b), "host-b", 0).unwrap();
         sync_once(&Library::at(&a), "host-a", 0).unwrap();
 
@@ -356,6 +381,7 @@ mod tests {
             "{merged}"
         );
         assert_eq!(read(&a.join("workspaces/app/memory/b.md")), "b topic\n");
+        assert_eq!(read(&a.join(project)), "- tax\n");
         assert_eq!(read(&a.join("INSTRUCTIONS.md")), "edited, not committed\n");
         assert_eq!(
             read(&b.join("INSTRUCTIONS.md")),

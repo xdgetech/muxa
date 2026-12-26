@@ -32,11 +32,15 @@ sealed interface V2Request {
         val agent: String? = null,
         /** The Thread it joins (ADR 0123); null: a new one. */
         val thread: String? = null,
+        /** The Project of its new Thread; null: the one of the repo (ADR 0126). */
+        val project: String? = null,
     ) : V2Request
 
     /** Every Thread without its log, the newest first (ADR 0123). */
     data object Threads : V2Request
     data class Thread(val thread: String) : V2Request
+    /** To another Project of its Workspace, or to none (ADR 0126). */
+    data class ThreadProject(val thread: String, val project: String?) : V2Request
     data class ThreadDone(val thread: String, val done: Boolean) : V2Request
 
     /** Approves the plan the user saw, or lets one that asks go on (ADR 0125). */
@@ -177,6 +181,7 @@ sealed interface V2Request {
                 if (r.chrome) put("chrome", true)
                 opt("agent", r.agent)
                 opt("thread", r.thread)
+                opt("project", r.project)
             }
             Watch -> type("watch")
             GetInbox -> type("inbox")
@@ -212,6 +217,7 @@ sealed interface V2Request {
             is PlanApprove -> { type("plan-approve"); put("thread", r.thread); put("revision", r.revision) }
             is PlanStop -> { type("plan-stop"); put("thread", r.thread) }
             WorkspaceBots -> type("workspace-bots")
+            is ThreadProject -> { type("thread-project"); put("thread", r.thread); opt("project", r.project) }
             is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done) }
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }

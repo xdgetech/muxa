@@ -260,7 +260,13 @@ fn new_id() -> Option<String> {
 /// Writes `.muxa/TASK.md` in the working place unless one is there: a
 /// restarted Task keeps its notes. `ending` says how the agent hands over
 /// its work. Blocking.
-pub fn brief(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> Result<(), String> {
+pub fn brief(
+    made: &Made,
+    title: &str,
+    goal: Option<&str>,
+    background: Option<&str>,
+    ending: &str,
+) -> Result<(), String> {
     let working = made.working();
     if made.in_repo {
         git::exclude(working)?;
@@ -268,7 +274,12 @@ pub fn brief(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> Resu
     if working.join(".muxa").join(TASK_FILE).exists() {
         return Ok(());
     }
-    git::write_file(working, TASK_FILE, &task_text(made, title, goal, ending)).map(drop)
+    git::write_file(
+        working,
+        TASK_FILE,
+        &task_text(made, title, goal, background, ending),
+    )
+    .map(drop)
 }
 
 /// Adds the user's reply to the end of `.muxa/TASK.md`, where the restarted
@@ -290,10 +301,23 @@ pub fn add_reply(working: &Path, reply: &str) -> Result<(), String> {
 }
 
 /// Pure.
-pub fn task_text(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> String {
+pub fn task_text(
+    made: &Made,
+    title: &str,
+    goal: Option<&str>,
+    background: Option<&str>,
+    ending: &str,
+) -> String {
     let mut out = format!("# {title}\n\n");
     if let Some(goal) = goal.map(str::trim).filter(|g| !g.is_empty()) {
         out.push_str(&format!("## Goal\n\n{goal}\n\n"));
+    }
+    if let Some(text) = background {
+        out.push_str(&format!(
+            "## Before this Task\n\nThis Task is part of a larger piece of the user's work. \
+             Do only this Task's goal.\n\n{}\n\n",
+            text.trim()
+        ));
     }
     out.push_str("## Places\n\n");
     for (i, p) in made.places.iter().enumerate() {

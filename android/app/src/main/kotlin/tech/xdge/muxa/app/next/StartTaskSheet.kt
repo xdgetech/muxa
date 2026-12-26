@@ -138,6 +138,10 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                         if (hosts.size > 1) HostPicker(hosts, host) { host = it }
                         WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it) }
                         joined?.let { Text("Thread: ${it.title}", Modifier.testTag("task.thread"), color = Palette.textSecondary) }
+                        if (ws != null && joined == null && ws.projects.isNotEmpty()) {
+                            val none = ws.projectOf(choices.repo)?.let { "${it.name} (from the repo)" } ?: "No Project"
+                            ProjectMenu(ws.projects, choices.project, none, "task.project") { choices = choices.copy(project = it) }
+                        }
                         OutlinedTextField(
                             choices.title, { choices = choices.copy(title = it) }, Modifier.fillMaxWidth().testTag("task.title"),
                             label = { Text("Title") }, singleLine = true,

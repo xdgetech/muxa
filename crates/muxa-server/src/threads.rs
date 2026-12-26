@@ -38,6 +38,8 @@ pub struct Started<'a> {
     pub by_bot: bool,
     /// The step of the Thread's plan it does (ADR 0125).
     pub step: Option<&'a str>,
+    /// The Project of a new Thread (ADR 0126).
+    pub project: Option<&'a str>,
 }
 
 /// The Threads in memory, oldest first. Memory changes only after `save`
@@ -98,6 +100,7 @@ impl Threads {
                     thread: Thread {
                         id,
                         workspace: s.terminal.labels.get(WORKSPACE).cloned(),
+                        project: s.project.map(str::to_owned),
                         title: s.title.to_owned(),
                         created: now,
                         done: false,
@@ -194,6 +197,20 @@ impl Threads {
         })
     }
 
+    /// Moves a Thread to `project`. False when there is no such Thread.
+    pub fn set_project(&self, id: &str, project: Option<&str>) -> Result<bool, String> {
+        let mut found = false;
+        self.change(|list, _| {
+            let Some(r) = list.iter_mut().find(|r| r.thread.id == id) else {
+                return false;
+            };
+            found = true;
+            let old = std::mem::replace(&mut r.thread.project, project.map(str::to_owned));
+            old != r.thread.project
+        })?;
+        Ok(found)
+    }
+
     /// Marks a Thread done, or open again. False when there is none.
     pub fn set_done(&self, id: &str, done: bool) -> Result<bool, String> {
         let mut found = false;
@@ -280,6 +297,7 @@ pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
         goal: None,
         by_bot: false,
         step: None,
+        project: None,
     };
     kept(t.id.as_str(), threads.started(&started));
 }
@@ -342,11 +360,16 @@ pub(crate) fn push(
 
 /// At most [`MAX_TEXT`] bytes, cut between characters.
 pub(crate) fn cut(text: &str) -> String {
-    let mut end = text.len().min(MAX_TEXT);
+    cut_to(text, MAX_TEXT).to_owned()
+}
+
+/// At most `max` bytes, cut between characters.
+pub(crate) fn cut_to(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    text[..end].to_owned()
+    &text[..end]
 }
 
 /// Drops the oldest done Threads past the limits. An open one always stays.

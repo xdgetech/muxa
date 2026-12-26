@@ -38,7 +38,7 @@ These stay separate. Merging two of them makes a later phase hard.
 | Concept | What it is |
 |---|---|
 | Workspace | A body of work with its own root directory and its own credentials, for example a company or a personal area. |
-| Project | A goal inside a Workspace that groups Tasks. For now a free-text field on a Task. |
+| Project | A goal inside a Workspace that groups Threads and keeps its own memory (ADR 0126). |
 | Task | Durable managed work: a goal, status and history that outlive its execution session. |
 | Resource | What a Task works on: a repo, documents, an issue tracker. For now zero or one repo. |
 | tmux session | The actual execution/interaction location, containing windows/panes; can be manual or associated with managed work. |
@@ -75,6 +75,6 @@ Manual Mode always stays. Every Task runs in a tmux session you can open and typ
 
 ## Open questions
 
-- The hierarchy above Task: whether Project becomes an entity, and how Resources attach to it.
+- How Resources beyond repos attach to a Project (ADR 0126 made it an entity).
 - When the Task loop needs a process that runs while no client is connected (a daemon). ADR 0015 names the triggers.
 - How a Workspace stores its credentials, and how an agent receives them.

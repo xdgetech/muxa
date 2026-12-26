@@ -280,6 +280,7 @@ fn workspace(name: &str) -> (PathBuf, Workspace) {
         build: Default::default(),
         library: Default::default(),
         fallback: None,
+        projects: Vec::new(),
     };
     (dir, ws)
 }

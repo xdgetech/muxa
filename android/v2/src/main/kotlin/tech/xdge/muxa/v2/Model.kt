@@ -194,7 +194,12 @@ data class Workspace(
     val mcp: List<WorkspaceMcp> = emptyList(),
     /** Each repo's checked-out branch, by its name in [repos]. */
     val branches: Map<String, String> = emptyMap(),
-)
+    /** ADR 0126. */
+    val projects: List<ProjectSpec> = emptyList(),
+) {
+    /** The Project a new Thread of [repo] gets when the user picks none. */
+    fun projectOf(repo: String?): ProjectSpec? = repo?.let { r -> projects.firstOrNull { r in it.repos } }
+}
 
 @Serializable
 data class WorkspaceLoop(val checks: LoopChecks)

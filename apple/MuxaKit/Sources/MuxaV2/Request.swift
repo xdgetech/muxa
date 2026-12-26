@@ -15,11 +15,13 @@ public enum V2Request: Sendable {
     case startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
         mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,
-        agent: String? = nil, thread: String? = nil)
+        agent: String? = nil, thread: String? = nil, project: String? = nil)
     /// Every Thread without its log, the newest first (ADR 0123).
     case threads
     case thread(String)
     case threadDone(thread: String, done: Bool)
+    /// To another Project of its Workspace, or to none (ADR 0126).
+    case threadProject(thread: String, project: String?)
     /// Approves the plan the user saw, or lets one that asks go on (ADR 0125).
     case planApprove(thread: String, revision: Int)
     case planStop(thread: String)
@@ -121,13 +123,15 @@ public enum V2Request: Sendable {
         case let .attach(terminal, cols, rows, history):
             set("attach", ["terminal": terminal, "cols": cols, "rows": rows, "history": history])
         case let .detach(channel): set("detach", ["channel": channel])
-        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread):
+        case let .startTask(workspace, title, goal, places, connections, mcp, plan, loop, bot, chrome, agent, thread, project):
             set("start-task", ["workspace": workspace, "title": title, "goal": goal,
                                "places": places.map(\.json), "connections": connections, "mcp": mcp,
-                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome, "agent": agent, "thread": thread])
+                               "plan": plan, "loop": loop?.json, "bot": bot, "chrome": chrome, "agent": agent, "thread": thread,
+                               "project": project])
         case .threads: set("threads", [:])
         case let .thread(id): set("thread", ["thread": id])
         case let .threadDone(thread, done): set("thread-done", ["thread": thread, "done": done])
+        case let .threadProject(thread, project): set("thread-project", ["thread": thread, "project": project])
         case let .planApprove(thread, revision): set("plan-approve", ["thread": thread, "revision": revision])
         case let .planStop(thread): set("plan-stop", ["thread": thread])
         case let .workspaceMessage(workspace, text, thread):

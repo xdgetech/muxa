@@ -151,12 +151,12 @@ public actor V2Client {
     public func startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
         mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,
-        agent: String? = nil, thread: String? = nil
+        agent: String? = nil, thread: String? = nil, project: String? = nil
     ) async throws -> (Terminal, existing: Bool) {
         let reply = try await request(
             .startTask(
                 workspace: workspace, title: title, goal: goal, places: places, connections: connections, mcp: mcp,
-                plan: plan, loop: loop, bot: bot, chrome: chrome, agent: agent, thread: thread))
+                plan: plan, loop: loop, bot: bot, chrome: chrome, agent: agent, thread: thread, project: project))
         return (try field("terminal", of: reply), try field("existing", of: reply))
     }
 
@@ -346,6 +346,11 @@ public actor V2Client {
     /// Marks the Thread done, or open again.
     public func setThread(_ id: String, done: Bool) async throws {
         _ = try await request(.threadDone(thread: id, done: done))
+    }
+
+    /// Moves the Thread to `project` of its Workspace, or to none (ADR 0126).
+    public func moveThread(_ id: String, to project: String?) async throws {
+        _ = try await request(.threadProject(thread: id, project: project))
     }
 
     // MARK: Workspace Bot

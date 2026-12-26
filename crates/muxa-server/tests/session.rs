@@ -159,6 +159,7 @@ impl Host for FakeTasks {
                 last_used: None,
             }],
             branches: [("app".into(), "main".into())].into(),
+            projects: Vec::new(),
         }])
     }
 

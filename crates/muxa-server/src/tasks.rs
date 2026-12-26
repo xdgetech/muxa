@@ -70,6 +70,10 @@ pub struct TaskSpec {
     pub chrome: Option<bool>,
     /// Keep the Workspace’s primary agent for this start.
     pub agent_override: Option<String>,
+    /// The Project of its Thread: the agent gets that memory (ADR 0126).
+    pub project: Option<String>,
+    /// What was said in its Thread before, for the agent to read.
+    pub background: Option<String>,
 }
 
 impl TaskSpec {

@@ -10,6 +10,7 @@ struct WorkspaceGeneralForm: View {
     @State private var newRepo = ""
     @State private var error: String?
     @State private var confirmRemove = false
+    @State private var project: ProjectDraft?
 
     init(workspace: SettingsWorkspace) {
         self.workspace = workspace
@@ -18,6 +19,7 @@ struct WorkspaceGeneralForm: View {
 
     var body: some View {
         SettingsPage { sections }
+            .sheet(item: $project) { ProjectEditor(workspace: workspace, draft: $0) }
             .dialog("Remove \(workspace.name)?", isPresented: $confirmRemove,
                     message: "muxa forgets the Workspace and deletes its connections' secrets from the Keychain. "
                         + "Its folder, its repos and .muxa/ stay on the host.",
@@ -46,6 +48,7 @@ struct WorkspaceGeneralForm: View {
         }
         found
         repos
+        ProjectsSection(workspace: workspace, editing: $project, save: save)
         routines
         SaveError(text: error, id: "settings.error")
         Section {

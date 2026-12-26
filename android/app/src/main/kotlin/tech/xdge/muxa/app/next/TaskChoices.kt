@@ -35,6 +35,8 @@ data class TaskDraft(
     val agent: String? = null,
     /** The Thread it joins, by its qualified id; null makes a new one (ADR 0123). */
     val thread: String? = null,
+    /** The Project of its new Thread; null: the one of the repo (ADR 0126). */
+    val project: String? = null,
 ) {
     companion object {
         /** Talk to [bot], or set up a Bot of that name by talking. */
@@ -102,6 +104,8 @@ data class TaskChoices(
     val loop: Boolean = false,
     val check: String = "",
     val maxAttempts: Int = DEFAULT_ATTEMPTS,
+    /** Null: the one of [repo]. */
+    val project: String? = null,
 ) {
     val canStart: Boolean
         get() = workspace.isNotEmpty() && title.isNotBlank() && (repo == null || readOnly || branch.isNotBlank())
@@ -110,7 +114,7 @@ data class TaskChoices(
     fun inWorkspace(ws: Workspace): TaskChoices = copy(
         workspace = ws.name, repo = null, readOnly = false, branch = "",
         offersChrome = ws.agent == CLAUDE_PROGRAM, chrome = false, primaryOverride = null,
-        loop = false,
+        loop = false, project = null,
         check = (ws.loop?.checks as? LoopChecks.List)?.commands?.firstOrNull().orEmpty(),
     )
 
@@ -128,6 +132,7 @@ data class TaskChoices(
             plan = plan,
             chrome = chrome && offersChrome,
             agent = primaryOverride,
+            project = project,
             loop = if (loop) LoopSpec(check = check.trim().ifEmpty { null }, maxAttempts = maxAttempts) else null,
         )
     }

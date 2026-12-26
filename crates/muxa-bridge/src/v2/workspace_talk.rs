@@ -9,17 +9,20 @@ use std::sync::Arc;
 
 use muxa_backend::{Change, ChangeStream, Labels, SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{BotAction, PlaceSpec};
+use muxa_protocol::settings::SettingsOp;
+use muxa_protocol::v2::{BotAction, PlaceSpec, SettingsProposal};
 use muxa_server::Host;
 use muxa_server::plans::NewStep;
 use muxa_server::tasks::{BOT, KIND, ROLE};
 use muxa_server::workspace_bot::{Action, WORKSPACE_BOT, is_workspace_bot, run_actions};
 use serde::Deserialize;
 
-use super::talk::{CHECK, MAX_OUTPUT, Talk};
+use super::talk::{CHECK, MAX_OUTPUT, Talk, hash};
 use super::talk_check::{self, OUTPUT};
+use crate::library::{Library, MEMORY_INDEX, Part};
 use crate::records::Workspace;
 use crate::records::bots::{BOTS_DIR, SoulFiles};
+use crate::settings::SettingsStore;
 
 /// What the host tells the Bot before each turn, in `.muxa/`.
 const TURN: &str = "turn.json";
@@ -42,6 +45,8 @@ enum RawAction {
         place: PlaceSpec,
         #[serde(default)]
         thread: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
     },
     Reply {
         task: String,
@@ -53,6 +58,8 @@ enum RawAction {
         summary: Option<String>,
         #[serde(default)]
         thread: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
         steps: Vec<RawStep>,
     },
     Accept {
@@ -114,22 +121,26 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     goal,
                     place,
                     thread,
+                    project,
                 } => Action::StartTask {
                     title,
                     goal,
                     place,
                     thread,
+                    project,
                 },
                 RawAction::Reply { task, text } => Action::Reply { task, text },
                 RawAction::Plan {
                     title,
                     summary,
                     thread,
+                    project,
                     steps,
                 } => Action::Plan {
                     title,
                     summary,
                     thread,
+                    project,
                     steps: steps.into_iter().map(NewStep::from).collect(),
                 },
                 RawAction::Accept { thread, step, text } => Action::Accept { thread, step, text },
@@ -147,6 +158,7 @@ pub async fn watch<B: SessionBackend, H: Host>(
     host: &H,
     inbox: &Arc<Inbox>,
     records: &Arc<crate::config::Config>,
+    settings: &Arc<SettingsStore>,
 ) -> Result<(), String> {
     let filter = Labels::from([
         (KIND.to_owned(), "task".to_owned()),
@@ -160,7 +172,7 @@ pub async fn watch<B: SessionBackend, H: Host>(
     let mut known: BTreeMap<TerminalId, TerminalInfo> = BTreeMap::new();
     // Turns that ended while nobody watched.
     for t in now {
-        turn_ended(backend, host, inbox, records, &t).await;
+        turn_ended(backend, host, inbox, records, settings, &t).await;
         known.insert(t.id.clone(), t);
     }
     while let Some(change) = changes.next().await {
@@ -171,7 +183,7 @@ pub async fn watch<B: SessionBackend, H: Host>(
             Change::Status { id, status } => {
                 if let Some(t) = known.get_mut(&id) {
                     t.status = status;
-                    turn_ended(backend, host, inbox, records, t).await;
+                    turn_ended(backend, host, inbox, records, settings, t).await;
                 }
             }
             Change::Removed { id } => {
@@ -180,7 +192,7 @@ pub async fn watch<B: SessionBackend, H: Host>(
             Change::Resync(all) => {
                 known.clear();
                 for t in all {
-                    turn_ended(backend, host, inbox, records, &t).await;
+                    turn_ended(backend, host, inbox, records, settings, &t).await;
                     known.insert(t.id.clone(), t);
                 }
             }
@@ -195,6 +207,7 @@ async fn turn_ended<B: SessionBackend, H: Host>(
     host: &H,
     inbox: &Arc<Inbox>,
     records: &Arc<crate::config::Config>,
+    settings: &Arc<SettingsStore>,
     t: &TerminalInfo,
 ) {
     let ended = t
@@ -205,8 +218,8 @@ async fn turn_ended<B: SessionBackend, H: Host>(
         return;
     };
     let (dir, workspace) = (talk.dir.clone(), talk.workspace.clone());
-    let (i, r) = (Arc::clone(inbox), Arc::clone(records));
-    let taken = tokio::task::spawn_blocking(move || take(&talk, &i, &r)).await;
+    let (i, r, s) = (Arc::clone(inbox), Arc::clone(records), Arc::clone(settings));
+    let taken = tokio::task::spawn_blocking(move || take(&talk, &i, &r, &s)).await;
     let lines = match taken {
         Ok(None) => return,
         Ok(Some(Ok((mut lines, actions)))) => {
@@ -243,7 +256,12 @@ type Taken = Result<(Vec<String>, Vec<Action>), String>;
 
 /// Blocking. Reads the output, removes it, and keeps its memory and items.
 /// None when there is no output, or it would run again.
-fn take(talk: &Talk, inbox: &Inbox, records: &crate::config::Config) -> Option<Taken> {
+fn take(
+    talk: &Talk,
+    inbox: &Inbox,
+    records: &crate::config::Config,
+    settings: &SettingsStore,
+) -> Option<Taken> {
     let path = talk.dir.join(".muxa").join(OUTPUT);
     std::fs::symlink_metadata(&path).ok()?;
     let read = super::bot_run::read_output(&path, MAX_OUTPUT);
@@ -253,16 +271,77 @@ fn take(talk: &Talk, inbox: &Inbox, records: &crate::config::Config) -> Option<T
     }
     Some(read.and_then(|bytes| {
         let out = talk_check::parse(&bytes)?;
-        if out.proposal.is_some() {
-            return Err("the Workspace Bot proposes no settings".into());
-        }
         // Everything is checked before anything is written.
+        let proposal = match out.proposal {
+            Some(p) => Some((
+                p.summary,
+                checked_projects(&talk.workspace, p.ops, records, settings)?,
+            )),
+            None => None,
+        };
         let actions = checked(out.actions)?;
         let items = crate::routines::output::talk_items(out.items).map_err(|why| why.join(" "))?;
         let memory = talk.keep_memory(out.memory.as_deref(), records)?;
         let added = talk.add_items(items, inbox)?;
-        Ok((memory.into_iter().chain(added).collect(), actions))
+        let proposed = match proposal {
+            Some((summary, p)) => Some(talk.propose(&summary, p, &hash(&bytes), inbox)?),
+            None => None,
+        };
+        let lines = memory.into_iter().chain(added).chain(proposed);
+        Ok((lines.collect(), actions))
     }))
+}
+
+/// Blocking. The Projects the Bot proposes, against the settings as they are.
+fn checked_projects(
+    workspace: &str,
+    ops: Vec<SettingsOp>,
+    records: &crate::config::Config,
+    settings: &SettingsStore,
+) -> Result<SettingsProposal, String> {
+    let gone = "the talk's Workspace is gone";
+    let view = settings.view().map_err(|e| e.to_string())?;
+    let ws = view.workspaces.iter().find(|w| w.name == workspace);
+    let all = records.load_workspaces()?;
+    let repos = super::workspaces::repo_names(all.get(workspace).ok_or(gone)?);
+    talk_check::check_projects(ws.ok_or(gone)?, &repos, &ops)?;
+    settings
+        .check_ops(ops.clone())
+        .map_err(|e| format!("the settings would not load: {e}"))?;
+    Ok(SettingsProposal {
+        revision: view.revision,
+        ops,
+    })
+}
+
+/// Blocking. Tells the Bot the Workspace's Projects, each with the file its
+/// memory starts in, when it has one.
+pub fn add_projects(records: &crate::config::Config, turn: &mut serde_json::Value) {
+    let Ok(all) = records.load_workspaces() else {
+        return;
+    };
+    let Some(ws) = turn["workspace"].as_str().and_then(|w| all.get(w)) else {
+        return;
+    };
+    let library = Library::open(all.library()).zip(Library::part(ws));
+    let projects: Vec<serde_json::Value> = ws
+        .projects
+        .iter()
+        .map(|p| {
+            let memory = library.clone().and_then(|(library, part)| {
+                let own = Part {
+                    project: Some(p.clone()),
+                    ..part
+                };
+                let index = library.memory_path(&own).join(MEMORY_INDEX);
+                index.is_file().then_some(index)
+            });
+            serde_json::json!({
+                "name": p.name, "description": p.description, "repos": p.repos, "memory": memory,
+            })
+        })
+        .collect();
+    turn["projects"] = projects.into();
 }
 
 fn line(a: &BotAction) -> String {
@@ -395,9 +474,9 @@ muxa is the user's app for running coding agents and following their work in one
 
 Repos of this Workspace: {repos}
 
-A **Thread** is one piece of the user's work, with one or more Tasks. Before you answer each message, read these again:
+A **Thread** is one piece of the user's work, with one or more Tasks. A **Project** groups Threads that share facts, such as one product or one client. Before you answer each message, read these again:
 
-- `.muxa/turn.json`: the open Threads with their open Tasks. `picked_thread` is the Thread the user chose for this message; use only that one.
+- `.muxa/turn.json`: the open Threads with their open Tasks. `picked_thread` is the Thread the user chose for this message; use only that one. `projects` lists the Projects.
 - `.muxa/CHECK.md`: what muxa did with your last actions. It is not there before the first.
 
 ### How you act
@@ -420,6 +499,7 @@ Every key is optional.
 
 - When the message is about work that has an open Task, use `reply`. It goes on with that Task, also when its agent is paused or ended.
 - Otherwise use `start-task`. Give `thread` when the work belongs to an open Thread. Leave it out for new work: a new Thread starts.
+- A new Thread gets the Project of its repo. Give `"project": "<name>"` when the work has no repo, or belongs to another Project. A Task gets the memory of its own Project only.
 - `place` is `branch` with a new branch name (`base` is optional), or `{{"kind": "read", "repo": "…"}}` or `{{"kind": "all-read"}}` for a question that changes no file.
 - One small request is one Task: use `start-task`. For larger work, or work with parts that must wait for each other, write a plan (below).
 - The Task's agent sees only `title` and `goal`, not this talk. Write everything it needs there.
@@ -427,7 +507,7 @@ Every key is optional.
 - muxa refuses `start-task` and `reply` when the user sent no message since your last ones, and `start-task` when 3 Tasks you started still work.
 - You cannot approve, close or remove a Task, or mark a Thread done. The user does that in the Inbox.
 - `items` are Inbox items the user asks you for: {{"kind": "todo", "key": "unique-key", "title": "…", "body": "…", "due": "YYYY-MM-DD"}}.
-- Keep in `memory` what helps later: the user's preferences and what each repo is for. Not the state of the work: the Threads have it.
+- Keep in `memory` what helps later: the user's preferences and what each repo is for. Not the state of the work: the Threads have it. No facts about one Project: its Tasks keep those.
 
 ### Plans
 
@@ -451,6 +531,20 @@ muxa wakes you with a line that starts with `muxa:` when a step needs you. Read 
 - `{{"op": "ask", "thread": "th-…", "text": "Your question"}}` stops the plan until the user answers. Use it when the goal is not clear or you need the user to decide.
 - `{{"op": "report", "thread": "th-…", "text": "What changed, how it was checked, and what the user should look at"}}` when the plan's `state` is `done`. It goes into the user's last review.
 - Act on every step in `review` or `failed` before you end the turn. Read the diff and compare it with the goal. Do not accept what the diff does not show.
+
+### Projects
+
+Each entry of `projects` has `memory`, the file where its memory starts. Read it only when you work on a Thread of that Project. Never carry facts from one Project into the Tasks of another.
+
+When work has no Project and more of it will come, you may propose one. The user applies it in the Inbox. Say so in your answer.
+
+```json
+{{"proposal": {{"summary": "A Project for the accounting work", "ops": [
+  {{"op": "project-add", "workspace": {ws:?}, "project": {{"name": "Accounting", "description": "Invoices and tax", "repos": []}}}}
+]}}}}
+```
+
+`project-update` replaces a Project's description and repos. A repo is in one Project at most.
 
 ### Your memory
 

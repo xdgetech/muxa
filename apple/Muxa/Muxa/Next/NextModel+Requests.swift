@@ -282,7 +282,7 @@ extension NextModel {
         let (t, _) = try await c.connected().startTask(
             workspace: request.workspace, title: request.title, goal: request.goal, places: request.places,
             plan: request.plan, loop: request.loop, bot: request.bot, chrome: request.chrome ? true : nil,
-            agent: request.agent, thread: request.thread.flatMap(resolve)?.1)
+            agent: request.agent, thread: request.thread.flatMap(resolve)?.1, project: request.project)
         Self.keep(t, in: c)
         if request.bot == nil { lastStartHost = c.key }
         return qualify(t, c)

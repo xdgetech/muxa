@@ -59,6 +59,7 @@ fun WorkspaceSettings(
         when (tab) {
             WorkspaceTab.GENERAL -> {
                 WorkspaceGeneral(editor, ws, model.planUsage)
+                ProjectSettings(editor, ws, usage?.repos.orEmpty())
                 EnvSettings(editor, ws)
                 RemoveWorkspace(editor, ws, back)
             }

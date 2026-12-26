@@ -25,6 +25,14 @@ const MAX_TITLE: usize = 300;
 /// Bytes of `bot.json`: a memory and up to 20 ops with their texts.
 pub(super) const MAX_OUTPUT: u64 = 512 << 10;
 
+/// Names one output, so it is handled once.
+pub(super) fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 pub struct Talks {
     records: Arc<crate::config::Config>,
     settings: Arc<SettingsStore>,
@@ -139,10 +147,7 @@ impl Talk {
         let (lines, hash) = match super::bot_run::read_output(&path, MAX_OUTPUT) {
             Err(why) => (refused(&why), None),
             Ok(bytes) => {
-                let hash: String = Sha256::digest(&bytes)
-                    .iter()
-                    .map(|b| format!("{b:02x}"))
-                    .collect();
+                let hash = hash(&bytes);
                 if std::fs::read_to_string(muxa.join(SEEN)).is_ok_and(|s| s.trim() == hash) {
                     return;
                 }
@@ -202,42 +207,62 @@ impl Talk {
         let items = crate::routines::output::talk_items(out.items).map_err(|why| why.join(" "))?;
         lines.extend(self.keep_memory(out.memory.as_deref(), records)?);
         if let Some((summary, ops, revision)) = proposal {
-            let note: String = ops
-                .iter()
-                .map(|o| format!("- {}\n", talk_check::describe(o)))
-                .collect();
-            let title: String = format!("{} proposes: {}", self.bot, summary.trim())
-                .chars()
-                .take(MAX_TITLE)
-                .collect();
-            let new = NewItem {
-                kind: ItemKind::Decide,
-                title,
-                note: Some(note),
-                workspace: Some(self.workspace.clone()),
-                due: None,
-                source: "task".into(),
-                key: Some(format!("talk:{}:{}", self.terminal, &hash[..16])),
-                once: true,
-                terminal: Some(self.terminal.clone()),
-                routine: None,
-                place: None,
-                extra: Extra {
-                    bot: Some(self.bot.clone()),
-                    settings_proposal: Some(SettingsProposal { revision, ops }),
-                    ..Extra::default()
-                },
-            };
-            inbox
-                .change(|b, now| b.add(new, now).map(drop))
-                .map_err(|e| format!("the proposal did not reach the Inbox: {e}"))?;
-            lines.push("passed: the proposal is in the user's Inbox. They apply it there.".into());
+            lines.push(self.propose(&summary, SettingsProposal { revision, ops }, hash, inbox)?);
         }
         lines.extend(self.add_items(items, inbox)?);
         if lines.is_empty() {
             lines.push("passed: nothing to do.".into());
         }
         Ok(lines)
+    }
+
+    /// Puts a checked proposal into the Inbox. The line for CHECK.md.
+    pub(super) fn propose(
+        &self,
+        summary: &str,
+        proposal: SettingsProposal,
+        hash: &str,
+        inbox: &Inbox,
+    ) -> Result<String, String> {
+        let note: String = proposal
+            .ops
+            .iter()
+            .map(|o| format!("- {}\n", talk_check::describe(o)))
+            .collect();
+        let title: String = format!("{} proposes: {}", self.shown(), summary.trim())
+            .chars()
+            .take(MAX_TITLE)
+            .collect();
+        let new = NewItem {
+            kind: ItemKind::Decide,
+            title,
+            note: Some(note),
+            workspace: Some(self.workspace.clone()),
+            due: None,
+            source: "task".into(),
+            key: Some(format!("talk:{}:{}", self.terminal, &hash[..16])),
+            once: true,
+            terminal: Some(self.terminal.clone()),
+            routine: None,
+            place: None,
+            extra: Extra {
+                bot: Some(self.bot.clone()),
+                settings_proposal: Some(proposal),
+                ..Extra::default()
+            },
+        };
+        inbox
+            .change(|b, now| b.add(new, now).map(drop))
+            .map_err(|e| format!("the proposal did not reach the Inbox: {e}"))?;
+        Ok("passed: the proposal is in the user's Inbox. They apply it there.".into())
+    }
+
+    /// The Bot's name for the user.
+    fn shown(&self) -> &str {
+        match self.bot.as_str() {
+            WORKSPACE_BOT => "Workspace Bot",
+            name => name,
+        }
     }
 
     /// Writes the Bot's new memory, if it gave one. The line for CHECK.md.

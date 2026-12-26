@@ -30,6 +30,26 @@ class ThreadTest {
         }
     }
 
+    /** A Project (ADR 0126) comes from the request or the repo, and a Thread can move. */
+    @Test
+    fun aThreadBelongsToAProject() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            val add = { p: ProjectSpec -> SettingsOp.ProjectAdd("app", p) }
+            c.settingsUpdate(c.settings().revision, listOf(add(ProjectSpec("Shop", repos = listOf("app"))), add(ProjectSpec("Tax"))))
+            assertEquals(listOf("Shop", "Tax"), c.workspaces().first().projects.map { it.name })
+            c.startTask("app", "Cart", places = listOf(PlaceSpec.Branch("app", "cart")))
+            val cart = c.threads(5.seconds)!!.first()
+            assertEquals("Shop", cart.project)
+            c.startTask("app", "Invoices", project = "Tax")
+            assertEquals("Tax", c.threads(5.seconds)!!.first().project)
+            c.moveThread(cart.id, null)
+            assertEquals(null, c.thread(cart.id).thread.project)
+            assertTrue(runCatching { c.moveThread(cart.id, "Gone") }.isFailure)
+            c.close()
+        }
+    }
+
     /** A plan (ADR 0125) starts nothing before the user approves the one they saw. */
     @Test
     fun aPlanStartsAfterItsApproval() = runBlocking {

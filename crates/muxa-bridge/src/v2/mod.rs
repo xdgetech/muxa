@@ -279,12 +279,16 @@ pub fn spawn_talks(herdr: Arc<Herdr>, talks: Arc<talk::Talks>) {
 }
 
 /// Runs the actions of the Workspace Bots (ADR 0124).
-pub fn spawn_workspace_bots(herdr: Arc<Herdr>, records: Arc<crate::config::Config>) {
+pub fn spawn_workspace_bots(
+    herdr: Arc<Herdr>,
+    records: Arc<crate::config::Config>,
+    settings: Arc<crate::settings::SettingsStore>,
+) {
     let h = Arc::clone(&herdr);
     keep_watching(herdr, "workspace bots", move |backend| {
         let (host, inbox) = (h.host.clone(), Arc::clone(&h.inbox));
-        let records = Arc::clone(&records);
-        async move { workspace_talk::watch(&backend, &host, &inbox, &records).await }
+        let (records, settings) = (Arc::clone(&records), Arc::clone(&settings));
+        async move { workspace_talk::watch(&backend, &host, &inbox, &records, &settings).await }
     });
 }
 

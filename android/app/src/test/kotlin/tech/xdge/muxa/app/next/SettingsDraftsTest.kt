@@ -9,6 +9,7 @@ import tech.xdge.muxa.v2.BotCount
 import tech.xdge.muxa.v2.BotSpec
 import tech.xdge.muxa.v2.ConnectionSpec
 import tech.xdge.muxa.v2.McpSpec
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.RoutineSpec
 import tech.xdge.muxa.v2.SecretState
 import tech.xdge.muxa.v2.SettingsAssistant
@@ -175,6 +176,15 @@ class SettingsDraftsTest {
         val off = RoutineSpec("nightly-sweep", instructions = "r.md", enabled = false)
         assertEquals("Add Routine nightly-sweep (off)", proposalLine(SettingsOp.RoutineAdd("app", off)))
         assertEquals("Change Bot pr-watch", proposalLine(SettingsOp.BotUpdate("app", BotSpec("pr-watch"))))
+        val shop = ProjectSpec("Shop", "The web shop", listOf("app"))
+        assertEquals("Add Project Shop · The web shop · repos: app", proposalLine(SettingsOp.ProjectAdd("app", shop)))
+    }
+
+    @Test
+    fun aRepoWithoutAProjectOffersOne() {
+        val projects = listOf(ProjectSpec("Shop", repos = listOf("app")), ProjectSpec("Docs"))
+        assertEquals(listOf("group/lib"), ProjectDraft.freeRepos(projects, listOf("app", "docs", "group/lib")))
+        assertEquals("group-lib", ProjectDraft.nameOf("group/lib"))
     }
 
     @Test

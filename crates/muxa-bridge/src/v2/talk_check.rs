@@ -57,6 +57,34 @@ pub fn parse(bytes: &[u8]) -> Result<TalkOutput, String> {
     Ok(out)
 }
 
+/// The ops the Workspace Bot may propose: Projects of its own Workspace
+/// (ADR 0126), with repos the Workspace has.
+pub fn check_projects(
+    ws: &SettingsWorkspace,
+    repos: &[String],
+    ops: &[SettingsOp],
+) -> Result<(), String> {
+    if ops.is_empty() || ops.len() > MAX_OPS {
+        return Err(format!("a proposal has 1 to {MAX_OPS} ops"));
+    }
+    for (i, op) in ops.iter().enumerate() {
+        let refuse = |why: String| Err(format!("ops[{i}] {}: {why}", op.name()));
+        let project = match op {
+            SettingsOp::ProjectAdd { project, .. } | SettingsOp::ProjectUpdate { project, .. } => {
+                project
+            }
+            _ => return refuse("you can propose only project-add and project-update".into()),
+        };
+        if op.workspace() != Some(ws.name.as_str()) {
+            return refuse(format!("workspace must be {:?}", ws.name));
+        }
+        if let Some(r) = project.repos.iter().find(|r| !repos.contains(r)) {
+            return refuse(format!("{r:?} is not a repo of this Workspace"));
+        }
+    }
+    Ok(())
+}
+
 /// The ops a talk with `bot` in `ws` may propose: its own Bot and its own
 /// Routines, in its own Workspace. A Routine it adds is turned off.
 pub fn check_ops(
@@ -153,6 +181,19 @@ fn current_commands(ws: &SettingsWorkspace, bot: &str) -> Vec<String> {
 /// One line per op for the item's note.
 pub fn describe(op: &SettingsOp) -> String {
     match op {
+        SettingsOp::ProjectAdd { project, .. } | SettingsOp::ProjectUpdate { project, .. } => {
+            let verb = match op {
+                SettingsOp::ProjectAdd { .. } => "Add",
+                _ => "Change",
+            };
+            let repos = match project.repos.as_slice() {
+                [] => "no repo".to_owned(),
+                repos => format!("repos: {}", repos.join(", ")),
+            };
+            let what = project.description.iter().map(String::as_str);
+            let parts: Vec<&str> = what.chain([repos.as_str()]).collect();
+            format!("{verb} Project {}: {}", project.name, parts.join("; "))
+        }
         SettingsOp::BotAdd { bot, soul_text, .. } => {
             let soul = if soul_text.is_some() {
                 ", with a Soul"

@@ -18,6 +18,7 @@ use super::is_valid_id;
 use super::library::{self, LibrarySettings, RawLibrary, WorkspaceLibrary};
 use super::loops::{Checks, command_shape};
 use super::mcp::{self, McpServer, RawMcp};
+use super::projects::{self, Project, RawProject};
 use super::routines::{self, Routine, RoutineGate, RoutineProblem};
 use super::subscriptions::{self, RawSubscription, Subscription};
 use super::workers::{RawWorker, Worker};
@@ -95,6 +96,8 @@ pub struct Workspace {
     /// The Codex command new Tasks start with while every Claude login is
     /// full; None: off (ADR 0113).
     pub fallback: Option<String>,
+    /// ADR 0126, in file order.
+    pub projects: Vec<Project>,
 }
 
 /// The configured workspaces, in file order.
@@ -178,6 +181,8 @@ struct RawWorkspace {
     /// Shared memory on or off (ADR 0112 §5); a table is the removed
     /// assistant's and is ignored.
     memory: Option<toml::Value>,
+    #[serde(default)]
+    project: Vec<RawProject>,
 }
 
 #[derive(Deserialize)]
@@ -332,6 +337,8 @@ impl Workspaces {
                 .unwrap_or_default()
                 .check()
                 .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
+            let projects = projects::check_all(w.project)
+                .map_err(|r| invalid(format!("workspace {:?}: {r}", w.name)))?;
             let build = w
                 .build
                 .unwrap_or_default()
@@ -356,6 +363,7 @@ impl Workspaces {
                 build,
                 library: ws_library,
                 fallback,
+                projects,
             });
         }
         let codex_threads = raw.codex.is_some_and(|c| c.owned_threads);
@@ -512,6 +520,10 @@ impl Workspaces {
 }
 
 impl Workspace {
+    pub fn project(&self, name: &str) -> Option<&Project> {
+        self.projects.iter().find(|p| p.name == name)
+    }
+
     /// `<root>/tasks/<slug>-<id>`, checked to stay inside the root. It is not created.
     pub fn task_dir(&self, title: &str, id: &str) -> Result<PathBuf, PathError> {
         if !is_valid_id(id) {

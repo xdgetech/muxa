@@ -4,6 +4,8 @@ import Foundation
 public struct WorkThread: Codable, Equatable, Sendable, Identifiable {
     public var id: String
     public var workspace: String?
+    /// The Workspace's Project it belongs to (ADR 0126).
+    public var project: String?
     public var title: String
     /// Unix seconds.
     public var created: Int64

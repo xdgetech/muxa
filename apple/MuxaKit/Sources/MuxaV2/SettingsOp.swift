@@ -20,6 +20,11 @@ public enum SettingsOp: Equatable, Sendable {
                          fallback: FieldChange<String> = .keep, fallbackCommand: FieldChange<String> = .keep)
     /// Also removes the Keychain secrets of its connections; its folder stays.
     case workspaceRemove(workspace: String)
+    case projectAdd(workspace: String, project: ProjectSpec)
+    /// Replaces the Project named `project.name`.
+    case projectUpdate(workspace: String, project: ProjectSpec)
+    /// Its Threads and its memory stay.
+    case projectRemove(workspace: String, name: String)
     case envSet(workspace: String, key: String, value: String)
     case envUnset(workspace: String, key: String)
     /// Nil: no Task Loops.
@@ -90,6 +95,9 @@ public enum SettingsOp: Equatable, Sendable {
         case .connectionUpdate: "connection-update"
         case .connectionSecret: "connection-secret"
         case .connectionRemove: "connection-remove"
+        case .projectAdd: "project-add"
+        case .projectUpdate: "project-update"
+        case .projectRemove: "project-remove"
         case .mcpAdd: "mcp-add"
         case .mcpUpdate: "mcp-update"
         case .mcpRemove: "mcp-remove"
@@ -126,7 +134,7 @@ public enum SettingsOp: Equatable, Sendable {
 extension SettingsOp: Codable {
     enum CodingKeys: String, CodingKey {
         case from, to
-        case op, name, root, repos, workspace, key, value, checks, enabled, connection, secret, mcp, routine, worker, bot, dir
+        case op, name, root, repos, workspace, key, value, checks, enabled, connection, secret, mcp, project, routine, worker, bot, dir
         case subscription, subscriptions, agent, plan
         case library, fallback, path, create, text
         case sharedMemory = "shared_memory"
@@ -195,6 +203,7 @@ extension SettingsOp: Codable {
             try c.encode(name, forKey: .name)
             try c.encode(secret, forKey: .secret)
         case let .connectionRemove(workspace, name), let .mcpRemove(workspace, name), let .routineRemove(workspace, name),
+             let .projectRemove(workspace, name),
              let .botRemove(workspace, name):
             try c.encode(workspace, forKey: .workspace)
             try c.encode(name, forKey: .name)
@@ -228,6 +237,9 @@ extension SettingsOp: Codable {
             try c.encode(dir, forKey: .dir)
             try c.encode(dropAfter, forKey: .dropAfter)
             try c.encodeIfPresent(extraPaths, forKey: .extraPaths)
+        case let .projectAdd(workspace, project), let .projectUpdate(workspace, project):
+            try c.encode(workspace, forKey: .workspace)
+            try c.encode(project, forKey: .project)
         case let .mcpAdd(workspace, mcp), let .mcpUpdate(workspace, mcp):
             try c.encode(workspace, forKey: .workspace)
             try c.encode(mcp, forKey: .mcp)
@@ -290,6 +302,9 @@ extension SettingsOp: Codable {
                 : .connectionUpdate(workspace: try ws(), connection: spec, secret: secret)
         case "connection-secret": self = .connectionSecret(workspace: try ws(), name: try s(.name), secret: try s(.secret))
         case "connection-remove": self = .connectionRemove(workspace: try ws(), name: try s(.name))
+        case "project-add": self = .projectAdd(workspace: try ws(), project: try c.decode(ProjectSpec.self, forKey: .project))
+        case "project-update": self = .projectUpdate(workspace: try ws(), project: try c.decode(ProjectSpec.self, forKey: .project))
+        case "project-remove": self = .projectRemove(workspace: try ws(), name: try s(.name))
         case "mcp-add": self = .mcpAdd(workspace: try ws(), mcp: try c.decode(McpSpec.self, forKey: .mcp))
         case "mcp-update": self = .mcpUpdate(workspace: try ws(), mcp: try c.decode(McpSpec.self, forKey: .mcp))
         case "mcp-remove": self = .mcpRemove(workspace: try ws(), name: try s(.name))
@@ -395,6 +410,7 @@ extension SettingsOp: CustomStringConvertible, CustomDebugStringConvertible, Cus
             "\(name)(\(workspace), \(connection), secret: \(secret == nil ? "none" : Self.hidden))"
         case let .connectionSecret(workspace, connection, _): "\(name)(\(workspace), \(connection), secret: \(Self.hidden))"
         case let .connectionRemove(workspace, n), let .mcpRemove(workspace, n), let .routineRemove(workspace, n),
+             let .projectRemove(workspace, n),
              let .botRemove(workspace, n):
             "\(name)(\(workspace), \(n))"
         case let .botAdd(workspace, bot, text), let .botUpdate(workspace, bot, text):
@@ -409,6 +425,7 @@ extension SettingsOp: CustomStringConvertible, CustomDebugStringConvertible, Cus
         case let .subscriptionRemove(n): "\(name)(\(n))"
         case let .subscriptionAdopt(workspace, agent, n, plan):
             "\(name)(\(workspace), \(agent) → \(n), plan: \(plan ?? "none"))"
+        case let .projectAdd(workspace, project), let .projectUpdate(workspace, project): "\(name)(\(workspace), \(project))"
         case let .mcpAdd(workspace, mcp), let .mcpUpdate(workspace, mcp): "\(name)(\(workspace), \(mcp))"
         case let .routineAdd(workspace, routine, text), let .routineUpdate(workspace, routine, text):
             "\(name)(\(workspace), \(routine), instructions_text: \(text.map { "\($0.utf8.count) bytes" } ?? "keep"))"

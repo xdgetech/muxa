@@ -26,7 +26,7 @@ use client::{Client, Event, State};
 
 const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] start-task --workspace W --title T [--goal G] [--folder] [--bot NAME]
-                [--thread THREAD]
+                [--thread THREAD] [--project PROJECT]
                 [--branch REPO:BRANCH [--base REF]]... [--read REPO]... [--all-read]
                 [--existing PATH | --checkout REPO]
                 [--plan] [--chrome]
@@ -56,6 +56,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] thread-done|thread-reopen THREAD
        muxa-cli v2 [--bridge CMD] plan-approve THREAD REVISION
        muxa-cli v2 [--bridge CMD] plan-stop THREAD
+       muxa-cli v2 [--bridge CMD] thread-project THREAD [PROJECT]
        muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD]
        muxa-cli v2 [--bridge CMD] workspace-bots [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
@@ -115,6 +116,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   thread         what was asked, reviewed and answered in one Thread, and its plan
   plan-approve   starts the plan of a Thread, or lets a plan that asks go on
   plan-stop      ends the plan of a Thread; its running Tasks stay
+  thread-project moves a Thread to a Project of its Workspace; without PROJECT, to none
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
                  --thread names the Thread it is about
   workspace-bots what each Workspace Bot did last
@@ -216,6 +218,7 @@ enum Cmd {
         chrome: Option<bool>,
         /// The Thread it joins (ADR 0123).
         thread: Option<String>,
+        project: Option<String>,
         json: bool,
     },
     Restart {
@@ -309,6 +312,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let mut spec = LoopSpec::default();
     let (mut workspace, mut title, mut goal) = (None, None, None);
     let mut thread: Option<String> = None;
+    let mut project: Option<String> = None;
     let mut bot: Option<String> = None;
     let mut chrome: Option<bool> = None;
     let mut places: Vec<PlaceSpec> = Vec::new();
@@ -337,6 +341,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("title") => title = Some(p.value()?.string()?),
             Long("goal") => goal = Some(p.value()?.string()?),
             Long("thread") => thread = Some(p.value()?.string()?),
+            Long("project") => project = Some(p.value()?.string()?),
             Long("bot") => bot = Some(p.value()?.string()?),
             Long("folder") => places.push(PlaceSpec::Folder),
             Long("branch") => {
@@ -450,6 +455,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             bot,
             chrome,
             thread,
+            project,
             json,
         },
         ["loops"] => Cmd::Loops { json },
@@ -495,6 +501,12 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             thread: (*t).to_owned(),
             done: *which == "thread-done",
         }),
+        ["thread-project", t, project @ ..] if project.len() < 2 => {
+            Cmd::Threads(threads::Cmd::Move {
+                thread: (*t).to_owned(),
+                project: project.first().map(|p| (*p).to_owned()),
+            })
+        }
         ["plan-approve", t, revision] => Cmd::Threads(threads::Cmd::ApprovePlan {
             thread: (*t).to_owned(),
             revision: revision
@@ -660,6 +672,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             bot,
             chrome,
             thread,
+            project,
             json,
         } => {
             let (mut c, _child) = open(bridge, State::default()).await?;
@@ -673,6 +686,9 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             }
             if let Some(t) = thread {
                 msg["thread"] = json!(t);
+            }
+            if let Some(p) = project {
+                msg["project"] = json!(p);
             }
             if let Some(l) = task_loop {
                 msg["loop"] = json!(l);
@@ -1478,6 +1494,7 @@ mod tests {
                 bot: None,
                 chrome: None,
                 thread: None,
+                project: None,
                 json: false
             }
         );

@@ -179,12 +179,15 @@ impl BridgeHost {
     }
 
     /// The Library for an agent of `ws` (ADR 0112); None without one.
-    async fn library(&self, ws: &Workspace) -> Option<Delivery> {
+    /// `project` is the one of its Thread (ADR 0126).
+    async fn library(&self, ws: &Workspace, project: Option<String>) -> Option<Delivery> {
         let (records, ws) = (Arc::clone(&self.records), ws.clone());
-        tokio::task::spawn_blocking(move || deliver::prepare(&records, Some(&ws)))
-            .await
-            .ok()
-            .flatten()
+        tokio::task::spawn_blocking(move || {
+            deliver::prepare(&records, Some(&ws), project.as_deref())
+        })
+        .await
+        .ok()
+        .flatten()
     }
 
     /// `line` with the Library; last before plan mode and the prompt, so
@@ -808,6 +811,7 @@ impl Host for BridgeHost {
         let given = given(&ws).await?;
         let made = places::make(&ws, title, checked).await?;
         let (title_owned, goal) = (title.to_owned(), spec.goal.clone());
+        let background = spec.background.clone();
         let talk_text = talk.clone();
         let (records, ws_name) = (Arc::clone(&self.records), ws.name.clone());
         let inbox = self.inbox.clone();
@@ -825,7 +829,8 @@ impl Host for BridgeHost {
             };
             // To the Workspace Bot the goal is the user's first message.
             let (goal, said) = if built_in { (None, goal) } else { (goal, None) };
-            places::brief(&made, &title_owned, goal.as_deref(), ending)?;
+            let background = background.as_deref();
+            places::brief(&made, &title_owned, goal.as_deref(), background, ending)?;
             if let Some(text) = &talk_text {
                 super::git::append_file(made.working(), "TASK.md", text)?;
             }
@@ -838,7 +843,7 @@ impl Host for BridgeHost {
         let (made, mut line) = self
             .agent_line(&ws, made, Some(servers), talk.is_some(), chrome, over)
             .await?;
-        let library = self.library(&ws).await;
+        let library = self.library(&ws, spec.project.clone()).await;
         let mut tools = None;
         if talk.is_some() {
             let commands = match &spec.bot {
@@ -942,7 +947,10 @@ impl Host for BridgeHost {
         let (made, mut line) = self
             .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk, chrome, over)
             .await?;
-        let library = self.library(&ws).await;
+        // The Thread may have moved to another Project since.
+        let thread = self.threads.of(ended.id.as_str());
+        let project = thread.and_then(|id| self.threads.get(&id)?.thread.project);
+        let library = self.library(&ws, project).await;
         let mut tools = None;
         if is_talk {
             let commands = match ended.labels.get(BOT) {
@@ -1341,7 +1349,13 @@ impl Host for BridgeHost {
     }
 
     async fn workspace_turn(&self, dir: &Path, turn: &serde_json::Value) -> Result<(), TaskError> {
-        super::workspace_talk::write_turn(dir, turn)
+        let (records, mut turn) = (Arc::clone(&self.records), turn.clone());
+        let turn = blocking(move || {
+            super::workspace_talk::add_projects(&records, &mut turn);
+            Ok(turn)
+        })
+        .await?;
+        super::workspace_talk::write_turn(dir, &turn)
             .await
             .map_err(TaskError::Failed)
     }
@@ -1453,6 +1467,10 @@ fn shell_line(line: String) -> Vec<String> {
 }
 
 #[cfg(test)]
+#[path = "project_journey_tests.rs"]
+mod project_journey_tests;
+
+#[cfg(test)]
 #[path = "journey_tests.rs"]
 mod journey_tests;
 #[cfg(test)]
@@ -1503,6 +1521,8 @@ mod tests {
             bot: None,
             chrome: None,
             agent_override: None,
+            project: None,
+            background: None,
         };
         assert!(matches!(
             host.prepare(&spec).await,
@@ -1545,6 +1565,8 @@ mod tests {
             bot: None,
             chrome: None,
             agent_override: None,
+            project: None,
+            background: None,
         }
     }
 
@@ -1825,6 +1847,8 @@ mod tests {
             plan: true,
             chrome: Some(true),
             agent_override: None,
+            project: None,
+            background: None,
             ..spec(&[])
         };
         let ready = host.prepare(&chrome).await.unwrap();
@@ -1863,6 +1887,8 @@ mod tests {
         let chrome = TaskSpec {
             chrome: Some(true),
             agent_override: None,
+            project: None,
+            background: None,
             ..spec(&[])
         };
         let refused = host.prepare(&chrome).await;
@@ -2033,6 +2059,8 @@ mod tests {
 
         let anyway = TaskSpec {
             agent_override: Some("claude-code".into()),
+            project: None,
+            background: None,
             ..task("Anyway")
         };
         let p = host.prepare(&anyway).await.unwrap();
@@ -2174,6 +2202,8 @@ mod tests {
         assert_eq!(
             host.prepare(&TaskSpec {
                 agent_override: Some("codex".into()),
+                project: None,
+                background: None,
                 ..anyway
             })
             .await
