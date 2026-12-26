@@ -65,6 +65,8 @@ pub struct NewItem {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Extra {
     pub links: Vec<ItemLink>,
+    /// Files of the Task to look at first (ADR 0120).
+    pub files: Vec<String>,
     pub proposal: Option<ItemProposal>,
     /// The Bot in the item's Workspace.
     pub bot: Option<String>,
@@ -184,6 +186,7 @@ impl Book {
             routine: new.routine,
             place: new.place,
             links: new.extra.links,
+            files: new.extra.files,
             proposal: new.extra.proposal,
             bot: new.extra.bot,
             settings_proposal: new.extra.settings_proposal,
@@ -203,8 +206,8 @@ impl Book {
         Ok(Some(id))
     }
 
-    /// As [`Self::add`], but an open item with the same key gets the new note
-    /// and links, in its place: a Task's newer review replaces the older one.
+    /// As [`Self::add`], but an open item with the same key gets the new note,
+    /// links and files, in its place: a Task's newer review replaces the older one.
     pub fn put(&mut self, new: NewItem, now: i64) -> Result<Option<String>, InboxError> {
         let at = new
             .key
@@ -215,9 +218,11 @@ impl Book {
         };
         let new = checked(new)?;
         let item = &mut self.items[at].item;
-        if item.note != new.note || item.links != new.extra.links {
+        let extra = new.extra;
+        if item.note != new.note || item.links != extra.links || item.files != extra.files {
             item.note = new.note;
-            item.links = new.extra.links;
+            item.links = extra.links;
+            item.files = extra.files;
             self.revision += 1;
         }
         Ok(Some(item.id.clone()))
@@ -721,6 +726,7 @@ mod tests {
                 }],
                 proposal: None,
                 settings_proposal: None,
+                files: Vec::new(),
                 category: None,
             },
             ..todo(title)

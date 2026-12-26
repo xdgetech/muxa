@@ -189,13 +189,21 @@ impl Host for FakeTasks {
         STOPPED.with(|s| s.borrow_mut().push(paths));
     }
 
-    async fn restart(&self, ended: &TerminalInfo) -> Result<Prepared, TaskError> {
+    async fn restart(
+        &self,
+        ended: &TerminalInfo,
+        reply: Option<&str>,
+    ) -> Result<Prepared, TaskError> {
         let dir = ended.labels.get("muxa.dir").cloned().unwrap_or_default();
         Ok(Prepared {
             dir: dir.into(),
             workspace: "w".into(),
             title: ended.name.clone().unwrap_or_default(),
-            argv: vec!["agent".into(), "--again".into()],
+            argv: ["agent", "--again"]
+                .into_iter()
+                .chain(reply)
+                .map(str::to_owned)
+                .collect(),
             chrome: ended.labels.contains_key("muxa.chrome"),
             ..Prepared::default()
         })
@@ -2032,6 +2040,88 @@ async fn request_changes_types_the_comment_into_the_agent() {
         writes[writes.len() - 2..],
         [b"One more".to_vec(), b"\r".to_vec()]
     );
+}
+
+#[tokio::test]
+async fn a_reply_starts_an_ended_or_paused_agent_again() {
+    let backend = FakeBackend::new();
+    let inbox = Arc::new(Inbox::memory());
+    let sessions = Arc::new(Sessions::new());
+    let mut client = Client::connect_with(&backend, &sessions, &inbox, PARK, hello(None)).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    let item = review_item(&mut client, &agent).await;
+    let other = NewItem {
+        kind: ItemKind::Failed,
+        title: "The agent of fix stopped".into(),
+        note: None,
+        workspace: None,
+        due: None,
+        source: "task".into(),
+        key: None,
+        once: false,
+        terminal: Some(agent.as_str().into()),
+        routine: None,
+        place: None,
+        extra: Default::default(),
+    };
+    let other = inbox.change(|b, now| b.add(other, now)).unwrap().unwrap();
+    backend
+        .end(
+            &agent,
+            Exit {
+                reason: "exited".into(),
+                code: Some(0),
+                signal: None,
+            },
+        )
+        .unwrap();
+
+    let sent = request(
+        &mut client,
+        json!({"type": "inbox-request-changes", "id": 1, "item": item, "comment": "Add a test"}),
+    )
+    .await;
+    assert_eq!(sent["inbox"]["done"][0]["id"], item.as_str(), "{sent}");
+    let launch = backend.launches().last().cloned().unwrap();
+    assert_eq!(launch.argv, ["agent", "--again", "Add a test"]);
+    assert!(backend.get(&agent).await.is_err(), "the ended one is gone");
+
+    // The Task's other item follows the new agent, and takes a reply too.
+    let second = inbox.item(&other).unwrap().terminal.unwrap();
+    assert_ne!(second, agent.as_str());
+    request(
+        &mut client,
+        json!({"type": "pause-task", "id": 2, "terminal": second}),
+    )
+    .await;
+    let sent = request(
+        &mut client,
+        json!({"type": "inbox-request-changes", "id": 3, "item": other, "comment": "Go on"}),
+    )
+    .await;
+    assert_eq!(sent["inbox"]["done"][0]["id"], other.as_str(), "{sent}");
+    let launch = backend.launches().last().cloned().unwrap();
+    assert_eq!(launch.argv, ["agent", "--again", "Go on"]);
+    let listed = request(&mut client, json!({"type": "paused-tasks", "id": 4})).await;
+    assert_eq!(listed["paused"], json!([]));
+}
+
+#[tokio::test]
+async fn a_reply_is_not_typed_into_a_menu() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    let item = review_item(&mut client, &agent).await;
+    backend.set_status(&agent, "blocked");
+    let refused = request(
+        &mut client,
+        json!({"type": "inbox-request-changes", "id": 1, "item": item, "comment": "1"}),
+    )
+    .await;
+    assert_eq!(refused["code"], "conflict", "{refused}");
+    assert!(backend.inputs(&agent).is_empty());
 }
 
 #[tokio::test]

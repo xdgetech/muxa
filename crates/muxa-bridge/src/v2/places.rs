@@ -271,6 +271,24 @@ pub fn brief(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> Resu
     git::write_file(working, TASK_FILE, &task_text(made, title, goal, ending)).map(drop)
 }
 
+/// Adds the user's reply to the end of `.muxa/TASK.md`, where the restarted
+/// agent reads it. A start that failed and is tried again adds it once.
+/// Blocking.
+pub fn add_reply(working: &Path, reply: &str) -> Result<(), String> {
+    let text = format!("\n## Reply from the user\n\n{reply}\n");
+    let path = working.join(".muxa").join(TASK_FILE);
+    let before = match std::fs::read_to_string(&path) {
+        Ok(before) => before,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        // The agent's notes are in there: never write over what cannot be read.
+        Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
+    };
+    if before.ends_with(&text) {
+        return Ok(());
+    }
+    git::write_file(working, TASK_FILE, &format!("{before}{text}")).map(drop)
+}
+
 /// Pure.
 pub fn task_text(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> String {
     let mut out = format!("# {title}\n\n");

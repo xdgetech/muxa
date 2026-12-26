@@ -515,10 +515,10 @@ async fn a_restart_keeps_its_login_and_falls_back_when_it_is_gone() {
         status_since_ms: None,
     };
     let host = f.host(None);
-    let p = host.restart(&ended("spare")).await.unwrap();
+    let p = host.restart(&ended("spare"), None).await.unwrap();
     assert_eq!(p.subscription.as_deref(), Some("spare"));
     assert_eq!(p.env.get("CLAUDE_CONFIG_DIR"), Some(&spare));
-    let p = host.restart(&ended("removed")).await.unwrap();
+    let p = host.restart(&ended("removed"), None).await.unwrap();
     assert_eq!(p.subscription.as_deref(), Some("work"));
     assert_eq!(p.env.get("CLAUDE_CONFIG_DIR"), Some(&work));
 }

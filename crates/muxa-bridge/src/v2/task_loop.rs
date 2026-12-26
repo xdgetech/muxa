@@ -623,13 +623,13 @@ pub(super) fn is_active(dir: &Path) -> bool {
 
 fn review(id: &TerminalId, agent: &Agent, asked: Option<Asked>) -> NewItem {
     const PASSED: &str = "The Task Loop's check passed.";
-    let (note, links) = match asked {
+    let (note, links, files) = match asked {
         // The Inbox refuses a note past its limit; the agent's part fills it.
         Some(a) if a.note.len() + PASSED.len() + 2 <= MAX_NOTE => {
-            (format!("{PASSED}\n\n{}", a.note), a.links)
+            (format!("{PASSED}\n\n{}", a.note), a.links, a.files)
         }
-        Some(a) => (a.note, a.links),
-        None => (PASSED.to_owned(), Vec::new()),
+        Some(a) => (a.note, a.links, a.files),
+        None => (PASSED.to_owned(), Vec::new(), Vec::new()),
     };
     NewItem {
         kind: ItemKind::Review,
@@ -645,6 +645,7 @@ fn review(id: &TerminalId, agent: &Agent, asked: Option<Asked>) -> NewItem {
         place: None,
         extra: Extra {
             links,
+            files,
             ..Extra::default()
         },
     }

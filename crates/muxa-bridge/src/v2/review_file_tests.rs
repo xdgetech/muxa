@@ -101,10 +101,8 @@ async fn a_finished_turn_with_a_file_makes_one_review_item() {
     assert_eq!(items[0].workspace.as_deref(), Some("w"));
     assert_eq!(items[0].terminal.as_deref(), Some(id.as_str()));
     assert_eq!(items[0].links[0].url, "https://example.com/1");
-    assert_eq!(
-        items[0].note.as_deref(),
-        Some("Fixed the crash.\n\n**Files to look at**\n\n- `src/a.rs`")
-    );
+    assert_eq!(items[0].note.as_deref(), Some("Fixed the crash."));
+    assert_eq!(items[0].files, ["src/a.rs"]);
 }
 
 #[tokio::test]
@@ -208,7 +206,7 @@ fn a_long_summary_is_cut_to_a_note() {
     let long = json!({"summary": "あ".repeat(3000), "files": ["a.rs"]}).to_string();
     let note = parse(long.as_bytes()).unwrap().note;
     assert!(note.len() <= MAX_NOTE, "{}", note.len());
-    assert!(note.contains('…') && note.ends_with("- `a.rs`"));
+    assert!(note.ends_with('…'));
 }
 
 #[test]

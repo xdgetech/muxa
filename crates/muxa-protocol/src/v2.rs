@@ -1210,6 +1210,10 @@ pub struct InboxItem {
     /// Pages the item is about, e.g. a PR or a Slack thread (ADR 0082).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<ItemLink>,
+    /// Files of the Task to look at first, relative to its working place
+    /// (ADR 0120). The Reader opens the ones it lists.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     /// What a Decide item proposes. Start Task takes it as the goal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<ItemProposal>,

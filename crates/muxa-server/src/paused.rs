@@ -148,12 +148,14 @@ pub(crate) async fn pause<B: SessionBackend, H: Host>(
 }
 
 /// `resume-task`: runs the paused Task's agent again from its record. A
-/// muxa agent already running in its working place takes the Task over.
+/// muxa agent already running in its working place takes the Task over; the
+/// caller then gives it the `reply`.
 pub(crate) async fn resume<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     inbox: &Inbox,
     id: &str,
+    reply: Option<&str>,
 ) -> Result<(TerminalInfo, bool), Refusal> {
     let paused = find(host, id)
         .await
@@ -167,7 +169,7 @@ pub(crate) async fn resume<B: SessionBackend, H: Host>(
         Some(agent) => (agent, true),
         None => {
             let prepared = host
-                .restart(&record)
+                .restart(&record, reply)
                 .await
                 .map_err(|e| (task_code(&e), e.to_string()))?;
             tasks::start(backend, host, prepared)
@@ -205,7 +207,7 @@ pub(crate) async fn restart<B: SessionBackend, H: Host>(
     host.pause_keep(chosen)
         .await
         .map_err(|e| (task_code(&e), e.to_string()))?;
-    match resume(backend, host, inbox, &id).await {
+    match resume(backend, host, inbox, &id, None).await {
         Ok(started) => Ok(started),
         Err(refusal) => {
             if let Err(e) = host.pause_keep(before).await {

@@ -300,10 +300,13 @@ pub trait Host: Send + Sync {
     }
 
     /// How to run the agent of `ended`, a Task's agent terminal, again in its
-    /// working place, with the same places and connections.
+    /// working place, with the same places and connections. `reply` is what
+    /// the user answered (ADR 0122): the host leaves it where the new agent
+    /// reads it, never on the command line.
     fn restart(
         &self,
         _ended: &TerminalInfo,
+        _reply: Option<&str>,
     ) -> impl Future<Output = Result<Prepared, TaskError>> + Send {
         async { Err(TaskError::Invalid("this host cannot restart Tasks".into())) }
     }

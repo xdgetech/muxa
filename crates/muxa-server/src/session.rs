@@ -672,7 +672,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 }
             }
             ClientMsg::ResumeTask { id, terminal } => {
-                match paused::resume(self.backend, self.host, self.inbox, &terminal).await {
+                match paused::resume(self.backend, self.host, self.inbox, &terminal, None).await {
                     Ok((terminal, existing)) => self.reply(
                         id,
                         Reply::Started {
@@ -714,8 +714,14 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             }
             ClientMsg::Opened { id, terminal } => self.open(id, &terminal).await,
             ClientMsg::InboxRequestChanges { id, item, comment } => {
-                let done =
-                    task_actions::request_changes(self.backend, self.inbox, &item, &comment).await;
+                let done = task_actions::request_changes(
+                    self.backend,
+                    self.host,
+                    self.inbox,
+                    &item,
+                    &comment,
+                )
+                .await;
                 self.inbox_reply(id, done);
             }
             ClientMsg::Settings { id } => match self.host.settings().await {

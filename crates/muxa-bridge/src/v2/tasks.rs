@@ -414,6 +414,9 @@ const CHROME_ONLY_CLAUDE: &str =
 
 const PLAN_PROMPT: &str = "Read .muxa/TASK.md and plan the Task.";
 const CONTINUE_PROMPT: &str = "Read .muxa/TASK.md and continue the Task.";
+/// Also for a talk: the reply is the user speaking first (ADR 0122).
+const REPLY_PROMPT: &str =
+    "Read .muxa/TASK.md and do what the user says in the last reply at its end.";
 const PLAN_CONTINUE_PROMPT: &str = "Read .muxa/TASK.md and plan how to continue the Task.";
 
 /// Pure. The first message of a new Task's agent, or of one in a place it
@@ -843,7 +846,11 @@ impl Host for BridgeHost {
         Ok(prepared)
     }
 
-    async fn restart(&self, ended: &muxa_backend::TerminalInfo) -> Result<Prepared, TaskError> {
+    async fn restart(
+        &self,
+        ended: &muxa_backend::TerminalInfo,
+        reply: Option<&str>,
+    ) -> Result<Prepared, TaskError> {
         let label = |key: &str| {
             ended.labels.get(key).cloned().ok_or_else(|| {
                 TaskError::Invalid(format!(
@@ -916,7 +923,17 @@ impl Host for BridgeHost {
         let mut line = self
             .with_library(line, made.working(), library.as_ref(), is_talk)
             .await?;
-        if !is_talk {
+        if let Some(reply) = reply {
+            let asked = crate::launch::prompt_line(&line, REPLY_PROMPT);
+            if asked == line {
+                return Err(TaskError::Invalid(
+                    "this agent takes no message when it starts; start it again, then reply".into(),
+                ));
+            }
+            let (dir, reply) = (made.working().to_owned(), reply.to_owned());
+            blocking(move || places::add_reply(&dir, &reply)).await?;
+            line = asked;
+        } else if !is_talk {
             line = crate::launch::prompt_line(&line, CONTINUE_PROMPT);
         }
         let title = ended
@@ -1699,7 +1716,7 @@ mod tests {
             pid: None,
             status_since_ms: None,
         };
-        let p = host.restart(&ended).await.unwrap();
+        let p = host.restart(&ended, None).await.unwrap();
         assert!(p.mcp.is_empty(), "{:?}", p.mcp);
         let text = std::fs::read_to_string(ready.dir.join(".muxa/mcp.json")).unwrap();
         assert!(!text.contains("docs-mcp"), "{text}");
@@ -1814,7 +1831,7 @@ mod tests {
             pid: None,
             status_since_ms: None,
         };
-        let p = host.restart(&ended).await.unwrap();
+        let p = host.restart(&ended, None).await.unwrap();
         assert_eq!(
             (p.dir.as_path(), p.title.as_str()),
             (dir.as_path(), "Fix login")
@@ -1830,13 +1847,24 @@ mod tests {
             line.ends_with(&format!(" -- '{CONTINUE_PROMPT}'")),
             "{line}"
         );
+        let p = host.restart(&ended, Some("Add a test")).await.unwrap();
+        let replied = &p.argv[2];
+        assert!(
+            replied.ends_with(&format!(" -- '{REPLY_PROMPT}'")) && !replied.contains("Add a test"),
+            "{replied}"
+        );
+        let task = std::fs::read_to_string(dir.join(".muxa/TASK.md")).unwrap();
+        assert!(
+            task.ends_with("## Reply from the user\n\nAdd a test\n"),
+            "{task}"
+        );
         assert!(dir.join(".muxa/claude-settings.json").is_file());
         assert!(!p.chrome && !line.contains("--chrome"), "{line}");
         let mut chrome = ended.clone();
         chrome
             .labels
             .insert(CHROME.to_owned(), CHROME_ON.to_owned());
-        let p = host.restart(&chrome).await.unwrap();
+        let p = host.restart(&chrome, None).await.unwrap();
         assert!(
             p.chrome && p.argv[2].contains(" --chrome "),
             "{}",
@@ -1845,7 +1873,7 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(matches!(
-            host.restart(&ended).await,
+            host.restart(&ended, None).await,
             Err(TaskError::Invalid(m)) if m.contains("is gone")
         ));
         std::fs::remove_dir_all(&base).unwrap();
@@ -1981,7 +2009,7 @@ mod tests {
             pid: None,
             status_since_ms: None,
         };
-        let p = host.restart(&ended).await.unwrap();
+        let p = host.restart(&ended, None).await.unwrap();
         assert!(p.argv[2].starts_with("codex "), "{}", p.argv[2]);
         assert_eq!(p.subscription.as_deref(), Some("chatgpt"));
         assert_eq!(p.fallback, Some(until));
@@ -1993,7 +2021,7 @@ mod tests {
             .labels
             .insert(SUBSCRIPTION.to_owned(), "work".to_owned());
         claude.labels.remove(FALLBACK);
-        assert!(host.restart(&claude).await.unwrap().argv[2].starts_with("claude "));
+        assert!(host.restart(&claude, None).await.unwrap().argv[2].starts_with("claude "));
         let config_path = base.join("workspaces.toml");
         let config_text = std::fs::read_to_string(&config_path).unwrap();
         std::fs::write(&routines, bot.replace("['work']", "['chatgpt']")).unwrap();
@@ -2066,7 +2094,7 @@ mod tests {
             .insert(DIR.to_owned(), p.dir.display().to_string());
         claude.labels.insert(FALLBACK.to_owned(), until.to_string());
         let _ = std::fs::remove_dir_all(&state);
-        let restarted = host.restart(&claude).await.unwrap();
+        let restarted = host.restart(&claude, None).await.unwrap();
         assert_eq!(restarted.agent.as_deref(), Some("claude-code"));
         assert_eq!(restarted.subscription.as_deref(), Some("work"));
         assert_eq!(restarted.fallback, Some(until));

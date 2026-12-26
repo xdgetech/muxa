@@ -1,6 +1,6 @@
 //! The Task actions of an Inbox item: Approve closes the Task of a Review
-//! item (ADR 0068 §7, ADR 0043), Request changes types the user's comment
-//! into its agent, and Retry runs again what made a Failed item (ADR 0072).
+//! item (ADR 0068 §7, ADR 0043), Request changes gives the user's reply to
+//! its agent (ADR 0122), and Retry runs again what made a Failed item (ADR 0072).
 //! The comment is the user's own input (invariant 2); it never reaches a log.
 
 use std::collections::BTreeMap;
@@ -175,31 +175,63 @@ fn overlap(a: &str, b: &str) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// `inbox-request-changes`: types `comment` into the Task's agent as the
-/// user's input, then marks the item Done.
-pub(crate) async fn request_changes<B: SessionBackend>(
+/// `inbox-request-changes`: the user's reply to any item of a Task (ADR 0122).
+/// A live agent gets it typed as the user's input; an ended or paused one
+/// starts again with it. Then the item is Done.
+pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     backend: &B,
+    host: &H,
     inbox: &Inbox,
     id: &str,
     comment: &str,
 ) -> Result<(), Refusal> {
-    let item = linked(inbox, id, ItemKind::Review)?;
-    let comment = checked_comment(comment)?;
-    let agent = task_agent(backend, &item).await?;
-    if !agent.live {
+    let item = inbox.item(id).map_err(inbox_refused)?;
+    let Some(terminal) = item.terminal.as_deref() else {
         return Err((
             ErrorCode::BadRequest,
-            format!(
-                "the agent of {} has ended; start the Task again to send it changes",
-                agent.id
-            ),
+            format!("{id} was not made by a Task; there is no agent to reply to"),
+        ));
+    };
+    let comment = checked_comment(comment)?;
+    if paused::find(host, terminal).await.is_some() {
+        let (agent, existing) =
+            paused::resume(backend, host, inbox, terminal, Some(&comment)).await?;
+        if existing {
+            send_reply(backend, &agent, &comment).await?;
+        }
+        return done(inbox, id);
+    }
+    let agent = task_agent(backend, &item).await?;
+    if agent.live {
+        send_reply(backend, &agent, &comment).await?;
+    } else {
+        restart_agent(backend, host, inbox, &agent, Some(&comment)).await?;
+    }
+    done(inbox, id)
+}
+
+/// Types the reply. An agent at a menu gets none: the text and its Return
+/// would pick a choice the user did not see (ADR 0009).
+async fn send_reply<B: SessionBackend>(
+    backend: &B,
+    agent: &TerminalInfo,
+    comment: &str,
+) -> Result<(), Refusal> {
+    let waits = agent
+        .status
+        .as_ref()
+        .is_some_and(|s| matches!(s.state.as_str(), "blocked" | "waiting"));
+    if waits {
+        return Err((
+            ErrorCode::Conflict,
+            "the agent waits on a choice; answer it in the Task's Chat first".into(),
         ));
     }
-    type_comment(backend, &agent, &comment)
+    type_comment(backend, agent, comment)
         .await
-        .map_err(|e| (code_of(&e), format!("the comment was not typed: {e}")))?;
-    tracing::info!(terminal = %agent.id, bytes = comment.len(), "changes requested");
-    done(inbox, id)
+        .map_err(|e| (code_of(&e), format!("the reply was not typed: {e}")))?;
+    tracing::info!(terminal = %agent.id, bytes = comment.len(), "reply sent");
+    Ok(())
 }
 
 /// `inbox-retry`: a Routine runs again; a Task's live agent restarts its
@@ -226,7 +258,7 @@ pub(crate) async fn retry<B: SessionBackend, H: Host>(
         if agent.live {
             restart_loop(host, &agent).await?;
         } else {
-            restart_agent(backend, host, inbox, &agent).await?;
+            restart_agent(backend, host, inbox, &agent, None).await?;
         }
     } else {
         return Err((
@@ -396,13 +428,21 @@ async fn restart_agent<B: SessionBackend, H: Host>(
     host: &H,
     inbox: &Inbox,
     ended: &TerminalInfo,
+    reply: Option<&str>,
 ) -> Result<(), Refusal> {
-    let prepared = host.restart(ended).await.map_err(refused)?;
+    let prepared = host.restart(ended, reply).await.map_err(refused)?;
     let (started, existing) = tasks::start(backend, host, prepared)
         .await
         .map_err(|e| (start_code(&e), e.to_string()))?;
     tracing::info!(ended = %ended.id, terminal = %started.id, existing, "task agent restarted");
     paused::end_pauses(host, inbox, &started).await;
+    // The Task's other items follow its new agent.
+    inbox
+        .change(|b, _| {
+            b.retarget(ended.id.as_str(), started.id.as_str());
+            Ok(())
+        })
+        .map_err(inbox_refused)?;
     remove_terminal(backend, &ended.id).await;
     Ok(())
 }

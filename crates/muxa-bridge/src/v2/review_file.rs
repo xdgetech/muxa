@@ -53,6 +53,7 @@ struct Raw {
 pub(super) struct Asked {
     pub note: String,
     pub links: Vec<ItemLink>,
+    pub files: Vec<String>,
 }
 
 /// Follows the Task agents until the subscription ends.
@@ -158,6 +159,7 @@ fn put(inbox: &Inbox, t: &TerminalInfo, asked: Asked) -> Result<(), InboxError> 
         place: None,
         extra: Extra {
             links: asked.links,
+            files: asked.files,
             ..Extra::default()
         },
     };
@@ -197,6 +199,7 @@ fn unreadable(why: &str) -> Asked {
             MAX_NOTE,
         ),
         links: Vec::new(),
+        files: Vec::new(),
     }
 }
 
@@ -215,25 +218,18 @@ fn parse(bytes: &[u8]) -> Result<Asked, String> {
         return Err("a path in review.json is not inside the working place".into());
     }
     muxa_inbox::check_links(&raw.links).map_err(|e| format!("review.json: {e}"))?;
-    let mut files = String::new();
-    if !raw.files.is_empty() {
-        files.push_str("\n\n**Files to look at**\n");
-        for f in &raw.files {
-            files.push_str(&format!("\n- `{f}`"));
-        }
-    }
-    let summary = cut(summary, MAX_NOTE - files.len());
     Ok(Asked {
-        note: format!("{summary}{files}"),
+        note: cut(summary, MAX_NOTE),
         links: raw.links,
+        files: raw.files,
     })
 }
 
-/// A relative path with no way out, that is safe in Markdown code.
+/// A relative path with no way out.
 fn is_inside(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= MAX_PATH
-        && !path.chars().any(|c| c.is_control() || c == '`')
+        && !path.chars().any(char::is_control)
         && Path::new(path)
             .components()
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))

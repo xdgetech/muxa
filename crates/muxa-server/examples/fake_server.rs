@@ -90,7 +90,11 @@ impl Host for FakeHost {
     }
 
     /// Runs `agent` again in the ended agent's folder, under its title.
-    async fn restart(&self, ended: &TerminalInfo) -> Result<Prepared, TaskError> {
+    async fn restart(
+        &self,
+        ended: &TerminalInfo,
+        _reply: Option<&str>,
+    ) -> Result<Prepared, TaskError> {
         let label = |k: &str| ended.labels.get(k).cloned();
         Ok(Prepared {
             dir: label("muxa.dir").unwrap_or_default().into(),
