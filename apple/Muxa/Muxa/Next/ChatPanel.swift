@@ -58,6 +58,11 @@ struct ChatView: View {
     @Binding var draft: String
     /// A Bot chat takes the keyboard when it opens, so the user types at once.
     var focusesOnOpen = false
+    /// Sends a message another way than as terminal input, and says whether it
+    /// went; the terminal need not be on screen then (the Workspace Bot).
+    var deliver: ((String) async -> Bool)?
+    /// Shows the terminal; nil switches the Task screen to it.
+    var openTerminal: (() -> Void)?
     @FocusState private var fieldFocused: Bool
     /// The text just sent: an input method that commits it again after the clear is undone.
     @State private var sent: String?
@@ -115,9 +120,9 @@ struct ChatView: View {
                 .onChange(of: entries.last) { if atEnd { proxy.scrollTo("end", anchor: .bottom) } }
             }
             if let prompt {
-                PromptCard(prompt: prompt, pick: send)
+                PromptCard(prompt: prompt, pick: send, openTerminal: openTerminal)
             } else if model.needsYou.contains(where: { $0.id == terminal.id }) {
-                PromptCard(prompt: nil, pick: send)
+                PromptCard(prompt: nil, pick: send, openTerminal: openTerminal)
             }
             composer
             if let error = model.requestError {
@@ -170,15 +175,20 @@ struct ChatView: View {
         sent = text
         draft = ""
         atEnd = true
-        Task { await model.sendMessage(text, to: terminal.id) }
+        if deliver == nil { Task { await model.sendMessage(text, to: terminal.id) } }
         Task { @MainActor in
             draft = ""
             fieldFocused = true
+            guard let deliver, await !deliver(text), draft.isEmpty else { return }
+            sent = nil
+            draft = text
         }
     }
 
     private func send(_ input: String) {
-        Task { await model.send(input, to: terminal.id) }
+        Task {
+            if deliver == nil { await model.send(input, to: terminal.id) } else { await model.answer(input, to: terminal) }
+        }
     }
 
     private func reopen() async {

@@ -38,6 +38,10 @@ sealed interface V2Request {
     data object Threads : V2Request
     data class Thread(val thread: String) : V2Request
     data class ThreadDone(val thread: String, val done: Boolean) : V2Request
+
+    /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. */
+    data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null) : V2Request
+    data object WorkspaceBots : V2Request
     data object Watch : V2Request
     data object GetInbox : V2Request
 
@@ -200,6 +204,8 @@ sealed interface V2Request {
             PausedTasks -> type("paused-tasks")
             Threads -> type("threads")
             is Thread -> { type("thread"); put("thread", r.thread) }
+            is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread) }
+            WorkspaceBots -> type("workspace-bots")
             is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done) }
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }

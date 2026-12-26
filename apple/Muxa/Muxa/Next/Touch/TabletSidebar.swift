@@ -34,6 +34,9 @@ struct TabletSidebar: View {
                             .disabled(!model.canAddBot)
                             .accessibilityIdentifier("bots.new")
                     } else {
+                        WorkspaceBotButton()
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(RaisedIconStyle())
                         NewTaskButton(id: "home.newtask")
                             .labelStyle(.iconOnly)
                             .buttonStyle(RaisedIconStyle())

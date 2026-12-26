@@ -228,6 +228,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
     crate::v2::assistant::spawn(Arc::clone(&herdr), assistant);
     crate::v2::spawn_loops(Arc::clone(&herdr), loops);
     crate::v2::spawn_talks(Arc::clone(&herdr), talks);
+    crate::v2::spawn_workspace_bots(Arc::clone(&herdr), Arc::clone(&config));
     crate::v2::spawn_reviews(Arc::clone(&herdr));
     crate::v2::spawn_threads(Arc::clone(&herdr));
     crate::v2::sweep::spawn(Arc::clone(&herdr), Arc::clone(&config));

@@ -11,6 +11,7 @@ use muxa_server::tasks::{
     AGENT, BOT, BRANCH, CHECKOUT, CHROME, CHROME_ON, DIR, FALLBACK, PLACES, REPO, SUBSCRIPTION,
     TITLE, WORKSPACE,
 };
+use muxa_server::workspace_bot::{WORKSPACE_BOT, WorkspaceBots};
 use muxa_server::{Host, Prepared, RoutineList, TaskError, TaskSpec};
 
 use super::adopt::{self, AgentLookup};
@@ -48,6 +49,7 @@ pub struct BridgeHost {
     resources: Arc<super::resources::Resources>,
     paused: Arc<PausedStore>,
     threads: Arc<muxa_server::threads::Threads>,
+    workspace_bots: Arc<WorkspaceBots>,
     /// Where Task start says why the build disk was not used.
     inbox: Option<Arc<Inbox>>,
     /// The herdr-core program the host check probes.
@@ -66,6 +68,7 @@ impl BridgeHost {
             agents_in: adopt::host_lookup(),
             resources: Arc::default(),
             paused: Arc::new(PausedStore::open(records.state_dir.as_deref())),
+            workspace_bots: Arc::default(),
             threads: Arc::new(super::thread_store::open(records.state_dir.as_deref())),
             records,
             inbox: None,
@@ -376,7 +379,10 @@ impl BridgeHost {
         bot: &str,
         places: &[muxa_protocol::v2::PlaceSpec],
     ) -> Result<String, TaskError> {
-        crate::records::bots::name(bot).map_err(TaskError::Invalid)?;
+        let built_in = bot == WORKSPACE_BOT;
+        if !built_in {
+            crate::records::bots::name(bot).map_err(TaskError::Invalid)?;
+        }
         if places
             .iter()
             .any(|p| !matches!(p, muxa_protocol::v2::PlaceSpec::Folder))
@@ -384,6 +390,15 @@ impl BridgeHost {
             return Err(TaskError::Invalid(
                 "a talk with a Bot is one folder; send no other places".into(),
             ));
+        }
+        if built_in {
+            let ws = ws.clone();
+            return blocking(move || {
+                let memory = super::workspace_talk::memory(&ws);
+                let repos = super::workspaces::repo_names(&ws);
+                Ok(super::workspace_talk::brief(&ws.name, &repos, &memory))
+            })
+            .await;
         }
         let store = self.settings_store()?;
         let view = settings_call(move || store.view()).await?;
@@ -397,6 +412,9 @@ impl BridgeHost {
 
     /// The Bot's own `commands` (ADR 0088); none for a Bot not added yet.
     async fn bot_commands(&self, ws: &Workspace, bot: &str) -> Result<Vec<String>, TaskError> {
+        if bot == WORKSPACE_BOT {
+            return Ok(Vec::new());
+        }
         let store = self.settings_store()?;
         let view = settings_call(move || store.view()).await?;
         Ok(view
@@ -444,7 +462,13 @@ async fn talk_line(
     line: String,
     commands: Vec<String>,
     memory: Option<PathBuf>,
+    bot: Option<&str>,
 ) -> Result<(String, Option<CodexTools>), TaskError> {
+    let prompt = if bot == Some(WORKSPACE_BOT) {
+        super::workspace_talk::START_PROMPT
+    } else {
+        super::talk_check::START_PROMPT
+    };
     let launch = LaunchCommand::Shell(line.clone());
     let codex = crate::launch::is_codex(&launch);
     if !codex && !crate::launch::is_claude_code(&launch) {
@@ -465,7 +489,6 @@ async fn talk_line(
                 LaunchCommand::Native { .. } => Ok((line, None)),
             };
         }
-        let prompt = super::talk_check::START_PROMPT;
         match super::bot_run::with_permissions(launch, &dir, &rules, &allow, &[])? {
             LaunchCommand::Shell(line) => Ok((
                 format!(
@@ -782,6 +805,7 @@ impl Host for BridgeHost {
         let talk_text = talk.clone();
         let (records, ws_name) = (Arc::clone(&self.records), ws.name.clone());
         let inbox = self.inbox.clone();
+        let built_in = spec.bot.as_deref() == Some(WORKSPACE_BOT);
         let made = blocking(move || {
             if let Some(why) = note_places(&records, &ws_name, &made.places)
                 && let Some(inbox) = &inbox
@@ -793,9 +817,14 @@ impl Host for BridgeHost {
                 Some(_) => "",
                 None => super::review_file::INSTRUCTIONS,
             };
+            // To the Workspace Bot the goal is the user's first message.
+            let (goal, said) = if built_in { (None, goal) } else { (goal, None) };
             places::brief(&made, &title_owned, goal.as_deref(), ending)?;
             if let Some(text) = &talk_text {
                 super::git::append_file(made.working(), "TASK.md", text)?;
+            }
+            if let Some(said) = &said {
+                places::add_reply(made.working(), said)?;
             }
             Ok(made)
         })
@@ -811,7 +840,15 @@ impl Host for BridgeHost {
                 None => Vec::new(),
             };
             let memory = library.as_ref().and_then(|d| d.view.memory.clone());
-            (line, tools) = talk_line(&ws, made.working(), line, commands, memory).await?;
+            (line, tools) = talk_line(
+                &ws,
+                made.working(),
+                line,
+                commands,
+                memory,
+                spec.bot.as_deref(),
+            )
+            .await?;
         }
         let adopted = adopts.then(|| made.working().to_owned());
         let (login, until) = match fallback {
@@ -839,6 +876,8 @@ impl Host for BridgeHost {
         }
         if talk.is_none() {
             line = crate::launch::prompt_line(&line, start_prompt(adopts, spec.plan));
+        } else if built_in {
+            line = crate::launch::prompt_line(&line, REPLY_PROMPT);
         }
         tracing::info!(workspace = %ws.name, places = made.places.len(), "task places ready");
         let mut prepared = prepared(ws, title, made, line, given, login);
@@ -905,7 +944,15 @@ impl Host for BridgeHost {
                 None => Vec::new(),
             };
             let memory = library.as_ref().and_then(|d| d.view.memory.clone());
-            (line, tools) = talk_line(&ws, made.working(), line, commands, memory).await?;
+            (line, tools) = talk_line(
+                &ws,
+                made.working(),
+                line,
+                commands,
+                memory,
+                ended.labels.get(BOT).map(String::as_str),
+            )
+            .await?;
         }
         // The conversation lives in the ended agent's login (ADR 0103 §5).
         let keep = ended.labels.get(SUBSCRIPTION).cloned();
@@ -1283,6 +1330,29 @@ impl Host for BridgeHost {
         Some(&self.threads)
     }
 
+    fn workspace_bots(&self) -> Option<&WorkspaceBots> {
+        Some(&self.workspace_bots)
+    }
+
+    async fn workspace_turn(&self, dir: &Path, turn: &serde_json::Value) -> Result<(), TaskError> {
+        super::workspace_talk::write_turn(dir, turn)
+            .await
+            .map_err(TaskError::Failed)
+    }
+
+    async fn check_new_branch(
+        &self,
+        workspace: &str,
+        repo: &str,
+        branch: &str,
+    ) -> Result<(), TaskError> {
+        let ws = self.workspace(workspace).await?;
+        let repo = places::repo_path(&ws, repo)?;
+        super::git::check_new(&repo, branch)
+            .await
+            .map_err(places::invalid)
+    }
+
     async fn paused(&self) -> Vec<muxa_protocol::v2::Paused> {
         self.paused.list()
     }
@@ -1382,6 +1452,9 @@ mod journey_tests;
 #[cfg(test)]
 #[path = "resume_tests.rs"]
 mod resume_tests;
+#[cfg(test)]
+#[path = "workspace_journey_tests.rs"]
+mod workspace_journey_tests;
 
 /// A Task's shell: the user's login shell. A daemon that launchd started may
 /// have no `SHELL`, so it falls back to the system's default shell.

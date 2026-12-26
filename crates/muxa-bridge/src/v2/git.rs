@@ -76,6 +76,34 @@ pub async fn validate(
     })
 }
 
+/// Refuses a branch the repo or one of its remotes has, and one under it:
+/// git cannot make it.
+pub async fn check_new(repo: &Path, branch: &str) -> Result<(), GitError> {
+    check_ref(repo, branch, "branch").await?;
+    let out = run(
+        git(repo).args([
+            "for-each-ref",
+            "--count=1",
+            "--format=%(refname)",
+            &format!("refs/heads/{branch}"),
+            &format!("refs/remotes/*/{branch}"),
+        ]),
+        "git for-each-ref",
+    )
+    .await?;
+    if !out.status.success() {
+        return Err(GitError::Failed(
+            last_line(&out.stderr).unwrap_or_else(|| "git for-each-ref failed".into()),
+        ));
+    }
+    if out.stdout.is_empty() {
+        return Ok(());
+    }
+    Err(GitError::Invalid(format!(
+        "branch {branch:?} exists already; give a new name"
+    )))
+}
+
 /// A name git accepts for a branch, and no option in disguise.
 async fn check_ref(repo: &Path, name: &str, what: &str) -> Result<(), GitError> {
     let invalid = || GitError::Invalid(format!("{name:?} is not a valid {what} name"));

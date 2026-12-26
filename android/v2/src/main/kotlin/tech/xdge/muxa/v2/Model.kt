@@ -564,6 +564,9 @@ sealed interface V2Event {
     /** A Thread changed: every Thread, the newest first. */
     data class ThreadsChanged(val threads: List<WorkThread>) : V2Event
 
+    /** A Workspace Bot acted: every Workspace Bot. */
+    data class WorkspaceBotsChanged(val bots: List<WorkspaceBot>) : V2Event
+
     /** An open Reader file changed. */
     data class Reader(val reader: Int, val content: ReaderContent) : V2Event
 

@@ -843,6 +843,8 @@ public enum V2Event: Equatable, Sendable {
     case paused([Paused])
     /// A Thread changed; every Thread, the newest first.
     case threads([WorkThread])
+    /// A Workspace Bot acted: every Workspace Bot.
+    case workspaceBots([WorkspaceBot])
     /// An open Reader file changed.
     case reader(reader: UInt32, content: ReaderContent)
     /// An open Reader file ended; the reader is closed.

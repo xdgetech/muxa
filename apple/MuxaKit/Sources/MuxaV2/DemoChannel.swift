@@ -103,6 +103,9 @@ actor DemoServer {
     private var paused: [Paused]
     private var threads: DemoThreads
     private var nextChat: UInt32 = 1
+    /// The open chats' terminals.
+    private var chatOf: [UInt32: String] = [:]
+    private var workspaceBot = DemoWorkspaceBot()
     private var nextTerminal = 1
     private var watching = false
 
@@ -291,6 +294,10 @@ actor DemoServer {
             resumeTask(id, m["terminal"] as? String ?? "")
         case "restart-task":
             restartTask(id, m["terminal"] as? String ?? "", chrome: m["chrome"] as? Bool ?? false)
+        case "workspace-message":
+            messageWorkspaceBot(id, m)
+        case "workspace-bots":
+            reply(id, ["bots": json(workspaceBot.bots)])
         case "threads":
             reply(id, ["threads": json(threads.list)])
         case "thread":
@@ -384,8 +391,10 @@ actor DemoServer {
             let update = content.chats[terminal] ?? ChatUpdate(reset: true, entries: [])
             let n = nextChat
             nextChat += 1
+            chatOf[n] = terminal
             reply(id, ["chat": n, "update": json(update)])
         case "chat-close":
+            if let n = (m["chat"] as? NSNumber)?.uint32Value { chatOf[n] = nil }
             reply(id, [:])
         case "loops":
             reply(id, ["loops": json(loops.values.sorted { $0.terminal < $1.terminal })])
@@ -1037,6 +1046,70 @@ actor DemoServer {
         if bot == nil {
             threads.start(t, in: thread, goal: m["goal"] as? String)
             sendThreads()
+        }
+    }
+
+    private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any]) {
+        func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
+        let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return refuse("the message is empty") }
+        guard let workspace = allWorkspaces.first(where: { $0.name == m["workspace"] as? String }) else {
+            return refuse("no such Workspace")
+        }
+        let picked = m["thread"] as? String
+        if let picked, threads.record(picked) == nil { return noThread(id) }
+        func agent(_ title: String, _ dir: String, _ more: [String: String]) -> Terminal {
+            let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": dir, "muxa.workspace": workspace.name,
+                          "muxa.title": title, Terminal.agentLabel: AgentKind.claude.id]
+            let t = Terminal(id: newTerminalID(), name: title, live: true, status: TerminalStatus(state: "working", app: "claude"),
+                             labels: labels.merging(more) { $1 }, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
+            content.terminals.append(t)
+            content.screens[t.id] = "Starting the agent for \(title)…\r\n"
+            return t
+        }
+        let bot = content.terminals.first { $0.live && $0.isWorkspaceBot && $0.labels["muxa.workspace"] == workspace.name }
+            ?? agent("Workspace Bot", "/demo/tasks/workspace-bot", ["muxa.bot": WorkspaceBot.name])
+        reply(id, ["terminal": json(bot)])
+        if let picked { threads.note(picked, "message", text) }
+
+        let now = Int64(Date.now.timeIntervalSince1970)
+        let answer: String
+        let open = picked.flatMap { threads.record($0) }?.thread.tasks.last { t in
+            !t.isClosed && content.terminals.contains { $0.id == t.terminal && $0.live }
+        }
+        if let open {
+            type(open.terminal, Array((text + "\r\n").utf8))
+            threads.said(open.terminal, "bot-reply", text)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(
+                at: now, kind: "reply", title: open.title, thread: picked, terminal: open.terminal))
+            answer = "I asked the agent of “\(open.title)” to do that."
+        } else {
+            let title = DemoWorkspaceBot.title(text)
+            let repo = workspace.repos.first ?? "app"
+            let t = agent(title, "/demo/\(repo)-\(nextTerminal)", ["muxa.repo": repo, "muxa.branch": "bot/\(nextTerminal)"])
+            threads.start(t, in: picked, goal: text, byBot: true)
+            let thread = threads.thread(of: t.id)
+            if picked == nil, let thread { threads.note(thread, "message", text) }
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(
+                at: now, kind: "start-task", title: title, thread: thread, terminal: t.id))
+            if watching { send(["type": "changed", "terminal": json(t)]) }
+            answer = "I started a Task for this in \(repo). It asks for your review in the Inbox when it is ready."
+        }
+        say(bot.id, [workspaceBot.entry("user", text), workspaceBot.entry("assistant", answer)])
+        if let at = content.terminals.firstIndex(where: { $0.id == bot.id }) {
+            content.terminals[at].status = TerminalStatus(state: "done", app: "claude")
+            if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
+        }
+        if watching { send(["type": "workspace-bots", "bots": json(workspaceBot.bots)]) }
+        sendThreads()
+    }
+
+    /// Adds `entries` to the terminal's conversation, also where it is open.
+    private func say(_ terminal: String, _ entries: [ChatEntry]) {
+        let before = content.chats[terminal]?.entries ?? []
+        content.chats[terminal] = ChatUpdate(reset: true, entries: before + entries)
+        for (n, t) in chatOf where t == terminal {
+            send(["type": "chat", "chat": n, "update": json(ChatUpdate(entries: entries))])
         }
     }
 

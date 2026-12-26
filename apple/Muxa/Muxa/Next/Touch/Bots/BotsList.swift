@@ -189,6 +189,10 @@ extension NextNavigation {
     /// a talk on Chat, a run or a member on Terminal. False for any other
     /// terminal, which opens as before.
     func showOnBotPage(_ t: MuxaV2.Terminal, model: NextModel) -> Bool {
+        if let link = model.workspaceBotLink(for: t) {
+            workspaceBot = link
+            return true
+        }
         guard let (host, workspace, bot) = model.botOf(t) else { return false }
         let key = model.qualify("\(workspace)/\(bot)", host)
         focus = false

@@ -24,11 +24,11 @@ use crate::opened::Opened;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
 use crate::tasks::{self, Host, TaskError, TaskSpec};
-use crate::threads::{Started, Threads, kept};
+use crate::threads::Threads;
 use crate::uploads;
 use crate::wire::{self, Incoming};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
-use crate::{logins, shells};
+use crate::{logins, shells, workspace_bot};
 
 /// The most scrollback lines one attach may ask for.
 const MAX_HISTORY: u32 = 10_000;
@@ -82,6 +82,7 @@ struct Session<'a, B: SessionBackend, H: Host> {
     loop_watch: Option<watch::Receiver<u64>>,
     paused_watch: Option<watch::Receiver<u64>>,
     thread_watch: Option<watch::Receiver<u64>>,
+    bot_watch: Option<watch::Receiver<u64>>,
     opened: &'a Opened,
     on_purpose: &'a EndedOnPurpose,
     /// Terminals the user opened on any device, after `watch`.
@@ -149,6 +150,7 @@ where
         loop_watch: None,
         paused_watch: None,
         thread_watch: None,
+        bot_watch: None,
         opened: sessions.opened(),
         on_purpose: sessions.on_purpose(),
         opened_watch: None,
@@ -217,6 +219,10 @@ where
             () = next_revision(&mut session.thread_watch) => {
                 let threads = session.host.threads().map(Threads::list).unwrap_or_default();
                 send(&session.out, &ServerMsg::Threads { threads });
+            }
+            () = next_revision(&mut session.bot_watch) => {
+                let bots = session.workspace_bots();
+                send(&session.out, &ServerMsg::WorkspaceBots { bots });
             }
             opened = next_opened(&mut session.opened_watch) => {
                 session.opened_changed(opened).await;
@@ -452,6 +458,33 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     }
                     Some(Ok(false)) | None => self.no_thread(id, &thread),
                 }
+            }
+            ClientMsg::WorkspaceMessage {
+                id,
+                workspace,
+                text,
+                thread,
+            } => {
+                let sent = workspace_bot::message(
+                    self.backend,
+                    self.host,
+                    self.inbox,
+                    &workspace,
+                    &text,
+                    thread.as_deref(),
+                )
+                .await;
+                match sent {
+                    Ok(agent) => {
+                        let terminal = self.wire(agent);
+                        self.reply(id, Reply::Sent { terminal });
+                    }
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
+            ClientMsg::WorkspaceBots { id } => {
+                let bots = self.workspace_bots();
+                self.reply(id, Reply::WorkspaceBotList { bots });
             }
             ClientMsg::Loops { id } => {
                 let loops = self.host.loops().await;
@@ -1038,18 +1071,9 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         self.error(Some(id), ErrorCode::NotFound, format!("no Thread {thread}"));
     }
 
-    /// The started Task joins its Thread. A talk with a Bot has none.
-    fn join_thread(&self, spec: &TaskSpec, terminal: &TerminalInfo, thread: Option<&str>) {
-        let Some(threads) = self.host.threads().filter(|_| spec.bot.is_none()) else {
-            return;
-        };
-        let started = Started {
-            terminal,
-            thread,
-            title: &spec.title,
-            goal: spec.goal.as_deref(),
-        };
-        kept(terminal.id.as_str(), threads.started(&started));
+    fn workspace_bots(&self) -> Vec<v2::WorkspaceBot> {
+        let bots = self.host.workspace_bots();
+        bots.map(|b| b.list()).unwrap_or_default()
     }
 
     async fn start_task(
@@ -1059,6 +1083,10 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         task_loop: Option<v2::LoopSpec>,
         thread: Option<&str>,
     ) {
+        if spec.bot.as_deref() == Some(workspace_bot::WORKSPACE_BOT) {
+            let message = "send workspace-message to talk to the Workspace Bot";
+            return self.error(Some(id), ErrorCode::BadRequest, message.into());
+        }
         if let Some(t) = thread
             && self.host.threads().and_then(|all| all.get(t)).is_none()
         {
@@ -1066,7 +1094,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         }
         match self.adopted_agent(spec).await {
             Ok(Some(terminal)) => {
-                self.join_thread(spec, &terminal, thread);
+                workspace_bot::join(self.host, spec, &terminal, thread, false);
                 let (terminal, existing) = (self.wire(terminal), true);
                 return self.reply(id, Reply::Started { terminal, existing });
             }
@@ -1078,36 +1106,21 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         {
             return self.error(Some(id), task_code(&e), e.to_string());
         }
-        let prepared = match self.host.prepare(spec).await {
-            Ok(p) => p,
-            Err(e) => {
-                let code = task_code(&e);
-                self.error(Some(id), code, e.to_string());
-                return;
-            }
+        let started =
+            workspace_bot::start_new(self.backend, self.host, self.inbox, spec, thread, false)
+                .await;
+        let (terminal, existing) = match started {
+            Ok(s) => s,
+            Err((code, message)) => return self.error(Some(id), code, message),
         };
-        match tasks::start(self.backend, self.host, prepared).await {
-            Ok((terminal, existing)) => {
-                tracing::info!(terminal = %terminal.id, existing, "task agent");
-                // A paused Task in this place keeps its Thread.
-                paused::end_pauses(self.host, self.inbox, &terminal).await;
-                self.join_thread(spec, &terminal, thread);
-                if let Some(l) = &task_loop
-                    && let Err(e) = self.host.loop_start(&terminal, l, false).await
-                {
-                    let message = format!("the Task started, but its loop did not: {e}");
-                    return self.error(Some(id), task_code(&e), message);
-                }
-                self.reply(
-                    id,
-                    Reply::Started {
-                        terminal: self.wire(terminal),
-                        existing,
-                    },
-                );
-            }
-            Err(e) => self.error(Some(id), start_code(&e), e.to_string()),
+        if let Some(l) = &task_loop
+            && let Err(e) = self.host.loop_start(&terminal, l, false).await
+        {
+            let message = format!("the Task started, but its loop did not: {e}");
+            return self.error(Some(id), task_code(&e), message);
         }
+        let terminal = self.wire(terminal);
+        self.reply(id, Reply::Started { terminal, existing });
     }
 
     /// Subscribes to every terminal's changes. A second `watch` starts over.
@@ -1128,6 +1141,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 });
                 self.thread_watch = self.host.threads().map(|t| {
                     let mut r = t.changes();
+                    r.mark_unchanged();
+                    r
+                });
+                self.bot_watch = self.host.workspace_bots().map(|b| {
+                    let mut r = b.changes();
                     r.mark_unchanged();
                     r
                 });

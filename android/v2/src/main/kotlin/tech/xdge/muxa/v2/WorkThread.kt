@@ -1,5 +1,6 @@
 package tech.xdge.muxa.v2
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** The user's piece of work (ADR 0123): one or more Tasks. [created] is Unix seconds. */
@@ -16,9 +17,16 @@ data class WorkThread(
 
 /** [terminal] is the Task's agent, which a restart changes; [closed] is approved or closed. */
 @Serializable
-data class ThreadTask(val terminal: String, val title: String, val dir: String? = null, val closed: Boolean = false)
+data class ThreadTask(
+    val terminal: String,
+    val title: String,
+    val dir: String? = null,
+    val closed: Boolean = false,
+    /** The Workspace Bot started it (ADR 0124). */
+    @SerialName("by_bot") val byBot: Boolean = false,
+)
 
-/** What the user or the work said: `task`, `review`, `reply`, `approved`, `closed`, or a kind a newer host added. */
+/** What the user or the work said: `task`, `message`, `review`, `reply`, `bot-reply`, `approved`, `closed`, or a kind a newer host added. */
 @Serializable
 data class ThreadEntry(val at: Long, val kind: String, val text: String? = null, val terminal: String? = null)
 

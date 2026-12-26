@@ -38,6 +38,10 @@ extension MacChrome {
     /// run or a member on Terminal, where the user answers its menu. False
     /// for a terminal of no Bot, which opens in Focus.
     func showOnBotPage(_ t: MuxaV2.Terminal, nav: NextNavigation, model: NextModel) -> Bool {
+        if let link = model.workspaceBotLink(for: t) {
+            nav.workspaceBot = link
+            return true
+        }
         guard let (host, workspace, bot) = model.botOf(t) else { return false }
         nav.focus = false
         nav.tab = .bots

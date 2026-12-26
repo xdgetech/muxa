@@ -20,6 +20,9 @@ public enum V2Request: Sendable {
     case threads
     case thread(String)
     case threadDone(thread: String, done: Bool)
+    /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
+    case workspaceMessage(workspace: String, text: String, thread: String?)
+    case workspaceBots
     case watch
     case inbox
     /// `today` is the device's local date, `YYYY-MM-DD`.
@@ -122,6 +125,9 @@ public enum V2Request: Sendable {
         case .threads: set("threads", [:])
         case let .thread(id): set("thread", ["thread": id])
         case let .threadDone(thread, done): set("thread-done", ["thread": thread, "done": done])
+        case let .workspaceMessage(workspace, text, thread):
+            set("workspace-message", ["workspace": workspace, "text": text, "thread": thread])
+        case .workspaceBots: set("workspace-bots", [:])
         case .watch: set("watch", [:])
         case .inbox: set("inbox", [:])
         case let .parseCapture(text, today): set("parse-capture", ["text": text, "today": today])

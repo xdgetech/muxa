@@ -48,5 +48,5 @@ fun NextModel.setThread(id: String, done: Boolean) {
     scope.launch { request(c) { _, client -> client.setThread(raw, done) } }
 }
 
-private fun WorkThread.qualified(c: HostConnection): WorkThread =
+internal fun WorkThread.qualified(c: HostConnection): WorkThread =
     copy(id = c.qualify(id), tasks = tasks.map { it.copy(terminal = c.qualify(it.terminal)) })

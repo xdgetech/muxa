@@ -31,6 +31,7 @@ struct PhoneInbox: View {
         VStack(alignment: .leading, spacing: 10) {
             ScreenTitle(title: filter.title) {
                 HostMenu()
+                WorkspaceBotButton().labelStyle(.iconOnly).buttonStyle(RaisedIconStyle())
                 InboxFilterMenu(filter: $filter, items: model.inbox.items, reordering: $reordering,
                                 deleteOlder: $deleteOlder)
             }

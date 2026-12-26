@@ -125,6 +125,7 @@ fun Sidebar(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title ?: sectionTitle(nav.section), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 actions()
+                WorkspaceBotButton(model)
                 BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"))
             }
             Segmented(

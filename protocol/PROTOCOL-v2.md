@@ -98,6 +98,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"threads"}` | `{"threads":[Thread...]}`: every Thread without its log, the newest first. See Threads |
 | `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...]}` |
 | `{"type":"thread-done","thread","done"}` | `{}`. Marks the Thread done, or open again |
+| `{"type":"workspace-message","workspace","text","thread"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
+| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
 | `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
 | `{"type":"watch"}` | `{}`. `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` notifications follow |
@@ -210,6 +212,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 | `{"type":"resync"}` | After `watch`: changes were lost. The client sends `terminals` again |
 | `{"type":"loops","loops":[Loop...]}` | After `watch`: a Task Loop changed. It carries every loop |
 | `{"type":"threads","threads":[Thread...]}` | After `watch`: a Thread changed. It carries every Thread |
+| `{"type":"workspace-bots","bots":[WorkspaceBot...]}` | After `watch`: a Workspace Bot acted. It carries every Workspace Bot |
 | `{"type":"paused","paused":[Paused...]}` | After `watch`: a Task was paused, resumed or closed. It carries every paused Task |
 | `{"type":"chat","chat","update":ChatUpdate}` | A followed conversation changed |
 | `{"type":"chat-ended","chat","reason"}` | A followed conversation ended, e.g. the agent exited. The chat is closed |
@@ -221,12 +224,25 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 
 ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 
-- `Thread`: `{"id","workspace"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?}]}`. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
-- `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
+- `Thread`: `{"id","workspace"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?}]}`. `by_bot`: the Workspace Bot started the Task. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
 - `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
 - A Thread is done when its last open Task is approved or closed.
 - When the daemon starts, each live or paused Task without a Thread gets one.
 - The host keeps the last 200 done Threads.
+
+### Workspace Bot
+
+ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@workspace` that stays. No other Bot can have this name, and `start-task` with it is `bad-request`.
+
+- `workspace-message` gives `text` (at most 8 KiB) to the Bot. It starts the Bot with the first message, and starts a paused or ended one again. A Bot at a menu is `conflict`, as in `inbox-request-changes`; nothing is sent. An unknown Workspace is `bad-request`. A `thread` that is not in the Workspace is `not-found`.
+- Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"picked_thread","threads":[{"thread","title","goal","tasks":[{"task","title","state"}]}]}`, the open Threads of the Workspace.
+- When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, no `proposal`, and up to 5 `actions`:
+  - `{"op":"start-task","title","goal","place":Place,"thread"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`.
+  - `{"op":"reply","task","text"}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
+- The host refuses every action when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
+- The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is `start-task` or `reply`, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
+- A client sends the user's text with `workspace-message`, not as terminal input: typed text does not count as a message.
 
 ### Claude in Chrome
 

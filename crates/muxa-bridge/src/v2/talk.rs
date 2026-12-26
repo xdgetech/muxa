@@ -11,6 +11,7 @@ use muxa_backend::{Change, ChangeStream, Labels, SessionBackend, TerminalId, Ter
 use muxa_inbox::{Extra, Inbox, NewItem};
 use muxa_protocol::v2::{ItemKind, SettingsProposal};
 use muxa_server::tasks::{BOT, DIR, KIND, ROLE, WORKSPACE};
+use muxa_server::workspace_bot::{WORKSPACE_BOT, is_workspace_bot};
 use sha2::{Digest, Sha256};
 
 use super::talk_check::{self, OUTPUT};
@@ -19,10 +20,10 @@ use crate::settings::SettingsStore;
 
 /// The hash of the last `bot.json` handled, beside it.
 const SEEN: &str = "bot.seen";
-const CHECK: &str = "CHECK.md";
+pub(super) const CHECK: &str = "CHECK.md";
 const MAX_TITLE: usize = 300;
 /// Bytes of `bot.json`: a memory and up to 20 ops with their texts.
-const MAX_OUTPUT: u64 = 512 << 10;
+pub(super) const MAX_OUTPUT: u64 = 512 << 10;
 
 pub struct Talks {
     records: Arc<crate::config::Config>,
@@ -66,7 +67,8 @@ impl Talks {
                     };
                     let done = status.as_ref().is_some_and(|s| s.state == "done");
                     t.status = status;
-                    if done && t.labels.contains_key(BOT) {
+                    // The Workspace Bot has its own watch (`workspace_talk`).
+                    if done && t.labels.contains_key(BOT) && !is_workspace_bot(t) {
                         self.turn_ended(t.clone()).await;
                     }
                 }
@@ -174,6 +176,9 @@ impl Talk {
         inbox: &Inbox,
     ) -> Result<Vec<String>, String> {
         let out = talk_check::parse(bytes)?;
+        if !out.actions.is_empty() {
+            return Err("only the Workspace Bot has actions; leave them out".into());
+        }
         let mut lines = Vec::new();
         // The proposal is checked before the memory is written: a refused
         // output changes nothing.
@@ -195,12 +200,7 @@ impl Talk {
         };
         // Items are checked before anything is written, like the proposal.
         let items = crate::routines::output::talk_items(out.items).map_err(|why| why.join(" "))?;
-        if let Some(memory) = &out.memory {
-            self.memory_files(records)?
-                .write_memory(memory)
-                .map_err(|e| format!("memory not written: {e}"))?;
-            lines.push("passed: memory written.".to_owned());
-        }
+        lines.extend(self.keep_memory(out.memory.as_deref(), records)?);
         if let Some((summary, ops, revision)) = proposal {
             let note: String = ops
                 .iter()
@@ -233,25 +233,50 @@ impl Talk {
                 .map_err(|e| format!("the proposal did not reach the Inbox: {e}"))?;
             lines.push("passed: the proposal is in the user's Inbox. They apply it there.".into());
         }
-        if !items.is_empty() {
-            let n = items.len();
-            let news: Vec<NewItem> = items.into_iter().map(|i| self.talk_item(i)).collect();
-            inbox
-                .change(|b, now| {
-                    for new in news {
-                        b.add(new, now)?;
-                    }
-                    Ok(())
-                })
-                .map_err(|e| format!("the items did not reach the Inbox: {e}"))?;
-            lines.push(format!(
-                "passed: {n} item(s) are in the user's Inbox now; an item with a key you used before in this talk is skipped."
-            ));
-        }
+        lines.extend(self.add_items(items, inbox)?);
         if lines.is_empty() {
             lines.push("passed: nothing to do.".into());
         }
         Ok(lines)
+    }
+
+    /// Writes the Bot's new memory, if it gave one. The line for CHECK.md.
+    pub(super) fn keep_memory(
+        &self,
+        memory: Option<&str>,
+        records: &crate::config::Config,
+    ) -> Result<Option<String>, String> {
+        let Some(memory) = memory else {
+            return Ok(None);
+        };
+        self.memory_files(records)?
+            .write_memory(memory)
+            .map_err(|e| format!("memory not written: {e}"))?;
+        Ok(Some("passed: memory written.".to_owned()))
+    }
+
+    /// Adds the checked items to the Inbox. The line for CHECK.md.
+    pub(super) fn add_items(
+        &self,
+        items: Vec<crate::routines::output::Item>,
+        inbox: &Inbox,
+    ) -> Result<Option<String>, String> {
+        if items.is_empty() {
+            return Ok(None);
+        }
+        let n = items.len();
+        let news: Vec<NewItem> = items.into_iter().map(|i| self.talk_item(i)).collect();
+        inbox
+            .change(|b, now| {
+                for new in news {
+                    b.add(new, now)?;
+                }
+                Ok(())
+            })
+            .map_err(|e| format!("the items did not reach the Inbox: {e}"))?;
+        Ok(Some(format!(
+            "passed: {n} item(s) are in the user's Inbox now; an item with a key you used before in this talk is skipped."
+        )))
     }
 
     /// An item the user asked for in this talk. It does not count against the
@@ -305,10 +330,13 @@ impl Talk {
         if let Some(bot) = all.bot(&self.workspace, &self.bot) {
             return Ok(bot.files());
         }
-        crate::records::bots::name(&self.bot)?;
         let ws = all
             .get(&self.workspace)
             .ok_or("the talk's Workspace is gone")?;
+        if self.bot == WORKSPACE_BOT {
+            return super::workspace_talk::memory_files(ws);
+        }
+        crate::records::bots::name(&self.bot)?;
         let dir = crate::records::routines::routines_dir(ws)?
             .ok_or("the Workspace has no .muxa/ folder yet")?;
         Ok(SoulFiles {

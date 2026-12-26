@@ -159,9 +159,13 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val files = content.files
     private var nextReader = 1
     private val loops = sortedMapOf<String, LoopInfo>()
-    private val chats = content.chats
+    private val chats = content.chats.toMutableMap()
     private val losesWork = content.losesWork
     private var nextChat = 1
+
+    /** The open chats' terminals. */
+    private val chatOf = mutableMapOf<Int, String>()
+    private val workspaceBot = DemoWorkspaceBot()
     private val settings = DemoSettings(content.settings)
     private val subscriptions = content.subscriptions
     private val tokenUsage = content.tokenUsage
@@ -334,6 +338,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "pause-task" -> pauseTask(id, m.str("terminal") ?: "")
             "resume-task" -> resumeTask(id, m.str("terminal") ?: "")
             "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
+            "workspace-message" -> messageWorkspaceBot(id, m)
+            "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
             "thread-done" -> if (threads.setDone(m.str("thread"), (m["done"] as? JsonPrimitive)?.booleanOrNull == true)) {
@@ -382,9 +388,13 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                     return send(error(id, "bad-request", "$terminal is not a Task's agent"))
                 }
                 val update = chats[terminal] ?: ChatUpdate(reset = true, entries = emptyList())
+                chatOf[nextChat] = terminal
                 reply(id, "chat" to JsonPrimitive(nextChat++), "update" to enc(update))
             }
-            "chat-close" -> reply(id)
+            "chat-close" -> {
+                m.long("chat")?.let { chatOf.remove(it.toInt()) }
+                reply(id)
+            }
             "loops" -> reply(id, "loops" to enc(loops.values.toList()))
             "loop-start" -> {
                 val terminal = m.str("terminal") ?: ""
@@ -509,6 +519,69 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             sendThreads()
         }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
+    }
+
+    private fun messageWorkspaceBot(id: Long, m: JsonObject) {
+        val text = m.str("text")?.trim().orEmpty()
+        if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
+        val workspace = workspaces.firstOrNull { it.name == m.str("workspace") }
+            ?: return send(error(id, "bad-request", "no such Workspace"))
+        val picked = m.str("thread")
+        if (picked != null && threads.record(picked) == null) return noThread(id)
+        fun agent(title: String, dir: String, more: Map<String, String>): Terminal {
+            val labels = mapOf(
+                "muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to dir, "muxa.workspace" to workspace.name,
+                "muxa.title" to title, "muxa.agent" to Terminal.CLAUDE_CODE,
+            )
+            val t = Terminal(
+                newTerminalId(), title, live = true, status = TerminalStatus("working", CLAUDE),
+                labels = labels + more, cols = 80, rows = 24, stateSinceMs = nowMs(),
+            )
+            terminals += t
+            screens[t.id] = "Starting the agent for $title…\r\n"
+            return t
+        }
+        val bot = terminals.firstOrNull { it.live && it.isWorkspaceBot && it.labels["muxa.workspace"] == workspace.name }
+            ?: agent("Workspace Bot", "/demo/tasks/workspace-bot", mapOf("muxa.bot" to WorkspaceBot.NAME))
+        reply(id, "terminal" to enc(bot))
+        picked?.let { threads.note(it, "message", text) }
+
+        val open = picked?.let { threads.record(it) }?.thread?.tasks?.lastOrNull { t ->
+            !t.closed && terminals.any { it.id == t.terminal && it.live }
+        }
+        val answer = if (open != null) {
+            show(open.terminal, "$text\r\n".toByteArray(Charsets.UTF_8))
+            threads.said(open.terminal, "bot-reply", text)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "reply", open.title, picked, open.terminal))
+            "I asked the agent of “${open.title}” to do that."
+        } else {
+            val title = DemoWorkspaceBot.title(text)
+            val repo = workspace.repos.firstOrNull() ?: "app"
+            val n = terminals.size
+            val t = agent(title, "/demo/$repo-$n", mapOf("muxa.repo" to repo, "muxa.branch" to "bot/$n"))
+            threads.start(t, picked, text, byBot = true)
+            val thread = threads.threadOf(t.id)
+            if (picked == null && thread != null) threads.note(thread, "message", text)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "start-task", title, thread, t.id))
+            if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
+            "I started a Task for this in $repo. It asks for your review in the Inbox when it is ready."
+        }
+        say(bot.id, listOf(workspaceBot.entry("user", text), workspaceBot.entry("assistant", answer)))
+        val at = terminals.indexOfFirst { it.id == bot.id }
+        terminals[at] = terminals[at].copy(status = TerminalStatus("done", CLAUDE))
+        if (watching) {
+            send(buildJsonObject { put("type", "changed"); put("terminal", enc(terminals[at])) })
+            send(buildJsonObject { put("type", "workspace-bots"); put("bots", enc(workspaceBot.bots)) })
+        }
+        sendThreads()
+    }
+
+    /** Adds [entries] to the terminal's conversation, also where it is open. */
+    private fun say(terminal: String, entries: List<ChatEntry>) {
+        chats[terminal] = ChatUpdate(reset = true, entries = chats[terminal]?.entries.orEmpty() + entries)
+        for ((n, _) in chatOf.filterValues { it == terminal }) {
+            send(buildJsonObject { put("type", "chat"); put("chat", JsonPrimitive(n)); put("update", enc(ChatUpdate(entries = entries))) })
+        }
     }
 
     private fun agentOf(workspace: Workspace?, name: String, bot: String?, skipFallback: Boolean): Pair<String, AgentFallback?> {

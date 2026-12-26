@@ -16,6 +16,12 @@ struct HomeHeader: View {
             ModeSwitch(mode: .home)
         } trailing: {
             NeedsYouPill(open: openTerminal, showAll: showFocus)
+            if !model.workspaceBotPlaces.isEmpty {
+                HeaderButton(title: "Ask the Bot", systemImage: "bubble.left.and.text.bubble.right") {
+                    nav.workspaceBot = WorkspaceBotLink()
+                }
+                .accessibilityIdentifier("workspacebot.open")
+            }
             HeaderButton(title: "New Task", systemImage: "plus", key: Shortcut.newTask.display) {
                 nav.newTask = TaskSeed()
             }

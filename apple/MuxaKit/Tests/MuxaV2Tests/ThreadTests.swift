@@ -24,4 +24,30 @@ struct ThreadTests {
             _ = try await c.startTask(workspace: "app", title: "Three", thread: "th99")
         }
     }
+
+    /// The Workspace Bot (ADR 0124): the first message starts it and a Task,
+    /// the next one about the Thread goes to that Task.
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageStartsATaskAndTheNextOneChangesIt() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        #expect(try await c.workspaceBots().isEmpty)
+        let bot = try await c.workspaceMessage("The login fails after an hour.", to: "app")
+        #expect(bot.isWorkspaceBot)
+        let started = try #require(try await c.workspaceBots().first?.actions.first)
+        #expect(started.kind == "start-task" && started.error == nil)
+        let thread = try #require(started.thread)
+        #expect(try await c.thread(thread).thread.tasks.first?.byBot == true)
+
+        let again = try await c.workspaceMessage("Add a test.", to: "app", thread: thread)
+        #expect(again.id == bot.id)
+        let actions = try #require(try await c.workspaceBots().first?.actions)
+        #expect(actions.map(\.kind) == ["start-task", "reply"])
+        #expect(actions[1].terminal == started.terminal)
+        #expect(try await c.thread(thread).log.map(\.kind) == ["task", "message", "message", "bot-reply"])
+        let (_, chat) = try await c.chatOpen(bot.id)
+        #expect(chat.entries.map(\.kind) == ["user", "assistant", "user", "assistant"])
+        await #expect(throws: V2Error.self) {
+            _ = try await c.startTask(workspace: "app", title: "Talk", bot: WorkspaceBot.name)
+        }
+    }
 }

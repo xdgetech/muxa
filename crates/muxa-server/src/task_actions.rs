@@ -201,18 +201,20 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
         ));
     };
     let comment = checked_comment(comment)?;
-    give_reply(backend, host, inbox, &item, terminal, &comment).await?;
+    reply_to(backend, host, inbox, terminal, &comment, "reply").await?;
     done(inbox, id)
 }
 
-async fn give_reply<B: SessionBackend, H: Host>(
+/// Gives `comment` to the Task of `terminal`, and logs it in its Thread as
+/// `kind`. The agent's id now: an ended or paused one started again.
+pub(crate) async fn reply_to<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     inbox: &Inbox,
-    item: &InboxItem,
     terminal: &str,
     comment: &str,
-) -> Result<(), Refusal> {
+    kind: &str,
+) -> Result<TerminalId, Refusal> {
     let now_on = if paused::find(host, terminal).await.is_some() {
         let (agent, existing) =
             paused::resume(backend, host, inbox, terminal, Some(comment)).await?;
@@ -221,7 +223,7 @@ async fn give_reply<B: SessionBackend, H: Host>(
         }
         agent.id
     } else {
-        let agent = task_agent(backend, item).await?;
+        let agent = agent_of(backend, terminal).await?;
         if agent.live {
             send_reply(backend, &agent, comment).await?;
             agent.id
@@ -231,14 +233,14 @@ async fn give_reply<B: SessionBackend, H: Host>(
     };
     if let Some(threads) = host.threads() {
         let id = now_on.as_str();
-        kept(id, threads.said(id, "reply", Some(comment)));
+        kept(id, threads.said(id, kind, Some(comment)));
     }
-    Ok(())
+    Ok(now_on)
 }
 
 /// Types the reply. An agent at a menu gets none: the text and its Return
 /// would pick a choice the user did not see (ADR 0009).
-async fn send_reply<B: SessionBackend>(
+pub(crate) async fn send_reply<B: SessionBackend>(
     backend: &B,
     agent: &TerminalInfo,
     comment: &str,
@@ -312,7 +314,10 @@ async fn task_agent<B: SessionBackend>(
     backend: &B,
     item: &InboxItem,
 ) -> Result<TerminalInfo, Refusal> {
-    let terminal = item.terminal.as_deref().unwrap_or_default();
+    agent_of(backend, item.terminal.as_deref().unwrap_or_default()).await
+}
+
+async fn agent_of<B: SessionBackend>(backend: &B, terminal: &str) -> Result<TerminalInfo, Refusal> {
     let t = backend
         .get(&TerminalId::new(terminal))
         .await
@@ -388,7 +393,7 @@ pub(crate) async fn remove_terminal<B: SessionBackend>(backend: &B, id: &Termina
 }
 
 /// The comment as it is typed: newlines as `\n`, no other control character.
-fn checked_comment(comment: &str) -> Result<String, Refusal> {
+pub(crate) fn checked_comment(comment: &str) -> Result<String, Refusal> {
     let text = comment.replace("\r\n", "\n");
     let bad = |m: String| Err((ErrorCode::BadRequest, m));
     if text.trim().is_empty() {
@@ -449,7 +454,7 @@ async fn restart_loop<H: Host>(host: &H, agent: &TerminalInfo) -> Result<(), Ref
 
 /// Runs the Workspace's agent again where `ended` worked, then removes the
 /// ended terminal.
-async fn restart_agent<B: SessionBackend, H: Host>(
+pub(crate) async fn restart_agent<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     inbox: &Inbox,
@@ -477,7 +482,7 @@ async fn restart_agent<B: SessionBackend, H: Host>(
     Ok(started.id)
 }
 
-fn done(inbox: &Inbox, id: &str) -> Result<(), Refusal> {
+pub(crate) fn done(inbox: &Inbox, id: &str) -> Result<(), Refusal> {
     inbox.change(|b, _| b.done(id)).map_err(inbox_refused)
 }
 

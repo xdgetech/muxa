@@ -29,4 +29,26 @@ class ThreadTest {
             c.close()
         }
     }
+
+    /** The Workspace Bot (ADR 0124): the first message starts it and a Task, the next one about the Thread goes to that Task. */
+    @Test
+    fun aMessageStartsATaskAndTheNextOneChangesIt() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            assertEquals(emptyList<WorkspaceBot>(), c.workspaceBots(5.seconds))
+            val bot = c.workspaceMessage("The login fails after an hour.", "app")
+            assertTrue(bot.isWorkspaceBot)
+            val started = c.workspaceBots(5.seconds)!!.first().actions.single()
+            assertEquals("start-task" to null, started.kind to started.error)
+            assertTrue(c.thread(started.thread!!).thread.tasks.first().byBot)
+
+            assertEquals(bot.id, c.workspaceMessage("Add a test.", "app", started.thread).id)
+            val actions = c.workspaceBots(5.seconds)!!.first().actions
+            assertEquals(listOf("start-task", "reply"), actions.map { it.kind })
+            assertEquals(started.terminal, actions[1].terminal)
+            assertEquals(listOf("task", "message", "message", "bot-reply"), c.thread(started.thread!!).log.map { it.kind })
+            assertEquals(listOf("user", "assistant", "user", "assistant"), c.chatOpen(bot.id).second.entries.map { it.kind })
+            c.close()
+        }
+    }
 }

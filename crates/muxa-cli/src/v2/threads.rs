@@ -1,4 +1,4 @@
-//! The Thread commands (ADR 0123).
+//! The Thread and Workspace Bot commands (ADRs 0123, 0124).
 
 use serde_json::{Value, json};
 
@@ -7,9 +7,25 @@ use super::open;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
-    List { json: bool },
-    Show { thread: String, json: bool },
-    Done { thread: String, done: bool },
+    List {
+        json: bool,
+    },
+    Show {
+        thread: String,
+        json: bool,
+    },
+    Done {
+        thread: String,
+        done: bool,
+    },
+    Message {
+        workspace: String,
+        text: String,
+        thread: Option<String>,
+    },
+    Bots {
+        json: bool,
+    },
 }
 
 pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
@@ -44,8 +60,42 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                 .await?;
             println!("{} {thread}", if done { "done" } else { "reopened" });
         }
+        Cmd::Message {
+            workspace,
+            text,
+            thread,
+        } => {
+            let mut msg =
+                json!({"type": "workspace-message", "workspace": workspace, "text": text});
+            if let Some(t) = thread {
+                msg["thread"] = json!(t);
+            }
+            let reply = c.request(msg).await?;
+            println!("sent {}", reply["terminal"]["id"].as_str().unwrap_or("?"));
+        }
+        Cmd::Bots { json } => {
+            let reply = c.request(json!({"type": "workspace-bots"})).await?;
+            if json {
+                println!("{}", reply["bots"]);
+                return Ok(());
+            }
+            for b in reply["bots"].as_array().into_iter().flatten() {
+                for a in b["actions"].as_array().into_iter().flatten() {
+                    println!("{}", action(b, a));
+                }
+            }
+        }
     }
     Ok(())
+}
+
+fn action(bot: &Value, a: &Value) -> String {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let result = a["error"]
+        .as_str()
+        .map_or_else(|| text(&a["terminal"]), |e| format!("refused: {e}"));
+    let (workspace, kind, title) = (text(&bot["workspace"]), text(&a["kind"]), text(&a["title"]));
+    format!("{workspace}\t{kind}\t{title}\t{result}")
 }
 
 fn row(t: &Value) -> String {

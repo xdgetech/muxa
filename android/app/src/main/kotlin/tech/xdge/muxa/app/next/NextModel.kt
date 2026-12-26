@@ -74,6 +74,12 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     /** The Thread its sheet shows, by its qualified id (ADR 0123). */
     var openThread by mutableStateOf<String?>(null)
 
+    /** The Workspace Bot's sheet is open (ADR 0124). */
+    var openWorkspaceBot by mutableStateOf<WorkspaceBotLink?>(null)
+
+    /** The Workspace the user last wrote to; the sheet opens on it. */
+    var lastWorkspaceBot: WorkspaceBotPlace? = null
+
     /** Task Loops by qualified agent terminal. */
     val loops: Map<String, LoopInfo> get() = connections.loops
 

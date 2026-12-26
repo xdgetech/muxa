@@ -40,6 +40,7 @@ use muxa_protocol::v2::{
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
 use muxa_server::threads::Threads;
+use muxa_server::workspace_bot::WorkspaceBots;
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, PARK, Prepared, ReaderOpen, RoutineList, Services, Sessions,
     TaskError, TaskSpec, serve,
@@ -50,6 +51,7 @@ struct FakeHost {
     settings: MemorySettings,
     paused: MemoryPaused,
     threads: Threads,
+    workspace_bots: WorkspaceBots,
 }
 
 impl Host for FakeHost {
@@ -112,6 +114,10 @@ impl Host for FakeHost {
 
     fn threads(&self) -> Option<&Threads> {
         Some(&self.threads)
+    }
+
+    fn workspace_bots(&self) -> Option<&WorkspaceBots> {
+        Some(&self.workspace_bots)
     }
 
     async fn paused(&self) -> Vec<Paused> {
@@ -675,6 +681,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         settings: MemorySettings::new(start_settings()),
         paused: MemoryPaused::default(),
         threads: Threads::memory(),
+        workspace_bots: WorkspaceBots::default(),
     });
     println!("ready");
     loop {

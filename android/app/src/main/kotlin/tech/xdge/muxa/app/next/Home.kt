@@ -152,6 +152,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
                 PhoneTabs(nav) {
                     LargeTitle(filter.title) {
                         HostMenu(model) { nav.go(Section.SETTINGS) }
+                        WorkspaceBotButton(model)
                         tools()
                     }
                     // Under the host menu: the title row has no room for it on a phone.

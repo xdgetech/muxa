@@ -68,7 +68,10 @@ fun NextRoot(model: NextModel) {
     val bots = remember(model) { BotNav() }
     // A Bot's talk, run or member opens on its page; any other terminal in Focus (ADR 0086).
     fun open(t: Terminal) {
-        if (t.belongsToBot) {
+        val workspaceBot = model.workspaceBotLink(t)
+        if (workspaceBot != null) {
+            model.openWorkspaceBot = workspaceBot
+        } else if (t.belongsToBot) {
             bots.open(t)
             section = Section.BOTS
         } else {
@@ -115,6 +118,9 @@ fun NextRoot(model: NextModel) {
             model.installNeeded?.let { InstallDialog(model, it) }
             model.openThread?.let { id ->
                 ThreadSheet(model, id, { model.openThread = null }, { newTask = it }, ::open)
+            }
+            model.openWorkspaceBot?.let { link ->
+                WorkspaceBotSheet(model, link, { model.openWorkspaceBot = null }, ::open)
             }
             newTask?.takeIf { model.isConnected }?.let { seed ->
                 StartTaskSheet(model, seed, { newTask = null }) { t ->

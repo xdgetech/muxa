@@ -30,6 +30,8 @@ public struct ThreadTask: Codable, Equatable, Sendable {
     public var dir: String?
     /// Approved or closed.
     public var closed: Bool?
+    /// The Workspace Bot started it (ADR 0124).
+    public var byBot: Bool?
 
     public var isClosed: Bool { closed == true }
 }
@@ -38,7 +40,7 @@ public struct ThreadTask: Codable, Equatable, Sendable {
 public struct ThreadEntry: Codable, Equatable, Sendable {
     /// Unix seconds.
     public var at: Int64
-    /// `task`, `review`, `reply`, `approved`, `closed`, or one a newer host added.
+    /// `task`, `message`, `review`, `reply`, `bot-reply`, `approved`, `closed`, or one a newer host added.
     public var kind: String
     public var text: String?
     public var terminal: String?

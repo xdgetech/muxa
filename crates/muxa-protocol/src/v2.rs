@@ -246,6 +246,34 @@ pub struct ThreadTask {
     /// Approved or closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
+    /// The Workspace Bot started it (ADR 0124).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_bot: bool,
+}
+
+/// What a Workspace's Bot did last (ADR 0124), the oldest first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceBot {
+    pub workspace: String,
+    #[serde(default)]
+    pub actions: Vec<BotAction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotAction {
+    /// Unix seconds.
+    pub at: u64,
+    /// `start-task` or `reply`; a client shows another value as plain text.
+    pub kind: String,
+    /// The Task's title.
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
+    /// Why the host refused it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// What the user or the work said, the oldest first.
@@ -253,7 +281,7 @@ pub struct ThreadTask {
 pub struct ThreadEntry {
     /// Unix seconds.
     pub at: u64,
-    /// `task`, `review`, `reply`, `approved` or `closed`; a client shows
+    /// `task`, `message`, `review`, `reply`, `bot-reply`, `approved` or `closed`; a client shows
     /// another value as plain text.
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -406,6 +434,19 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
         done: bool,
+    },
+    /// The user's message to the Workspace's Bot (ADR 0124).
+    WorkspaceMessage {
+        id: u64,
+        workspace: String,
+        text: String,
+        /// The Thread the user picked. Absent: the Bot picks.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread: Option<String>,
+    },
+    /// What the Workspace Bots did last.
+    WorkspaceBots {
+        id: u64,
     },
     /// Asks for `changed`, `removed`, `resync` and `inbox` notifications.
     Watch {
@@ -1618,6 +1659,10 @@ pub enum ServerMsg {
     Threads {
         threads: Vec<Thread>,
     },
+    /// After `watch`: a Workspace Bot acted. Every Workspace Bot.
+    WorkspaceBots {
+        bots: Vec<WorkspaceBot>,
+    },
     /// A followed conversation changed.
     Chat {
         chat: u32,
@@ -1715,6 +1760,13 @@ pub enum Reply {
         threads: Vec<Thread>,
     },
     ThreadOne(ThreadRecord),
+    WorkspaceBotList {
+        bots: Vec<WorkspaceBot>,
+    },
+    /// The Workspace Bot's agent, which got the message.
+    Sent {
+        terminal: Terminal,
+    },
     PausedList {
         paused: Vec<Paused>,
     },

@@ -961,6 +961,22 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
     }
 
+    /** The Workspace Bot (ADR 0124): a message starts a Task, and its row opens it. */
+    @Test
+    fun aMessageToTheWorkspaceBotStartsATask() {
+        launch()
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.open"), TIMEOUT)
+        compose.onNodeWithTag("workspacebot.open").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
+        compose.onNodeWithTag("chat.field").performTextReplacement("The login fails after an hour")
+        compose.onNodeWithTag("chat.send").performClick()
+        val started = hasText("Started", substring = true) and hasAnyAncestor(hasTestTag("workspacebot.sheet"))
+        compose.waitUntilAtLeastOneExists(started, TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user"), TIMEOUT)
+        compose.onNode(hasText("Open") and hasAnyAncestor(hasTestTag("workspacebot.sheet"))).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.pane"), TIMEOUT)
+    }
+
     private fun openThread(row: String) {
         compose.waitUntilAtLeastOneExists(hasTestTag(row), TIMEOUT)
         compose.onNodeWithTag(row).performTouchInput { longClick() }

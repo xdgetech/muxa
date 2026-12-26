@@ -59,6 +59,8 @@ final class HostConnection {
     var threads: [WorkThread] = []
     /// Counts the changes: a new log entry leaves `threads` equal.
     private(set) var threadsChanged = 0
+    /// What each Workspace Bot did last (ADR 0124); nil on a host without them.
+    var workspaceBots: [WorkspaceBot]?
     var workspaceList: [Workspace] = []
     var readerContents: [UInt32: ReaderContent] = [:]
     var readerEnded: [UInt32: String] = [:]
@@ -202,6 +204,7 @@ final class HostConnection {
         case .threads(let all):
             threads = all
             threadsChanged += 1
+        case .workspaceBots(let all): workspaceBots = all
         case .reader(let n, let content):
             if readerContents[n] != nil { readerContents[n] = content }
         case .readerEnded(let n, let reason):
@@ -289,6 +292,7 @@ final class HostConnection {
         Task {
             self.threads = (try? await c.threads(timeout: Self.pausedLoadTimeout)) ?? []
             self.threadsChanged += 1
+            self.workspaceBots = try? await c.workspaceBots(timeout: Self.pausedLoadTimeout)
         }
     }
 

@@ -42,6 +42,7 @@ import tech.xdge.muxa.v2.V2Client
 import tech.xdge.muxa.v2.V2Event
 import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.Workspace
+import tech.xdge.muxa.v2.WorkspaceBot
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -103,6 +104,10 @@ class HostConnection internal constructor(
         internal set
     /** The host's Threads (ADR 0123), the newest first; empty on an older host. */
     var threads by mutableStateOf(emptyList<WorkThread>())
+        internal set
+
+    /** What each Workspace Bot did last (ADR 0124); null on a host without them. */
+    var workspaceBots by mutableStateOf<List<WorkspaceBot>?>(null)
         internal set
 
     /** Counts the changes: a new log entry leaves [threads] equal. */
@@ -457,6 +462,7 @@ class HostConnection internal constructor(
                 threads = e.threads
                 threadsChanged++
             }
+            is V2Event.WorkspaceBotsChanged -> workspaceBots = e.bots
             is V2Event.Reader -> readerHandle[e.reader]?.let { h ->
                 if (h in readerContents) readerContents = readerContents + (h to e.content)
             }
@@ -527,6 +533,7 @@ class HostConnection internal constructor(
             scope.launch {
                 threads = runCatching { c.threads(PAUSED_WAIT) }.getOrNull() ?: emptyList()
                 threadsChanged++
+                workspaceBots = runCatching { c.workspaceBots(PAUSED_WAIT) }.getOrNull()
             }
             workspaceList = c.workspaces()
             workspaceAgents = agentsOf(workspaceList)

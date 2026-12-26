@@ -53,10 +53,12 @@ final class NextNavigation {
     var newTask: TaskSeed?
     /// The Thread sheet is open on this Thread (ADR 0123).
     var thread: ThreadLink?
-    /// What opens once the Thread sheet is gone; two sheets cannot swap at once.
+    /// The Workspace Bot's sheet is open (ADR 0124).
+    var workspaceBot: WorkspaceBotLink?
+    /// What opens once the Thread or Workspace Bot sheet is gone; two sheets cannot swap at once.
     var afterThread: AfterThread?
 
-    enum AfterThread { case newTask(TaskSeed), open(MuxaV2.Terminal) }
+    enum AfterThread { case newTask(TaskSeed), open(MuxaV2.Terminal), workspaceBot(WorkspaceBotLink) }
     /// An item Home picks when it shows next, e.g. from a Bot's page.
     var showItem: String?
     /// iOS: the Bot page to show, and the terminal to open on it (ADR 0086).
@@ -117,12 +119,18 @@ final class NextNavigation {
         thread = nil
     }
 
+    func leaveWorkspaceBot(_ next: AfterThread) {
+        afterThread = next
+        workspaceBot = nil
+    }
+
     func threadClosed() {
         let next = afterThread
         afterThread = nil
         switch next {
         case .newTask(let seed): newTask = seed
         case .open(let t): open(t)
+        case .workspaceBot(let link): workspaceBot = link
         case nil: break
         }
     }

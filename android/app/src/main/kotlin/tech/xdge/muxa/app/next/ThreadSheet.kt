@@ -78,6 +78,14 @@ fun ThreadSheet(model: NextModel, id: String, close: () -> Unit, newTask: (TaskS
                             close()
                             newTask(TaskSeed(workspace = thread.workspace, host = model.hostOf(thread.id)?.key, thread = thread))
                         }, Modifier.testTag("thread.newtask"))
+                        val host = model.hostOf(thread.id)?.key
+                        val place = thread.workspace?.let { w -> host?.let { WorkspaceBotPlace(it, w) } }
+                        if (!thread.done && place != null && place in model.workspaceBotPlaces) {
+                            SecondaryButton("Ask the Bot", {
+                                close()
+                                model.openWorkspaceBot = WorkspaceBotLink(place, thread.id)
+                            }, Modifier.testTag("thread.bot"))
+                        }
                         SecondaryButton(
                             if (thread.done) "Open Again" else "Mark Done",
                             { model.setThread(thread.id, !thread.done) }, Modifier.testTag("thread.done"),
@@ -134,6 +142,8 @@ private val ThreadEntry.heading: String
         "task" -> "Task started"
         "review" -> "Review asked"
         "reply" -> "You replied"
+        "message" -> "You wrote to the Bot"
+        "bot-reply" -> "The Bot replied"
         "approved" -> "Approved"
         "closed" -> "Closed"
         else -> kind

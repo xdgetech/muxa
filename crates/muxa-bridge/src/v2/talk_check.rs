@@ -27,6 +27,9 @@ pub struct TalkOutput {
     /// Routine output's item format.
     #[serde(default)]
     pub items: Vec<serde_json::Value>,
+    /// Only the Workspace Bot has them (ADR 0124).
+    #[serde(default)]
+    pub actions: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]

@@ -60,7 +60,7 @@ extension NextModel {
         await run(on: id) { _, client, raw in try await client.setThread(raw, done: done) }
     }
 
-    private func qualified(_ t: WorkThread, _ c: HostConnection) -> WorkThread {
+    func qualified(_ t: WorkThread, _ c: HostConnection) -> WorkThread {
         var t = t
         t.id = qualify(t.id, c.key)
         for i in t.tasks.indices { t.tasks[i].terminal = qualify(t.tasks[i].terminal, c.key) }

@@ -332,6 +332,31 @@ pub trait Host: Send + Sync {
         None
     }
 
+    /// The Workspace Bots' turns (ADR 0124); none on a host without them.
+    fn workspace_bots(&self) -> Option<&crate::workspace_bot::WorkspaceBots> {
+        None
+    }
+
+    /// Writes what the Workspace Bot must know for this turn into its folder.
+    fn workspace_turn(
+        &self,
+        _dir: &Path,
+        _turn: &serde_json::Value,
+    ) -> impl Future<Output = Result<(), TaskError>> + Send {
+        async { Ok(()) }
+    }
+
+    /// Refuses a branch that `repo` has already: the Workspace Bot only works
+    /// on a new one.
+    fn check_new_branch(
+        &self,
+        _workspace: &str,
+        _repo: &str,
+        _branch: &str,
+    ) -> impl Future<Output = Result<(), TaskError>> + Send {
+        async { Ok(()) }
+    }
+
     /// Bumped when a Task is paused or a pause ends, for `watch`.
     fn paused_changes(&self) -> Option<watch::Receiver<u64>> {
         None

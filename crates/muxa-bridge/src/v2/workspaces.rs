@@ -30,12 +30,7 @@ pub fn to_v2(
         .and_then(|a| a.command.clone())
         .unwrap_or_else(|| default_command.to_owned());
     let listed = ws.repo_list();
-    let mut repos: Vec<String> = listed
-        .iter()
-        .filter_map(|r| repo_name(&ws.root, r))
-        .collect();
-    repos.sort();
-    repos.dedup();
+    let repos = names(ws, &listed);
     let branches = listed
         .iter()
         .filter_map(|r| Some((repo_name(&ws.root, r)?, head_branch(r)?)))
@@ -72,6 +67,21 @@ pub fn to_v2(
             .collect(),
         branches,
     }
+}
+
+/// Blocking. The Workspace's repos as a client names them.
+pub fn repo_names(ws: &Workspace) -> Vec<String> {
+    names(ws, &ws.repo_list())
+}
+
+fn names(ws: &Workspace, repos: &[std::path::PathBuf]) -> Vec<String> {
+    let mut names: Vec<String> = repos
+        .iter()
+        .filter_map(|r| repo_name(&ws.root, r))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// The branch `repo`'s own checkout is on, read from `.git/HEAD` without

@@ -15,7 +15,7 @@ struct DemoThreads {
 
     func record(_ id: String) -> ThreadRecord? { records.first { $0.thread.id == id } }
 
-    mutating func start(_ t: Terminal, in thread: String?, goal: String?) {
+    mutating func start(_ t: Terminal, in thread: String?, goal: String?, byBot: Bool = false) {
         guard find(t.id) == nil else { return }
         let title = t.taskTitle ?? t.name ?? "Task"
         var at = records.firstIndex { $0.thread.id == thread }
@@ -26,7 +26,7 @@ struct DemoThreads {
         }
         guard let at else { return }
         records[at].thread.done = nil
-        records[at].thread.tasks.append(ThreadTask(terminal: t.id, title: title, dir: t.taskDir))
+        records[at].thread.tasks.append(ThreadTask(terminal: t.id, title: title, dir: t.taskDir, byBot: byBot ? true : nil))
         log(at, "task", goal ?? title, t.id)
     }
 
@@ -50,6 +50,13 @@ struct DemoThreads {
         records[r].thread.done = records[r].thread.tasks.allSatisfy(\.isClosed) ? true : nil
         log(r, kind, nil, terminal)
     }
+
+    mutating func note(_ id: String, _ kind: String, _ text: String) {
+        guard let at = records.firstIndex(where: { $0.thread.id == id }) else { return }
+        records[at].log.append(ThreadEntry(at: now, kind: kind, text: text))
+    }
+
+    func thread(of terminal: String) -> String? { find(terminal).map { records[$0.0].thread.id } }
 
     /// False when there is no such Thread.
     mutating func setDone(_ id: String, _ done: Bool) -> Bool {

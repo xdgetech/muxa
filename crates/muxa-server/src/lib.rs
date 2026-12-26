@@ -26,6 +26,7 @@ pub mod typing;
 mod uploads;
 mod usage;
 mod wire;
+pub mod workspace_bot;
 
 pub use logins::LoginLaunch;
 pub use muxa_inbox::Inbox;

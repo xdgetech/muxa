@@ -219,6 +219,14 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         return ThreadRecord(field("thread", reply), field("log", reply))
     }
 
+    /** Gives [text] to the Workspace's Bot; its agent, which starts with the first message (ADR 0124). */
+    suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null): Terminal =
+        field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread)))
+
+    /** What each Workspace Bot did last; null when no reply came [within]: a host before ADR 0124. */
+    suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? =
+        requestWithin(V2Request.WorkspaceBots, within)?.let { field("bots", it) }
+
     /** Marks the Thread done, or open again. */
     suspend fun setThread(id: String, done: Boolean) {
         request(V2Request.ThreadDone(id, done))
@@ -442,6 +450,8 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
             "loops" -> runCatching { field<List<LoopInfo>>("loops", msg) }.getOrNull()?.let { out.trySend(V2Event.Loops(it)) }
             "host" -> runCatching { field<HostReport>("host", msg) }.getOrNull()?.let { out.trySend(V2Event.Host(it)) }
             "paused" -> runCatching { field<List<Paused>>("paused", msg) }.getOrNull()?.let { out.trySend(V2Event.PausedChanged(it)) }
+            "workspace-bots" ->
+                runCatching { field<List<WorkspaceBot>>("bots", msg) }.getOrNull()?.let { out.trySend(V2Event.WorkspaceBotsChanged(it)) }
             "threads" -> runCatching { field<List<WorkThread>>("threads", msg) }.getOrNull()?.let { out.trySend(V2Event.ThreadsChanged(it)) }
             "reader" -> {
                 val n = (msg["reader"] as? JsonPrimitive)?.longOrNull?.toInt() ?: return

@@ -1,0 +1,59 @@
+package tech.xdge.muxa.app.next
+
+import tech.xdge.muxa.v2.Terminal
+import tech.xdge.muxa.v2.WorkThread
+import tech.xdge.muxa.v2.WorkspaceBotAction
+import tech.xdge.muxa.v2.isWorkspaceBot
+
+/** A Workspace on its host: whose Bot the user writes to (ADR 0124). [host] is a connection's key. */
+data class WorkspaceBotPlace(val host: String, val workspace: String)
+
+/** What opens the Workspace Bot's sheet: null [place] is the last one used, [thread] the qualified id of the one a message is about. */
+data class WorkspaceBotLink(val place: WorkspaceBotPlace? = null, val thread: String? = null)
+
+/** The Workspaces of every connected host with Workspace Bots. */
+val NextModel.workspaceBotPlaces: List<WorkspaceBotPlace>
+    get() = connections.connected.filter { it.workspaceBots != null }.flatMap { c -> c.workspaceList.map { WorkspaceBotPlace(c.key, it.name) } }
+
+fun NextModel.workspaceBotLink(t: Terminal): WorkspaceBotLink? {
+    val workspace = t.labels["muxa.workspace"]
+    val host = hostOf(t.id)?.key
+    return if (!t.isWorkspaceBot || workspace == null || host == null) null else WorkspaceBotLink(WorkspaceBotPlace(host, workspace))
+}
+
+/** The Bot's live agent; null before the first message, or when it ended. */
+fun NextModel.workspaceBot(place: WorkspaceBotPlace): Terminal? = terminals.firstOrNull {
+    it.live && it.isWorkspaceBot && it.labels["muxa.workspace"] == place.workspace && hostOf(it.id)?.key == place.host
+}
+
+/** What the Bot did last, the newest first, with qualified ids. */
+fun NextModel.workspaceBotActions(place: WorkspaceBotPlace): List<WorkspaceBotAction> {
+    val c = connections.connection(place.host) ?: return emptyList()
+    val actions = c.workspaceBots?.firstOrNull { it.workspace == place.workspace }?.actions.orEmpty()
+    return actions.reversed().map { it.copy(thread = it.thread?.let(c::qualify), terminal = it.terminal?.let(c::qualify)) }
+}
+
+/** The open Threads a message can be about, the newest first. */
+fun NextModel.openThreads(place: WorkspaceBotPlace): List<WorkThread> {
+    val c = connections.connection(place.host) ?: return emptyList()
+    return c.threads.filter { !it.done && it.workspace == place.workspace }.map { it.qualified(c) }
+}
+
+/** Sends the message; false when the host refused it, with the error shown. */
+suspend fun NextModel.tellWorkspaceBot(text: String, place: WorkspaceBotPlace, thread: String?): Boolean {
+    var sent = false
+    request(connections.connection(place.host)) { c, client ->
+        val t = client.workspaceMessage(text, place.workspace, thread?.let { connections.route(it)?.second })
+        if (c.terminals.none { it.id == t.id }) c.terminals += t
+        sent = true
+    }
+    return sent
+}
+
+/** What the Bot did, in words; a kind a newer host added stays as it is. */
+val WorkspaceBotAction.heading: String
+    get() = when (kind) {
+        "start-task" -> if (error == null) "Started “$title”" else "Did not start “$title”"
+        "reply" -> if (error == null) "Replied to “$title”" else "Did not reply to “$title”"
+        else -> "$kind $title"
+    }

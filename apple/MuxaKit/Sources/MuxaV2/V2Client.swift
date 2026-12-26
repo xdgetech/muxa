@@ -338,6 +338,18 @@ public actor V2Client {
         _ = try await request(.threadDone(thread: id, done: done))
     }
 
+    // MARK: Workspace Bot
+
+    /// Gives `text` to the Workspace's Bot; its agent, which starts with the first message (ADR 0124).
+    public func workspaceMessage(_ text: String, to workspace: String, thread: String? = nil) async throws -> Terminal {
+        try field("terminal", of: await request(.workspaceMessage(workspace: workspace, text: text, thread: thread)))
+    }
+
+    /// What each Workspace Bot did last. `timeout`: a host before ADR 0124 never answers.
+    public func workspaceBots(timeout: Duration? = nil) async throws -> [WorkspaceBot] {
+        try field("bots", of: await request(.workspaceBots, timeout: timeout))
+    }
+
     // MARK: Paused Tasks
 
     /// Stops the Task of the agent `terminal` and keeps it (ADR 0104).
@@ -463,6 +475,8 @@ public actor V2Client {
             if let p: [Paused] = try? field("paused", of: data) { eventsOut.yield(.paused(p)) }
         case "threads":
             if let t: [WorkThread] = try? field("threads", of: data) { eventsOut.yield(.threads(t)) }
+        case "workspace-bots":
+            if let b: [WorkspaceBot] = try? field("bots", of: data) { eventsOut.yield(.workspaceBots(b)) }
         case "reader":
             guard let n = (msg["reader"] as? NSNumber)?.uint32Value,
                   let content: ReaderContent = try? field("content", of: data) else { return }

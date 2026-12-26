@@ -13,7 +13,7 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
 
     fun record(id: String?): ThreadRecord? = records.firstOrNull { it.thread.id == id }
 
-    fun start(t: Terminal, thread: String?, goal: String?) {
+    fun start(t: Terminal, thread: String?, goal: String?, byBot: Boolean = false) {
         if (indexOf(t.id) >= 0) return
         val title = t.taskTitle ?: t.name ?: "Task"
         var at = records.indexOfFirst { it.thread.id == thread }
@@ -21,7 +21,7 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
             records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now()), emptyList())
             at = records.lastIndex
         }
-        edit(at) { it.copy(done = false, tasks = it.tasks + ThreadTask(t.id, title, t.taskDir)) }
+        edit(at) { it.copy(done = false, tasks = it.tasks + ThreadTask(t.id, title, t.taskDir, byBot = byBot)) }
         log(at, "task", goal ?: title, t.id)
     }
 
@@ -48,6 +48,13 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
         }
         log(at, kind, null, terminal)
     }
+
+    fun note(id: String, kind: String, text: String) {
+        val at = records.indexOfFirst { it.thread.id == id }
+        if (at >= 0) records[at] = records[at].let { it.copy(log = it.log + ThreadEntry(now(), kind, text)) }
+    }
+
+    fun threadOf(terminal: String): String? = records.getOrNull(indexOf(terminal))?.thread?.id
 
     /** False when there is no such Thread. */
     fun setDone(id: String?, done: Boolean): Boolean {

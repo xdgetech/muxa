@@ -35,6 +35,7 @@ mod team;
 mod thread_store;
 mod uploads;
 mod v1;
+mod workspace_talk;
 mod workspaces;
 
 use std::path::{Path, PathBuf};
@@ -255,6 +256,16 @@ pub fn spawn_talks(herdr: Arc<Herdr>, talks: Arc<talk::Talks>) {
     keep_watching(herdr, "bot talks", move |backend| {
         let talks = Arc::clone(&talks);
         async move { talks.watch(&backend).await }
+    });
+}
+
+/// Runs the actions of the Workspace Bots (ADR 0124).
+pub fn spawn_workspace_bots(herdr: Arc<Herdr>, records: Arc<crate::config::Config>) {
+    let h = Arc::clone(&herdr);
+    keep_watching(herdr, "workspace bots", move |backend| {
+        let (host, inbox) = (h.host.clone(), Arc::clone(&h.inbox));
+        let records = Arc::clone(&records);
+        async move { workspace_talk::watch(&backend, &host, &inbox, &records).await }
     });
 }
 

@@ -268,6 +268,24 @@ fun Composer(
         onDraftChange("")
         model.sendMessage(text, terminal.id)
     }
+    MessageField(
+        draft, onDraftChange, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
+        round, ::send, modifier, focus,
+    )
+}
+
+/** A multiline message field with its Send button. */
+@Composable
+fun MessageField(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    placeholder: String,
+    round: Boolean,
+    send: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: FocusRequester = remember { FocusRequester() },
+    enabled: Boolean = true,
+) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -285,7 +303,7 @@ fun Composer(
                     ) {
                         if (draft.isEmpty()) {
                             Text(
-                                if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
+                                placeholder,
                                 color = Palette.textTertiary, fontSize = 15.sp, maxLines = 1,
                             )
                         }
@@ -293,7 +311,7 @@ fun Composer(
                     }
                 },
             )
-            SendButton("Send", draft.isNotBlank(), ::send, Modifier.testTag("chat.send"))
+            SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("chat.send"))
         }
     }
 }

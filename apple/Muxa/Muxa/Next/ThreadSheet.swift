@@ -51,6 +51,13 @@ struct ThreadSheet: View {
                 }
                 .buttonStyle(FilledButtonStyle())
                 .accessibilityIdentifier("thread.newtask")
+                if let place = place(thread) {
+                    Button("Ask the Bot", systemImage: "bubble.left.and.text.bubble.right") {
+                        nav.leaveThread(.workspaceBot(WorkspaceBotLink(place: place, thread: thread.id)))
+                    }
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityIdentifier("thread.bot")
+                }
                 Button(thread.isDone ? "Open Again" : "Mark Done") {
                     Task { await model.setThread(id, done: !thread.isDone) }
                 }
@@ -71,6 +78,13 @@ struct ThreadSheet: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Whose Bot can take a message about this Thread; nil on a host without one.
+    private func place(_ thread: WorkThread) -> WorkspaceBotPlace? {
+        guard !thread.isDone, let workspace = thread.workspace, let host = model.hostRef(of: thread.id) else { return nil }
+        let place = WorkspaceBotPlace(host: host, workspace: workspace)
+        return model.workspaceBotPlaces.contains(place) ? place : nil
     }
 
     private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
@@ -129,6 +143,8 @@ extension ThreadEntry {
         case "task": "Task started"
         case "review": "Review asked"
         case "reply": "You replied"
+        case "message": "You wrote to the Bot"
+        case "bot-reply": "The Bot replied"
         case "approved": "Approved"
         case "closed": "Closed"
         default: kind

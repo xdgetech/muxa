@@ -54,6 +54,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] threads [--json]
        muxa-cli v2 [--bridge CMD] thread THREAD [--json]
        muxa-cli v2 [--bridge CMD] thread-done|thread-reopen THREAD
+       muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD]
+       muxa-cli v2 [--bridge CMD] workspace-bots [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
        muxa-cli v2 [--bridge CMD] close-shell TERMINAL
@@ -109,6 +111,9 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   paused         the paused Tasks: id, title and working place
   threads        the pieces of work, each with its Tasks; start-task --thread adds one
   thread         what was asked, reviewed and answered in one Thread
+  message        writes to the Workspace's Bot, which starts a Task or replies to one;
+                 --thread names the Thread it is about
+  workspace-bots what each Workspace Bot did last
   opened         tells the host the user opened this Task, as the apps do; its
                  Recent group in every app follows
   shell          starts a shell in the working place of the Task of an agent
@@ -486,6 +491,12 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             thread: (*t).to_owned(),
             done: *which == "thread-done",
         }),
+        ["message", w, text @ ..] if !text.is_empty() => Cmd::Threads(threads::Cmd::Message {
+            workspace: (*w).to_owned(),
+            text: text.join(" "),
+            thread: thread.clone(),
+        }),
+        ["workspace-bots"] => Cmd::Threads(threads::Cmd::Bots { json }),
         ["opened", t] => Cmd::Opened {
             terminal: (*t).to_owned(),
         },

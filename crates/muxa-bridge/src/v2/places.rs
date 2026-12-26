@@ -156,7 +156,7 @@ async fn all_repos(ws: &Workspace) -> Result<Vec<PathBuf>, TaskError> {
     Ok(out)
 }
 
-fn repo_path(ws: &Workspace, raw: &str) -> Result<PathBuf, TaskError> {
+pub(super) fn repo_path(ws: &Workspace, raw: &str) -> Result<PathBuf, TaskError> {
     ws.repo_path(raw)
         .map_err(|e| TaskError::Invalid(format!("Workspace {}: {e}", ws.name)))
 }
@@ -358,7 +358,7 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
-fn invalid(e: GitError) -> TaskError {
+pub(super) fn invalid(e: GitError) -> TaskError {
     match e {
         GitError::Invalid(m) => TaskError::Invalid(m),
         other => TaskError::Failed(other.to_string()),

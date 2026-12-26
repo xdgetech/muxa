@@ -33,6 +33,8 @@ pub struct Started<'a> {
     pub thread: Option<&'a str>,
     pub title: &'a str,
     pub goal: Option<&'a str>,
+    /// The Workspace Bot starts it (ADR 0124).
+    pub by_bot: bool,
 }
 
 /// The Threads in memory, oldest first. Memory changes only after `save`
@@ -78,6 +80,7 @@ impl Threads {
             title: s.title.to_owned(),
             dir: s.terminal.labels.get(DIR).cloned(),
             closed: false,
+            by_bot: s.by_bot,
         };
         self.change(|list, now| {
             if find_task(list, terminal).is_some() {
@@ -128,6 +131,23 @@ impl Threads {
             }
             true
         })
+    }
+
+    /// Adds what was said to the Thread itself.
+    pub fn note(&self, id: &str, kind: &str, text: &str) -> Result<(), String> {
+        self.change(|list, now| {
+            let Some(r) = list.iter_mut().find(|r| r.thread.id == id) else {
+                return false;
+            };
+            push(r, now, kind, Some(text), None);
+            true
+        })
+    }
+
+    /// The Thread of the Task of `terminal`.
+    pub fn of(&self, terminal: &str) -> Option<String> {
+        let list = self.lock();
+        find_task(&list, terminal).map(|(r, _)| list[r].thread.id.clone())
     }
 
     /// Adds what was said about the Task of `terminal`. The same review text
@@ -243,6 +263,7 @@ pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
         thread: None,
         title: title(t),
         goal: None,
+        by_bot: false,
     };
     kept(t.id.as_str(), threads.started(&started));
 }
