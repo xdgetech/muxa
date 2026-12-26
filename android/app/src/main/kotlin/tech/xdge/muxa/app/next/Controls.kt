@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.Corners
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.Palette
+import tech.xdge.muxa.app.ui.StateColors
 import tech.xdge.muxa.app.ui.categoryColor
 import tech.xdge.muxa.v2.ItemKind
 
@@ -137,12 +138,13 @@ fun LargeTitle(title: String, trailing: @Composable RowScope.() -> Unit = {}) {
 
 /** An Inbox kind as the design's colored chip. */
 @Composable
-fun KindChip(kind: ItemKind, modifier: Modifier = Modifier) {
+fun KindChip(kind: ItemKind, modifier: Modifier = Modifier, waiting: Boolean = false) {
     val c = kind.colors
     Text(
-        kind.title,
-        modifier.background(c.background, Corners.chip).padding(horizontal = 4.dp, vertical = 3.dp),
-        color = c.content,
+        // Its agent waits on the user (ADR 0121).
+        if (waiting) "Blocked" else kind.title,
+        modifier.background(if (waiting) StateColors.needsYouBackground else c.background, Corners.chip).padding(horizontal = 4.dp, vertical = 3.dp),
+        color = if (waiting) StateColors.needsYou else c.content,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,

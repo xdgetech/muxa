@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-26), not built. Adds to ADR 0068 and 0071.
+Accepted by the developer (2026-12-26) and built. Adds to ADR 0068 and 0071.
 
 ## Context
 
@@ -19,7 +19,8 @@ Accepted by the developer (2026-12-26), not built. Adds to ADR 0068 and 0071.
 5. **A Thread is done when its last open Task is approved or closed.** A new Task in it opens it again. The user can also mark it done.
 6. **Migration:** when the daemon starts, each live or paused Task without a Thread gets one with its title. No terminal, worktree or `.muxa/TASK.md` changes.
 7. **Talks with a Bot, Routine runs and team members get no Thread** until the Workspace Bot is designed.
-8. **The apps group a Workspace's Tasks by Thread** only when a Thread has more than one. One Task looks as it does today.
+8. **The apps group a Workspace's Tasks by Thread** only when a Thread has more than one. One Task looks as it does today. The phones group a Workspace's card and the Mac groups each repo's rows. The tablets list Tasks by state, so they do not group.
+9. **A Thread opens as a sheet** from a Task's menu and from an Inbox item's menu, also a Done one. It shows the Tasks and the log, starts another Task in the Thread, and marks it done or open.
 
 ## Consequences
 

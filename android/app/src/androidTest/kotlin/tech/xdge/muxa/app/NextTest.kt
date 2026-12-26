@@ -80,6 +80,14 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
     }
 
+    /** docs-audit's Task, from its Blocked item. */
+    private fun openWaiting() {
+        compose.onNodeWithTag("item.d0").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.open"), TIMEOUT)
+        compose.onNodeWithTag("detail.open").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.chat"), TIMEOUT)
+    }
+
     /** Both demo hosts (`--ez demo2 true`); the second host's ordinal, which qualifies its ids. */
     private fun launchTwoHosts(): Int {
         val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
@@ -937,6 +945,31 @@ class NextTest {
     }
 
     @Test
+    fun aTaskJoinsAThreadAndTheThreadIsMarkedDone() {
+        launch()
+        compose.onNodeWithTag("mode.focus").performClick()
+        openThread("terminal.t1")
+        compose.onNodeWithTag("thread.newtask").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.thread"), TIMEOUT)
+        compose.onNodeWithTag("task.title").performTextReplacement("Write the login tests")
+        compose.onNodeWithTag("task.start").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.pane"), TIMEOUT)
+        if (compose.onAllNodesWithTag("focus.back").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("focus.back").performClick()
+        openThread("terminal.t1")
+        compose.waitUntilAtLeastOneExists(hasText("Write the login tests") and hasAnyAncestor(hasTestTag("thread.sheet")), TIMEOUT)
+        compose.onNodeWithTag("thread.done").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
+    }
+
+    private fun openThread(row: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag(row), TIMEOUT)
+        compose.onNodeWithTag(row).performTouchInput { longClick() }
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.thread"), TIMEOUT)
+        compose.onNodeWithTag("task.menu.thread").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.title"), TIMEOUT)
+    }
+
+    @Test
     fun aPausedTaskResumesFromFocus() {
         launch()
         compose.onNodeWithTag("mode.focus").performClick()
@@ -1183,10 +1216,36 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(screenContains("(y/n) y"), TIMEOUT)
     }
 
+    /** The question is answered from the Inbox, without the Task's screen (ADR 0121). */
+    @Test
+    fun aBlockedItemIsAnsweredInTheInbox() {
+        launchAsking()
+        compose.onNodeWithTag("needsyou.t2").assertDoesNotExist()
+        compose.onNodeWithTag("item.d0").performClick()
+        val option = "chat.option.Remove the links and describe the pages in the README"
+        compose.waitUntilAtLeastOneExists(hasTestTag(option), TIMEOUT)
+        compose.onNodeWithTag(option).performScrollTo().performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("item.d0"), TIMEOUT)
+        compose.onNodeWithTag("detail.error").assertDoesNotExist()
+    }
+
+    /** A Task's file opens over the Inbox, not in Focus (ADR 0122). */
+    @Test
+    fun aReviewsFileOpensOverTheInbox() {
+        launch()
+        compose.onNodeWithTag("item.d1").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.file.PLAN.md"), TIMEOUT)
+        compose.onNodeWithTag("detail.file.PLAN.md").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.reader.done"), TIMEOUT)
+        compose.onNodeWithTag("detail.reader.done").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("detail.reader.done"), TIMEOUT)
+        compose.onNodeWithTag("detail.file.PLAN.md").assertExists()
+    }
+
     @Test
     fun aLongQuestionsOptionsStackAndTheChosenOneReachesTheAgent() {
         launchAsking()
-        compose.onNodeWithTag("needsyou.t2").performClick()
+        openWaiting()
         compose.onNodeWithTag("focus.chat").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.prompt.question"), TIMEOUT)
         val labels = listOf(
@@ -1204,7 +1263,7 @@ class NextTest {
     @Test
     fun chatOpensAtTheLatestReply() {
         launchAsking()
-        compose.onNodeWithTag("needsyou.t2").performClick()
+        openWaiting()
         compose.onNodeWithTag("focus.chat").performClick()
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasText("old links now return 404", substring = true)).fetchSemanticsNodes().isNotEmpty()

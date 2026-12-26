@@ -216,7 +216,7 @@ fun ItemRow(
             Modifier.width(56.dp).padding(top = 1.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            KindChip(item.kind, Modifier.fillMaxWidth())
+            KindChip(item.kind, Modifier.fillMaxWidth(), item.waiting)
             item.category?.let { CategoryChip(it, Modifier.fillMaxWidth().testTag("item.${item.id}.category")) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 3.dp)) {
@@ -260,7 +260,7 @@ fun InboxItemPane(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            KindChip(item.kind, Modifier.width(56.dp))
+            KindChip(item.kind, Modifier.width(56.dp), item.waiting)
             item.category?.let { CategoryChip(it, Modifier.testTag("detail.category")) }
             val meta = listOfNotNull(position?.let { "#$it" }, source(item), item.workspace).joinToString(" · ")
             Text(meta, Modifier.weight(1f, fill = false), fontSize = 13.sp, color = Palette.textSecondary, maxLines = 1)
@@ -285,6 +285,8 @@ fun InboxItemPane(
                 MarkdownText(note, Modifier.testTag("detail.note"))
             }
         }
+        if (position != null && item.waiting) ItemWaiting(model, item, openTerminal, onDone)
+        ItemFiles(model, item)
         if (item.links.isNotEmpty()) ItemLinks(item.links)
         item.proposal?.let { ProposalBox(it) }
         item.settingsProposal?.let { p -> SettingsProposalBox(p, position != null, actions.busy) { actions.apply(item, onDone) } }

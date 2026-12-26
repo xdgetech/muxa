@@ -227,7 +227,7 @@ fun hostLine(model: NextModel): String {
  */
 @Composable
 fun NeedsYouBanner(model: NextModel, open: (Terminal) -> Unit, showTasks: () -> Unit) {
-    val waiting = model.needsYou
+    val waiting = model.needsYouWithoutItem
     if (waiting.isEmpty()) return
     val one = waiting.singleOrNull()
     Row(

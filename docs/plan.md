@@ -32,6 +32,11 @@ What works today:
 4. Done: a waiting agent as a Blocked item, answered in the Inbox (ADR 0121).
 5. Done with a fake agent: the whole way from Start Task to Approve without Focus (`crates/muxa-bridge/src/v2/journey_tests.rs`). By hand: the same with a real agent, after `make install`.
 
+**Threads** (approved 2026-12-26, ADR 0123):
+1. Done: the host keeps Threads, each Task belongs to one, and Tasks from before get one each.
+2. Done: the apps show a Thread, group its Tasks and start another Task in it.
+3. Next: the Workspace Bot, which files a message under a Thread. It needs its own ADR first.
+
 Order (ADR 0026, 0027). Each phase lists parallel lanes; the details follow below.
 
 **muxa next comes first** (ordered 2026-11-21; ADR 0066–0070, `docs/next.md`). Its phases replace the phases below where they overlap:
@@ -205,6 +210,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | The daemon, Routines, Task Loops, the Reader and Chat | `make check` (the runner, the loop engine and the chat source on the fake backend; the Reader on real git repos; the `install --print` golden files); `make test-herdr` (humans: against the running herdr-core); loading the real LaunchAgent or systemd unit by hand |
 | The protocol | `make check` (the server's session tests, `muxa-cli`'s end-to-end tests through a relay); `make test-apple-v2` and `make test-android-v2` against the real server on the fake backend |
 | The agent's review file (ADR 0120) | `make check` (`review_file` on the fake backend: one item per file, an update in place, a turn that ended while the host was away, a file muxa cannot use, a symlink, a working loop and a talk left alone; a loop's pass that carries the summary); by hand: a real Task writes the file |
+| Threads (ADR 0123) | `make check` (`threads_tests`, the session tests for joining and migration, `journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+Threads` and `NextTest` on the demo server |
 | Disk use (ADR 0102) | `make check` (`records::build` loading; `build_dirs` links on real git repos that stay clean; `build_access` on a refused folder and a write that blocks, and a Task start that falls back with one Inbox item; the sweep on real git repos and the fake backend: free and merged goes, dirty or unmerged stays with one Decide item, held by a live terminal or an ended agent's open item, a new place left alone, a worktree with no record never touched; `disk` and `disk-clean` rows, dry run, force and refused paths; the session test; `build_paths` detection on real git repos; `build-update` in the settings tests; `muxa-cli` parsing); `make test-apple-v2` and `make test-android-v2`; `muxa-cli disk` on the developer's host (humans) |
 | Host resources (ADR 0105) | `make check` (the `ps`, `sysctl`, `vm_stat` and `/proc` parsers on captured text; grouping on a process table: a Task with its shells and children, Claude Code outside muxa with its children, a simulator, Docker, a VM, apps past the limit; the limits; a sample of the real host; `owners` from labels; `host` and `host-watch` in the session tests; `muxa-cli host` text); `make test-apple`, `make test-apple-v2`, `make test-android`, `make test-android-v2`; `make test-app`, `make test-app-iphone`, `make test-android-app` (Settings › Host resources from the summary on the demo); humans: `make test-herdr` (`pid` and `status_ms` in the backend contract), `muxa-cli host` on the developer's host, the Mac app |
 | Task actions (ADR 0072) | `make check` (closing on real git repos: clean, uncommitted, unmerged, merged, a main checkout; the session tests for approve, request changes and retry; `muxa-cli` parsing); the `MuxaV2` and `:v2` demo and server tests |

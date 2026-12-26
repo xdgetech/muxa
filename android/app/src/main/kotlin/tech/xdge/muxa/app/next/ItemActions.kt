@@ -48,7 +48,7 @@ import tech.xdge.muxa.v2.V2Request
  */
 @Stable
 class ItemActionState(private val model: NextModel, private val scope: CoroutineScope) {
-    /** The Review item whose comment field is open. */
+    /** The item whose reply field is open. */
     var commenting: String? by mutableStateOf(null)
 
     /** An Approve refused because it would lose work: the item and the server's message. */
@@ -143,12 +143,14 @@ fun ItemActions(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             PrimaryButton(item.kind.mainAction, { actions.main(item, onDone) }, Modifier.testTag("detail.main"), enabled = !actions.busy)
-            if (item.kind == ItemKind.REVIEW) {
-                SecondaryButton("Request Changes", { actions.commenting = item.id }, Modifier.testTag("detail.changes"), enabled = !actions.busy)
+            // Any item of a Task takes a reply, also after its agent ended or paused (ADR 0122).
+            // A waiting one is answered with its own choices instead.
+            if (item.terminal != null && !item.waiting) {
+                SecondaryButton(if (item.kind == ItemKind.REVIEW) "Request Changes" else "Reply", { actions.commenting = item.id }, Modifier.testTag("detail.changes"), enabled = !actions.busy)
             }
             if (item.place != null) {
                 SecondaryButton("Resume Task", { actions.resume(item, openTerminal, onDone) }, Modifier.testTag("detail.resume"), enabled = !actions.busy)
-            } else if (item.kind in TASK_KINDS) {
+            } else if (item.kind in TASK_KINDS && !item.waiting) {
                 SecondaryButton("Start Task", { newTask(TaskSeed.startTask(item).copy(host = model.hostOf(item.id)?.key)) }, Modifier.testTag("detail.starttask"))
             }
             if (item.kind == ItemKind.READ) {
@@ -169,6 +171,9 @@ fun ItemActions(
                 IconButton({ more = true }, Modifier.testTag("detail.more")) { Icon(Icons.more, "More") }
                 DropdownMenu(more, { more = false }) {
                     val on = item.protected != null
+                    item.terminal?.let(model::threadOf)?.let { th ->
+                        DropdownMenuItem({ Text("Show Thread") }, { more = false; model.openThread = th.id }, Modifier.testTag("detail.thread"))
+                    }
                     DropdownMenuItem({ Text(if (on) "Unprotect" else "Protect") }, {
                         more = false
                         model.inbox(if (on) V2Request.InboxUnprotect(item.id) else V2Request.InboxProtect(item.id))
@@ -216,7 +221,7 @@ private fun CommentField(item: InboxItem, actions: ItemActionState, onDone: () -
         OutlinedTextField(
             comment, { comment = it.replace(LINE_BREAK, " ") },
             Modifier.weight(1f).focusRequester(focus).testTag("detail.comment"),
-            placeholder = { Text("What should the agent change?") },
+            placeholder = { Text(if (item.kind == ItemKind.REVIEW) "What should the agent change?" else "Reply to the agent") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),

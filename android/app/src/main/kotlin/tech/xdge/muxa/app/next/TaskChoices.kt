@@ -5,11 +5,12 @@ import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.LoopSpec
 import tech.xdge.muxa.v2.PlaceSpec
 import tech.xdge.muxa.v2.Terminal
+import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.Workspace
 
 /** What a new Task starts from: an Inbox item's title, Workspace and note, or nothing. */
-/** What Start Task opens with; [host] is the host of the place it was opened from (ADR 0109 §10). */
-data class TaskSeed(val title: String = "", val workspace: String? = null, val goal: String = "", val host: String? = null) {
+/** What Start Task opens with; [host] is the host of the place it was opened from (ADR 0109 §10), [thread] the Thread the Task joins (ADR 0123). */
+data class TaskSeed(val title: String = "", val workspace: String? = null, val goal: String = "", val host: String? = null, val thread: WorkThread? = null) {
     companion object {
         /** Start Task on [item]: a Decide item's proposal becomes the goal (ADR 0082). */
         fun startTask(item: InboxItem) = TaskSeed(
@@ -32,6 +33,8 @@ data class TaskDraft(
     val chrome: Boolean = false,
     /** Keep the Task on its primary agent when the Workspace would fall back. */
     val agent: String? = null,
+    /** The Thread it joins, by its qualified id; null makes a new one (ADR 0123). */
+    val thread: String? = null,
 ) {
     companion object {
         /** Talk to [bot], or set up a Bot of that name by talking. */

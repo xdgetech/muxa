@@ -43,9 +43,9 @@ import java.time.format.FormatStyle
 
 /**
  * What a Task row's long press offers (ADR 0104): Pause Task while it runs, Resume Task while it is paused.
- * [chrome] restarts a running Claude Code agent with Claude in Chrome turned the other way (ADR 0107).
+ * [thread] opens its Thread (ADR 0123). [chrome] restarts a running Claude Code agent with Claude in Chrome turned the other way (ADR 0107).
  */
-class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit, val chrome: ChromeRestart? = null)
+class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit, val chrome: ChromeRestart? = null, val thread: (() -> Unit)? = null)
 
 /** Restarts the agent with Claude in Chrome off when [on], else on. */
 class ChromeRestart(val on: Boolean, val restart: () -> Unit)
@@ -59,7 +59,7 @@ fun NextModel.rowMenu(t: Terminal, groups: TerminalGroups, resumed: (Terminal) -
     } else {
         null
     }
-    return RowMenu(paused, { pauseTask(t.id) }, { scope.launch { resumePaused(t.id)?.let(resumed) } }, chrome)
+    return RowMenu(paused, { pauseTask(t.id) }, { scope.launch { resumePaused(t.id)?.let(resumed) } }, chrome, threadOf(t.id)?.let { th -> { openThread = th.id } })
 }
 
 @Composable
@@ -73,6 +73,9 @@ fun TaskRowMenu(menu: RowMenu, open: Boolean, dismiss: () -> Unit) {
         menu.chrome?.let { c ->
             val title = if (c.on) "Restart without Chrome" else "Restart with Chrome"
             DropdownMenuItem({ Text(title) }, { dismiss(); c.restart() }, Modifier.testTag("task.menu.chrome"))
+        }
+        menu.thread?.let { show ->
+            DropdownMenuItem({ Text("Show Thread") }, { dismiss(); show() }, Modifier.testTag("task.menu.thread"))
         }
     }
 }

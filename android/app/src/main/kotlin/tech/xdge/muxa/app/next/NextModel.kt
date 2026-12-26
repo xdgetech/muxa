@@ -71,11 +71,21 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     /** The paused Tasks (ADR 0104) of every host. */
     val paused: List<Paused> get() = connections.paused
 
+    /** The Thread its sheet shows, by its qualified id (ADR 0123). */
+    var openThread by mutableStateOf<String?>(null)
+
     /** Task Loops by qualified agent terminal. */
     val loops: Map<String, LoopInfo> get() = connections.loops
 
     /** Every live agent waiting on the user, of a Task, a Routine run or a team member (ADR 0086 §7). */
     val needsYou: List<Terminal> get() = connections.needsYou
+
+    /** The waiting agents Home has no item for: Routine runs, talks, and the Tasks of a host before ADR 0121. */
+    val needsYouWithoutItem: List<Terminal>
+        get() {
+            val listed = inbox.items.filter { it.waiting }.mapNotNull { it.terminal }.toSet()
+            return needsYou.filterNot { it.id in listed }
+        }
 
     val link: HostConnection.Link get() = connections.link
     val isConnected: Boolean get() = connections.connected.isNotEmpty()
@@ -414,7 +424,7 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         request(conn) { c, client ->
             val (t, _) = client.startTask(
                 draft.workspace, draft.title, draft.goal, draft.places, plan = draft.plan, loop = draft.loop, bot = draft.bot, chrome = draft.chrome,
-                agent = draft.agent,
+                agent = draft.agent, thread = draft.thread?.let { HostIds.split(it).first },
             )
             if (c.terminals.none { it.id == t.id }) c.terminals = c.terminals + t
             connections.lastStartHost = c.key
@@ -526,6 +536,37 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         scope.launch { runCatching { c.client?.input(ch, text.toByteArray()) } }
     }
 
+    /**
+     * Sends a prompt's choice to an agent whose terminal may not be on screen
+     * (ADR 0121), then runs [done]. It attaches at the terminal's own size, so
+     * nothing resizes.
+     */
+    fun answer(input: String, terminal: Terminal, done: () -> Unit) {
+        val (c, raw) = connections.route(terminal.id) ?: return
+        val client = c.client
+        if (client == null) {
+            requestError = "Not connected. Try again when the host is back."
+            return
+        }
+        requestError = null
+        scope.launch {
+            try {
+                val shown = c.channelOf[raw]
+                val ch = shown ?: client.attach(raw, terminal.cols, terminal.rows)
+                try {
+                    client.input(ch, input.toByteArray())
+                } finally {
+                    if (shown == null) client.detach(ch)
+                }
+                done()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                requestError = describe(e)
+            }
+        }
+    }
+
     /** Types a message and sends it: the text, then Return on its own after a pause. */
     fun sendMessage(text: String, terminal: String) {
         val (c, ch) = shownChannel(terminal) ?: return
@@ -592,7 +633,7 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     }
 
     /** Runs [body] on [conn]'s client; a failure goes to [requestError]. */
-    private suspend fun request(conn: HostConnection?, body: suspend (HostConnection, V2Client) -> Unit) {
+    internal suspend fun request(conn: HostConnection?, body: suspend (HostConnection, V2Client) -> Unit) {
         val client = conn?.client
         if (conn == null || client == null) {
             requestError = "Not connected."

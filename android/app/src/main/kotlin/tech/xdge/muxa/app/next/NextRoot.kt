@@ -113,6 +113,9 @@ fun NextRoot(model: NextModel) {
             }
             model.untrustedKey?.let { TrustHostDialog(model, it) }
             model.installNeeded?.let { InstallDialog(model, it) }
+            model.openThread?.let { id ->
+                ThreadSheet(model, id, { model.openThread = null }, { newTask = it }, ::open)
+            }
             newTask?.takeIf { model.isConnected }?.let { seed ->
                 StartTaskSheet(model, seed, { newTask = null }) { t ->
                     newTask = null

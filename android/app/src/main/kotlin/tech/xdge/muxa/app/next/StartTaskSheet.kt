@@ -94,11 +94,14 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
     }
     val ws = workspaces?.firstOrNull { it.name == choices.workspace }
 
+    // The seed's Thread, while the form still points at its host and Workspace.
+    val joined = seed.thread?.takeIf { it.workspace == choices.workspace && (seed.host == null || seed.host == host) }
+
     fun start() {
         if (!choices.canStart || starting) return
         scope.launch {
             starting = true
-            val t = model.startTask(choices.draft(), host)
+            val t = model.startTask(choices.draft().copy(thread = joined?.id), host)
             starting = false
             if (t != null) started(t)
         }
@@ -134,6 +137,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (hosts.size > 1) HostPicker(hosts, host) { host = it }
                         WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it) }
+                        joined?.let { Text("Thread: ${it.title}", Modifier.testTag("task.thread"), color = Palette.textSecondary) }
                         OutlinedTextField(
                             choices.title, { choices = choices.copy(title = it) }, Modifier.fillMaxWidth().testTag("task.title"),
                             label = { Text("Title") }, singleLine = true,

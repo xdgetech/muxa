@@ -128,7 +128,10 @@ fun WorkspaceList(model: NextModel, othersOpen: MutableState<Boolean>, select: (
             val suffix = mark?.let { ".$it" }.orEmpty()
             val tasks = g.tasks
             Card(ws ?: "Tasks", "${tasks.size} ${if (tasks.size == 1) "Task" else "Tasks"}", mark, Modifier.testTag("workspace.group.${ws.orEmpty()}$suffix")) {
-                for (t in tasks) row(t, t.place)()
+                for (rows in model.threadRows(tasks)) {
+                    rows.thread?.let { ThreadHeader(it) { model.openThread = it.id } }
+                    for (t in rows.tasks) Box(Modifier.padding(start = if (rows.thread == null) 0.dp else 14.dp)) { row(t, t.place)() }
+                }
                 if (host == null || host.isConnected) {
                     CardRow(Modifier.testTag("workspace.newtask.${ws.orEmpty()}$suffix"), { newTask(TaskSeed(workspace = ws, host = host?.key)) }) {
                         Text("+ New Task", color = Palette.accent, fontSize = 14.sp)
