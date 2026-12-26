@@ -87,7 +87,10 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
         val list = model.workspaces(host).orEmpty()
         workspaces = list
         val keep = choices.workspace.ifEmpty { seed.workspace }
-        (list.firstOrNull { it.name == keep } ?: list.firstOrNull())?.let { choices = choices.inWorkspace(it) }
+        (list.firstOrNull { it.name == keep } ?: list.firstOrNull())?.let { w ->
+            val project = seed.project?.takeIf { p -> w.name == seed.workspace && w.projects.any { it.name == p } }
+            choices = choices.inWorkspace(w).copy(project = project)
+        }
         // Only for the "Runs on" line: without them the sheet still starts Tasks.
         settings = runCatching { model.settingsHostOf(host).settings() }.getOrNull()
         model.loadPlanUsage(host)

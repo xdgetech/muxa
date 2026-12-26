@@ -28,8 +28,8 @@ use crate::tasks::{self, Host, TaskError, TaskSpec};
 use crate::threads::{Threads, kept};
 use crate::uploads;
 use crate::wire::{self, Incoming};
+use crate::{filing, logins, projects, shells, workspace_bot};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
-use crate::{logins, projects, shells, workspace_bot};
 
 /// The most scrollback lines one attach may ask for.
 const MAX_HISTORY: u32 = 10_000;
@@ -84,6 +84,7 @@ struct Session<'a, B: SessionBackend, H: Host> {
     paused_watch: Option<watch::Receiver<u64>>,
     thread_watch: Option<watch::Receiver<u64>>,
     bot_watch: Option<watch::Receiver<u64>>,
+    filing_watch: Option<watch::Receiver<u64>>,
     opened: &'a Opened,
     on_purpose: &'a EndedOnPurpose,
     /// Terminals the user opened on any device, after `watch`.
@@ -152,6 +153,7 @@ where
         paused_watch: None,
         thread_watch: None,
         bot_watch: None,
+        filing_watch: None,
         opened: sessions.opened(),
         on_purpose: sessions.on_purpose(),
         opened_watch: None,
@@ -224,6 +226,10 @@ where
             () = next_revision(&mut session.bot_watch) => {
                 let bots = session.workspace_bots();
                 send(&session.out, &ServerMsg::WorkspaceBots { bots });
+            }
+            () = next_revision(&mut session.filing_watch) => {
+                let filings = session.filings();
+                send(&session.out, &ServerMsg::Filings { filings });
             }
             opened = next_opened(&mut session.opened_watch) => {
                 session.opened_changed(opened).await;
@@ -492,16 +498,15 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 workspace,
                 text,
                 thread,
+                project,
             } => {
-                let sent = workspace_bot::message(
-                    self.backend,
-                    self.host,
-                    self.inbox,
-                    &workspace,
-                    &text,
-                    thread.as_deref(),
-                )
-                .await;
+                let to = workspace_bot::To {
+                    workspace: &workspace,
+                    thread: thread.as_deref(),
+                    project: project.as_deref(),
+                };
+                let sent =
+                    workspace_bot::message(self.backend, self.host, self.inbox, &to, &text).await;
                 match sent {
                     Ok(agent) => {
                         let terminal = self.wire(agent);
@@ -510,6 +515,28 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Err((code, message)) => self.error(Some(id), code, message),
                 }
             }
+            ClientMsg::MessageFile { id, text } => {
+                let filed = filing::file(self.backend, self.host, self.inbox, &text).await;
+                self.filing_reply(id, filed);
+            }
+            ClientMsg::Filings { id } => {
+                let filings = self.filings();
+                self.reply(id, Reply::FilingList { filings });
+            }
+            ClientMsg::FilingSend {
+                id,
+                filing,
+                workspace,
+                project,
+            } => {
+                let place = v2::FilingPlace { workspace, project };
+                let sent = filing::send(self.backend, self.host, self.inbox, &filing, place).await;
+                self.filing_reply(id, sent);
+            }
+            ClientMsg::FilingDrop { id, filing } => match filing::drop_one(self.host, &filing) {
+                Ok(()) => self.reply(id, Reply::Empty {}),
+                Err((code, message)) => self.error(Some(id), code, message),
+            },
             ClientMsg::WorkspaceBots { id } => {
                 let bots = self.workspace_bots();
                 self.reply(id, Reply::WorkspaceBotList { bots });
@@ -1134,6 +1161,18 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         bots.map(|b| b.list()).unwrap_or_default()
     }
 
+    fn filings(&self) -> Vec<v2::Filing> {
+        let all = self.host.filings();
+        all.map(filing::Filings::list).unwrap_or_default()
+    }
+
+    fn filing_reply(&self, id: u64, filed: Result<v2::Filing, crate::task_actions::Refusal>) {
+        match filed {
+            Ok(filing) => self.reply(id, Reply::FilingOne { filing }),
+            Err((code, message)) => self.error(Some(id), code, message),
+        }
+    }
+
     async fn start_task(
         &mut self,
         id: u64,
@@ -1211,6 +1250,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 });
                 self.bot_watch = self.host.workspace_bots().map(|b| {
                     let mut r = b.changes();
+                    r.mark_unchanged();
+                    r
+                });
+                self.filing_watch = self.host.filings().map(|f| {
+                    let mut r = f.changes();
                     r.mark_unchanged();
                     r
                 });

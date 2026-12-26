@@ -39,14 +39,15 @@ fun NextModel.openThreads(place: WorkspaceBotPlace): List<WorkThread> {
     return c.threads.filter { !it.done && it.workspace == place.workspace }.map { it.qualified(c) }
 }
 
-/** Sends the message; false when the host refused it, with the error shown. */
-suspend fun NextModel.tellWorkspaceBot(text: String, place: WorkspaceBotPlace, thread: String?): Boolean {
+/** Sends the message; false when the host refused it, with the error shown. A new Thread of it goes into [project], where the user wrote it. */
+suspend fun NextModel.tellWorkspaceBot(text: String, place: WorkspaceBotPlace, thread: String?, project: String? = null): Boolean {
     var sent = false
     request(connections.connection(place.host)) { c, client ->
-        val t = client.workspaceMessage(text, place.workspace, thread?.let { connections.route(it)?.second })
+        val t = client.workspaceMessage(text, place.workspace, thread?.let { connections.route(it)?.second }, project)
         if (c.terminals.none { it.id == t.id }) c.terminals += t
         sent = true
     }
+    if (sent && thread == null) said = said + (ProjectPlace(place, project) to text)
     return sent
 }
 

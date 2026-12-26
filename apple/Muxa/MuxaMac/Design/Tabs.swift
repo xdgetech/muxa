@@ -44,7 +44,7 @@ struct ModeSwitch: View {
                 nav.focus = false
                 nav.tab = .inbox
             }
-            segment("Work", key: Shortcut.work.display, on: mode == .work, id: "mode.work") {
+            segment("Projects", key: Shortcut.work.display, on: mode == .work, id: "mode.work") {
                 nav.focus = false
                 nav.tab = .tasks
             }

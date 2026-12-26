@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-26), built. Builds on ADR 0112 (Library), 0123 (Threads), 0124 and 0125 (Workspace Bot).
+Accepted by the developer (2026-12-26), built. Builds on ADR 0112 (Library), 0123 (Threads), 0124 and 0125 (Workspace Bot). ADR 0128 adds a page for each Project.
 
 ## Context
 

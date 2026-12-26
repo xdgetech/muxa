@@ -54,14 +54,16 @@ extension NextModel {
     }
 
     /// Sends the message; false when the host refused it, with `requestError` set.
-    func tellWorkspaceBot(_ text: String, in place: WorkspaceBotPlace, thread: String?) async -> Bool {
+    /// A new Thread of it goes into `project`, where the user wrote it.
+    func tellWorkspaceBot(_ text: String, in place: WorkspaceBotPlace, thread: String?, project: String? = nil) async -> Bool {
         var sent = false
         await run(place.host) { c, client in
             let raw = thread.flatMap { self.resolve($0)?.1 }
-            let t = try await client.workspaceMessage(text, to: place.workspace, thread: raw)
+            let t = try await client.workspaceMessage(text, to: place.workspace, thread: raw, project: project)
             if !c.terminals.contains(where: { $0.id == t.id }) { c.terminals.append(t) }
             sent = true
         }
+        if sent, thread == nil { said[ProjectPlace(at: place, project: project)] = text }
         return sent
     }
 }

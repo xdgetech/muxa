@@ -47,8 +47,14 @@ sealed interface V2Request {
     data class PlanApprove(val thread: String, val revision: Int) : V2Request
     data class PlanStop(val thread: String) : V2Request
 
-    /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. */
-    data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null) : V2Request
+    /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. A new Thread goes into [project], where the user wrote it. */
+    data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null, val project: String? = null) : V2Request
+
+    /** A message whose place the host finds (ADR 0128). */
+    data class MessageFile(val text: String) : V2Request
+    data object Filings : V2Request
+    data class FilingSend(val filing: String, val place: FilingPlace) : V2Request
+    data class FilingDrop(val filing: String) : V2Request
     data object WorkspaceBots : V2Request
     data object Watch : V2Request
     data object GetInbox : V2Request
@@ -213,7 +219,11 @@ sealed interface V2Request {
             PausedTasks -> type("paused-tasks")
             Threads -> type("threads")
             is Thread -> { type("thread"); put("thread", r.thread) }
-            is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread) }
+            is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread); opt("project", r.project) }
+            is MessageFile -> { type("message-file"); put("text", r.text) }
+            Filings -> type("filings")
+            is FilingSend -> { type("filing-send"); put("filing", r.filing); put("workspace", r.place.workspace); opt("project", r.place.project) }
+            is FilingDrop -> { type("filing-drop"); put("filing", r.filing) }
             is PlanApprove -> { type("plan-approve"); put("thread", r.thread); put("revision", r.revision) }
             is PlanStop -> { type("plan-stop"); put("thread", r.thread) }
             WorkspaceBots -> type("workspace-bots")

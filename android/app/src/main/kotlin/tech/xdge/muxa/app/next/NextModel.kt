@@ -77,8 +77,20 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     /** The Workspace Bot's sheet is open (ADR 0124). */
     var openWorkspaceBot by mutableStateOf<WorkspaceBotLink?>(null)
 
-    /** The Workspace the user last picked, in Work or the Bot's sheet; both open on it. */
+    /** The Workspace the user last picked in the Bot's sheet, which opens on it. */
     var lastWorkspaceBot by mutableStateOf<WorkspaceBotPlace?>(null)
+
+    /** The host that last found the place of a message, by its key (ADR 0128). */
+    var lastFilingHost by mutableStateOf<String?>(null)
+
+    /** The messages without a place this run of the app wrote, by [HostFiling.id]. */
+    var filedHere by mutableStateOf(emptySet<String>())
+
+    /** The last message sent from each Project's page. */
+    var said by mutableStateOf(emptyMap<ProjectPlace, String>())
+
+    /** The Workspace of the scope host that Settings opens on next. */
+    var settingsRequest by mutableStateOf<String?>(null)
 
     /** Task Loops by qualified agent terminal. */
     val loops: Map<String, LoopInfo> get() = connections.loops

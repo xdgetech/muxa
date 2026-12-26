@@ -50,6 +50,7 @@ pub struct BridgeHost {
     paused: Arc<PausedStore>,
     threads: Arc<muxa_server::threads::Threads>,
     workspace_bots: Arc<WorkspaceBots>,
+    filings: Arc<muxa_server::filing::Filings>,
     /// Where Task start says why the build disk was not used.
     inbox: Option<Arc<Inbox>>,
     /// The herdr-core program the host check probes.
@@ -69,6 +70,7 @@ impl BridgeHost {
             resources: Arc::default(),
             paused: Arc::new(PausedStore::open(records.state_dir.as_deref())),
             workspace_bots: Arc::default(),
+            filings: Arc::new(super::filing_store::open(records.state_dir.as_deref())),
             threads: Arc::new(super::thread_store::open(records.state_dir.as_deref())),
             records,
             inbox: None,
@@ -1348,6 +1350,10 @@ impl Host for BridgeHost {
         Some(&self.workspace_bots)
     }
 
+    fn filings(&self) -> Option<&muxa_server::filing::Filings> {
+        Some(&self.filings)
+    }
+
     async fn workspace_turn(&self, dir: &Path, turn: &serde_json::Value) -> Result<(), TaskError> {
         let (records, mut turn) = (Arc::clone(&self.records), turn.clone());
         let turn = blocking(move || {
@@ -1465,6 +1471,10 @@ impl Host for BridgeHost {
 fn shell_line(line: String) -> Vec<String> {
     vec!["/bin/sh".into(), "-c".into(), line]
 }
+
+#[cfg(test)]
+#[path = "filing_journey_tests.rs"]
+mod filing_journey_tests;
 
 #[cfg(test)]
 #[path = "project_journey_tests.rs"]

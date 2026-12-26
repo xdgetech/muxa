@@ -90,6 +90,15 @@ private fun SettingsContent(model: NextModel, open: (Terminal) -> Unit, hostPage
     var buildPage by remember { mutableStateOf(false) }
     var libraryPage by remember { mutableStateOf(false) }
     LaunchedEffect(editor) { editor.load() }
+    LaunchedEffect(model.settingsRequest) {
+        model.settingsRequest?.let {
+            openWorkspace = it
+            appearance = false
+            buildPage = false
+            libraryPage = false
+            model.settingsRequest = null
+        }
+    }
     // A save can add a subscription, and a running agent reports new limits: read them with each revision.
     LaunchedEffect(editor.settings?.revision, live) { model.loadPlanUsage() }
     LaunchedEffect(live, editor, editor.settings?.revision) { model.workspaces()?.let { usage = it } }

@@ -96,4 +96,51 @@ class ThreadTest {
             c.close()
         }
     }
+
+    /** A message without a place (ADR 0128): the host sends it, or the user picks. */
+    @Test
+    fun aMessageFindsItsPlace() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            assertEquals(emptyList<Filing>(), c.filings(5.seconds))
+            val sent = c.fileMessage("Write the launch letter")
+            assertEquals(true to FilingPlace("Personal", "Launch"), sent.isSent to sent.place)
+            assertEquals("Launch", c.threads(5.seconds)!!.first().project)
+
+            val asks = c.fileMessage("Tidy up somewhere")
+            assertEquals("choose" to listOf("app", "Personal"), asks.state to asks.choices.map { it.workspace })
+            val picked = c.sendFiling(asks.id, FilingPlace("app"))
+            assertTrue(picked.isSent && picked.terminal != null && picked.choices.isEmpty())
+            assertEquals("app", c.threads(5.seconds)!!.first().workspace)
+            c.dropFiling(asks.id)
+            assertEquals(listOf(sent.id), c.filings(5.seconds)!!.map { it.id })
+            assertTrue(runCatching { c.sendFiling("gone", FilingPlace("app")) }.isFailure)
+            c.close()
+        }
+    }
+
+    /** A new Thread goes where the user wrote the message. */
+    @Test
+    fun aMessageKeepsItsProject() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            c.workspaceMessage("Write to the press", "Personal", project = "Launch")
+            assertEquals("Launch", c.threads(5.seconds)!!.first().project)
+            c.close()
+        }
+    }
+
+    /** The Bot's answer to one message, also to the one that started it. */
+    @Test
+    fun theAnswerToAMessageIsTheLastTextBeforeTheNextOne() {
+        val first = listOf(
+            ChatEntry("1", "user", "Read .muxa/bot.md."), ChatEntry("2", "assistant", "Looking."),
+            ChatEntry("3", "tool"), ChatEntry("4", "assistant", "Started it."),
+        )
+        assertEquals("Started it.", first.answerTo("Fix the login"))
+        val more = first + ChatEntry("5", "user", "Add a test")
+        assertEquals(null, more.answerTo("Add a test"))
+        assertEquals(null, more.answerTo("Not there yet"))
+        assertEquals("Done.", (more + ChatEntry("6", "assistant", "Done.")).answerTo("Add a test"))
+    }
 }

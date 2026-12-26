@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import tech.xdge.muxa.transport.ProcessBytes
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Against the real server on the fake backend: `make test-android-v2` sets
@@ -209,6 +210,24 @@ class ServerTest {
                 assertEquals("not-found", e.code)
             }
             assertTrue(phone.resumed.isEmpty())
+            phone.close()
+            mac.close()
+        }
+    }
+
+    /** The server's only Workspace is the place, so the message is sent at once (ADR 0128). */
+    @Test
+    fun aMessageWithoutAPlaceIsSentAndReachesAWatchingDevice() = runBlocking {
+        withTimeout(10_000) {
+            val phone = connect()
+            phone.watch()
+            val mac = connect()
+            val filing = mac.fileMessage("Fix the login")
+            assertEquals("sent" to FilingPlace("Personal"), filing.state to filing.place)
+            val pushed = phone.next { it !is V2Event.FilingsChanged || it.filings.none(Filing::isSent) } as V2Event.FilingsChanged
+            assertEquals(listOf(filing), pushed.filings)
+            mac.dropFiling(filing.id)
+            assertEquals(emptyList<Filing>(), mac.filings(5.seconds))
             phone.close()
             mac.close()
         }

@@ -13,8 +13,6 @@ struct WorkspaceBotSheet: View {
     @State private var thread: String?
     @State private var chat: UInt32?
     @State private var draft = ""
-    @State private var sending = false
-    @State private var terminalShown = false
     @AppStorage("workspacebot.last") private var last = ""
 
     init(link: WorkspaceBotLink) {
@@ -27,8 +25,7 @@ struct WorkspaceBotSheet: View {
             VStack(spacing: 0) {
                 if let place {
                     pickers(place)
-                    WorkspaceBotActions(place: place)
-                    talk(place)
+                    WorkspaceBotTalk(place: place, thread: thread, chat: $chat, draft: $draft, followsChat: true)
                 } else {
                     Text("This host has no Workspace yet.").foregroundStyle(Palette.textSecondary).padding(24)
                     Spacer()
@@ -37,7 +34,6 @@ struct WorkspaceBotSheet: View {
             .background(Palette.ground)
             .navigationTitle("Workspace Bot")
             .inlineTitle()
-            .navigationDestination(isPresented: $terminalShown) { terminal }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Close") { dismiss() }.accessibilityIdentifier("workspacebot.close")
@@ -93,21 +89,47 @@ struct WorkspaceBotSheet: View {
         .frame(minHeight: 32)
         .background(Palette.raised, in: RoundedRectangle(cornerRadius: 8))
     }
+}
 
-    @ViewBuilder private func talk(_ place: WorkspaceBotPlace) -> some View {
-        if let bot = model.workspaceBot(in: place) {
-            ChatView(terminal: bot, chat: $chat, draft: $draft, focusesOnOpen: true,
-                     deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread) },
-                     openTerminal: { terminalShown = true })
-                .chatLink(bot.id, chat: $chat)
-                .id(bot.id)
-        } else {
-            first(place)
+/// The talk itself: what the Bot did, the conversation, and the message field.
+struct WorkspaceBotTalk: View {
+    @Environment(NextModel.self) private var model
+    let place: WorkspaceBotPlace
+    let thread: String?
+    /// The Project the user writes in (ADR 0128).
+    var project: String?
+    @Binding var chat: UInt32?
+    @Binding var draft: String
+    /// Opens the conversation itself and takes the keyboard; false on a page,
+    /// which has the conversation already and tabs the keyboard would cover.
+    var followsChat = false
+    @State private var sending = false
+    @State private var terminalShown = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            WorkspaceBotActions(place: place)
+            if let bot = model.workspaceBot(in: place) {
+                if followsChat {
+                    view(bot).chatLink(bot.id, chat: $chat).id(bot.id)
+                } else {
+                    view(bot).id(bot.id)
+                }
+            } else {
+                first
+            }
         }
+        .sheet(isPresented: $terminalShown) { terminal }
+    }
+
+    private func view(_ bot: MuxaV2.Terminal) -> some View {
+        ChatView(terminal: bot, chat: $chat, draft: $draft, focusesOnOpen: followsChat,
+                 deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project) },
+                 openTerminal: { terminalShown = true })
     }
 
     /// Before the first message, or when the Bot's agent ended: the message starts it.
-    private func first(_ place: WorkspaceBotPlace) -> some View {
+    private var first: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Write what you want done in \(place.workspace), such as “The login fails after an hour”. The Bot starts a Task for it, or tells the Task that works on it. You review the result in the Inbox.")
                 .font(.system(size: 14))
@@ -117,11 +139,11 @@ struct WorkspaceBotSheet: View {
                 TextField("Message the Workspace Bot", text: $draft, axis: .vertical)
                     .lineLimit(2...8)
                     .textFieldStyle(.plain)
-                    .returnSends($draft) { send(place) }
+                    .returnSends($draft) { send() }
                     .padding(.horizontal, 4)
                     .fieldWell(radius: 12)
                     .accessibilityIdentifier("workspacebot.field")
-                SendButton(disabled: line.isEmpty || sending) { send(place) }
+                SendButton(disabled: line.isEmpty || sending) { send() }
                     .accessibilityIdentifier("workspacebot.send")
             }
             if let error = model.requestError {
@@ -136,22 +158,30 @@ struct WorkspaceBotSheet: View {
 
     private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func send(_ place: WorkspaceBotPlace) {
+    private func send() {
         let text = line
         guard !text.isEmpty, !sending else { return }
         sending = true
         Task {
             defer { sending = false }
-            if await model.tellWorkspaceBot(text, in: place, thread: thread) { draft = "" }
+            if await model.tellWorkspaceBot(text, in: place, thread: thread, project: project) { draft = "" }
         }
     }
 
     /// The Bot's own terminal, for a choice Chat cannot show.
     @ViewBuilder private var terminal: some View {
-        if let bot = place.flatMap(model.workspaceBot) {
-            TerminalPane(terminal: bot, active: true)
-                .navigationTitle("Terminal")
-                .inlineTitle()
+        if let bot = model.workspaceBot(in: place) {
+            NavigationStack {
+                TerminalPane(terminal: bot, active: true)
+                    .navigationTitle("Terminal")
+                    .inlineTitle()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Close") { terminalShown = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 640, minHeight: 480)
+            #endif
         }
     }
 }
@@ -243,8 +273,8 @@ extension WorkspaceBotAction {
     }
 }
 
-/// Opens the Workspace Bot; its menu has New Task (ADR 0127). While no host has
-/// a Workspace Bot it is New Task itself.
+/// Goes to Projects, whose message field finds the place by itself (ADR 0128);
+/// its menu has New Task. While no host has a Workspace Bot it is New Task itself.
 struct WorkspaceBotButton: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -253,11 +283,9 @@ struct WorkspaceBotButton: View {
         if model.workspaceBotPlaces.isEmpty {
             NewTaskButton(id: "home.newtask")
         } else {
-            Button("Message the Workspace Bot", systemImage: "bubble.left.and.text.bubble.right") {
-                nav.workspaceBot = WorkspaceBotLink()
-            }
-            .contextMenu { NewTaskButton(id: "home.newtask") }
-            .accessibilityIdentifier("workspacebot.open")
+            Button("Message the Bot", systemImage: "bubble.left.and.text.bubble.right") { nav.writeToBot() }
+                .contextMenu { NewTaskButton(id: "home.newtask") }
+                .accessibilityIdentifier("workspacebot.open")
         }
     }
 }

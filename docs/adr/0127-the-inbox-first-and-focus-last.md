@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-26). Built the same day. Amends ADR 0070 and 0086 (navigation). Builds on ADR 0121 to 0126.
+Accepted by the developer (2026-12-26). Built the same day. Amends ADR 0070 and 0086 (navigation). Builds on ADR 0121 to 0126. ADR 0128 replaces §2: Work is now called Projects and shows every Workspace.
 
 ## Context
 

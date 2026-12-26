@@ -8,11 +8,10 @@ extension NextTests {
         let open = app.buttons["workspacebot.open"]
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
-        let field = app.descendants(matching: .any)["workspacebot.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("The login fails after an hour")
-        app.buttons["workspacebot.send"].tap()
+        write("The login fails after an hour", in: "work", app)
+        let chat = app.buttons["work.chat"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
 
         // The talk opens with what the user wrote, and the started Task above it.
         let started = app.descendants(matching: .any)["workspacebot.action.start-task"]
@@ -29,13 +28,12 @@ extension NextTests {
     func testAPlanIsApprovedFromTheInbox() throws {
         let app = launch()
         app.buttons["workspacebot.open"].tap()
-        let field = app.descendants(matching: .any)["workspacebot.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("Plan the passkey login")
-        app.buttons["workspacebot.send"].tap()
+        write("Plan the passkey login", in: "work", app)
+        let chat = app.buttons["work.chat"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        chat.tap()
         XCTAssertTrue(app.descendants(matching: .any)["workspacebot.action.plan"].waitForExistence(timeout: 10))
-        app.buttons["workspacebot.close"].tap()
+        show(app, tab: "Inbox", segment: "mode.home")
 
         let item = app.staticTexts["Approve the plan: Plan the passkey login"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))

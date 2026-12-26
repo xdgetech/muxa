@@ -1,4 +1,4 @@
-# muxa next: the Inbox, Work and Focus
+# muxa next: the Inbox, Projects and Focus
 
 Status: proposed (2026-11-21). Decisions: ADR 0066–0070. Not in `docs/plan.md` Next until the developer orders it.
 
@@ -7,7 +7,7 @@ Status: proposed (2026-11-21). Decisions: ADR 0066–0070. Not in `docs/plan.md`
 muxa becomes a place to keep and clear your own work list, with a focus mode for deep work in a terminal.
 
 - **Home** is the first place: the Inbox of things you have to do.
-- **Work** is the second: a Workspace's Threads, and a line to its Workspace Bot (ADR 0127).
+- **Projects** is the second: the Projects of every Workspace with their Threads, and a line whose Workspace the host finds (ADR 0128).
 - **Focus** is one Task: its panes, terminal and Reader. It opens over the place you are in, when you want to step in.
 
 The assistant layer goes: the secretary, staff, delegates, plans, policies and the Today queue (ADR 0066). herdr-core replaces tmux under a required muxa server (ADR 0067). The desktop gets a muxa app (ADR 0070).
@@ -20,9 +20,9 @@ The assistant layer goes: the secretary, staff, delegates, plans, policies and t
 | Needs you | A running agent waits on you now (a question, an approval) | A Task's: a Blocked item in Home. Others: a strip in Home. All: the sidebar in Focus |
 | Task | One piece of work with its sessions and panes | Focus, and linked from items |
 | Plan | The steps the Workspace Bot proposes for larger work. You approve them once in the Inbox (ADR 0125) | The Decide item and its Thread |
-| Workspace Bot | You write what you want done; it starts a Task or tells the Task that works on it (ADR 0124) | The field on top of Work and in a Thread; the message button, with New Task in its menu |
-| Thread | Your piece of work, with one or more Tasks and what was said (ADR 0123) | Work; a Task's menu and an item's menu |
-| Project | A group of Threads in a Workspace with its own memory (ADR 0126) | A group in Work; the Workspace's Settings, New Task, a Thread |
+| Workspace Bot | You write what you want done; it starts a Task or tells the Task that works on it (ADR 0124) | The field below Projects, in a Project and in a Thread; a Project's Chat; the message button, with New Task in its menu |
+| Thread | Your piece of work, with one or more Tasks and what was said (ADR 0123) | Projects; a Task's menu and an item's menu |
+| Project | A group of Threads in a Workspace with its own memory (ADR 0126) | A page in Projects; the Workspace's Settings, New Task, a Thread |
 | Place | Where a Task works: a folder, a repo branch, a repo read only. A Task can have several | Under the Task's name |
 | Routine | A scheduled agent run | Silent while it works. Its output or failure becomes an item |
 | Capture | The way to add an item from anywhere | Every device |
@@ -126,7 +126,7 @@ Shortcuts follow VS Code, not tmux (ADR 0070), with iTerm2's pane keys (ADR 0078
 
 | Action | Key |
 |---|---|
-| Inbox, Work, Focus | `⌘⇧H`, `⌘⇧T`, `⌘⇧F` |
+| Inbox, Projects, Focus | `⌘⇧H`, `⌘⇧T`, `⌘⇧F` |
 | Command palette, go to Task (its shells too) | `⌘⇧P`, `⌘P` |
 | Next Needs you, next Task (each press moves on) | `⌘J`, `⌃Tab`; back: `⌘⇧J`, `⌃⇧Tab` |
 | Focus pane, sidebar, Bots | `⌘1`…`⌘9`, `⌃⌘S`, `⌘B` (ADR 0092) |

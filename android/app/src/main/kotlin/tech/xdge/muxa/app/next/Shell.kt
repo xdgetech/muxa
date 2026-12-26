@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,10 @@ class Nav(
     val newTask: (TaskSeed) -> Unit,
     val open: (Terminal) -> Unit,
     val bots: BotNav,
+    /** Where the Projects place stands. */
+    val work: WorkNav,
+    /** Settings on that Workspace. */
+    val workspaceSettings: (WorkspaceBotPlace) -> Unit,
     /** The open Task: a tablet shows it beside the sidebar in place of the picked item. Null on a phone. */
     val task: (@Composable (Modifier) -> Unit)? = null,
     val closeTask: () -> Unit = {},
@@ -70,7 +75,7 @@ private data class Tab(val section: Section, val title: String, val icon: ImageV
 
 private val tabs = listOf(
     Tab(Section.INBOX, "Inbox", Icons.inbox, "home.part.Inbox"),
-    Tab(Section.WORK, "Work", Icons.workspaces, "mode.work"),
+    Tab(Section.WORK, "Projects", Icons.workspaces, "mode.work"),
     Tab(Section.BOTS, "Bots", Icons.bots, "home.part.Bots"),
     Tab(Section.SETTINGS, "Settings", Icons.settingsTab, "home.settings"),
 )
@@ -106,7 +111,7 @@ fun PhoneTabs(nav: Nav, content: @Composable ColumnScope.() -> Unit) {
 }
 
 /**
- * A tablet's sidebar: its title and the message button, Inbox | Work | Bots, the
+ * A tablet's sidebar: its title and the message button, Inbox | Projects | Bots, the
  * list, and the host in the footer.
  */
 @Composable
@@ -123,17 +128,18 @@ fun Sidebar(
     val open = model.inbox.items.size
     var settings by remember { mutableStateOf(false) }
     var hostPage by remember { mutableStateOf(false) }
+    LaunchedEffect(model.settingsRequest) { if (model.settingsRequest != null) settings = true }
     Column(modifier.width(SIDEBAR_WIDTH.dp).fillMaxHeight().background(Palette.surface).endBorder()) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title ?: sectionTitle(nav.section), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 actions()
-                WorkspaceBotButton(model, nav.newTask)
+                WorkspaceBotButton(model, nav)
             }
             Segmented(
                 listOf(
                     Segment(if (open > 0) "Inbox $open" else "Inbox", "home.part.Inbox"),
-                    Segment("Work", "mode.work"),
+                    Segment("Projects", "mode.work"),
                     Segment("Bots", "home.part.Bots"),
                 ),
                 parts.indexOf(nav.section).coerceAtLeast(0),
@@ -162,7 +168,7 @@ fun Sidebar(
 
 private fun sectionTitle(s: Section) = when (s) {
     Section.INBOX -> "Inbox"
-    Section.WORK -> "Work"
+    Section.WORK -> "Projects"
     Section.BOTS -> "Bots"
     Section.SETTINGS -> "Settings"
 }

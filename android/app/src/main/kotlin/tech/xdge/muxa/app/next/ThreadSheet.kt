@@ -105,7 +105,9 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
     val place = thread.workspace?.let { w -> host?.let { WorkspaceBotPlace(it, w) } }
     // The Bot works on open Threads only; a new Task opens a done one again.
     val asks = !thread.done && place != null
-    if (!thread.done && place != null) BotMessageField(model, place, thread, newTask)
+    if (!thread.done && place != null) {
+        BotMessageField(model, MessageTarget.About(place, thread), newTask, openChat = { model.openWorkspaceBot = WorkspaceBotLink(place, thread.id) })
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!asks) {
             PrimaryButton("New Task", { newTask(TaskSeed(workspace = thread.workspace, host = host, thread = thread)) }, Modifier.testTag("thread.newtask"))

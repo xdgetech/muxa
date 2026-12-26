@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// The top bar of the Inbox and Work: the mark, Inbox/Work/Bots, who needs
+/// The top bar of the Inbox and Projects: the mark, Inbox/Projects/Bots, who needs
 /// you, the Bot with New Task in its menu, and the shortcuts sheet.
 struct HomeHeader: View {
     @Environment(NextModel.self) private var model
@@ -16,9 +16,7 @@ struct HomeHeader: View {
         } trailing: {
             NeedsYouPill(open: nav.open) { nav.tab = .tasks }
             if !model.workspaceBotPlaces.isEmpty {
-                HeaderButton(title: "Ask the Bot", systemImage: "bubble.left.and.text.bubble.right") {
-                    nav.workspaceBot = WorkspaceBotLink()
-                }
+                HeaderButton(title: "Ask the Bot", systemImage: "bubble.left.and.text.bubble.right") { nav.writeToBot() }
                 .contextMenu { NewTaskButton(id: "home.newtask") }
                 .accessibilityIdentifier("workspacebot.open")
             } else {
@@ -35,7 +33,7 @@ struct HomeHeader: View {
 }
 
 /// Agents waiting on the user, as the amber header pill. The same choice as
-/// `NeedsYouBanner`: one waiting Task opens, several open Work.
+/// `NeedsYouBanner`: one waiting Task opens, several open Projects.
 private struct NeedsYouPill: View {
     @Environment(NextModel.self) private var model
     var open: (Terminal) -> Void

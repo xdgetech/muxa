@@ -136,6 +136,7 @@ struct StartTaskSheet: View {
             workspaces = list
             let pick = list.first { $0.name.lowercased() == seed.workspace?.lowercased() } ?? list.first
             if let pick { draft.choose(pick) }
+            if let project = seed.project, pick?.projects.contains(where: { $0.name == project }) == true { draft.project = project }
         } catch {
             self.error = NextModel.describe(error)
         }

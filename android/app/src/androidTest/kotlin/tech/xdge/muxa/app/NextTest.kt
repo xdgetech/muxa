@@ -116,17 +116,20 @@ class NextTest {
         assertFalse("one host shown: no marks", context.connections.several)
     }
 
-    /** Work shows one Workspace of one host (ADR 0127); its menu names the host of each. */
+    /** Projects lists every host's Workspaces (ADR 0128), each with the host's name; the field names the host that finds the place. */
     @Test
-    fun twoHostsWorkspacesOfOneNameAreTwoChoicesInWork() {
+    fun twoHostsWorkspacesOfOneNameAreTwoRowsInProjects() {
         val studio = launchTwoHosts()
         compose.onNodeWithTag("mode.work").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1"), TIMEOUT)
-        compose.onNodeWithTag("work.workspace").performClick()
-        compose.onNodeWithTag("work.workspace.app · Demo").assertExists()
-        compose.onNodeWithTag("work.workspace.app · Studio").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1@$studio"), TIMEOUT)
-        compose.onNodeWithTag("work.thread.th1").assertDoesNotExist()
+        compose.onNodeWithTag("work.host").assert(hasText("On Demo", substring = true)).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.host.Studio"), TIMEOUT)
+        compose.onNodeWithTag("work.host.Studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.host") and hasText("On Studio", substring = true), TIMEOUT)
+        compose.onNodeWithTag("work.project.none.app").assert(hasText("app · Demo"))
+        compose.onNodeWithTag("work.project.none.app@$studio").assert(hasText("app · Studio")).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.th1@$studio"), TIMEOUT)
+        compose.onNodeWithTag("project.thread.th1").assertDoesNotExist()
     }
 
     // ADR 0109 addendum 2: Bots mix every host, as Focus does; no Host picker.
@@ -822,7 +825,7 @@ class NextTest {
         compose.onNodeWithTag("task.loop").performScrollTo().performClick()
         compose.onNodeWithTag("task.check.make lint").performScrollTo().performClick()
         compose.onNodeWithTag("task.start").performClick()
-        // The user stays in Work; the notice opens the Task (ADR 0127).
+        // The user stays in Projects; the notice opens the Task (ADR 0127).
         compose.waitUntilAtLeastOneExists(hasTestTag("started.open"), TIMEOUT)
         compose.onNodeWithTag("task.sheet").assertDoesNotExist()
         compose.onNodeWithTag("focus.pane").assertDoesNotExist()
@@ -930,7 +933,8 @@ class NextTest {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
         // The demo ships one paused Task.
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th4") and hasText("paused"), TIMEOUT)
+        openProject()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.th4") and hasText("paused"), TIMEOUT)
         openThread("th1")
         compose.onNodeWithTag("thread.task.t1").performScrollTo().performTouchInput { longClick() }
         compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.pause"), TIMEOUT)
@@ -959,17 +963,63 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
     }
 
-    /** Work's own field reaches the Workspace Bot, and its Task shows as a Thread (ADR 0127). */
+    /** A message without a Workspace says where it went (ADR 0128), and its Task shows as a Thread there. */
     @Test
-    fun aMessageInWorkStartsAThread() {
+    fun aMessageWithoutAPlaceStartsAThread() {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.field"), TIMEOUT)
-        compose.onNodeWithTag("work.field").performTextInput("The login fails after an hour")
-        compose.onNodeWithTag("work.send").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("The Bot has your message."), TIMEOUT)
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th5"), TIMEOUT)
+        write("The login fails after an hour", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to app"), TIMEOUT)
         compose.onNodeWithTag("focus.pane").assertDoesNotExist()
+        openProject()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.th5"), TIMEOUT)
+    }
+
+    /** The host is not sure of the place, so the user picks one. */
+    @Test
+    fun aMessageAsksForItsPlace() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        write("Plan the offsite somewhere", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Where does this belong?"), TIMEOUT)
+        compose.onNodeWithTag("filing.places").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.place.Launch · Personal"), TIMEOUT)
+        compose.onNodeWithTag("filing.place.Launch · Personal").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to Launch · Personal"), TIMEOUT)
+        compose.onNodeWithTag("filing.drop").performScrollTo().performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("filing.state"), TIMEOUT)
+    }
+
+    /** A Project's page shows the Bot's answer, which leads to its chat; Back returns to the list. */
+    @Test
+    fun aProjectsPageShowsTheAnswerToItsMessage() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject("Launch")
+        write("Write to the press", "project")
+        val answer = hasTestTag("project.answer") and hasText("I started a Task for this", substring = true)
+        compose.waitUntilAtLeastOneExists(answer, TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.th5"), TIMEOUT)
+        compose.onNodeWithTag("project.answer").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.chat.note"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user"), TIMEOUT)
+    }
+
+    /** New Project and a Project's settings open its Workspace in Settings. */
+    @Test
+    fun aProjectsSettingsOpenItsWorkspace() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject("Launch")
+        compose.onNodeWithTag("project.settings").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("settings.detail.Personal"), TIMEOUT)
+    }
+
+    /** Sends [text] with the message field named [part]. */
+    private fun write(text: String, part: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag("$part.field"), TIMEOUT)
+        compose.onNodeWithTag("$part.field").performTextInput(text)
+        compose.onNodeWithTag("$part.send").performClick()
     }
 
     /** Focus opens over the place the user was in, and Back returns there (ADR 0127). */
@@ -988,13 +1038,12 @@ class NextTest {
         launch()
         compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.open"), TIMEOUT)
         compose.onNodeWithTag("workspacebot.open").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
-        compose.onNodeWithTag("chat.field").performTextReplacement("The login fails after an hour")
-        compose.onNodeWithTag("chat.send").performClick()
-        val started = hasText("Started", substring = true) and hasAnyAncestor(hasTestTag("workspacebot.sheet"))
-        compose.waitUntilAtLeastOneExists(started, TIMEOUT)
+        write("The login fails after an hour", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.chat"), TIMEOUT)
+        compose.onNodeWithTag("work.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.action.start-task"), TIMEOUT)
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.user"), TIMEOUT)
-        compose.onNode(hasText("Open") and hasAnyAncestor(hasTestTag("workspacebot.sheet"))).performClick()
+        compose.onNode(hasText("Open") and opensStartedTask).performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("focus.pane"), TIMEOUT)
     }
 
@@ -1004,11 +1053,13 @@ class NextTest {
         launch()
         compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.open"), TIMEOUT)
         compose.onNodeWithTag("workspacebot.open").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
-        compose.onNodeWithTag("chat.field").performTextReplacement("Plan the passkey login")
-        compose.onNodeWithTag("chat.send").performClick()
+        write("Plan the passkey login", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.chat"), TIMEOUT)
+        compose.onNodeWithTag("work.chat").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.action.plan"), TIMEOUT)
-        compose.onNodeWithTag("workspacebot.close").performClick()
+        // On a phone the page covers the tabs.
+        backFromProject()
+        compose.onNodeWithTag("home.part.Inbox").performClick()
         val item = hasText("Approve the plan: Plan the passkey login")
         compose.waitUntilAtLeastOneExists(item, TIMEOUT)
         compose.onAllNodes(item).onFirst().performClick()
@@ -1017,20 +1068,41 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
     }
 
+    /** The page of a Project; that of the demo Workspace `app`, whose work has none, by default. */
+    private fun openProject(tag: String = "none.app") {
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.project.$tag"), TIMEOUT)
+        compose.onNodeWithTag("work.project.$tag").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.title"), TIMEOUT)
+    }
+
+    /** A phone shows a Project's page over the list; a tablet shows both. */
+    private fun backFromProject() {
+        if (compose.onAllNodesWithTag("work.back").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("work.back").performClick()
+    }
+
+    /** Back from a Thread to its Project's page. */
+    private fun backToProject() {
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.back"), TIMEOUT)
+        compose.onNodeWithTag("work.back").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.title"), TIMEOUT)
+    }
+
+    /** A Thread of the Workspace `app`, from its Project's page. */
     private fun openThread(id: String) {
-        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.$id"), TIMEOUT)
-        compose.onNodeWithTag("work.thread.$id").performScrollTo().performClick()
+        if (compose.onAllNodesWithTag("project.title").fetchSemanticsNodes().isEmpty()) openProject()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.$id"), TIMEOUT)
+        compose.onNodeWithTag("project.thread.$id").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.title"), TIMEOUT)
     }
 
-    /** Work, the Thread of the demo's Task [id], then the Task. */
+    /** Projects, the Thread of the demo's Task [id], then the Task. */
     private fun openTask(id: String) {
         compose.onNodeWithTag("mode.work").performClick()
         openThread(mapOf("t1" to "th1", "t2" to "th2", "t9" to "th4").getValue(id))
         compose.onNodeWithTag("thread.task.$id").performScrollTo().performClick()
     }
 
-    /** New Task is in the menu of Work's message field. */
+    /** New Task is in the menu of Projects' message field. */
     private fun openNewTask() {
         compose.onNodeWithTag("mode.work").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.more"), TIMEOUT)
@@ -1057,7 +1129,8 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close.confirm"), TIMEOUT)
         compose.onNodeWithTag("paused.close.confirm").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
-        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th4"), TIMEOUT)
+        backToProject()
+        compose.waitUntilDoesNotExist(hasTestTag("project.thread.th4"), TIMEOUT)
     }
 
     @Test
@@ -1078,7 +1151,8 @@ class NextTest {
         compose.onNodeWithTag("paused.loss").assert(hasText("uncommitted changes", substring = true))
         compose.onNodeWithTag("paused.force").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
-        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th2"), TIMEOUT)
+        backToProject()
+        compose.waitUntilDoesNotExist(hasTestTag("project.thread.th2"), TIMEOUT)
     }
 
     @Test
@@ -1418,6 +1492,11 @@ private val isPaused = SemanticsMatcher.expectValue(SemanticsProperties.StateDes
 
 private val hasThreadTaskTag = SemanticsMatcher("a Thread's Task") { node ->
     node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("thread\\.task\\.t\\d+")) == true
+}
+
+/** Open on the row of a Task the Workspace Bot started. */
+private val opensStartedTask = SemanticsMatcher("opens the Bot's Task") { node ->
+    node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("workspacebot.open.") == true
 }
 
 private fun screenContains(text: String) = SemanticsMatcher("screen contains \"$text\"") { node ->

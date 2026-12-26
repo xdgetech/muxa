@@ -1,16 +1,26 @@
 import MuxaV2
 
-/// The Threads of one Project, or of none, as Work lists them (ADR 0127).
-struct WorkGroup: Identifiable {
-    /// Nil: the Threads without a Project.
+/// A Project of a Workspace, or that Workspace's work without one (ADR 0128).
+struct ProjectPlace: Hashable {
+    let at: WorkspaceBotPlace
     let project: String?
+
+    /// Names it in accessibility identifiers.
+    var tag: String { project ?? "none.\(at.workspace)" }
+}
+
+/// A Project as the list shows it, with its open Threads.
+struct ProjectGroup: Identifiable {
+    let place: ProjectPlace
+    /// Nil for work without a Project, and for a Project that was removed.
+    let spec: ProjectSpec?
     let threads: [WorkThread]
 
-    var id: String { project ?? "" }
+    var id: ProjectPlace { place }
 }
 
 extension NextModel {
-    /// Every Workspace Work can show, in each host's order.
+    /// Every Workspace the Projects tab can show, in each host's order.
     var workPlaces: [WorkspaceBotPlace] {
         shown.flatMap { c in c.workspaceList.map { WorkspaceBotPlace(host: c.key, workspace: $0.name) } }
     }
@@ -19,23 +29,62 @@ extension NextModel {
         showsMarks ? "\(p.workspace) · \(title(p.host))" : p.workspace
     }
 
-    /// The Workspace's open Threads by Project, in the Projects' order; those without one last.
-    func workGroups(in place: WorkspaceBotPlace) -> [WorkGroup] {
-        let groups = Dictionary(grouping: openThreads(in: place), by: \.project)
-        let known = connections[place.host]?.workspaceList.first { $0.name == place.workspace }?.projects.map(\.name) ?? []
+    /// The Projects of every Workspace, then the work without one (ADR 0128).
+    var projectGroups: [ProjectGroup] {
+        let all = workPlaces.flatMap(projectGroups(in:))
+        return all.filter { $0.place.project != nil } + all.filter { $0.place.project == nil }
+    }
+
+    private func projectGroups(in at: WorkspaceBotPlace) -> [ProjectGroup] {
+        let open = Dictionary(grouping: openThreads(in: at), by: \.project)
+        let specs = projectSpecs(in: at)
         // A Thread keeps the name of a Project that was removed.
-        let removed = groups.keys.compactMap { $0 }.filter { !known.contains($0) }.sorted()
-        return ((known + removed).map(Optional.some) + [nil]).compactMap { name in
-            groups[name].map { WorkGroup(project: name, threads: urgentFirst($0)) }
+        let removed = open.keys.compactMap { $0 }.filter { name in !specs.contains { $0.name == name } }.sorted()
+        var groups = specs.map { ProjectGroup(place: ProjectPlace(at: at, project: $0.name), spec: $0, threads: urgentFirst(open[$0.name] ?? [])) }
+        groups += removed.map { ProjectGroup(place: ProjectPlace(at: at, project: $0), spec: nil, threads: urgentFirst(open[$0] ?? [])) }
+        let none = ProjectPlace(at: at, project: nil)
+        // The only way to a Workspace's work when it has no Projects.
+        if open[nil] != nil || groups.isEmpty || !doneThreads(in: none).isEmpty {
+            groups.append(ProjectGroup(place: none, spec: nil, threads: urgentFirst(open[nil] ?? [])))
         }
+        return groups
     }
 
-    func doneThreads(in place: WorkspaceBotPlace) -> [WorkThread] {
-        guard let c = connections[place.host] else { return [] }
-        return c.threads.filter { $0.isDone && $0.workspace == place.workspace }.map { qualified($0, c) }
+    func projectSpecs(in at: WorkspaceBotPlace) -> [ProjectSpec] {
+        connections[at.host]?.workspaceList.first { $0.name == at.workspace }?.projects ?? []
     }
 
-    /// Tasks Work cannot show in a Thread: an older host has none, and a Thread may lack a Workspace.
+    /// Points Settings at the Workspace; the Mac opens the window itself.
+    func openSettings(of p: WorkspaceBotPlace, _ nav: NextNavigation) {
+        scopeKey = p.host
+        nav.settingsRequest = .workspace(p.workspace)
+        #if !os(macOS)
+        nav.focus = false
+        nav.tab = .hosts
+        #endif
+    }
+
+    /// Work without a Project is named after its Workspace while that has no Projects.
+    func title(_ p: ProjectPlace) -> String {
+        p.project ?? (projectSpecs(in: p.at).isEmpty ? p.at.workspace : "Without a Project")
+    }
+
+    /// The Workspace, only when there are several and it is not the title already.
+    func workspaceLabel(_ p: ProjectPlace) -> String? {
+        let label = workTitle(p.at)
+        return workPlaces.count > 1 && label != title(p) ? label : nil
+    }
+
+    func openThreads(in p: ProjectPlace) -> [WorkThread] {
+        urgentFirst(openThreads(in: p.at).filter { $0.project == p.project })
+    }
+
+    func doneThreads(in p: ProjectPlace) -> [WorkThread] {
+        guard let c = connections[p.at.host] else { return [] }
+        return c.threads.filter { $0.isDone && $0.workspace == p.at.workspace && $0.project == p.project }.map { qualified($0, c) }
+    }
+
+    /// Tasks the tab cannot show in a Thread: an older host has none, and a Thread may lack a Workspace.
     var tasksOutsideWork: [Terminal] {
         let places = Set(workPlaces)
         return focusTasks.filter { t in
@@ -48,19 +97,31 @@ extension NextModel {
     /// What the Thread waits for: the user, an agent, or nothing.
     func workState(_ thread: WorkThread) -> TaskState {
         if thread.isDone { return .done }
-        let ids = Set(thread.tasks.filter { !$0.isClosed }.map(\.terminal))
-        let asks = inbox.items.contains { i in
-            i.thread == thread.id || i.terminal.map(ids.contains) == true
-        }
+        let ids = openTasks(of: thread)
         let states = focusTasks.filter { ids.contains($0.id) }.map(taskState)
-        if asks || thread.plan?.answer != nil || states.contains(.needsYou) { return .needsYou }
+        if !items(of: thread).isEmpty || thread.plan?.answer != nil || states.contains(.needsYou) { return .needsYou }
         if states.contains(.working) { return .working }
         return !states.isEmpty && states.allSatisfy { $0 == .paused } ? .paused : .idle
     }
 
-    /// How many open Threads of the Workspace wait for the user.
-    func waitingCount(in place: WorkspaceBotPlace) -> Int {
-        openThreads(in: place).filter { workState($0) == .needsYou }.count
+    /// Why the Thread waits for the user, in words.
+    func waitReason(_ thread: WorkThread) -> String {
+        let kinds = Set(items(of: thread).map(\.kind))
+        if kinds.contains(.failed) { return "Something failed" }
+        if thread.plan?.isProposed == true { return "A plan waits for your approval" }
+        let ids = openTasks(of: thread)
+        let asks = focusTasks.contains { ids.contains($0.id) && taskState($0) == .needsYou }
+        if asks || kinds.contains(.decide) || kinds.contains(.reply) || thread.plan?.answer != nil { return "Asks you a question" }
+        return kinds.contains(.review) ? "Ready for your review" : "Needs you"
+    }
+
+    private func openTasks(of thread: WorkThread) -> Set<String> {
+        Set(thread.tasks.filter { !$0.isClosed }.map(\.terminal))
+    }
+
+    private func items(of thread: WorkThread) -> [InboxItem] {
+        let ids = openTasks(of: thread)
+        return inbox.items.filter { i in i.thread == thread.id || i.terminal.map(ids.contains) == true }
     }
 
     /// The order inside each state is kept: the newest first.

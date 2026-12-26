@@ -105,6 +105,17 @@ struct Turn {
     text: String,
     /// The Thread the user picked with the last message.
     thread: Option<String>,
+    /// The Project the user wrote in (ADR 0128).
+    project: Option<String>,
+}
+
+/// Where the user's message goes.
+pub(crate) struct To<'a> {
+    pub workspace: &'a str,
+    /// The Thread the user picked.
+    pub thread: Option<&'a str>,
+    /// The Project the user wrote in (ADR 0128). A Thread wins.
+    pub project: Option<&'a str>,
 }
 
 /// The Workspace Bots' turns, by Workspace. In memory: after a restart the
@@ -141,18 +152,24 @@ impl WorkspaceBots {
 
     /// Adds the message to the turn the Bot has not acted on, or, when the
     /// Bot is `busy`, as the next turn.
-    fn said(&self, workspace: &str, text: &str, thread: Option<&str>, busy: bool) {
+    fn said(&self, to: &To<'_>, text: &str, busy: bool) {
+        let (thread, project) = (to.thread, to.project.map(str::to_owned));
         let mut all = locked(&self.turns);
-        let turns = all.entry(workspace.to_owned()).or_default();
+        let turns = all.entry(to.workspace.to_owned()).or_default();
         match turns.last_mut().filter(|_| !busy) {
             Some(turn) => {
                 turn.text.push_str("\n\n");
                 turn.text.push_str(text);
                 turn.thread = thread.map(str::to_owned);
+                // Messages about two Projects leave the Bot free.
+                if turn.project != project {
+                    turn.project = None;
+                }
             }
             None => turns.push(Turn {
                 text: text.to_owned(),
                 thread: thread.map(str::to_owned),
+                project,
             }),
         }
     }
@@ -209,10 +226,14 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     inbox: &Inbox,
-    workspace: &str,
+    to: &To<'_>,
     text: &str,
-    thread: Option<&str>,
 ) -> Result<TerminalInfo, Refusal> {
+    let to = &To {
+        project: to.project.filter(|_| to.thread.is_none()),
+        ..*to
+    };
+    let (workspace, thread) = (to.workspace, to.thread);
     let (Some(bots), Some(threads)) = (host.workspace_bots(), host.threads()) else {
         return Err(bad("this host has no Workspace Bot"));
     };
@@ -222,6 +243,9 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     let text = task_actions::checked_comment(text)?;
     if let Some(id) = thread {
         in_workspace(threads, id, workspace)?;
+    }
+    if to.project.is_some() {
+        projects::of_new_thread(host, workspace, to.project, &[]).await?;
     }
     let _one = bots.delivery.lock().await;
     let live = backend
@@ -236,8 +260,8 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     }
     let before = bots.turns(workspace);
     // Before it is sent: a quick Bot may act before the send returns.
-    bots.said(workspace, &text, thread, busy);
-    let told = turn_notes(&live, threads, workspace, thread);
+    bots.said(to, &text, busy);
+    let told = turn_notes(&live, threads, to);
     match deliver(backend, host, inbox, workspace, &text, &told).await {
         Ok(agent) => {
             if let Some(id) = thread {
@@ -274,7 +298,12 @@ pub(crate) async fn wake<B: SessionBackend, H: Host>(
     if live.iter().any(works) {
         return Ok(false);
     }
-    let told = turn_notes(&live, threads, workspace, None);
+    let nothing = To {
+        workspace,
+        thread: None,
+        project: None,
+    };
+    let told = turn_notes(&live, threads, &nothing);
     locked(&bots.woken).insert(workspace.to_owned());
     if let Err(e) = deliver(backend, host, inbox, workspace, WAKE, &told).await {
         locked(&bots.woken).remove(workspace);
@@ -388,12 +417,8 @@ fn spec(workspace: &str, title: &str, goal: &str, places: Vec<PlaceSpec>) -> Tas
 
 /// What the Bot reads before it answers: the Workspace's open Threads with
 /// their open Tasks, and the Thread the user picked.
-fn turn_notes(
-    live: &[TerminalInfo],
-    threads: &Threads,
-    workspace: &str,
-    picked: Option<&str>,
-) -> Value {
+fn turn_notes(live: &[TerminalInfo], threads: &Threads, to: &To<'_>) -> Value {
+    let (workspace, picked) = (to.workspace, to.thread);
     let state = |id: &str| {
         let t = live.iter().find(|t| t.id.as_str() == id)?;
         let reported = t.status.as_ref().map(|s| s.state.clone());
@@ -428,7 +453,10 @@ fn turn_notes(
             told
         })
         .collect();
-    json!({"workspace": workspace, "picked_thread": picked, "threads": open})
+    json!({
+        "workspace": workspace, "picked_thread": picked, "picked_project": to.project,
+        "threads": open,
+    })
 }
 
 /// The plan as the Bot needs it. `work` is where a step's changes are; the
@@ -578,6 +606,18 @@ async fn run<B: SessionBackend, H: Host>(
             _ => Ok(()),
         }
     };
+    // A new Thread goes into the Project the user wrote in (ADR 0128).
+    let wrote_in = |thread: Option<&str>, named: Option<&String>| {
+        let turn = turns.first().and_then(|t| t.project.as_ref());
+        let fits = |t: &Turn| t.project.is_none() || t.project.as_ref() == named;
+        match (thread, turn, named) {
+            (None, Some(p), None) => Ok(Some(p.clone())),
+            (None, Some(p), Some(_)) if !turns.iter().any(fits) => Err(bad(format!(
+                "the user wrote in Project {p:?}; a new Thread goes there"
+            ))),
+            _ => Ok(named.cloned()),
+        }
+    };
     match action {
         Action::StartTask {
             title,
@@ -587,6 +627,7 @@ async fn run<B: SessionBackend, H: Host>(
             project,
         } => {
             picked(thread.as_deref())?;
+            let project = wrote_in(thread.as_deref(), project.as_ref())?;
             if let Some(id) = thread {
                 in_workspace(threads, id, workspace)?;
             }
@@ -595,7 +636,7 @@ async fn run<B: SessionBackend, H: Host>(
             check_place(host, workspace, place).await?;
             check_running(backend, threads, workspace).await?;
             let spec = TaskSpec {
-                project: project.clone(),
+                project,
                 ..spec(workspace, title, &goal, vec![place.clone()])
             };
             let spec = projects::placed(host, spec, thread.as_deref()).await?;
@@ -631,6 +672,7 @@ async fn run<B: SessionBackend, H: Host>(
             steps,
         } => {
             picked(thread.as_deref())?;
+            let project = wrote_in(thread.as_deref(), project.as_ref())?;
             if let Some(id) = thread {
                 in_workspace(threads, id, workspace)?;
             }

@@ -12,6 +12,8 @@ pub mod chat;
 mod close;
 mod disk;
 pub mod feed;
+pub mod filing;
+mod filing_store;
 pub(crate) mod git;
 pub(crate) mod mcp;
 pub(crate) mod mcp_codex;

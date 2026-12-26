@@ -9,8 +9,15 @@ import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.Workspace
 
 /** What a new Task starts from: an Inbox item's title, Workspace and note, or nothing. */
-/** What Start Task opens with; [host] is the host of the place it was opened from (ADR 0109 §10), [thread] the Thread the Task joins (ADR 0123). */
-data class TaskSeed(val title: String = "", val workspace: String? = null, val goal: String = "", val host: String? = null, val thread: WorkThread? = null) {
+/** What Start Task opens with; [host] is the host of the place it was opened from (ADR 0109 §10), [thread] the Thread the Task joins (ADR 0123), [project] the Project the user started it from (ADR 0128). */
+data class TaskSeed(
+    val title: String = "",
+    val workspace: String? = null,
+    val goal: String = "",
+    val host: String? = null,
+    val thread: WorkThread? = null,
+    val project: String? = null,
+) {
     companion object {
         /** Start Task on [item]: a Decide item's proposal becomes the goal (ADR 0082). */
         fun startTask(item: InboxItem) = TaskSeed(

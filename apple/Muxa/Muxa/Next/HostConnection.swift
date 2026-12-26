@@ -61,6 +61,8 @@ final class HostConnection {
     private(set) var threadsChanged = 0
     /// What each Workspace Bot did last (ADR 0124); nil on a host without them.
     var workspaceBots: [WorkspaceBot]?
+    /// The messages without a place (ADR 0128), the oldest first; nil on a host that finds none.
+    var filings: [Filing]?
     var workspaceList: [Workspace] = []
     var readerContents: [UInt32: ReaderContent] = [:]
     var readerEnded: [UInt32: String] = [:]
@@ -205,6 +207,7 @@ final class HostConnection {
             threads = all
             threadsChanged += 1
         case .workspaceBots(let all): workspaceBots = all
+        case .filings(let all): filings = all
         case .reader(let n, let content):
             if readerContents[n] != nil { readerContents[n] = content }
         case .readerEnded(let n, let reason):
@@ -293,6 +296,7 @@ final class HostConnection {
             self.threads = (try? await c.threads(timeout: Self.pausedLoadTimeout)) ?? []
             self.threadsChanged += 1
             self.workspaceBots = try? await c.workspaceBots(timeout: Self.pausedLoadTimeout)
+            self.filings = try? await c.filings(timeout: Self.pausedLoadTimeout)
         }
     }
 

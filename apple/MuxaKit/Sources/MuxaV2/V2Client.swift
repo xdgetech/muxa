@@ -356,9 +356,30 @@ public actor V2Client {
     // MARK: Workspace Bot
 
     /// Gives `text` to the Workspace's Bot; its agent, which starts with the first message (ADR 0124).
-    public func workspaceMessage(_ text: String, to workspace: String, thread: String? = nil) async throws -> Terminal {
-        try field("terminal", of: await request(.workspaceMessage(workspace: workspace, text: text, thread: thread)))
+    /// A new Thread of a message goes into `project`, where the user wrote it (ADR 0128).
+    public func workspaceMessage(
+        _ text: String, to workspace: String, thread: String? = nil, project: String? = nil
+    ) async throws -> Terminal {
+        try field("terminal", of: await request(
+            .workspaceMessage(workspace: workspace, text: text, thread: thread, project: project)))
     }
+
+    /// Gives `text` to the host, which finds the Workspace whose Bot gets it (ADR 0128).
+    public func fileMessage(_ text: String) async throws -> Filing {
+        try field("filing", of: await request(.messageFile(text: text)))
+    }
+
+    /// The messages without a place, the oldest first. `timeout`: a host before ADR 0128 may never answer.
+    public func filings(timeout: Duration? = nil) async throws -> [Filing] {
+        try field("filings", of: await request(.filings, timeout: timeout))
+    }
+
+    /// The user picked the place of a message that was not sent.
+    public func sendFiling(_ id: String, to place: FilingPlace) async throws -> Filing {
+        try field("filing", of: await request(.filingSend(filing: id, place: place)))
+    }
+
+    public func dropFiling(_ id: String) async throws { _ = try await request(.filingDrop(filing: id)) }
 
     /// What each Workspace Bot did last. `timeout`: a host before ADR 0124 never answers.
     public func workspaceBots(timeout: Duration? = nil) async throws -> [WorkspaceBot] {
@@ -492,6 +513,8 @@ public actor V2Client {
             if let t: [WorkThread] = try? field("threads", of: data) { eventsOut.yield(.threads(t)) }
         case "workspace-bots":
             if let b: [WorkspaceBot] = try? field("bots", of: data) { eventsOut.yield(.workspaceBots(b)) }
+        case "filings":
+            if let f: [Filing] = try? field("filings", of: data) { eventsOut.yield(.filings(f)) }
         case "reader":
             guard let n = (msg["reader"] as? NSNumber)?.uint32Value,
                   let content: ReaderContent = try? field("content", of: data) else { return }

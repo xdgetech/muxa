@@ -341,6 +341,11 @@ pub trait Host: Send + Sync {
         None
     }
 
+    /// The messages without a place (ADR 0128); none on a host without them.
+    fn filings(&self) -> Option<&crate::filing::Filings> {
+        None
+    }
+
     /// Writes what the Workspace Bot must know for this turn into its folder.
     fn workspace_turn(
         &self,

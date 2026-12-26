@@ -476,7 +476,7 @@ Repos of this Workspace: {repos}
 
 A **Thread** is one piece of the user's work, with one or more Tasks. A **Project** groups Threads that share facts, such as one product or one client. Before you answer each message, read these again:
 
-- `.muxa/turn.json`: the open Threads with their open Tasks. `picked_thread` is the Thread the user chose for this message; use only that one. `projects` lists the Projects.
+- `.muxa/turn.json`: the open Threads with their open Tasks. `picked_thread` is the Thread the user chose for this message; use only that one. `picked_project` is the Project the user wrote in; a new Thread for this message goes there. `projects` lists the Projects.
 - `.muxa/CHECK.md`: what muxa did with your last actions. It is not there before the first.
 
 ### How you act

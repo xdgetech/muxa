@@ -11,6 +11,8 @@ struct TaskSeed: Identifiable, Equatable {
     var host: HostRef?
     /// The Thread the Task joins (ADR 0123), on `host` and in `workspace`.
     var thread: WorkThread?
+    /// The Project the user started it from (ADR 0128).
+    var project: String?
 }
 
 /// One `start-task` request (protocol v2, Task actions).

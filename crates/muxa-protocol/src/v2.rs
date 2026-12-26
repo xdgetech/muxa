@@ -397,6 +397,45 @@ pub struct BotAction {
     pub error: Option<String>,
 }
 
+/// A message the user wrote without a place (ADR 0128).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Filing {
+    pub id: String,
+    /// Unix seconds.
+    pub at: u64,
+    pub state: FilingState,
+    pub text: String,
+    /// Where it went, once `sent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<FilingPlace>,
+    /// The Workspace Bot's agent that got it, once `sent`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
+    /// Up to 3 likely places in state `choose`. Empty: any place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<FilingPlace>,
+    /// Why it was not sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FilingState {
+    /// The host looks for the place.
+    Finding,
+    /// The user picks it.
+    Choose,
+    Sent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilingPlace {
+    pub workspace: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+}
+
 /// What the user or the work said, the oldest first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ThreadEntry {
@@ -587,6 +626,33 @@ pub enum ClientMsg {
         /// The Thread the user picked. Absent: the Bot picks.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thread: Option<String>,
+        /// The Project the user wrote in (ADR 0128): a new Thread of this
+        /// message goes into it. A `thread` wins.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
+    },
+    /// The user's message without a place: the host finds the Workspace
+    /// whose Bot gets it (ADR 0128).
+    MessageFile {
+        id: u64,
+        text: String,
+    },
+    /// The messages without a place, the oldest first.
+    Filings {
+        id: u64,
+    },
+    /// The user picks the place of a message that was not sent.
+    FilingSend {
+        id: u64,
+        filing: String,
+        workspace: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
+    },
+    /// Forgets a message of `filings`. One that was sent stays sent.
+    FilingDrop {
+        id: u64,
+        filing: String,
     },
     /// What the Workspace Bots did last.
     WorkspaceBots {
@@ -1818,6 +1884,10 @@ pub enum ServerMsg {
     WorkspaceBots {
         bots: Vec<WorkspaceBot>,
     },
+    /// After `watch`: a message without a place changed. Every one.
+    Filings {
+        filings: Vec<Filing>,
+    },
     /// A followed conversation changed.
     Chat {
         chat: u32,
@@ -1917,6 +1987,12 @@ pub enum Reply {
     ThreadOne(ThreadRecord),
     WorkspaceBotList {
         bots: Vec<WorkspaceBot>,
+    },
+    FilingList {
+        filings: Vec<Filing>,
+    },
+    FilingOne {
+        filing: Filing,
     },
     /// The Workspace Bot's agent, which got the message.
     Sent {

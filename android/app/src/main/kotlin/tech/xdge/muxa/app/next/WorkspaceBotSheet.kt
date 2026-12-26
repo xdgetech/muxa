@@ -84,13 +84,13 @@ fun WorkspaceBotSheet(model: NextModel, link: WorkspaceBotLink, close: () -> Uni
                     val threads = listOf<Pair<String?, String>>(null to "Let the Bot pick") + model.openThreads(at).map { it.id to it.title }
                     Pick(thread?.let(model::threadById)?.title ?: "Any Thread", "workspacebot.thread", threads) { thread = it }
                 }
-                for (a in model.workspaceBotActions(at).take(SHOWN_ACTIONS).reversed()) {
-                    ActionRow(model, a) {
+                val chat = model.workspaceBot(at)?.let { key(it.id) { rememberChat(model, it) } }
+                key(at) {
+                    WorkspaceBotTalk(model, at, thread, chat, open = {
                         close()
                         open(it)
-                    }
+                    })
                 }
-                key(at) { Talk(model, at) { model.tellWorkspaceBot(it, at, thread) } }
             }
         }
     }
@@ -112,9 +112,20 @@ private fun <T> Pick(shown: String, tag: String, choices: List<Pair<T, String>>,
     }
 }
 
-/** The conversation, or a first message when the Bot's agent does not run. [tell] says whether the host took it. */
+/**
+ * What the Bot did, then the conversation, or a first message when its agent does not run. The
+ * caller follows [chat]; [project] is the Project the user writes in (ADR 0128).
+ */
 @Composable
-private fun ColumnScope.Talk(model: NextModel, place: WorkspaceBotPlace, tell: suspend (String) -> Boolean) {
+fun ColumnScope.WorkspaceBotTalk(
+    model: NextModel,
+    place: WorkspaceBotPlace,
+    thread: String?,
+    chat: ChatLink?,
+    open: (Terminal) -> Unit,
+    project: String? = null,
+) {
+    for (a in model.workspaceBotActions(place).take(SHOWN_ACTIONS).reversed()) ActionRow(model, a, open)
     val bot = model.workspaceBot(place)
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
@@ -127,7 +138,6 @@ private fun ColumnScope.Talk(model: NextModel, place: WorkspaceBotPlace, tell: s
         return
     }
     if (bot != null) {
-        val chat = rememberChat(model, bot)
         if (chat != null) ChatView(chat, Modifier.weight(1f).fillMaxWidth())
         val waits = bot.status?.state in setOf("blocked", "waiting")
         if (chat?.prompt != null || waits) {
@@ -146,7 +156,7 @@ private fun ColumnScope.Talk(model: NextModel, place: WorkspaceBotPlace, tell: s
             val text = draft.trim()
             sending = true
             scope.launch {
-                if (tell(text)) draft = ""
+                if (model.tellWorkspaceBot(text, place, thread, project)) draft = ""
                 sending = false
             }
         },
@@ -199,22 +209,28 @@ private fun ActionRow(model: NextModel, a: WorkspaceBotAction, open: (Terminal) 
     }
 }
 
-/** Opens the Workspace Bot; a long press has New Task (ADR 0127). While no host has a Workspace Bot it is New Task itself. */
+/**
+ * Goes to Projects, whose message field finds the place by itself (ADR 0128); a long press has New
+ * Task. While no host has a Workspace Bot it is New Task itself.
+ */
 @Composable
-fun WorkspaceBotButton(model: NextModel, newTask: (TaskSeed) -> Unit) {
+fun WorkspaceBotButton(model: NextModel, nav: Nav) {
     val round = LocalPhoneLayout.current
     if (model.workspaceBotPlaces.isEmpty()) {
-        BoxedIconButton(Icons.add, "New Task", { newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round)
+        BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round)
         return
     }
     var menu by remember { mutableStateOf(false) }
     Box {
         BoxedIconButton(
-            Icons.ask, "Message the Workspace Bot", { model.openWorkspaceBot = WorkspaceBotLink() },
+            Icons.ask, "Message the Bot", {
+                nav.work.write()
+                nav.go(Section.WORK)
+            },
             Modifier.testTag("workspacebot.open"), round, onLongClick = { menu = true },
         )
         DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem({ Text("New Task") }, { menu = false; newTask(TaskSeed()) }, Modifier.testTag("workspacebot.newtask"))
+            DropdownMenuItem({ Text("New Task") }, { menu = false; nav.newTask(TaskSeed()) }, Modifier.testTag("workspacebot.newtask"))
         }
     }
 }

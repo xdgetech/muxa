@@ -1,58 +1,118 @@
 package tech.xdge.muxa.app.next
 
 import tech.xdge.muxa.v2.InboxItem
+import tech.xdge.muxa.v2.ItemKind
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
 
 /** What a Thread waits for (ADR 0127): the user, an agent, or nothing. */
 fun workState(thread: WorkThread, inbox: List<InboxItem>, groups: TerminalGroups): TaskState {
     if (thread.done) return TaskState.DONE
-    val ids = thread.tasks.filterNot { it.closed }.map { it.terminal }.toSet()
-    val states = groups.tasks.filter { it.id in ids }.map(groups::stateOf)
-    val asks = inbox.any { it.thread == thread.id || it.terminal in ids }
+    val states = thread.openStates(groups)
     return when {
-        asks || thread.plan?.answer != null || TaskState.NEEDS_YOU in states -> TaskState.NEEDS_YOU
+        thread.items(inbox).isNotEmpty() || thread.plan?.answer != null || TaskState.NEEDS_YOU in states -> TaskState.NEEDS_YOU
         TaskState.WORKING in states -> TaskState.WORKING
         states.isNotEmpty() && states.all { it == TaskState.PAUSED } -> TaskState.PAUSED
         else -> TaskState.IDLE
     }
 }
 
-/** The Threads of one Project, or of none, as Work lists them. */
-data class WorkGroup(val project: String?, val threads: List<WorkThread>) {
-    companion object {
-        private val ORDER = listOf(TaskState.NEEDS_YOU, TaskState.WORKING, TaskState.IDLE, TaskState.PAUSED)
-
-        /** In the order of [projects], those without one last; in a group what waits for the user is first. */
-        fun of(threads: List<WorkThread>, projects: List<String>, stateOf: (WorkThread) -> TaskState): List<WorkGroup> {
-            val groups = threads.groupBy { it.project }
-            // A Thread keeps the name of a Project that was removed.
-            val removed = groups.keys.filterNotNull().filterNot { it in projects }.sorted()
-            return (projects + removed + null).mapNotNull { name ->
-                groups[name]?.let { list -> WorkGroup(name, list.sortedBy { ORDER.indexOf(stateOf(it)) }) }
-            }
-        }
+/** Why the Thread waits for the user, in words. */
+fun waitReason(thread: WorkThread, inbox: List<InboxItem>, groups: TerminalGroups): String {
+    val kinds = thread.items(inbox).map { it.kind }
+    val asks = TaskState.NEEDS_YOU in thread.openStates(groups) || ItemKind.DECIDE in kinds || ItemKind.REPLY in kinds
+    return when {
+        ItemKind.FAILED in kinds -> "Something failed"
+        thread.plan?.state == "proposed" -> "A plan waits for your approval"
+        asks || thread.plan?.answer != null -> "Asks you a question"
+        ItemKind.REVIEW in kinds -> "Ready for your review"
+        else -> "Needs you"
     }
 }
 
-/** Every Workspace Work can show, in each host's order. */
+private fun WorkThread.openTasks(): Set<String> = tasks.filterNot { it.closed }.map { it.terminal }.toSet()
+
+private fun WorkThread.openStates(groups: TerminalGroups): List<TaskState> {
+    val ids = openTasks()
+    return groups.tasks.filter { it.id in ids }.map(groups::stateOf)
+}
+
+private fun WorkThread.items(inbox: List<InboxItem>): List<InboxItem> {
+    val ids = openTasks()
+    return inbox.filter { it.thread == id || it.terminal in ids }
+}
+
+/** A Project of a Workspace, or that Workspace's work without one (ADR 0128). */
+data class ProjectPlace(val at: WorkspaceBotPlace, val project: String?) {
+    /** Names it in test tags. */
+    val tag: String get() = project ?: "none.${at.workspace}"
+}
+
+/** A Project as the list shows it, with its open Threads. [spec] is null for work without a Project, and for a Project that was removed. */
+data class ProjectGroup(val place: ProjectPlace, val spec: ProjectSpec?, val threads: List<WorkThread>) {
+    companion object {
+        /**
+         * In the order of [specs], the work without a Project last. That is left out while it has no
+         * Threads, unless the Workspace has no Projects: then it is the only way in.
+         */
+        fun of(
+            at: WorkspaceBotPlace,
+            specs: List<ProjectSpec>,
+            open: List<WorkThread>,
+            hasDoneWithout: Boolean,
+            stateOf: (WorkThread) -> TaskState,
+        ): List<ProjectGroup> {
+            val byProject = open.groupBy { it.project }
+            fun group(name: String?, spec: ProjectSpec?) = ProjectGroup(ProjectPlace(at, name), spec, urgentFirst(byProject[name].orEmpty(), stateOf))
+            // A Thread keeps the name of a Project that was removed.
+            val removed = byProject.keys.filterNotNull().filter { name -> specs.none { it.name == name } }.sorted()
+            val named = specs.map { group(it.name, it) } + removed.map { group(it, null) }
+            return if (named.isEmpty() || hasDoneWithout || null in byProject) named + group(null, null) else named
+        }
+
+        private val ORDER = listOf(TaskState.NEEDS_YOU, TaskState.WORKING, TaskState.IDLE, TaskState.PAUSED)
+
+        /** The order inside each state is kept: the newest first. */
+        fun urgentFirst(threads: List<WorkThread>, stateOf: (WorkThread) -> TaskState): List<WorkThread> =
+            threads.sortedBy { ORDER.indexOf(stateOf(it)) }
+    }
+}
+
+/** Every Workspace the Projects place can show, in each host's order. */
 val NextModel.workPlaces: List<WorkspaceBotPlace>
     get() = connections.list.filter { it.sameAs == null }.flatMap { c -> c.workspaceList.map { WorkspaceBotPlace(c.key, it.name) } }
 
 fun NextModel.titleOf(p: WorkspaceBotPlace): String =
-    if (several) "${p.workspace} · ${connections.connection(p.host)?.title ?: p.host}" else p.workspace
+    if (several) "${p.workspace} · ${hostTitle(p.host)}" else p.workspace
 
-fun NextModel.workGroups(place: WorkspaceBotPlace, stateOf: (WorkThread) -> TaskState): List<WorkGroup> {
-    val workspace = connections.connection(place.host)?.workspaceList?.firstOrNull { it.name == place.workspace }
-    return WorkGroup.of(openThreads(place), workspace?.projects.orEmpty().map { it.name }, stateOf)
+fun NextModel.hostTitle(host: String): String = connections.connection(host)?.title ?: host
+
+fun NextModel.projectSpecs(at: WorkspaceBotPlace): List<ProjectSpec> =
+    connections.connection(at.host)?.workspaceList?.firstOrNull { it.name == at.workspace }?.projects.orEmpty()
+
+/** Work without a Project is named after its Workspace while that has no Projects. */
+fun NextModel.titleOf(p: ProjectPlace): String =
+    p.project ?: if (projectSpecs(p.at).isEmpty()) p.at.workspace else "Without a Project"
+
+/** The Projects of every Workspace, then the work without one (ADR 0128). */
+fun NextModel.projectGroups(stateOf: (WorkThread) -> TaskState): List<ProjectGroup> {
+    val all = workPlaces.flatMap { at ->
+        ProjectGroup.of(at, projectSpecs(at), openThreads(at), doneThreads(ProjectPlace(at, null)).isNotEmpty(), stateOf)
+    }
+    val (named, without) = all.partition { it.place.project != null }
+    return named + without
 }
 
-fun NextModel.doneThreads(place: WorkspaceBotPlace): List<WorkThread> {
-    val c = connections.connection(place.host) ?: return emptyList()
-    return c.threads.filter { it.done && it.workspace == place.workspace }.map { it.qualified(c) }
+fun NextModel.openThreads(p: ProjectPlace, stateOf: (WorkThread) -> TaskState): List<WorkThread> =
+    ProjectGroup.urgentFirst(openThreads(p.at).filter { it.project == p.project }, stateOf)
+
+fun NextModel.doneThreads(p: ProjectPlace): List<WorkThread> {
+    val c = connections.connection(p.at.host) ?: return emptyList()
+    return c.threads.filter { it.done && it.workspace == p.at.workspace && it.project == p.project }.map { it.qualified(c) }
 }
 
-/** Tasks Work cannot show in a Thread: an older host has none, and a Thread may lack a Workspace. */
+/** Tasks Projects cannot show in a Thread: an older host has none, and a Thread may lack a Workspace. */
 fun NextModel.tasksOutsideWork(groups: TerminalGroups): List<Terminal> {
     val places = workPlaces.toSet()
     return groups.tasks.filter { t ->

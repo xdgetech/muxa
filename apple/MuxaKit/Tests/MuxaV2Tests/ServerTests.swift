@@ -201,6 +201,20 @@ struct ServerTests {
         await c.close()
     }
 
+    /// One Workspace, so the host sends a message without a place at once (ADR 0128).
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func aMessageWithoutAPlaceReachesTheBot() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        #expect(try await c.filings().isEmpty)
+        let sent = try await c.fileMessage("Tidy the shop")
+        #expect(sent.isSent && sent.place?.workspace == "Personal" && sent.terminal != nil)
+        #expect(try await c.filings().map(\.id) == [sent.id])
+        try await c.dropFiling(sent.id)
+        #expect(try await c.filings().isEmpty)
+        await c.close()
+    }
+
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func subscriptionsComeWithTheirLimits() async throws {
         let server = try Server()

@@ -25,6 +25,7 @@ import tech.xdge.muxa.v2.ChatEntry
 import tech.xdge.muxa.v2.ChatPrompt
 import tech.xdge.muxa.v2.DemoChannel
 import tech.xdge.muxa.v2.DemoContent
+import tech.xdge.muxa.v2.Filing
 import tech.xdge.muxa.v2.HostCheck
 import tech.xdge.muxa.v2.HostInfo
 import tech.xdge.muxa.v2.HostReport
@@ -108,6 +109,10 @@ class HostConnection internal constructor(
 
     /** What each Workspace Bot did last (ADR 0124); null on a host without them. */
     var workspaceBots by mutableStateOf<List<WorkspaceBot>?>(null)
+        internal set
+
+    /** The messages without a place (ADR 0128), the oldest first; null on a host that finds none. */
+    var filings by mutableStateOf<List<Filing>?>(null)
         internal set
 
     /** Counts the changes: a new log entry leaves [threads] equal. */
@@ -462,6 +467,7 @@ class HostConnection internal constructor(
                 threadsChanged++
             }
             is V2Event.WorkspaceBotsChanged -> workspaceBots = e.bots
+            is V2Event.FilingsChanged -> filings = e.filings
             is V2Event.Reader -> readerHandle[e.reader]?.let { h ->
                 if (h in readerContents) readerContents = readerContents + (h to e.content)
             }
@@ -528,6 +534,7 @@ class HostConnection internal constructor(
                 threads = runCatching { c.threads(PAUSED_WAIT) }.getOrNull() ?: emptyList()
                 threadsChanged++
                 workspaceBots = runCatching { c.workspaceBots(PAUSED_WAIT) }.getOrNull()
+                filings = runCatching { c.filings(PAUSED_WAIT) }.getOrNull()
             }
             workspaceList = c.workspaces()
             workspaceAgents = agentsOf(workspaceList)

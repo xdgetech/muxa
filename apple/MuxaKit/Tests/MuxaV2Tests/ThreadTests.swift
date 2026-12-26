@@ -92,4 +92,34 @@ struct ThreadTests {
             _ = try await c.startTask(workspace: "app", title: "Talk", bot: WorkspaceBot.name)
         }
     }
+
+    /// A message without a place (ADR 0128): the host sends it, or the user picks.
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageFindsItsPlace() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        #expect(try await c.filings().isEmpty)
+        let sent = try await c.fileMessage("Write the launch letter")
+        #expect(sent.isSent && sent.place == FilingPlace(workspace: "Personal", project: "Launch"))
+        #expect(try await c.threads().first?.project == "Launch")
+
+        let asks = try await c.fileMessage("Tidy up somewhere")
+        #expect(asks.state == "choose" && asks.choices.map(\.workspace) == ["app", "Personal"])
+        let picked = try await c.sendFiling(asks.id, to: FilingPlace(workspace: "app"))
+        #expect(picked.isSent && picked.terminal != nil && picked.choices.isEmpty)
+        #expect(try await c.threads().first?.workspace == "app")
+        try await c.dropFiling(asks.id)
+        #expect(try await c.filings().map(\.id) == [sent.id])
+        await #expect(throws: V2Error.self) { _ = try await c.sendFiling("gone", to: FilingPlace(workspace: "app")) }
+    }
+
+    /// The Bot's answer to one message, also to the one that started it.
+    @Test func theAnswerToAMessageIsTheLastTextBeforeTheNextOne() {
+        func e(_ id: String, _ kind: String, _ text: String?) -> ChatEntry { ChatEntry(id: id, kind: kind, text: text) }
+        let first = [e("1", "user", "Read .muxa/bot.md."), e("2", "assistant", "Looking."), e("3", "tool", nil), e("4", "assistant", "Started it.")]
+        #expect(ChatEntry.answer(to: "Fix the login", in: first) == "Started it.")
+        let more = first + [e("5", "user", "Add a test")]
+        #expect(ChatEntry.answer(to: "Add a test", in: more) == nil)
+        #expect(ChatEntry.answer(to: "Not there yet", in: more) == nil)
+        #expect(ChatEntry.answer(to: "Add a test", in: more + [e("6", "assistant", "Done.")]) == "Done.")
+    }
 }

@@ -57,7 +57,11 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] plan-approve THREAD REVISION
        muxa-cli v2 [--bridge CMD] plan-stop THREAD
        muxa-cli v2 [--bridge CMD] thread-project THREAD [PROJECT]
-       muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD]
+       muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD] [--project PROJECT]
+       muxa-cli v2 [--bridge CMD] file TEXT...
+       muxa-cli v2 [--bridge CMD] filings [--json]
+       muxa-cli v2 [--bridge CMD] filing-send FILING WORKSPACE [PROJECT]
+       muxa-cli v2 [--bridge CMD] filing-drop FILING
        muxa-cli v2 [--bridge CMD] workspace-bots [--json]
        muxa-cli v2 [--bridge CMD] stats [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
@@ -121,7 +125,12 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   stats          the last 30 days: Tasks finished without Focus, Tasks the Bot started,
                  and how often you stepped in
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
-                 --thread names the Thread it is about
+                 --thread names the Thread it is about, --project where a new one goes
+  file           a message without a place: the host finds the Workspace, and asks
+                 when it is not sure; #name in TEXT names a Workspace or a Project
+  filings        the messages without a place, and where each one went
+  filing-send    sends a waiting message to WORKSPACE, and its PROJECT
+  filing-drop    forgets a message; one that was sent stays sent
   workspace-bots what each Workspace Bot did last
   opened         tells the host the user opened this Task, as the apps do; its
                  Recent group in every app follows
@@ -523,6 +532,21 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             workspace: (*w).to_owned(),
             text: text.join(" "),
             thread: thread.clone(),
+            project: project.clone(),
+        }),
+        ["file", text @ ..] if !text.is_empty() => Cmd::Threads(threads::Cmd::File {
+            text: text.join(" "),
+        }),
+        ["filings"] => Cmd::Threads(threads::Cmd::Filings { json }),
+        ["filing-send", f, w, project @ ..] if project.len() < 2 => {
+            Cmd::Threads(threads::Cmd::FilingSend {
+                filing: (*f).to_owned(),
+                workspace: (*w).to_owned(),
+                project: project.first().map(|p| (*p).to_owned()),
+            })
+        }
+        ["filing-drop", f] => Cmd::Threads(threads::Cmd::FilingDrop {
+            filing: (*f).to_owned(),
         }),
         ["stats"] => Cmd::Threads(threads::Cmd::Stats { json }),
         ["workspace-bots"] => Cmd::Threads(threads::Cmd::Bots { json }),

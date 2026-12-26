@@ -1,8 +1,8 @@
 import MuxaV2
 import SwiftUI
 
-/// The tablet (Tablet mock): a sidebar with Inbox | Work | Bots, and the
-/// picked item, Thread or Bot beside it, or the open Task (ADR 0127). Settings has its index in the
+/// The tablet (Tablet mock): a sidebar with Inbox | Projects | Bots, and the
+/// picked item, Project, Thread or Bot beside it, or the open Task (ADR 0127). Settings has its index in the
 /// sidebar and the picked page beside it.
 struct TabletRoot: View {
     @Environment(NextModel.self) private var model
@@ -69,11 +69,7 @@ struct TabletRoot: View {
     private var place: some View {
         switch mode.wrappedValue {
         case .tasks:
-            if let id = nav.workThread {
-                NavigationStack { ThreadPage(id: id) }.id(id)
-            } else {
-                ContentUnavailableView("Select a Thread", systemImage: "text.bubble")
-            }
+            NavigationStack { WorkDetail() }
         case .hosts:
             if let place = selectedSetting {
                 NavigationStack { SettingsDetail(place: place) }.id(place)

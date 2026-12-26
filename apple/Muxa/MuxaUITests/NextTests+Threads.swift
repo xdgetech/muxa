@@ -27,18 +27,53 @@ extension NextTests {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: state)], timeout: 10), .completed)
     }
 
-    /// Work's own field reaches the Workspace Bot, and its Task shows as a Thread (ADR 0127).
+    /// A message without a Workspace says where it went (ADR 0128), and its Task shows as a Thread there.
     @MainActor
-    func testAMessageInWorkStartsAThread() throws {
+    func testAMessageWithoutAPlaceStartsAThread() throws {
         let app = launch()
         showWork(app)
-        let field = app.descendants(matching: .any)["work.field"]
+        write("The login fails after an hour", in: "work", app)
+        XCTAssertTrue(waitFor(app.staticTexts["filing.state"], labelContaining: "Sent to app"))
+        XCTAssertFalse(app.descendants(matching: .any)["focus.pane"].exists)
+        openProject(app)
+        XCTAssertTrue(app.buttons["project.thread.th4"].waitForExistence(timeout: 10))
+    }
+
+    /// The host is not sure of the place, so the user picks one.
+    @MainActor
+    func testAMessageAsksForItsPlace() throws {
+        let app = launch()
+        showWork(app)
+        write("Plan the offsite somewhere", in: "work", app)
+        let state = app.staticTexts["filing.state"]
+        XCTAssertTrue(waitFor(state, labelContaining: "Where does this belong?"))
+        app.buttons["filing.choice.Personal"].tap()
+        XCTAssertTrue(waitFor(state, labelContaining: "Sent to Personal"))
+        app.buttons["filing.drop"].tap()
+        XCTAssertTrue(waitForGone(state))
+    }
+
+    /// A Project's page shows the Bot's answer, which leads to its chat.
+    @MainActor
+    func testAProjectsPageShowsTheAnswerToItsMessage() throws {
+        let app = launch()
+        showWork(app)
+        openProject(app)
+        write("The login fails after an hour", in: "project", app)
+        let answer = app.buttons["project.answer"]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitFor(answer, labelContaining: "I started a Task for this"))
+        answer.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["project.chat.note"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["chat.user"].waitForExistence(timeout: 10))
+    }
+
+    /// Sends `text` with the message field named `part`.
+    func write(_ text: String, in part: String, _ app: XCUIApplication) {
+        let field = app.descendants(matching: .any)["\(part).field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
-        field.typeText("The login fails after an hour")
-        app.buttons["work.send"].tap()
-        XCTAssertTrue(app.buttons["work.chat"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["work.thread.th4"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.descendants(matching: .any)["focus.pane"].exists)
+        field.typeText(text)
+        app.buttons["\(part).send"].tap()
     }
 }

@@ -23,15 +23,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,149 +44,188 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.LocalPhoneLayout
 import tech.xdge.muxa.app.ui.Palette
-import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
 
 /**
- * Work (ADR 0127): one Workspace at a time, a message to its Bot, then its Threads by Project.
- * A phone shows the list or one Thread, a tablet both.
+ * Projects (ADR 0128): the Projects of every Workspace, a Project's page, and a Thread. A phone shows
+ * one of them, a tablet the list beside the picked one.
  */
 @Composable
 fun Work(model: NextModel, nav: Nav) {
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
-    val page: @Composable (String, Modifier) -> Unit = { id, m ->
-        key(id) {
-            Column(m.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ThreadPage(model, id, nav.newTask, nav.open)
-            }
-        }
-    }
-    val shown = picked
+    val work = nav.work
+    val project = work.project
+    val thread = work.thread
     if (LocalPhoneLayout.current) {
-        if (shown == null) {
+        if (project == null && thread == null) {
             PhoneTabs(nav) {
-                LargeTitle("Work")
+                LargeTitle("Projects")
                 // With several hosts, one status line each on top (ADR 0109 §9).
                 if (model.several) HostSummary(model, nav.hostResources, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), card = true)
-                Box(Modifier.weight(1f)) { WorkList(model, nav, null) { picked = it } }
+                Box(Modifier.weight(1f)) { WorkList(model, nav, showsPicked = false) }
             }
         } else {
-            BackHandler { picked = null }
-            Column(Modifier.fillMaxSize().imePadding()) {
-                IconButton({ picked = null }, Modifier.padding(start = 4.dp).testTag("work.back")) {
-                    Icon(Icons.backChevron, "Work", tint = Palette.accent)
-                }
-                page(shown, Modifier.weight(1f).fillMaxWidth())
+            BackHandler(onBack = work::back)
+            Column(Modifier.fillMaxSize()) {
+                BackButton(if (thread != null && project != null) model.titleOf(project) else "Projects", work::back)
+                Detail(model, nav, Modifier.weight(1f).fillMaxWidth())
             }
         }
         return
     }
     Row(Modifier.fillMaxSize()) {
-        Sidebar(model, nav) {
-            Box(Modifier.weight(1f)) {
-                WorkList(model, nav, shown.takeIf { nav.task == null }) {
-                    nav.closeTask()
-                    picked = it
-                }
-            }
-        }
+        Sidebar(model, nav) { Box(Modifier.weight(1f)) { WorkList(model, nav, showsPicked = nav.task == null) } }
         val side = Modifier.weight(1f).fillMaxHeight()
-        when {
-            nav.task != null -> nav.task.invoke(side)
-            shown != null -> page(shown, side)
-            else -> Box(side) { Empty("Select a Thread") }
+        if (nav.task != null) {
+            nav.task.invoke(side)
+        } else {
+            Column(side) {
+                if (thread != null && project != null) {
+                    BackHandler(onBack = work::back)
+                    BackButton(model.titleOf(project), work::back)
+                }
+                Detail(model, nav, Modifier.weight(1f).fillMaxWidth())
+            }
         }
     }
 }
 
 @Composable
-private fun WorkList(model: NextModel, nav: Nav, picked: String?, open: (String) -> Unit) {
+private fun BackButton(to: String, back: () -> Unit) {
+    TextButton(back, Modifier.padding(start = 4.dp).heightIn(min = 48.dp).testTag("work.back")) {
+        Icon(Icons.backChevron, "Back", Modifier.size(18.dp), tint = Palette.accent)
+        Text(to, color = Palette.accent)
+    }
+}
+
+/** The picked Thread, or the picked Project. */
+@Composable
+private fun Detail(model: NextModel, nav: Nav, modifier: Modifier) {
+    val project = nav.work.project
+    val thread = nav.work.thread
+    when {
+        thread != null -> key(thread) {
+            Column(
+                modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) { ThreadPage(model, thread, nav.newTask, nav.open) }
+        }
+        project != null -> key(project) { ProjectPage(model, nav, project, modifier) }
+        else -> Box(modifier) { Empty("Select a Project") }
+    }
+}
+
+/** The Projects, each with the Threads that wait for the user, and a message whose place the host finds. */
+@Composable
+private fun WorkList(model: NextModel, nav: Nav, showsPicked: Boolean) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
     val stateOf = { t: WorkThread -> workState(t, model.inbox.items, groups) }
     val places = model.workPlaces
-    val place = model.lastWorkspaceBot?.takeIf { it in places } ?: places.firstOrNull()
     // Settings may have changed the Projects since.
-    LaunchedEffect(place?.host) { place?.let { model.workspaces(it.host) } }
-    Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp).testTag("work.list"),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        if (place == null) {
-            Text("This host has no Workspace yet. Add one in Settings.", color = Palette.textSecondary)
-            SecondaryButton("New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), enabled = model.isConnected)
-        } else {
-            if (places.size > 1) {
-                WorkspacePicker(model, place, places) { p -> model.openThreads(p).count { stateOf(it) == TaskState.NEEDS_YOU } }
-            }
-            key(place) {
-                BotMessageField(model, place, null, nav.newTask)
-                Threads(model, place, groups, stateOf, picked, open)
+    LaunchedEffect(Unit) { for (c in model.connections.connected) model.workspaces(c.key) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp).testTag("work.list"),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            if (places.isEmpty()) Text("This host has no Workspace yet. Add one in Settings.", color = Palette.textSecondary)
+            for (g in model.projectGroups(stateOf)) ProjectCard(model, nav, g, groups, showsPicked, g.threads.filter { stateOf(it) == TaskState.NEEDS_YOU })
+            if (places.isNotEmpty()) NewProject(model, places, nav.workspaceSettings)
+            val outside = model.tasksOutsideWork(groups)
+            if (outside.isNotEmpty()) Section("Other Tasks", outside.size) { TerminalCard(model, outside, groups, nav.open) }
+            if (groups.others.isNotEmpty()) OtherTerminals(model, groups, nav.open)
+        }
+        if (model.filingsShown.isNotEmpty()) {
+            // They scroll: over a tablet's keyboard there is no room for every choice.
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth().topBorder().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FilingRows(model) {
+                    nav.closeTask()
+                    nav.work.openProject(it, chat = true)
+                }
             }
         }
-        val outside = model.tasksOutsideWork(groups)
-        if (outside.isNotEmpty()) Section("Other Tasks", outside.size) { TerminalCard(model, outside, groups, nav.open) }
-        if (groups.others.isNotEmpty()) OtherTerminals(model, groups, nav.open)
+        val top = if (model.filingsShown.isEmpty()) Modifier.topBorder() else Modifier
+        Box(top.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+            BotMessageField(
+                model, MessageTarget.Anywhere, nav.newTask,
+                takesFocus = nav.work.wantsWriting, written = { nav.work.wantsWriting = false },
+            )
+        }
     }
 }
 
+/** A Project of the list: its name opens its page, and what waits for the user is one tap away. */
 @Composable
-private fun WorkspacePicker(model: NextModel, place: WorkspaceBotPlace, places: List<WorkspaceBotPlace>, waiting: (WorkspaceBotPlace) -> Int) {
+private fun ProjectCard(model: NextModel, nav: Nav, group: ProjectGroup, groups: TerminalGroups, showsPicked: Boolean, waiting: List<WorkThread>) {
+    val at = group.place.at
+    val title = model.titleOf(group.place)
+    // The Workspace only when there are several and it is not the title already.
+    val workspace = model.titleOf(at).takeIf { model.workPlaces.size > 1 && it != title }
+    val about = listOfNotNull(workspace, group.spec?.description).joinToString(" · ")
+    val picked = showsPicked && nav.work.thread == null && nav.work.project == group.place
+    val tag = model.connections.connection(at.host)?.qualify(group.place.tag) ?: group.place.tag
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(Palette.raised).border(1.dp, Palette.border, shape)) {
+        Row(
+            Modifier.fillMaxWidth().background(if (picked) Palette.picked else Color.Transparent).semantics { selected = picked }
+                .clickable(role = Role.Button) {
+                    nav.closeTask()
+                    nav.work.openProject(group.place)
+                }
+                .padding(14.dp).testTag("work.project.$tag"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                if (about.isNotEmpty()) Text(about, fontSize = 13.sp, color = Palette.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (group.threads.isEmpty()) "Nothing open" else "${group.threads.size} open", fontSize = 13.sp, color = Palette.textSecondary)
+            }
+            Icon(Icons.chevron, null, Modifier.size(16.dp), tint = Palette.textTertiary)
+        }
+        for (t in waiting) {
+            HorizontalDivider(color = Palette.divider)
+            ThreadRow(model, t, "work.thread.${t.id}", TaskState.NEEDS_YOU, groups, showsPicked && t.id == nav.work.thread) {
+                nav.closeTask()
+                nav.work.openThread(t.id)
+            }
+        }
+    }
+}
+
+/** Projects are made in their Workspace's settings. */
+@Composable
+private fun NewProject(model: NextModel, places: List<WorkspaceBotPlace>, settings: (WorkspaceBotPlace) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        SecondaryButton("${model.titleOf(place)} ▾", { menu = true }, Modifier.testTag("work.workspace"))
+        LinkButton("New Project", { places.singleOrNull()?.let(settings) ?: run { menu = true } }, Modifier.testTag("work.newproject"))
         DropdownMenu(menu, { menu = false }) {
             for (p in places) {
-                val n = waiting(p)
-                DropdownMenuItem(
-                    { Text(model.titleOf(p) + if (n > 0) " · $n need you" else "") },
-                    {
-                        menu = false
-                        model.lastWorkspaceBot = p
-                    },
-                    Modifier.testTag("work.workspace.${model.titleOf(p)}"),
-                )
+                DropdownMenuItem({ Text("In ${model.titleOf(p)}") }, {
+                    menu = false
+                    settings(p)
+                }, Modifier.testTag("work.newproject.${model.titleOf(p)}"))
             }
         }
     }
 }
 
+/** The Threads of a Project's page. */
 @Composable
-private fun Threads(
-    model: NextModel,
-    place: WorkspaceBotPlace,
-    groups: TerminalGroups,
-    stateOf: (WorkThread) -> TaskState,
-    picked: String?,
-    open: (String) -> Unit,
-) {
-    var showDone by rememberSaveable { mutableStateOf(false) }
-    val work = model.workGroups(place, stateOf)
-    val card: @Composable (List<WorkThread>) -> Unit = { threads ->
-        RowCard(threads) { t -> ThreadRow(model, t, stateOf(t), groups, t.id == picked) { open(t.id) } }
-    }
-    for (g in work) {
-        // One group without a Project needs no title.
-        if (g.project == null && work.size == 1) card(g.threads) else Section(g.project ?: "No Project", g.threads.size) { card(g.threads) }
-    }
-    if (work.isEmpty()) {
-        Text(
-            "No work is open in ${place.workspace}. Write what you want done, and the Bot starts it.",
-            fontSize = 14.sp, color = Palette.textSecondary,
-        )
-    }
-    val done = model.doneThreads(place)
-    if (done.isNotEmpty()) {
-        LinkButton(if (showDone) "Hide Done" else "Show Done (${done.size})", { showDone = !showDone }, Modifier.testTag("work.done"))
-        if (showDone) card(done)
+fun ThreadCard(model: NextModel, threads: List<WorkThread>, groups: TerminalGroups, open: (String) -> Unit) {
+    RowCard(threads) { t ->
+        ThreadRow(model, t, "project.thread.${t.id}", workState(t, model.inbox.items, groups), groups, picked = false) { open(t.id) }
     }
 }
 
@@ -211,9 +249,9 @@ private fun <T> RowCard(rows: List<T>, row: @Composable (T) -> Unit) {
     }
 }
 
-/** A Thread: what it waits for, its title, and how far it is. */
+/** A Thread: what it waits for, its title, and how far it is. A tablet can show one in the list and on the page: [tag] tells them apart. */
 @Composable
-private fun ThreadRow(model: NextModel, thread: WorkThread, state: TaskState, groups: TerminalGroups, picked: Boolean, open: () -> Unit) {
+private fun ThreadRow(model: NextModel, thread: WorkThread, tag: String, state: TaskState, groups: TerminalGroups, picked: Boolean, open: () -> Unit) {
     val plan = thread.plan?.takeIf { it.isOpen }
     val detail = when {
         plan != null -> "Plan: ${plan.steps.count { it.state == "accepted" }} of ${plan.steps.size} steps done"
@@ -226,16 +264,18 @@ private fun ThreadRow(model: NextModel, thread: WorkThread, state: TaskState, gr
             .clickable(role = Role.Button, onClick = open)
             .alpha(if (model.isLive(thread.id)) 1f else DIMMED)
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .testTag("work.thread.${thread.id}"),
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Dot(state.color)
         Column(Modifier.weight(1f)) {
             Text(thread.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (state == TaskState.NEEDS_YOU) Text(waitReason(thread, model.inbox.items, groups), fontSize = 12.5.sp, color = state.color)
             detail?.let { Text(it, fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Text(state.title.lowercase(), fontSize = 12.5.sp, color = state.color)
+        // The reason says it already.
+        if (state != TaskState.NEEDS_YOU) Text(state.title.lowercase(), fontSize = 12.5.sp, color = state.color)
     }
 }
 
@@ -312,61 +352,5 @@ fun TaskMenu(model: NextModel, task: Terminal?, groups: TerminalGroups, open: ()
 /** Says Paused to a screen reader, which does not see the dimming. */
 fun Modifier.pausedState(state: TaskState?): Modifier =
     if (state == TaskState.PAUSED) semantics { stateDescription = TaskState.PAUSED.title } else this
-
-/**
- * A line to the Workspace's Bot, about [thread] when it has one. Its menu has the Bot's chat and
- * New Task. On a host without Workspace Bots only New Task is there.
- */
-@Composable
-fun BotMessageField(model: NextModel, place: WorkspaceBotPlace, thread: WorkThread?, newTask: (TaskSeed) -> Unit) {
-    val scope = rememberCoroutineScope()
-    val part = if (thread == null) "work" else "thread"
-    val newTaskTag = if (thread == null) "home.newtask" else "thread.newtask"
-    val seed = TaskSeed(workspace = place.workspace, host = place.host, thread = thread)
-    if (place !in model.workspaceBotPlaces) {
-        SecondaryButton("New Task", { newTask(seed) }, Modifier.testTag(newTaskTag), enabled = model.isConnected)
-        return
-    }
-    var draft by rememberSaveable { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var sent by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    fun openChat() {
-        model.openWorkspaceBot = WorkspaceBotLink(place, thread?.id)
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box {
-                BoxedIconButton(Icons.add, "More", { menu = true }, Modifier.testTag("$part.more"))
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Open the Bot's Chat") }, { menu = false; openChat() }, Modifier.testTag("$part.openchat"))
-                    DropdownMenuItem({ Text("New Task") }, { menu = false; newTask(seed) }, Modifier.testTag(newTaskTag))
-                }
-            }
-            MessageField(
-                draft, { draft = it }, if (thread == null) "Write what you want done" else "Write about this Thread", round = false,
-                send = {
-                    val text = draft.trim()
-                    sending = true
-                    failed = false
-                    scope.launch {
-                        sent = model.tellWorkspaceBot(text, place, thread?.id)
-                        if (sent) draft = "" else failed = true
-                        sending = false
-                    }
-                },
-                Modifier.weight(1f), enabled = !sending, tag = part, description = "Message the Workspace Bot",
-            )
-        }
-        if (sent) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("The Bot has your message.", fontSize = 13.sp, color = Palette.textSecondary)
-                LinkButton("Open Chat", ::openChat, Modifier.testTag("$part.chat"))
-            }
-        }
-        if (failed) TaskRequestError(model)
-    }
-}
 
 private const val DIMMED = 0.55f

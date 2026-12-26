@@ -174,7 +174,7 @@ extension DemoContent {
                           mcp: [WorkspaceMcp(name: "docs", isDefault: true, usedBy: UsedBy(routines: everyRoutine),
                                              lastUsed: 1_764_000_000)],
                           branches: ["app": "main", "docs": "main"]),
-                Workspace(name: "Personal", root: "/demo/personal", agent: "claude"),
+                Workspace(name: "Personal", root: "/demo/personal", agent: "claude", projects: [launch]),
             ],
             files: [
                 .docs: [
@@ -244,6 +244,9 @@ extension DemoContent {
     }()
 
     /// Today's tokens: the Tasks' folders are the demo agents' `muxa.dir`.
+    /// The demo's Project (ADR 0126); the Workspace `app` has none.
+    private static let launch = ProjectSpec(name: "Launch", description: "The launch: dates, letters and the checklist")
+
     private static let tokens: TokenUsage = {
         let day = Date().formatted(.iso8601.year().month().day())
         return TokenUsage(day: day, workspaces: [
@@ -362,7 +365,8 @@ extension DemoContent {
                 ],
                 // Falls back to Codex while both Claude logins are full (ADR 0113).
                 subscriptions: ["claude-personal", "claude-spare", "chatgpt"],
-                botsOnCodex: BotsOnCodex(runs: true, notApplied: ["WebFetch: Codex has no fetch tool"])),
+                botsOnCodex: BotsOnCodex(runs: true, notApplied: ["WebFetch: Codex has no fetch tool"]),
+                projects: [launch]),
         ],
         workers: [WorkerSpec(name: "reviewer", description: "Reviews diffs", agent: "claude-code")],
         assistant: SettingsAssistant(

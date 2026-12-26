@@ -428,19 +428,35 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["inbox.list"].waitForExistence(timeout: 5))
     }
 
-    /// Work: the phone's tab, or the tablet sidebar's segment.
+    /// Projects: the phone's tab, or the tablet sidebar's segment.
     func showWork(_ app: XCUIApplication) {
-        show(app, tab: "Work", segment: "mode.work")
+        show(app, tab: "Projects", segment: "mode.work")
+    }
+
+    /// The page of the demo Workspace `app`, whose work has no Project.
+    func openProject(_ app: XCUIApplication) {
+        let row = app.buttons["work.project.none.app"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["project.title"].waitForExistence(timeout: 5))
+    }
+
+    /// Back from a Thread to its Project's page.
+    func backToProject(_ app: XCUIApplication) {
+        let back = app.buttons["work.back"]
+        if back.exists { back.tap() } else { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(app.staticTexts["project.title"].waitForExistence(timeout: 5))
     }
 
     func openThread(_ id: String, in app: XCUIApplication) {
-        let row = app.buttons["work.thread.\(id)"]
+        openProject(app)
+        let row = app.buttons["project.thread.\(id)"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts["thread.title"].waitForExistence(timeout: 5))
     }
 
-    /// Work, the Thread of the demo's Task, then the Task.
+    /// Projects, the Thread of the demo's Task, then the Task.
     func openTask(_ id: String, in app: XCUIApplication) {
         showWork(app)
         openThread(["t1": "th1", "t2": "th2", "t10": "th3"][id] ?? "", in: app)
@@ -449,7 +465,7 @@ final class NextTests: XCTestCase {
         task.tap()
     }
 
-    /// New Task is in the menu of Work's message field.
+    /// New Task is in the menu of Projects' message field.
     func openNewTask(_ app: XCUIApplication) {
         showWork(app)
         let more = app.buttons["work.more"]

@@ -71,6 +71,7 @@ fun NextRoot(model: NextModel) {
     var hostPage by remember { mutableStateOf(false) }
     LaunchedEffect(section) { if (section != Section.SETTINGS) hostPage = false }
     val bots = remember(model) { BotNav() }
+    val work = rememberSaveable(saver = WorkNav.Saver) { WorkNav() }
     // A Bot's talk, run or member opens on its page; any other terminal in Focus (ADR 0086).
     fun open(t: Terminal) {
         val workspaceBot = model.workspaceBotLink(t)
@@ -96,7 +97,7 @@ fun NextRoot(model: NextModel) {
         if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed || !e.isShiftPressed) return@onPreviewKeyEvent false
         when (e.key) {
             Key.H -> true.also { go(Section.INBOX) }
-            // With no Task open, Work instead.
+            // With no Task open, Projects instead.
             Key.F -> true.also { if (model.canFocus(terminal)) focus = true else go(Section.WORK) }
             Key.N -> true.also { if (model.isConnected) newTask = TaskSeed() }
             else -> false
@@ -113,7 +114,13 @@ fun NextRoot(model: NextModel) {
                         val task: (@Composable (Modifier) -> Unit)? =
                             if (focus && model.canFocus(terminal)) { m -> Focus(model, terminal, m, { terminal = it }) { focus = false } } else null
                         val phone = layout == WindowLayout.Phone
-                        val nav = Nav(shown, ::go, { newTask = it }, ::open, bots, task.takeUnless { phone }, { focus = false }) {
+                        val nav = Nav(shown, ::go, { newTask = it }, ::open, bots, work, { at ->
+                            model.scopeKey = at.host
+                            model.settingsRequest = at.workspace
+                            hostPage = false
+                            // The tablet's sidebar opens its sheet on the request.
+                            if (phone) go(Section.SETTINGS)
+                        }, task.takeUnless { phone }, { focus = false }) {
                             hostPage = true
                             go(Section.SETTINGS)
                         }

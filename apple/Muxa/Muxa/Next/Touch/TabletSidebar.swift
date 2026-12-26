@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// The tablet's sidebar: a title and the message button (New Bot on Bots), the
-/// Inbox | Work | Bots segments, the list, and the host and Settings at the foot.
+/// Inbox | Projects | Bots segments, the list, and the host and Settings at the foot.
 struct TabletSidebar: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
@@ -44,10 +44,7 @@ struct TabletSidebar: View {
             .padding(.top, 20)
             .padding(.bottom, 12)
             switch mode.wrappedValue {
-            case .tasks: WorkList(picked: nav.focus ? nil : nav.workThread) { id in
-                nav.focus = false
-                nav.workThread = id
-            }
+            case .tasks: WorkList(showsPicked: true)
             case .bots: bots
             case .hosts: settings
             default: inbox
@@ -61,7 +58,7 @@ struct TabletSidebar: View {
 
     private var title: String {
         switch mode.wrappedValue {
-        case .tasks: "Work"
+        case .tasks: "Projects"
         case .bots: "Bots"
         case .hosts: "Settings"
         default: filter.title
@@ -72,7 +69,7 @@ struct TabletSidebar: View {
         let count = model.inbox.items.count
         return [
             Segment(value: .inbox, title: count > 0 ? "Inbox \(count)" : "Inbox", id: "mode.home"),
-            Segment(value: .tasks, title: "Work", id: "mode.work"),
+            Segment(value: .tasks, title: "Projects", id: "mode.work"),
             Segment(value: .bots, title: "Bots", id: "home.bots"),
         ]
     }

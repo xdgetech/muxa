@@ -8,20 +8,63 @@ import SwiftUI
 @Observable
 final class NextNavigation {
     /// The main places (ADR 0127): the iPhone's tabs, the iPad sidebar's segments,
-    /// the Mac's pages. `tasks` is Work.
+    /// the Mac's pages. `tasks` is Projects.
     enum Tab: Hashable { case inbox, tasks, routines, hosts, bots }
 
     /// A Task is open over the place in `tab`, which shows again when it closes.
     var focus = false
     var tab = Tab.inbox
-    /// The Thread open in Work, by its qualified id.
+    /// The Project open in Projects; a Thread opened from it goes back to it.
+    var workProject: ProjectPlace?
+    /// The Thread open in Projects, by its qualified id.
     var workThread: String?
+    /// Bumped to move the keyboard to the message field of the list.
+    private(set) var writeRequest = 0
+    @ObservationIgnored private var wantsWriting = false
+    /// What the open Project's page shows.
+    var projectPart = ProjectPage.Part.threads
     /// The phone's stacks, kept while a Task is open over them.
     var inboxPath: [String] = []
-    var workPath: [String] {
-        get { workThread.map { [$0] } ?? [] }
-        set { workThread = newValue.last }
+    enum WorkStep: Hashable { case project(ProjectPlace), thread(String) }
+
+    var workPath: [WorkStep] {
+        get { [workProject.map(WorkStep.project), workThread.map(WorkStep.thread)].compactMap { $0 } }
+        set {
+            workProject = newValue.lazy.compactMap { if case .project(let p) = $0 { p } else { nil } }.last
+            workThread = newValue.lazy.compactMap { if case .thread(let id) = $0 { id } else { nil } }.last
+        }
     }
+
+    func openProject(_ p: ProjectPlace, chat: Bool = false) {
+        focus = false
+        tab = .tasks
+        workThread = nil
+        workProject = p
+        projectPart = chat ? .chat : .threads
+    }
+
+    /// Shows the tab's list, whose message field takes the keyboard.
+    func writeToBot() {
+        focus = false
+        tab = .tasks
+        workPath = []
+        wantsWriting = true
+        writeRequest += 1
+    }
+
+    /// True once for each `writeToBot`.
+    func takeWriteRequest() -> Bool {
+        defer { wantsWriting = false }
+        return wantsWriting
+    }
+
+    /// `from` is the Project whose page has the Thread; nil for the tab's list.
+    func openThread(_ id: String, from: ProjectPlace? = nil) {
+        focus = false
+        workProject = from
+        workThread = id
+    }
+
     /// The Task the user just started, for the notice.
     var started: StartedTask?
     /// The open Task's terminal, then its shells (ADR 0079): the Mac shows
@@ -130,6 +173,7 @@ final class NextNavigation {
     }
 
     func leaveWorkspaceBot(_ next: AfterThread) {
+        guard workspaceBot != nil else { return go(next) }
         afterThread = next
         workspaceBot = nil
     }

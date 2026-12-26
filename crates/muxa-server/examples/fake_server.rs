@@ -52,6 +52,7 @@ struct FakeHost {
     paused: MemoryPaused,
     threads: Threads,
     workspace_bots: WorkspaceBots,
+    filings: muxa_server::filing::Filings,
 }
 
 impl Host for FakeHost {
@@ -118,6 +119,10 @@ impl Host for FakeHost {
 
     fn workspace_bots(&self) -> Option<&WorkspaceBots> {
         Some(&self.workspace_bots)
+    }
+
+    fn filings(&self) -> Option<&muxa_server::filing::Filings> {
+        Some(&self.filings)
     }
 
     async fn paused(&self) -> Vec<Paused> {
@@ -692,6 +697,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         paused: MemoryPaused::default(),
         threads: Threads::memory(),
         workspace_bots: WorkspaceBots::default(),
+        filings: muxa_server::filing::Filings::memory(),
     });
     println!("ready");
     loop {

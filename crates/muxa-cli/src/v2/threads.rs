@@ -35,6 +35,22 @@ pub enum Cmd {
         workspace: String,
         text: String,
         thread: Option<String>,
+        project: Option<String>,
+    },
+    /// ADR 0128.
+    File {
+        text: String,
+    },
+    Filings {
+        json: bool,
+    },
+    FilingSend {
+        filing: String,
+        workspace: String,
+        project: Option<String>,
+    },
+    FilingDrop {
+        filing: String,
     },
     Bots {
         json: bool,
@@ -43,6 +59,27 @@ pub enum Cmd {
     Stats {
         json: bool,
     },
+}
+
+/// `m7  choose  Acme / Shop app, Home  why`: where a message went or may go.
+fn filing(f: &Value) -> String {
+    let place = |p: &Value| {
+        let workspace = p["workspace"].as_str().unwrap_or("?");
+        match p["project"].as_str() {
+            Some(project) => format!("{workspace} / {project}"),
+            None => workspace.to_owned(),
+        }
+    };
+    let choices = f["choices"].as_array().into_iter().flatten();
+    let places: Vec<String> = f
+        .get("place")
+        .into_iter()
+        .chain(choices)
+        .map(place)
+        .collect();
+    let text = |key: &str| f[key].as_str().unwrap_or_default().to_owned();
+    let row = [text("id"), text("state"), places.join(", "), text("error")];
+    row.join("  ").trim_end().to_owned()
 }
 
 /// The period `stats` prints.
@@ -102,14 +139,50 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             workspace,
             text,
             thread,
+            project,
         } => {
             let mut msg =
                 json!({"type": "workspace-message", "workspace": workspace, "text": text});
             if let Some(t) = thread {
                 msg["thread"] = json!(t);
             }
+            if let Some(p) = project {
+                msg["project"] = json!(p);
+            }
             let reply = c.request(msg).await?;
             println!("sent {}", reply["terminal"]["id"].as_str().unwrap_or("?"));
+        }
+        Cmd::File { text } => {
+            let reply = c
+                .request(json!({"type": "message-file", "text": text}))
+                .await?;
+            println!("{}", filing(&reply["filing"]));
+        }
+        Cmd::Filings { json } => {
+            let reply = c.request(json!({"type": "filings"})).await?;
+            if json {
+                println!("{}", reply["filings"]);
+            } else {
+                for f in reply["filings"].as_array().into_iter().flatten() {
+                    println!("{}", filing(f));
+                }
+            }
+        }
+        Cmd::FilingSend {
+            filing: id,
+            workspace,
+            project,
+        } => {
+            let mut msg = json!({"type": "filing-send", "filing": id, "workspace": workspace});
+            if let Some(p) = project {
+                msg["project"] = json!(p);
+            }
+            println!("{}", filing(&c.request(msg).await?["filing"]));
+        }
+        Cmd::FilingDrop { filing } => {
+            c.request(json!({"type": "filing-drop", "filing": filing}))
+                .await?;
+            println!("forgot {filing}");
         }
         Cmd::Stats { json } => {
             let msg = json!({"type": "stats", "days": STATS_DAYS});

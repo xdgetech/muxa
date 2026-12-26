@@ -210,6 +210,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         Arc::clone(&inbox),
         setup.task_command.clone(),
     ));
+    let filer = crate::v2::filing::Filer::new(Arc::clone(&config), setup.task_command.clone());
     let host = crate::v2::BridgeHost::new(setup.task_command, Arc::clone(&config))
         .with_hc(program.clone())
         .with_claude_dirs(setup.claude_dirs)
@@ -226,6 +227,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
     crate::v2::spawn_review_runs(Arc::clone(&herdr), Arc::clone(&runner));
     crate::v2::spawn_runner(Arc::clone(&herdr), runner);
     crate::v2::assistant::spawn(Arc::clone(&herdr), assistant);
+    crate::v2::filing::spawn(Arc::clone(&herdr), Arc::new(filer));
     crate::v2::spawn_loops(Arc::clone(&herdr), loops);
     crate::v2::spawn_talks(Arc::clone(&herdr), talks);
     crate::v2::spawn_workspace_bots(

@@ -46,7 +46,7 @@ struct Shortcut: Identifiable {
     @MainActor var display: String { fixed ?? chord?.display ?? "" }
 
     static let home = Shortcut("home", .go, "Inbox", KeyChord("h", [.command, .shift]))
-    static let work = Shortcut("work", .go, "Work", KeyChord("t", [.command, .shift]))
+    static let work = Shortcut("work", .go, "Projects", KeyChord("t", [.command, .shift]))
     static let focus = Shortcut("focus", .go, "Focus", KeyChord("f", [.command, .shift]))
     static let goToTask = Shortcut("goto", .go, "Go to Task", KeyChord("p", .command))
     // No function keys by default: on a laptop they need Fn (ADR 0078).

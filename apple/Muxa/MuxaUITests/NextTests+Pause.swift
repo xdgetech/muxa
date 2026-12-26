@@ -58,7 +58,8 @@ extension NextTests {
         confirm.tap()
         XCTAssertTrue(waitForGone(app.staticTexts["paused.title"]))
         leaveTask(app)
-        XCTAssertTrue(waitForGone(app.buttons["work.thread.th3"]))
+        backToProject(app)
+        XCTAssertTrue(waitForGone(app.buttons["project.thread.th3"]))
     }
 
     /// `t2`'s worktree holds work: Close asks again with the host's reason.
@@ -88,10 +89,11 @@ extension NextTests {
         force.tap()
         XCTAssertTrue(waitForGone(app.staticTexts["paused.title"]))
         leaveTask(app)
-        XCTAssertTrue(waitForGone(app.buttons["work.thread.th2"]))
+        backToProject(app)
+        XCTAssertTrue(waitForGone(app.buttons["project.thread.th2"]))
     }
 
-    /// A phone's Task screen covers the Work tab; a tablet keeps its sidebar.
+    /// A phone's Task screen covers the Projects tab; a tablet keeps its sidebar.
     /// Back from the Task to the Thread it was opened from (ADR 0127).
     func leaveTask(_ app: XCUIApplication) {
         let back = app.buttons[UIDevice.current.userInterfaceIdiom == .phone ? "mode.home" : "focus.back"]

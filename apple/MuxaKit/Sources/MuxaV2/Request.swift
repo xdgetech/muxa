@@ -26,7 +26,11 @@ public enum V2Request: Sendable {
     case planApprove(thread: String, revision: Int)
     case planStop(thread: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
-    case workspaceMessage(workspace: String, text: String, thread: String?)
+    case workspaceMessage(workspace: String, text: String, thread: String?, project: String?)
+    case messageFile(text: String)
+    case filings
+    case filingSend(filing: String, place: FilingPlace)
+    case filingDrop(filing: String)
     case workspaceBots
     case watch
     case inbox
@@ -134,8 +138,13 @@ public enum V2Request: Sendable {
         case let .threadProject(thread, project): set("thread-project", ["thread": thread, "project": project])
         case let .planApprove(thread, revision): set("plan-approve", ["thread": thread, "revision": revision])
         case let .planStop(thread): set("plan-stop", ["thread": thread])
-        case let .workspaceMessage(workspace, text, thread):
-            set("workspace-message", ["workspace": workspace, "text": text, "thread": thread])
+        case let .workspaceMessage(workspace, text, thread, project):
+            set("workspace-message", ["workspace": workspace, "text": text, "thread": thread, "project": project])
+        case let .messageFile(text): set("message-file", ["text": text])
+        case .filings: set("filings", [:])
+        case let .filingSend(filing, place):
+            set("filing-send", ["filing": filing, "workspace": place.workspace, "project": place.project])
+        case let .filingDrop(filing): set("filing-drop", ["filing": filing])
         case .workspaceBots: set("workspace-bots", [:])
         case .watch: set("watch", [:])
         case .inbox: set("inbox", [:])

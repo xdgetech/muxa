@@ -1,101 +1,133 @@
 import MuxaV2
 import SwiftUI
 
-/// Work (ADR 0127): one Workspace at a time, a message to its Bot, then its
-/// Threads by Project. Each platform shows the picked Thread its own way.
+/// Projects (ADR 0128): the Projects of every Workspace, each with the Threads
+/// that wait for the user, and a message whose place the host finds. Each
+/// platform shows the picked Project or Thread its own way.
 struct WorkList: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
-    /// The Thread beside the list; nil on a phone.
-    var picked: String?
-    let open: (String) -> Void
-    @State private var showDone = false
-    @AppStorage("workspacebot.last") private var last = ""
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
+    /// Marks what shows beside the list; false on a phone.
+    var showsPicked = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let place {
-                    if model.workPlaces.count > 1 { picker(place) }
-                    BotMessageField(place: place).id(place)
-                    threads(place)
-                } else {
-                    Text("This host has no Workspace yet. Add one in Settings.").foregroundStyle(Palette.textSecondary)
-                    NewTaskButton(id: "home.newtask").buttonStyle(QuietButtonStyle())
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if model.workPlaces.isEmpty {
+                        Text("This host has no Workspace yet. Add one in Settings.").foregroundStyle(Palette.textSecondary)
+                    }
+                    ForEach(model.projectGroups) { ProjectCard(group: $0, showsPicked: showsPicked) }
+                    if !model.workPlaces.isEmpty { newProject }
+                    WorkOthers()
                 }
-                WorkOthers()
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityIdentifier("work.list")
+            VStack(alignment: .leading, spacing: 10) {
+                FilingRows()
+                BotMessageField(target: .anywhere)
             }
             .padding(.horizontal, 12)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
         }
-        .accessibilityIdentifier("work.list")
         .task { await model.refreshWorkspaces() }
     }
 
-    /// The last one used, also by the Bot's sheet.
-    private var place: WorkspaceBotPlace? {
-        let all = model.workPlaces
-        return all.first { $0.key == last } ?? all.first
-    }
-
-    private func picker(_ place: WorkspaceBotPlace) -> some View {
-        Menu {
-            ForEach(model.workPlaces, id: \.self) { p in
-                let waiting = model.waitingCount(in: p)
-                Button(model.workTitle(p) + (waiting > 0 ? " · \(waiting) need you" : "")) { last = p.key }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text(model.workTitle(place)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(Palette.text)
-            .frame(minHeight: minTouch)
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .accessibilityIdentifier("work.workspace")
-    }
-
-    @ViewBuilder private func threads(_ place: WorkspaceBotPlace) -> some View {
-        let groups = model.workGroups(in: place)
-        ForEach(groups) { g in
-            VStack(spacing: 6) {
-                // One group without a Project needs no title.
-                if g.project != nil || groups.count > 1 {
-                    GroupHeader(title: g.project ?? "No Project", count: g.threads.count)
+    /// Projects are made in their Workspace's settings.
+    private var newProject: some View {
+        let places = model.workPlaces
+        return Group {
+            if let only = places.first, places.count == 1 {
+                Button("New Project", systemImage: "plus") { settings(only) }
+            } else {
+                Menu("New Project", systemImage: "plus") {
+                    ForEach(places, id: \.self) { p in Button("In \(model.workTitle(p))") { settings(p) } }
                 }
-                card(g.threads)
+                .menuStyle(.button)
+                .fixedSize()
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("work.project.\(g.project ?? "none")")
         }
-        if groups.isEmpty {
-            Text("No work is open in \(place.workspace). Write what you want done, and the Bot starts it.")
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.textSecondary)
-        }
-        let done = model.doneThreads(in: place)
-        if !done.isEmpty {
-            Button(showDone ? "Hide Done" : "Show Done (\(done.count))") { showDone.toggle() }
-                .buttonStyle(.plain)
-                .font(.system(size: 14))
-                .foregroundStyle(Palette.accent)
-                .frame(minHeight: minTouch)
-                .accessibilityIdentifier("work.done")
-            if showDone { card(done) }
-        }
+        .buttonStyle(.plain)
+        .font(.system(size: 14))
+        .foregroundStyle(Palette.accent)
+        .frame(minHeight: minTouch)
+        .contentShape(Rectangle())
+        .accessibilityIdentifier("work.newproject")
     }
 
-    private func card(_ threads: [WorkThread]) -> some View {
+    private func settings(_ p: WorkspaceBotPlace) {
+        model.openSettings(of: p, nav)
+        #if os(macOS)
+        openSettings()
+        #endif
+    }
+}
+
+/// A Project of the list: its name opens its page, and what waits for the user is one tap away.
+private struct ProjectCard: View {
+    @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
+    let group: ProjectGroup
+    let showsPicked: Bool
+
+    var body: some View {
+        let waiting = group.threads.filter { model.workState($0) == .needsYou }
+        VStack(spacing: 0) {
+            Button { nav.openProject(group.place) } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.title(group.place)).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.text)
+                        if !about.isEmpty {
+                            Text(about).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        Text(group.threads.isEmpty ? "Nothing open" : "\(group.threads.count) open")
+                    }
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.textSecondary)
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textTertiary)
+                }
+                .padding(14)
+                .background(isPicked ? Palette.rowSelected : .clear)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("work.project.\(group.place.tag)")
+            ForEach(waiting) { t in
+                Divider().overlay(Palette.divider)
+                WorkThreadRow(thread: t, id: "work.thread.\(t.id)", picked: showsPicked && !nav.focus && t.id == nav.workThread) { nav.openThread(t.id) }
+            }
+        }
+        .card(border: true)
+    }
+
+    private var isPicked: Bool { showsPicked && !nav.focus && nav.workThread == nil && nav.workProject == group.place }
+
+    private var about: String {
+        [model.workspaceLabel(group.place), group.spec?.description].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+/// The Threads of a Project's page.
+struct ThreadCard: View {
+    @Environment(NextNavigation.self) private var nav
+    let threads: [WorkThread]
+
+    var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(threads.enumerated()), id: \.element.id) { i, t in
                 if i > 0 { Divider().overlay(Palette.divider) }
-                WorkThreadRow(thread: t, picked: t.id == picked) { open(t.id) }
+                WorkThreadRow(thread: t, id: "project.thread.\(t.id)", picked: false) { nav.openThread(t.id, from: nav.workProject) }
             }
         }
         .card(border: true)
@@ -111,6 +143,8 @@ extension WorkspaceBotPlace {
 private struct WorkThreadRow: View {
     @Environment(NextModel.self) private var model
     let thread: WorkThread
+    /// Names the row: a tablet can show a Thread in the list and on the page.
+    let id: String
     let picked: Bool
     let open: () -> Void
 
@@ -121,13 +155,19 @@ private struct WorkThreadRow: View {
                 StateDot(color: state.color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(thread.title).foregroundStyle(Palette.text).lineLimit(2).multilineTextAlignment(.leading)
+                    if state == .needsYou {
+                        Text(model.waitReason(thread)).font(.system(size: 12.5)).foregroundStyle(state.color)
+                    }
                     if let detail {
                         Text(detail).font(.system(size: 12)).foregroundStyle(Palette.textTertiary).lineLimit(1)
                     }
                 }
                 .padding(.vertical, 8)
                 Spacer(minLength: 6)
-                Text(state.title.lowercased()).font(.system(size: 12.5)).foregroundStyle(state.color)
+                // The reason says it already.
+                if state != .needsYou {
+                    Text(state.title.lowercased()).font(.system(size: 12.5)).foregroundStyle(state.color)
+                }
             }
             .padding(.horizontal, 14)
             .frame(minHeight: minTouch)
@@ -137,7 +177,7 @@ private struct WorkThreadRow: View {
         .buttonStyle(.plain)
         .staleDimmed(thread.id)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("work.thread.\(thread.id)")
+        .accessibilityIdentifier(id)
     }
 
     private var detail: String? {

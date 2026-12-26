@@ -17,7 +17,7 @@ struct ConnectedRoot: View {
             }
         }
         .onChange(of: nav.focus) { _, focus in
-            // ⌘⇧F with no Task open shows Work instead.
+            // ⌘⇧F with no Task open shows Projects instead.
             if focus, nav.terminal == nil {
                 nav.focus = false
                 nav.tab = .tasks
@@ -55,7 +55,7 @@ struct PhoneRoot: View {
                 .tabItem { Label("Inbox", systemImage: "tray") }
                 .tag(NextNavigation.Tab.inbox)
             PhoneWork()
-                .tabItem { Label("Work", systemImage: "rectangle.stack") }
+                .tabItem { Label("Projects", systemImage: "rectangle.stack") }
                 .tag(NextNavigation.Tab.tasks)
             PhoneBots()
                 .tabItem { Label("Bots", systemImage: "sparkles") }

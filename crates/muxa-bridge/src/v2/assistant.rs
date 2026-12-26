@@ -17,6 +17,8 @@ use super::Herdr;
 use super::assistant_brief::{self, RawSuggestion};
 use super::review_runs::take_new;
 use super::{bot_run, mcp, runner};
+use crate::records::bots::SoulFiles;
+use crate::records::subscriptions::Login;
 use crate::records::workers::LaunchCommand;
 use crate::records::{Workspaces, now};
 
@@ -203,19 +205,8 @@ fn keep(
     Ok(())
 }
 
-/// Blocking. The run's folder, brief and agent for `item`.
-fn launch(
-    config: &crate::config::Config,
-    all: &Workspaces,
-    fallback: &str,
-    item: &InboxItem,
-) -> Result<Launch, String> {
-    let state = config.state_dir.as_ref().ok_or("no state dir")?;
-    let workspaces_file = config.workspaces.as_deref().ok_or("no workspaces file")?;
-    let files = crate::records::assistant::files(workspaces_file)
-        .ok_or("the assistant's folder cannot be resolved")?;
-    let dir = state.join("assistant").join("runs").join(&item.id);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+/// The agent of a run without a Workspace: the assistant's, or `fallback`.
+pub(super) fn agent(all: &Workspaces, fallback: &str) -> Result<LaunchCommand, String> {
     let command = match all.assistant().worker.as_deref() {
         None => LaunchCommand::Shell(fallback.to_owned()),
         Some(name) => {
@@ -229,10 +220,23 @@ fn launch(
     if !crate::launch::is_claude_code(&command) {
         return Err("the assistant needs Claude Code".into());
     }
-    let text = assistant_brief::brief(all, &files, item, &decisions(&files.folder));
-    super::git::write_file(&dir, "TASK.md", &text)?;
+    Ok(command)
+}
+
+/// Blocking. Writes the brief `text` into `dir`, and gives `command` without
+/// connections, MCP servers or edits to the assistant's own files, and the
+/// login it runs on.
+pub(super) fn isolated(
+    config: &crate::config::Config,
+    all: &Workspaces,
+    command: LaunchCommand,
+    files: &SoulFiles,
+    dir: &Path,
+    text: &str,
+) -> Result<(LaunchCommand, Option<Login>), String> {
+    super::git::write_file(dir, "TASK.md", text)?;
     // No MCP servers, and nothing to edit beside its folder.
-    let config_file = mcp::write(&dir, &[], &[])?;
+    let config_file = mcp::write(dir, &[], &[])?;
     let command = mcp::with_flags(command, &config_file, true);
     let rules = [bot_run::deny(&files.bound)];
     // Its own list, else the default login as before (ADR 0103 §4).
@@ -243,14 +247,33 @@ fn launch(
         None,
         &super::runner::limits_of(config, all),
     );
-    let command = bot_run::with_settings(command, &dir, &rules, &[])?;
+    let command = bot_run::with_settings(command, dir, &rules, &[])?;
     let hook = login
         .as_ref()
         .and_then(|l| crate::status_line::Hook::current(config.state_dir.as_deref(), &l.name));
     let command = match &hook {
-        Some(h) => crate::status_line::add(command, &dir, h)?,
+        Some(h) => crate::status_line::add(command, dir, h)?,
         None => command,
     };
+    Ok((command, login))
+}
+
+/// Blocking. The run's folder, brief and agent for `item`.
+fn launch(
+    config: &crate::config::Config,
+    all: &Workspaces,
+    fallback: &str,
+    item: &InboxItem,
+) -> Result<Launch, String> {
+    let state = config.state_dir.as_ref().ok_or("no state dir")?;
+    let workspaces_file = config.workspaces.as_deref().ok_or("no workspaces file")?;
+    let files = crate::records::assistant::files(workspaces_file)
+        .ok_or("the assistant's folder cannot be resolved")?;
+    let dir = state.join("assistant").join("runs").join(&item.id);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let command = agent(all, fallback)?;
+    let text = assistant_brief::brief(all, &files, item, &decisions(&files.folder));
+    let (command, login) = isolated(config, all, command, &files, &dir, &text)?;
     // The user's part of the Library only: the assistant has no Workspace.
     let library = crate::library::deliver::prepare(config, None, None);
     let command = crate::library::deliver::command(command, &dir, library.as_ref(), None)?;

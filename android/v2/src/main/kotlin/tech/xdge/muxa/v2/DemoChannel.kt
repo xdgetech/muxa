@@ -166,6 +166,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     /** The open chats' terminals. */
     private val chatOf = mutableMapOf<Int, String>()
     private val workspaceBot = DemoWorkspaceBot()
+    private val filings = DemoFilings()
     private val settings = DemoSettings(content.settings)
     private val subscriptions = content.subscriptions
     private val tokenUsage = content.tokenUsage
@@ -342,7 +343,20 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
             "plan-approve" -> approvePlan(id, m)
             "plan-stop" -> stopPlan(id, m.str("thread"))
-            "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"))
+            "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"), m.str("project"))
+            "message-file" -> fileMessage(id, m.str("text"))
+            "filings" -> reply(id, "filings" to enc(filings.list))
+            "filing-send" -> {
+                val known = filings.list.firstOrNull { it.id == m.str("filing") }
+                    ?: return send(error(id, "not-found", "no such message"))
+                if (known.isSent) return reply(id, "filing" to enc(known))
+                messageWorkspaceBot(id, m.str("workspace"), known.text, null, m.str("project"), filing = known.id)
+            }
+            "filing-drop" -> {
+                filings.drop(m.str("filing"))
+                reply(id)
+                sendFilings()
+            }
             "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
@@ -600,7 +614,26 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     }
 
     /** [answersItem]: the reply is the Inbox, once the Bot changed it. */
-    private fun messageWorkspaceBot(id: Long, to: String?, message: String?, picked: String?, answersItem: Boolean = false) {
+    /** The host looks for the place; the demo finds it at once (ADR 0128). */
+    private fun fileMessage(id: Long, message: String?) {
+        val text = message?.trim().orEmpty()
+        if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
+        val filing = filings.add(text, now())
+        val place = DemoFilings.place(text, workspaces)
+        if (place != null) return messageWorkspaceBot(id, place.workspace, text, null, place.project, filing = filing.id)
+        val asks = filings.edit(filing.id) { f -> f.copy(state = "choose", choices = workspaces.take(3).map { FilingPlace(it.name) }) }
+        reply(id, "filing" to enc(asks))
+        sendFilings()
+    }
+
+    private fun sendFilings() {
+        if (watching) send(buildJsonObject { put("type", "filings"); put("filings", enc(filings.list)) })
+    }
+
+    private fun messageWorkspaceBot(
+        id: Long, to: String?, message: String?, picked: String?, writtenIn: String? = null,
+        answersItem: Boolean = false, filing: String? = null,
+    ) {
         val text = message?.trim().orEmpty()
         if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
         val workspace = workspaces.firstOrNull { it.name == to }
@@ -621,7 +654,14 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         }
         val bot = terminals.firstOrNull { it.live && it.isWorkspaceBot && it.labels["muxa.workspace"] == workspace.name }
             ?: agent("Workspace Bot", "/demo/tasks/workspace-bot", mapOf("muxa.bot" to WorkspaceBot.NAME))
-        if (!answersItem) reply(id, "terminal" to enc(bot))
+        val project = writtenIn ?: workspace.projectOf(workspace.repos.firstOrNull())?.name
+        if (filing != null) {
+            val place = FilingPlace(workspace.name, writtenIn)
+            reply(id, "filing" to enc(filings.edit(filing) { it.copy(state = "sent", place = place, terminal = bot.id, choices = emptyList()) }))
+            sendFilings()
+        } else if (!answersItem) {
+            reply(id, "terminal" to enc(bot))
+        }
         picked?.let { threads.note(it, "message", text) }
 
         val open = picked?.let { threads.record(it) }?.thread?.tasks?.lastOrNull { t ->
@@ -634,7 +674,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "I changed the plan. Approve it in the Inbox."
         } else if (picked == null && text.contains("plan", ignoreCase = true)) {
             val title = DemoWorkspaceBot.title(text)
-            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text, workspace.projectOf(workspace.repos.firstOrNull())?.name)
+            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text, project)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "plan", title, thread))
@@ -649,7 +689,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             val repo = workspace.repos.firstOrNull() ?: "app"
             val n = terminals.size
             val t = agent(title, "/demo/$repo-$n", mapOf("muxa.repo" to repo, "muxa.branch" to "bot/$n"))
-            threads.start(t, picked, text, byBot = true, project = workspace.projectOf(repo)?.name)
+            threads.start(t, picked, text, byBot = true, project = project)
             val thread = threads.threadOf(t.id)
             if (picked == null && thread != null) threads.note(thread, "message", text)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "start-task", title, thread, t.id))
@@ -1356,7 +1396,7 @@ private fun standardContent(): DemoContent {
                 mcp = listOf(WorkspaceMcp("docs", isDefault = true, usedBy = UsedBy(routines = everyRoutine), lastUsed = 1_764_000_000)),
                 branches = mapOf("app" to "main", "docs" to "main"),
             ),
-            Workspace("Personal", "/demo/personal", emptyList(), agent = "claude"),
+            Workspace("Personal", "/demo/personal", emptyList(), agent = "claude", projects = listOf(launch)),
         ),
         files = mapOf(
             ReaderKind.DOCS to listOf(
@@ -1442,6 +1482,9 @@ private const val SCAN_SCHEDULE = "*/30 9-18 * * 1-5"
 
 /** When the demo's paused Task was paused, Unix seconds. */
 private const val PAUSED_AT = 1_764_000_000L
+
+/** The Project of the demo's Personal Workspace. */
+private val launch get() = ProjectSpec("Launch", "The launch: dates, letters and the checklist")
 
 /** The folder of the demo's Personal Task. */
 private const val PERSONAL_TASK_DIR = "/demo/personal/tasks/plan-the-trip"
@@ -1581,6 +1624,7 @@ private val DEMO_SETTINGS = Settings(
             ),
             subscriptions = listOf("claude-personal", "claude-spare", "chatgpt"),
             botsOnCodex = BotsOnCodex(runs = true),
+            projects = listOf(launch),
         ),
     ),
     workers = listOf(WorkerSpec("reviewer", "Reviews diffs", "claude-code")),

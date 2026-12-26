@@ -49,7 +49,8 @@ fn read(dir: &Path) -> Result<Vec<ThreadRecord>, StateError> {
     Ok(file.map(|f| f.threads).unwrap_or_default())
 }
 
-fn write(dir: &Path, list: &[ThreadRecord]) -> Result<(), StateError> {
+/// Blocking. The state dir, which only the user can read.
+pub(super) fn make_dir(dir: &Path) -> Result<(), StateError> {
     DirBuilder::new()
         .recursive(true)
         .mode(DIR_MODE)
@@ -58,7 +59,11 @@ fn write(dir: &Path, list: &[ThreadRecord]) -> Result<(), StateError> {
             action: "create",
             path: dir.to_owned(),
             source,
-        })?;
+        })
+}
+
+fn write(dir: &Path, list: &[ThreadRecord]) -> Result<(), StateError> {
+    make_dir(dir)?;
     let _lock = Lock::acquire(dir, ID, true)?;
     let file = ThreadFile {
         version: VERSION,

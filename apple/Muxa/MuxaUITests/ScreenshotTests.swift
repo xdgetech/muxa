@@ -45,7 +45,7 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["home.bots"].tap()
         } else {
             app.buttons["mode.home"].tap()
-            app.tabBars.buttons["Work"].tap()
+            app.tabBars.buttons["Projects"].tap()
             XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 5))
             save(dir, "tasks")
             app.tabBars.buttons["Bots"].tap()
@@ -92,7 +92,7 @@ final class ScreenshotTests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .pad {
             app.buttons["mode.work"].tap()
         } else {
-            app.tabBars.buttons["Work"].tap()
+            app.tabBars.buttons["Projects"].tap()
         }
         XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 5))
         app.buttons["work.thread.th1"].tap()
@@ -137,7 +137,7 @@ final class ScreenshotTests: XCTestCase {
         save(dir, "loop")
         app.launch()
         XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
-        let tab = app.tabBars.buttons["Work"]
+        let tab = app.tabBars.buttons["Projects"]
         if tab.exists { tab.tap() } else { app.buttons["mode.work"].tap() }
         app.buttons["work.more"].tap()
         app.buttons["home.newtask"].tap()

@@ -65,7 +65,7 @@ struct GoMenuItems: View {
     var body: some View {
         Button("Inbox") { nav.focus = false; nav.tab = .inbox }
             .shortcut(.home)
-        Button("Work") { nav.focus = false; nav.tab = .tasks }
+        Button("Projects") { nav.focus = false; nav.tab = .tasks }
             .shortcut(.work)
         Button("Focus") { nav.focus = true }
             .shortcut(.focus)

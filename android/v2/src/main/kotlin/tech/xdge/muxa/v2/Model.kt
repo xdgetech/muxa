@@ -574,6 +574,9 @@ sealed interface V2Event {
     /** A Workspace Bot acted: every Workspace Bot. */
     data class WorkspaceBotsChanged(val bots: List<WorkspaceBot>) : V2Event
 
+    /** A message without a place changed (ADR 0128): every one, the oldest first. */
+    data class FilingsChanged(val filings: List<Filing>) : V2Event
+
     /** An open Reader file changed. */
     data class Reader(val reader: Int, val content: ReaderContent) : V2Event
 

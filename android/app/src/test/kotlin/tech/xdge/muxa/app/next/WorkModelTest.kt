@@ -5,8 +5,10 @@ import org.junit.Test
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.Paused
+import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.TerminalStatus
+import tech.xdge.muxa.v2.ThreadPlan
 import tech.xdge.muxa.v2.ThreadTask
 import tech.xdge.muxa.v2.WorkThread
 
@@ -41,13 +43,37 @@ class WorkModelTest {
     }
 
     @Test
-    fun threadsGroupByProjectWithThoseWithoutOneLast() {
+    fun aWaitingThreadSaysWhy() {
+        val groups = TerminalGroups.of(listOf(task("t1", "blocked"), task("t2", "done")))
+        fun reason(t: WorkThread, vararg kinds: ItemKind) = waitReason(t, kinds.map { item("t2").copy(kind = it) }, groups)
+        assertEquals("Asks you a question", reason(thread("a", "t1")))
+        assertEquals("Ready for your review", reason(thread("a", "t2"), ItemKind.REVIEW))
+        assertEquals("Something failed", reason(thread("a", "t2"), ItemKind.REVIEW, ItemKind.FAILED))
+        val plan = ThreadPlan(state = "proposed", revision = 1, summary = "", steps = emptyList())
+        assertEquals("A plan waits for your approval", reason(thread("a").copy(plan = plan)))
+    }
+
+    private val at = WorkspaceBotPlace("host", "app")
+
+    @Test
+    fun everyProjectIsListedWithTheWorkWithoutOneLast() {
         val states = mapOf("b" to TaskState.NEEDS_YOU, "a" to TaskState.WORKING)
         val threads = listOf(thread("x"), thread("a", project = "login"), thread("b", project = "login"), thread("c", project = "gone"))
-        val groups = WorkGroup.of(threads, listOf("docs", "login")) { states[it.id] ?: TaskState.IDLE }
+        val specs = listOf(ProjectSpec("docs"), ProjectSpec("login"))
+        val groups = ProjectGroup.of(at, specs, threads, hasDoneWithout = false) { states[it.id] ?: TaskState.IDLE }
         assertEquals(
-            listOf("login" to listOf("b", "a"), "gone" to listOf("c"), null to listOf("x")),
-            groups.map { g -> g.project to g.threads.map { it.id } },
+            listOf("docs" to emptyList(), "login" to listOf("b", "a"), "gone" to listOf("c"), null to listOf("x")),
+            groups.map { g -> g.place.project to g.threads.map { it.id } },
         )
+        assertEquals(listOf(specs[0], specs[1], null, null), groups.map { it.spec })
+    }
+
+    @Test
+    fun workWithoutAProjectShowsOnlyWhenItIsNeeded() {
+        fun names(specs: List<ProjectSpec>, done: Boolean) = ProjectGroup.of(at, specs, emptyList(), done) { TaskState.IDLE }.map { it.place.project }
+        val docs = listOf(ProjectSpec("docs"))
+        assertEquals("the only way to a Workspace without Projects", listOf<String?>(null), names(emptyList(), done = false))
+        assertEquals(listOf<String?>("docs"), names(docs, done = false))
+        assertEquals("its done Threads stay in reach", listOf("docs", null), names(docs, done = true))
     }
 }

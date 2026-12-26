@@ -857,6 +857,7 @@ public enum V2Event: Equatable, Sendable {
     case threads([WorkThread])
     /// A Workspace Bot acted: every Workspace Bot.
     case workspaceBots([WorkspaceBot])
+    case filings([Filing])
     /// An open Reader file changed.
     case reader(reader: UInt32, content: ReaderContent)
     /// An open Reader file ended; the reader is closed.

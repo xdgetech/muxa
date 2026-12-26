@@ -106,6 +106,7 @@ actor DemoServer {
     /// The open chats' terminals.
     private var chatOf: [UInt32: String] = [:]
     private var workspaceBot = DemoWorkspaceBot()
+    private var filings = DemoFilings()
     private var nextTerminal = 1
     private var watching = false
 
@@ -306,6 +307,19 @@ actor DemoServer {
             sendThreads()
         case "workspace-message":
             messageWorkspaceBot(id, m)
+        case "message-file":
+            fileMessage(id, m)
+        case "filings":
+            reply(id, ["filings": json(filings.list)])
+        case "filing-send":
+            let filing = m["filing"] as? String ?? ""
+            guard let known = filings.list.first(where: { $0.id == filing }) else { return noFiling(id) }
+            guard !known.isSent else { return reply(id, ["filing": json(known)]) }
+            messageWorkspaceBot(id, m.merging(["text": known.text]) { $1 }, filing: filing)
+        case "filing-drop":
+            filings.drop(m["filing"] as? String ?? "")
+            reply(id, [:])
+            sendFilings()
         case "workspace-bots":
             reply(id, ["bots": json(workspaceBot.bots)])
         case "threads":
@@ -1131,7 +1145,33 @@ actor DemoServer {
         sendThreads()
     }
 
-    private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any], answersItem: Bool = false) {
+    /// The host looks for the place; the demo finds it at once (ADR 0128).
+    private func fileMessage(_ id: UInt64, _ m: [String: Any]) {
+        let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            return send(["type": "error", "id": id, "code": "bad-request", "message": "the message is empty"])
+        }
+        let filing = filings.add(text)
+        if let place = DemoFilings.place(of: text, in: allWorkspaces) {
+            return messageWorkspaceBot(id, ["workspace": place.workspace, "project": place.project as Any, "text": text], filing: filing.id)
+        }
+        let asks = filings.edit(filing.id) {
+            $0.state = "choose"
+            $0.choices = allWorkspaces.prefix(3).map { FilingPlace(workspace: $0.name) }
+        }
+        reply(id, ["filing": json(asks)])
+        sendFilings()
+    }
+
+    private func sendFilings() {
+        if watching { send(["type": "filings", "filings": json(filings.list)]) }
+    }
+
+    private func noFiling(_ id: UInt64) {
+        send(["type": "error", "id": id, "code": "not-found", "message": "no such message"])
+    }
+
+    private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any], answersItem: Bool = false, filing: String? = nil) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
         let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return refuse("the message is empty") }
@@ -1151,7 +1191,15 @@ actor DemoServer {
         }
         let bot = content.terminals.first { $0.live && $0.isWorkspaceBot && $0.labels["muxa.workspace"] == workspace.name }
             ?? agent("Workspace Bot", "/demo/tasks/workspace-bot", ["muxa.bot": WorkspaceBot.name])
-        if !answersItem { reply(id, ["terminal": json(bot)]) }
+        let project = (m["project"] as? String) ?? workspace.project(of: workspace.repos.first)?.name
+        if let filing {
+            let place = FilingPlace(workspace: workspace.name, project: m["project"] as? String)
+            let sent = filings.edit(filing) { $0.state = "sent"; $0.place = place; $0.terminal = bot.id; $0.choices = [] }
+            reply(id, ["filing": json(sent)])
+            sendFilings()
+        } else if !answersItem {
+            reply(id, ["terminal": json(bot)])
+        }
         // An item's answer gets the Inbox, once the Bot changed it.
         defer { if answersItem { reply(id, ["inbox": inbox.wireObject]) } }
         if let picked { threads.note(picked, "message", text) }
@@ -1169,7 +1217,7 @@ actor DemoServer {
         } else if picked == nil, text.lowercased().contains("plan") {
             let title = DemoWorkspaceBot.title(text)
             let thread = threads.propose(title, workspace: workspace.name, repo: workspace.repos.first ?? "app", goal: text,
-                                         project: workspace.project(of: workspace.repos.first)?.name)
+                                         project: project)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(at: now, kind: "plan", title: title, thread: thread))
@@ -1184,7 +1232,7 @@ actor DemoServer {
             let title = DemoWorkspaceBot.title(text)
             let repo = workspace.repos.first ?? "app"
             let t = agent(title, "/demo/\(repo)-\(nextTerminal)", ["muxa.repo": repo, "muxa.branch": "bot/\(nextTerminal)"])
-            threads.start(t, in: picked, goal: text, byBot: true, project: workspace.project(of: workspace.repos.first)?.name)
+            threads.start(t, in: picked, goal: text, byBot: true, project: project)
             let thread = threads.thread(of: t.id)
             if picked == nil, let thread { threads.note(thread, "message", text) }
             workspaceBot.acted(workspace.name, WorkspaceBotAction(

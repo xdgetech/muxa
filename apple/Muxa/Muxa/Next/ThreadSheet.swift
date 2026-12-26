@@ -56,7 +56,7 @@ struct ThreadPage: View {
             }
             project(of: thread)
             // The Bot works on open Threads only; a new Task opens a done one again.
-            if !thread.isDone, let place = place(thread) { BotMessageField(place: place, thread: thread) }
+            if !thread.isDone, let place = place(thread) { BotMessageField(target: .thread(place, thread)) }
             HStack(spacing: 10) {
                 if thread.isDone {
                     Button("New Task", systemImage: "plus") {

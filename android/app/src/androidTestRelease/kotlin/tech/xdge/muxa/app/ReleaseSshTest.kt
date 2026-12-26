@@ -45,7 +45,7 @@ class ReleaseSshTest {
         // First use: the host key is new, so the app asks.
         await(By.text("Trust")).click()
 
-        // The Inbox, then the server's one terminal, which is no Task, from the end of Work.
+        // The Inbox, then the server's one terminal, which is no Task, from the end of Projects.
         await(By.res("mode.work")).click()
         await(By.res("terminals.other")).click()
         await(By.text("demo")).click()

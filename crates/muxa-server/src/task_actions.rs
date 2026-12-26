@@ -254,7 +254,12 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     let item = inbox.item(id).map_err(inbox_refused)?;
     // The item of a plan: its Workspace Bot takes the answer (ADR 0125).
     if let (Some(thread), Some(ws)) = (&item.thread, &item.workspace) {
-        workspace_bot::message(backend, host, inbox, ws, comment, Some(thread)).await?;
+        let to = workspace_bot::To {
+            workspace: ws,
+            thread: Some(thread),
+            project: None,
+        };
+        workspace_bot::message(backend, host, inbox, &to, comment).await?;
         // The plan may have gone on and resolved it already.
         return match done(inbox, id) {
             Err((ErrorCode::NotFound, _)) => Ok(()),

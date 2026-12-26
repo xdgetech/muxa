@@ -22,6 +22,9 @@ enum Snapshot {
             nav.focus = true
             nav.terminal = env["MUXA_TERMINAL"] ?? "t1"
         case "routines": nav.tab = .bots
+        case "projects": nav.tab = .tasks
+        case "project":
+            nav.openProject(ProjectPlace(at: WorkspaceBotPlace(host: .demo(1), workspace: "app"), project: nil))
         case "bots-landing-chat":
             // The landing rule picks the tab: scout has a live talk.
             nav.tab = .bots

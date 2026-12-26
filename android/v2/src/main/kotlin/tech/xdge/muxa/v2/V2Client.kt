@@ -221,8 +221,21 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     }
 
     /** Gives [text] to the Workspace's Bot; its agent, which starts with the first message (ADR 0124). */
-    suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null): Terminal =
-        field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread)))
+    suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null, project: String? = null): Terminal =
+        field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread, project)))
+
+    /** Gives [text] to the host, which finds the Workspace whose Bot gets it (ADR 0128). */
+    suspend fun fileMessage(text: String): Filing = field("filing", request(V2Request.MessageFile(text)))
+
+    /** The messages without a place, the oldest first; null from a host that does not answer [within]. */
+    suspend fun filings(within: Duration): List<Filing>? = requestWithin(V2Request.Filings, within)?.let { field("filings", it) }
+
+    /** The user picked the place of a message that was not sent. */
+    suspend fun sendFiling(id: String, place: FilingPlace): Filing = field("filing", request(V2Request.FilingSend(id, place)))
+
+    suspend fun dropFiling(id: String) {
+        request(V2Request.FilingDrop(id))
+    }
 
     /** What each Workspace Bot did last; null when no reply came [within]: a host before ADR 0124. */
     suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? =
@@ -468,6 +481,7 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
             "paused" -> runCatching { field<List<Paused>>("paused", msg) }.getOrNull()?.let { out.trySend(V2Event.PausedChanged(it)) }
             "workspace-bots" ->
                 runCatching { field<List<WorkspaceBot>>("bots", msg) }.getOrNull()?.let { out.trySend(V2Event.WorkspaceBotsChanged(it)) }
+            "filings" -> runCatching { field<List<Filing>>("filings", msg) }.getOrNull()?.let { out.trySend(V2Event.FilingsChanged(it)) }
             "threads" -> runCatching { field<List<WorkThread>>("threads", msg) }.getOrNull()?.let { out.trySend(V2Event.ThreadsChanged(it)) }
             "reader" -> {
                 val n = (msg["reader"] as? JsonPrimitive)?.longOrNull?.toInt() ?: return

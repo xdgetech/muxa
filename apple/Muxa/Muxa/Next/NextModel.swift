@@ -42,6 +42,10 @@ final class NextModel {
     @ObservationIgnored private var installPassword: String?
     /// Why the last request failed, shown until the next one.
     var requestError: String?
+    /// The messages without a place this run of the app wrote (ADR 0128), by `HostFiling.id`.
+    var filedHere: Set<String> = []
+    /// The last message sent from each Project's page.
+    var said: [ProjectPlace: String] = [:]
     /// Why the last Reader folder could not be saved, shared or dragged.
     var readerFolderFailure: String?
     /// The order of the merged Inbox on this device (ADR 0109), by stable item key.

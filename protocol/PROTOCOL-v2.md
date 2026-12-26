@@ -101,8 +101,12 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"thread-project","thread","project"}` | `{}`. Moves the Thread to a Project of its Workspace; `null` takes it out. See Projects |
 | `{"type":"plan-approve","thread","revision"}` | `{}`: the Thread's plan starts, or goes on when it asks. `conflict` when it is not the plan with this `revision`, or it does not wait for the user. See Plans |
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
-| `{"type":"workspace-message","workspace","text","thread"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
+| `{"type":"workspace-message","workspace","text","thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
 | `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
+| `{"type":"message-file","text"}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
+| `{"type":"filings"}` | `{"filings":[Filing...]}`, the oldest first |
+| `{"type":"filing-send","filing","workspace","project"?}` | `{"filing":Filing}`: the user picked the place |
+| `{"type":"filing-drop","filing"}` | `{}`: forgets the message. One that was sent stays sent |
 | `{"type":"stats","days"}` | `{"stats":{"days","tasks","unopened","by_bot","threads","interventions"}}`. See Threads |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
 | `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
@@ -217,6 +221,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 | `{"type":"loops","loops":[Loop...]}` | After `watch`: a Task Loop changed. It carries every loop |
 | `{"type":"threads","threads":[Thread...]}` | After `watch`: a Thread changed. It carries every Thread |
 | `{"type":"workspace-bots","bots":[WorkspaceBot...]}` | After `watch`: a Workspace Bot acted. It carries every Workspace Bot |
+| `{"type":"filings","filings":[Filing...]}` | After `watch`: a message without a place changed. It carries every one |
 | `{"type":"paused","paused":[Paused...]}` | After `watch`: a Task was paused, resumed or closed. It carries every paused Task |
 | `{"type":"chat","chat","update":ChatUpdate}` | A followed conversation changed |
 | `{"type":"chat-ended","chat","reason"}` | A followed conversation ended, e.g. the agent exited. The chat is closed |
@@ -252,13 +257,26 @@ ADR 0126. A Project groups Threads of one Workspace and has its own memory in th
 ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@workspace` that stays. No other Bot can have this name, and `start-task` with it is `bad-request`.
 
 - `workspace-message` gives `text` (at most 8 KiB) to the Bot. It starts the Bot with the first message, and starts a paused or ended one again. A Bot at a menu is `conflict`, as in `inbox-request-changes`; nothing is sent. An unknown Workspace is `bad-request`. A `thread` that is not in the Workspace is `not-found`.
-- Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"workspace","picked_thread","projects":[{"name","description","repos","memory"}],"threads":[{"thread","project","title","goal","tasks":[{"task","title","state"}]}]}`, the open Threads of the Workspace. `memory` is the path of the Project's `MEMORY.md`, or `null`.
+- `project` is the Project the user wrote in (ADR 0128): a new Thread of this message goes into it, and the host refuses another Project. It is ignored with a `thread`. One that does not exist is `bad-request`. A host before ADR 0128 ignores it.
+- Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"workspace","picked_thread","picked_project","projects":[{"name","description","repos","memory"}],"threads":[{"thread","project","title","goal","tasks":[{"task","title","state"}]}]}`, the open Threads of the Workspace. `memory` is the path of the Project's `MEMORY.md`, or `null`.
 - When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, a `proposal` with only `project-add` and `project-update` ops, and up to 5 `actions` (more in Plans):
   - `{"op":"start-task","title","goal","place":Place,"thread"?,"project"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`.
   - `{"op":"reply","task","text"}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
 - The host refuses `start-task` and `reply` when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
 - The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is the `op` of the action, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
 - A client sends the user's text with `workspace-message`, not as terminal input: typed text does not count as a message.
+
+### Messages without a place
+
+ADR 0128. The user writes a message and names no Workspace. The host finds the Workspace Bot that gets it.
+
+- `Filing`: `{"id","at","state","text","place"?,"terminal"?,"choices"?,"error"?}`. `at` is Unix seconds. `place` and each of `choices` are `{"workspace","project"?}`. `state` is `finding` (the host looks), `choose` (the user picks) or `sent`; a client shows another state as text.
+- `message-file` takes `text` as `workspace-message` does. The host sends it at once when it has one Workspace, or when the text has `#name` with the name of one Workspace or Project. Case, spaces and `-` do not count in a name, and the tag leaves the text. A name of several places is `choose` with them. A host without a Workspace is `bad-request`.
+- Else the state is `finding`, and one short run looks for the place: Claude Code in `<state dir>/filing/runs/<id>/`, `muxa.kind` = `filing`, with no Workspace, no connections and no MCP servers. It runs with the command and logins of the Capture assistant, also when that is off. It gets the message and the names of the Workspaces, their repos and their Projects, with the descriptions of the Projects.
+- When the run is sure of one place, the host sends the message there: `sent`, with `place` and `terminal`, the Bot's agent. Else the state is `choose`, with up to 3 `choices`, the likeliest first. No `choices` means any place. A run that fails or takes more than 90 seconds is `choose` with `error`.
+- `filing-send` works in `finding` and `choose`. A Bot that does not take the message is `conflict`, and the message waits in `choose` with that place. A sent message is not sent again: the reply is where it went.
+- The host keeps the last 20 messages, over a restart too. The oldest sent one goes first. When 20 wait, a new one is `conflict`.
+- A host before ADR 0128 answers `bad-request`. The client then asks for the Workspace and sends `workspace-message`.
 
 ### Plans
 
