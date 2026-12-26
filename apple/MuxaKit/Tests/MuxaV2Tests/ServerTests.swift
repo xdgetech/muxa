@@ -173,13 +173,14 @@ struct ServerTests {
     func workspacesListTheHostsWorkspaces() async throws {
         let server = try Server()
         let c = try await server.connect()
+        let shop = ProjectSpec(name: "Shop", description: "The web shop", repos: ["app"])
         #expect(try await c.workspaces() == [
             Workspace(name: "Personal", root: "/work", repos: ["app", "docs"], agent: "claude",
                       loop: WorkspaceLoop(checks: .list(["make test"])),
                       connections: [WorkspaceConnection(name: "github", isDefault: true,
                                                         usedBy: UsedBy(routines: ["digest"]), lastUsed: 1_700_000_000)],
                       mcp: [WorkspaceMcp(name: "docs", isDefault: true)],
-                      branches: ["app": "main"]),
+                      branches: ["app": "main"], projects: [shop]),
         ])
         // Every Task agent uses every connection and server of its Workspace (ADR 0075).
         let (agent, _) = try await c.startTask(workspace: "Personal", title: "uses")
@@ -247,7 +248,8 @@ struct ServerTests {
                         spec: RoutineSpec(name: "digest", at: "08:00", timezone: "Europe/Berlin",
                                           instructions: "routines/digest.md"),
                         instructionsText: "Summarize the day.\n")],
-                    foundRepos: ["app", "docs"], hiddenRepos: ["docs"]),
+                    foundRepos: ["app", "docs"], hiddenRepos: ["docs"],
+                    projects: [ProjectSpec(name: "Shop", description: "The web shop", repos: ["app"])]),
             ],
             workers: [WorkerSpec(name: "reviewer", description: "Reviews diffs", agent: "claude-code")],
             subscriptions: [SubscriptionSpec(name: "claude-work", agent: "claude-code", home: "~/.claude-work",

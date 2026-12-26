@@ -291,6 +291,7 @@ class ServerTest {
                 ),
                 mcp = listOf(WorkspaceMcp("docs", isDefault = true)),
                 branches = mapOf("app" to "main"),
+                projects = listOf(ProjectSpec("Shop", "The web shop", listOf("app"))),
             )
             assertEquals(listOf(expected), c.workspaces())
             // Every Task agent uses every connection and server of its Workspace (ADR 0075).
@@ -450,6 +451,7 @@ class ServerTest {
                                 enabled = true, instructionsText = "Summarize the day.\n",
                             ),
                         ),
+                        projects = listOf(ProjectSpec("Shop", "The web shop", listOf("app"))),
                     ),
                 ),
                 workers = listOf(WorkerSpec("reviewer", "Reviews diffs", "claude-code")),
