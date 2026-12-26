@@ -67,8 +67,11 @@ struct ThreadSheet: View {
             if let error = model.requestError {
                 Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure)
             }
-            section("Tasks") {
-                ForEach(Array(thread.tasks.enumerated()), id: \.offset) { task($0.element) }
+            if let plan = thread.plan { planSection(plan, of: thread) }
+            if !thread.tasks.isEmpty {
+                section("Tasks") {
+                    ForEach(Array(thread.tasks.enumerated()), id: \.offset) { task($0.element) }
+                }
             }
             if let log, !log.isEmpty {
                 section("History") {
@@ -78,6 +81,24 @@ struct ThreadSheet: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func planSection(_ plan: ThreadPlan, of thread: WorkThread) -> some View {
+        section("Plan") {
+            PlanSteps(plan: plan)
+            if plan.isOpen {
+                HStack(spacing: 10) {
+                    if let answer = plan.answer {
+                        Button(answer) { Task { _ = await model.approvePlan(thread) } }
+                            .buttonStyle(FilledButtonStyle())
+                            .accessibilityIdentifier("plan.approve")
+                    }
+                    Button("Stop Plan") { Task { _ = await model.stopPlan(thread.id) } }
+                        .buttonStyle(QuietButtonStyle())
+                        .accessibilityIdentifier("plan.stop")
+                }
+            }
+        }
     }
 
     /// Whose Bot can take a message about this Thread; nil on a host without one.
@@ -145,6 +166,12 @@ extension ThreadEntry {
         case "reply": "You replied"
         case "message": "You wrote to the Bot"
         case "bot-reply": "The Bot replied"
+        case "plan": "The Bot proposed a plan"
+        case "plan-approved": "You approved the plan"
+        case "plan-stopped": "You stopped the plan"
+        case "accepted": "Step accepted"
+        case "failed": "Step failed"
+        case "asked": "The Bot asked you"
         case "approved": "Approved"
         case "closed": "Closed"
         default: kind

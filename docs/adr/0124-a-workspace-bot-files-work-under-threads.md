@@ -25,7 +25,7 @@ Accepted by the developer (2026-12-26) and built. Builds on ADR 0083 (talks) and
 5. **The Bot never approves, closes, removes or marks a Thread done.** It never answers an agent's menu (invariant 7).
 6. **The user writes through `workspace-message`, not as terminal input.** This is how the host knows that a message came. Text typed into the Bot's terminal starts nothing.
 7. **Messages and actions about a Thread go to its log**, so the log stays the full history.
-8. **Not in this step:** planning, splitting work, reviewing results, and waking the Bot when a Task ends. They are the next phase and need their own ADR.
+8. **Not in this step:** planning, splitting work, reviewing results, and waking the Bot when a Task ends. ADR 0125 adds them.
 
 ## Consequences
 

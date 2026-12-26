@@ -41,10 +41,12 @@ public struct InboxItem: Codable, Equatable, Sendable, Identifiable {
     public var category: String? = nil
     /// When the user protected it, Unix seconds: bulk deletes skip it (ADR 0118).
     public var protected: Int64? = nil
+    /// The Thread whose plan made the item (ADR 0125).
+    public var thread: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id, kind, title, note, workspace, due, created, source, terminal, routine, place, links, files, waiting
-        case proposal, bot, suggestion, category, protected
+        case proposal, bot, suggestion, category, protected, thread
     }
 }
 

@@ -1,23 +1,28 @@
 //! The Workspace Bot (ADR 0124): one lasting talk per Workspace. The user's
 //! message starts its turn, and the Bot's actions of that turn start Tasks
 //! or reply to them, each in a Thread. Without a message since its last
-//! actions, nothing it asks for runs. Message text never reaches a log.
+//! actions, it starts nothing outside an approved plan (ADR 0125). Message
+//! text never reaches a log.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{BotAction, ErrorCode, ItemKind, PlaceSpec, WorkspaceBot};
+use muxa_protocol::v2::{
+    BotAction, ErrorCode, ItemKind, PlaceSpec, Plan, PlanStep, StepState, WorkspaceBot,
+};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::paused;
+use crate::plan_runner;
+use crate::plans::{MAX_CHANGES, NewStep, Verdict};
 use crate::session::{code_of, start_code, task_code};
 use crate::task_actions::{self, Refusal};
-use crate::task_items::is_agent;
+use crate::task_items::{is_agent, turn_ended};
 use crate::tasks::{self, BOT, DIR, Host, TaskSpec, WORKSPACE};
 use crate::threads::{Started, Threads, kept};
 
@@ -49,7 +54,46 @@ pub enum Action {
         task: String,
         text: String,
     },
+    /// ADR 0125: steps the user approves together. No thread: a new one.
+    Plan {
+        title: String,
+        summary: Option<String>,
+        thread: Option<String>,
+        steps: Vec<NewStep>,
+    },
+    Accept {
+        thread: String,
+        step: String,
+        text: String,
+    },
+    Change {
+        thread: String,
+        step: String,
+        text: String,
+    },
+    /// Stops the plan until the user answers.
+    Ask { thread: String, text: String },
+    /// What the user should know about the finished plan.
+    Report { thread: String, text: String },
 }
+
+impl Action {
+    /// Whether it needs a message of the user. A plan only waits for
+    /// approval, and the rest stays inside an approved one.
+    fn needs_message(&self) -> bool {
+        matches!(self, Action::StartTask { .. } | Action::Reply { .. })
+    }
+}
+
+/// What an action did.
+struct Ran {
+    thread: Option<String>,
+    terminal: Option<String>,
+}
+
+/// What the Bot reads when a step of a plan needs it. The turn file says
+/// the rest.
+const WAKE: &str = "muxa: a step of your plan needs you. Read .muxa/turn.json, then act.";
 
 /// What the user said that the Bot has not acted on.
 #[derive(Debug, Clone)]
@@ -68,6 +112,9 @@ pub struct WorkspaceBots {
     /// The oldest first. A message sent while the Bot works is a turn of its
     /// own: the Bot reads it after the one it works on.
     turns: Mutex<BTreeMap<String, Vec<Turn>>>,
+    /// The Workspaces whose Bot works because the host woke it: a message
+    /// that comes meanwhile is not what it acts on.
+    woken: Mutex<BTreeSet<String>>,
     actions: Mutex<BTreeMap<String, Vec<BotAction>>>,
     changes: watch::Sender<u64>,
 }
@@ -148,13 +195,6 @@ fn is_bot_of(t: &TerminalInfo, workspace: &str) -> bool {
     is_workspace_bot(t) && t.labels.get(WORKSPACE).is_some_and(|w| w == workspace)
 }
 
-/// The agent reported that its turn is over.
-fn turn_ended(t: &TerminalInfo) -> bool {
-    t.status
-        .as_ref()
-        .is_some_and(|s| matches!(s.state.as_str(), "done" | "idle"))
-}
-
 fn bad(message: impl Into<String>) -> Refusal {
     (ErrorCode::BadRequest, message.into())
 }
@@ -187,6 +227,9 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     let busy = live
         .iter()
         .any(|t| t.live && is_bot_of(t, workspace) && !turn_ended(t));
+    if !busy {
+        locked(&bots.woken).remove(workspace);
+    }
     let before = bots.turns(workspace);
     // Before it is sent: a quick Bot may act before the send returns.
     bots.said(workspace, &text, thread, busy);
@@ -195,6 +238,7 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
         Ok(agent) => {
             if let Some(id) = thread {
                 kept(id, threads.note(id, "message", &text));
+                kept(id, threads.user_spoke(id));
             }
             tracing::info!(workspace, terminal = %agent.id, bytes = text.len(), "message sent");
             Ok(agent)
@@ -204,6 +248,59 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
             Err(e)
         }
     }
+}
+
+/// Tells the Bot that a plan needs it. False while the Bot works, or waits
+/// at a menu.
+pub(crate) async fn wake<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+    workspace: &str,
+) -> Result<bool, Refusal> {
+    let (Some(bots), Some(threads)) = (host.workspace_bots(), host.threads()) else {
+        return Ok(false);
+    };
+    let _one = bots.delivery.lock().await;
+    let live = backend
+        .list()
+        .await
+        .map_err(|e| (code_of(&e), e.to_string()))?;
+    let works = |t: &TerminalInfo| t.live && is_bot_of(t, workspace) && !turn_ended(t);
+    if live.iter().any(works) {
+        return Ok(false);
+    }
+    let told = turn_notes(&live, threads, workspace, None);
+    locked(&bots.woken).insert(workspace.to_owned());
+    if let Err(e) = deliver(backend, host, inbox, workspace, WAKE, &told).await {
+        locked(&bots.woken).remove(workspace);
+        return Err(e);
+    }
+    Ok(true)
+}
+
+/// Starts a step of an approved plan.
+pub(crate) async fn start_step<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+    workspace: &str,
+    thread: &str,
+    step: &PlanStep,
+) -> Result<TerminalId, Refusal> {
+    let Some(threads) = host.threads() else {
+        return Err(bad("this host keeps no Threads"));
+    };
+    check_running(backend, threads, workspace).await?;
+    check_place(host, workspace, &step.place).await?;
+    let spec = spec(workspace, &step.title, &step.goal, vec![step.place.clone()]);
+    let by = By {
+        thread: Some(thread),
+        by_bot: true,
+        step: Some(&step.id),
+    };
+    let (agent, _) = start_new(backend, host, inbox, &spec, &by).await?;
+    Ok(agent.id)
 }
 
 async fn deliver<B: SessionBackend, H: Host>(
@@ -315,10 +412,49 @@ fn turn_notes(
                     json!({"task": t.terminal, "title": t.title, "state": state})
                 })
                 .collect();
-            json!({"thread": t.id, "title": t.title, "goal": goal, "tasks": tasks})
+            let mut told = json!({"thread": t.id, "title": t.title, "goal": goal, "tasks": tasks});
+            if let Some(plan) = &t.plan {
+                told["plan"] = plan_notes(live, plan);
+            }
+            told
         })
         .collect();
     json!({"picked_thread": picked, "threads": open})
+}
+
+/// The plan as the Bot needs it. `work` is where a step's changes are; the
+/// host replaces it with a diff.
+fn plan_notes(live: &[TerminalInfo], plan: &Plan) -> Value {
+    let steps: Vec<Value> = plan
+        .steps
+        .iter()
+        .map(|s| {
+            let left = MAX_CHANGES.saturating_sub(s.changes);
+            let mut told = json!({
+                "step": s.id, "title": s.title, "state": s.state, "after": s.after,
+                "task": s.terminal, "changes_left": left,
+            });
+            if matches!(
+                s.state,
+                StepState::Review | StepState::Failed | StepState::User
+            ) {
+                told["goal"] = json!(s.goal);
+                told["report"] = json!(s.report.as_ref().map(|r| &r.note));
+                let dir = live
+                    .iter()
+                    .find(|t| Some(t.id.as_str()) == s.terminal.as_deref())
+                    .and_then(|t| t.labels.get(DIR));
+                if let (Some(dir), PlaceSpec::Branch { base, .. }) = (dir, &s.place) {
+                    told["work"] = json!({"dir": dir, "base": base});
+                }
+            }
+            if let Some(reply) = &s.reply {
+                told["user_replied"] = json!(reply);
+            }
+            told
+        })
+        .collect();
+    json!({"state": plan.state, "why": plan.why, "steps": steps})
 }
 
 fn in_workspace(threads: &Threads, id: &str, workspace: &str) -> Result<(), Refusal> {
@@ -344,12 +480,21 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
         return Vec::new();
     };
     let turns = bots.turns(workspace);
+    let woken = locked(&bots.woken).remove(workspace);
+    // Whether what it does answers the user: then its own limits do not count.
+    let asked = !turns.is_empty() && !woken;
+    let mut answers = false;
     let mut results = Vec::new();
     let mut logged: Vec<String> = turns.iter().filter_map(|t| t.thread.clone()).collect();
     for action in actions {
         let (kind, title) = match &action {
             Action::StartTask { title, .. } => ("start-task", title.clone()),
             Action::Reply { task, .. } => ("reply", task_title(threads, task)),
+            Action::Plan { title, .. } => ("plan", title.clone()),
+            Action::Accept { thread, step, .. } => ("accept", step_title(threads, thread, step)),
+            Action::Change { thread, step, .. } => ("change", step_title(threads, thread, step)),
+            Action::Ask { thread, .. } => ("ask", thread_title(threads, thread)),
+            Action::Report { thread, .. } => ("report", thread_title(threads, thread)),
         };
         let mut result = BotAction {
             at: now(),
@@ -359,16 +504,20 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
             terminal: None,
             error: None,
         };
-        let ran = if turns.is_empty() {
+        let ran = if turns.is_empty() && action.needs_message() {
             Err(bad(
                 "the user sent no message since your last actions; wait for one",
             ))
         } else {
-            run(backend, host, inbox, threads, workspace, &turns, &action).await
+            run(
+                backend, host, inbox, threads, workspace, &turns, asked, &action,
+            )
+            .await
         };
         match ran {
-            Ok(terminal) => {
-                let thread = threads.of(&terminal);
+            Ok(Ran { thread, terminal }) => {
+                answers |=
+                    !woken || action.needs_message() || matches!(action, Action::Plan { .. });
                 // The log says why the Task started or changed.
                 if let (Some(id), Some(turn)) = (&thread, turns.first())
                     && !logged.contains(id)
@@ -376,9 +525,9 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
                     kept(id, threads.note(id, "message", &turn.text));
                     logged.push(id.clone());
                 }
-                tracing::info!(workspace, terminal, kind, "Workspace Bot action");
+                tracing::info!(workspace, ?terminal, kind, "Workspace Bot action");
                 result.thread = thread;
-                result.terminal = Some(terminal);
+                result.terminal = terminal;
             }
             Err((_, why)) => {
                 tracing::info!(workspace, kind, "Workspace Bot action refused");
@@ -388,13 +537,13 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
         bots.acted(workspace, result.clone());
         results.push(result);
     }
-    if results.iter().any(|r| r.error.is_none()) {
+    if answers {
         bots.answered(workspace);
     }
     results
 }
 
-/// The agent terminal the action started or spoke to.
+#[allow(clippy::too_many_arguments)]
 async fn run<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
@@ -402,8 +551,15 @@ async fn run<B: SessionBackend, H: Host>(
     threads: &Threads,
     workspace: &str,
     turns: &[Turn],
+    asked: bool,
     action: &Action,
-) -> Result<String, Refusal> {
+) -> Result<Ran, Refusal> {
+    let task = |id: &TerminalId| Ran {
+        thread: threads.of(id.as_str()),
+        terminal: Some(id.as_str().to_owned()),
+    };
+    // A plan's own rules say no without breaking anything.
+    let not_now = |why: String| (ErrorCode::Conflict, why);
     let picked = |thread: Option<&str>| {
         let open = |t: &Turn| t.thread.is_none() || t.thread.as_deref() == thread;
         match turns.first().and_then(|t| t.thread.as_ref()) {
@@ -424,40 +580,132 @@ async fn run<B: SessionBackend, H: Host>(
             if let Some(id) = thread {
                 in_workspace(threads, id, workspace)?;
             }
-            let title = title.trim();
-            if title.is_empty() || title.chars().count() > MAX_TITLE {
-                return Err(bad(format!("title is 1 to {MAX_TITLE} characters")));
-            }
+            let title = checked_title(title)?;
             let goal = task_actions::checked_comment(goal)?;
             check_place(host, workspace, place).await?;
             check_running(backend, threads, workspace).await?;
             let spec = spec(workspace, title, &goal, vec![place.clone()]);
-            let (agent, _) =
-                start_new(backend, host, inbox, &spec, thread.as_deref(), true).await?;
-            Ok(agent.id.as_str().to_owned())
+            let by = By {
+                thread: thread.as_deref(),
+                by_bot: true,
+                step: None,
+            };
+            let (agent, _) = start_new(backend, host, inbox, &spec, &by).await?;
+            Ok(task(&agent.id))
         }
-        Action::Reply { task, text } => {
+        Action::Reply { task: to, text } => {
             let known = threads.list().into_iter().find(|t| {
                 t.workspace.as_deref() == Some(workspace)
-                    && t.tasks.iter().any(|t| t.terminal == *task && !t.closed)
+                    && t.tasks.iter().any(|t| t.terminal == *to && !t.closed)
             });
             let Some(thread) = known else {
-                let message = format!("no open Task {task} in this Workspace");
+                let message = format!("no open Task {to} in this Workspace");
                 return Err((ErrorCode::NotFound, message));
             };
             picked(Some(&thread.id))?;
             let text = task_actions::checked_comment(text)?;
             let now_on =
-                task_actions::reply_to(backend, host, inbox, task, &text, "bot-reply").await?;
-            // As Request changes does: the review is answered.
-            for i in inbox.view().items {
-                if i.kind == ItemKind::Review && i.terminal.as_deref() == Some(now_on.as_str()) {
-                    task_actions::done(inbox, &i.id)?;
-                }
+                task_actions::reply_to(backend, host, inbox, to, &text, "bot-reply").await?;
+            review_answered(inbox, &now_on)?;
+            Ok(task(&now_on))
+        }
+        Action::Plan {
+            title,
+            summary,
+            thread,
+            steps,
+        } => {
+            picked(thread.as_deref())?;
+            if let Some(id) = thread {
+                in_workspace(threads, id, workspace)?;
             }
-            Ok(now_on.as_str().to_owned())
+            let title = checked_title(title)?;
+            let summary = match summary {
+                Some(s) => Some(task_actions::checked_comment(s)?),
+                None => None,
+            };
+            let mut checked = Vec::new();
+            for s in steps {
+                let about = |(code, why): Refusal| (code, format!("step {}: {why}", s.id));
+                check_place(host, workspace, &s.place)
+                    .await
+                    .map_err(about)?;
+                checked.push(NewStep {
+                    title: checked_title(&s.title).map_err(about)?.to_owned(),
+                    goal: task_actions::checked_comment(&s.goal).map_err(about)?,
+                    ..s.clone()
+                });
+            }
+            let id = threads
+                .propose(thread.as_deref(), workspace, title, summary, checked)
+                .map_err(bad)?;
+            Ok(Ran {
+                thread: Some(id),
+                terminal: None,
+            })
+        }
+        Action::Accept { thread, step, text } | Action::Change { thread, step, text } => {
+            in_workspace(threads, thread, workspace)?;
+            let text = task_actions::checked_comment(text)?;
+            let verdict = match action {
+                Action::Accept { .. } => Verdict::Accept,
+                _ => Verdict::Change,
+            };
+            let s = threads
+                .judge(thread, step, &verdict, &text, asked)
+                .map_err(not_now)?;
+            let mut terminal = s.terminal.clone();
+            match (&verdict, &terminal) {
+                (Verdict::Accept, Some(id)) => review_answered(inbox, &TerminalId::new(id))?,
+                (Verdict::Change, Some(_)) if s.state == StepState::User && !asked => {
+                    plan_runner::step_to_user(threads, inbox, &s, Some(&text));
+                }
+                (Verdict::Change, Some(id)) => {
+                    let now_on =
+                        task_actions::reply_to(backend, host, inbox, id, &text, "bot-reply")
+                            .await?;
+                    review_answered(inbox, &now_on)?;
+                    terminal = Some(now_on.as_str().to_owned());
+                }
+                (_, None) => {}
+            }
+            Ok(Ran {
+                thread: Some(thread.clone()),
+                terminal,
+            })
+        }
+        Action::Ask { thread, text } | Action::Report { thread, text } => {
+            in_workspace(threads, thread, workspace)?;
+            let text = task_actions::checked_comment(text)?;
+            match action {
+                Action::Ask { .. } => threads.ask_user(thread, &text),
+                _ => threads.report_plan(thread, &text),
+            }
+            .map_err(not_now)?;
+            Ok(Ran {
+                thread: Some(thread.clone()),
+                terminal: None,
+            })
         }
     }
+}
+
+/// As Request changes does: the Task's open review is answered.
+fn review_answered(inbox: &Inbox, agent: &TerminalId) -> Result<(), Refusal> {
+    for i in inbox.view().items {
+        if i.kind == ItemKind::Review && i.terminal.as_deref() == Some(agent.as_str()) {
+            task_actions::done(inbox, &i.id)?;
+        }
+    }
+    Ok(())
+}
+
+fn checked_title(title: &str) -> Result<&str, Refusal> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE {
+        return Err(bad(format!("title is 1 to {MAX_TITLE} characters")));
+    }
+    Ok(title)
 }
 
 /// The Bot works on a new branch of a repo of the Workspace, or reads.
@@ -514,14 +762,22 @@ async fn check_running<B: SessionBackend>(
     Err((ErrorCode::Conflict, message))
 }
 
+/// Where a started Task belongs.
+#[derive(Default)]
+pub(crate) struct By<'a> {
+    /// None makes a new Thread.
+    pub thread: Option<&'a str>,
+    pub by_bot: bool,
+    pub step: Option<&'a str>,
+}
+
 /// Makes the places, starts the agent and puts the Task into its Thread.
 pub(crate) async fn start_new<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     inbox: &Inbox,
     spec: &TaskSpec,
-    thread: Option<&str>,
-    by_bot: bool,
+    by: &By<'_>,
 ) -> Result<(TerminalInfo, bool), Refusal> {
     let prepared = host
         .prepare(spec)
@@ -533,29 +789,38 @@ pub(crate) async fn start_new<B: SessionBackend, H: Host>(
     tracing::info!(terminal = %agent.id, existing, "task agent");
     // A paused Task in this place keeps its Thread.
     paused::end_pauses(host, inbox, &agent).await;
-    join(host, spec, &agent, thread, by_bot);
+    join(host, spec, &agent, by);
     Ok((agent, existing))
 }
 
 /// The started Task joins its Thread. A talk with a Bot has none.
-pub(crate) fn join<H: Host>(
-    host: &H,
-    spec: &TaskSpec,
-    terminal: &TerminalInfo,
-    thread: Option<&str>,
-    by_bot: bool,
-) {
+pub(crate) fn join<H: Host>(host: &H, spec: &TaskSpec, terminal: &TerminalInfo, by: &By<'_>) {
     let Some(threads) = host.threads().filter(|_| spec.bot.is_none()) else {
         return;
     };
     let started = Started {
         terminal,
-        thread,
+        thread: by.thread,
         title: &spec.title,
         goal: spec.goal.as_deref(),
-        by_bot,
+        by_bot: by.by_bot,
+        step: by.step,
     };
     kept(terminal.id.as_str(), threads.started(&started));
+}
+
+fn thread_title(threads: &Threads, id: &str) -> String {
+    threads
+        .get(id)
+        .map_or_else(|| id.to_owned(), |r| r.thread.title)
+}
+
+fn step_title(threads: &Threads, thread: &str, step: &str) -> String {
+    threads
+        .get(thread)
+        .and_then(|r| r.thread.plan)
+        .and_then(|p| p.steps.into_iter().find(|s| s.id == step))
+        .map_or_else(|| step.to_owned(), |s| s.title)
 }
 
 fn task_title(threads: &Threads, terminal: &str) -> String {

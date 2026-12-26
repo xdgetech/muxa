@@ -17,7 +17,8 @@ use crate::session::{code_of, start_code, task_code};
 use crate::shells;
 use crate::task_items::is_agent;
 use crate::tasks::{self, DIR, Host, PLACES};
-use crate::threads::kept;
+use crate::threads::{Threads, kept};
+use crate::workspace_bot;
 
 pub(crate) type Refusal = (ErrorCode, String);
 
@@ -37,7 +38,22 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
     id: &str,
     mode: WorktreeMode,
 ) -> Result<(), Refusal> {
+    let item = inbox.item(id).map_err(inbox_refused)?;
+    if item.kind == ItemKind::Review
+        && let (Some(thread), Some(threads)) = (&item.thread, host.threads())
+    {
+        approve_thread(backend, host, on_purpose, inbox, threads, thread, mode).await?;
+        return done(inbox, id);
+    }
     let item = linked(inbox, id, ItemKind::Review)?;
+    // A step of a running plan keeps its Task: later steps start from it.
+    if let (Some(threads), Some(terminal)) = (host.threads(), &item.terminal)
+        && threads
+            .user_accepts(terminal)
+            .map_err(|e| (ErrorCode::Backend, e))?
+    {
+        return done(inbox, id);
+    }
     let agent = task_agent(backend, &item).await?;
     end_task(backend, host, on_purpose, &agent, mode).await?;
     if let Some(threads) = host.threads() {
@@ -45,6 +61,48 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
         kept(id, threads.closed(id, "approved"));
     }
     done(inbox, id)
+}
+
+/// Closes every open Task of the Thread (ADR 0125). All are checked first, so
+/// work that is not merged stops it before anything is removed.
+async fn approve_thread<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    on_purpose: &EndedOnPurpose,
+    inbox: &Inbox,
+    threads: &Threads,
+    thread: &str,
+    mode: WorktreeMode,
+) -> Result<(), Refusal> {
+    let Some(record) = threads.get(thread) else {
+        return Err((ErrorCode::NotFound, format!("no Thread {thread}")));
+    };
+    let mut open = Vec::new();
+    for t in record.thread.tasks.iter().filter(|t| !t.closed) {
+        let agent = match backend.get(&TerminalId::new(&t.terminal)).await {
+            Ok(agent) => Some(agent),
+            Err(BackendError::NotFound(_)) => paused::find(host, &t.terminal)
+                .await
+                .map(|p| paused::info_of(&p)),
+            Err(e) => return Err((code_of(&e), e.to_string())),
+        };
+        if let Some(agent) = &agent {
+            host.check_close(&places_of(agent), mode)
+                .await
+                .map_err(refused)?;
+        }
+        open.push((t.terminal.as_str(), agent.is_some()));
+    }
+    for (terminal, there) in open {
+        if there {
+            close_task(backend, host, on_purpose, inbox, terminal, mode).await?;
+        } else {
+            // Its agent was removed outside muxa; its places are not known.
+            tracing::info!(terminal, "an approved Task has no agent any more");
+            kept(terminal, threads.closed(terminal, "closed"));
+        }
+    }
+    Ok(())
 }
 
 /// `close-task` (ADR 0079): closes the Task of `terminal` as Approve does,
@@ -194,6 +252,15 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     comment: &str,
 ) -> Result<(), Refusal> {
     let item = inbox.item(id).map_err(inbox_refused)?;
+    // The item of a plan: its Workspace Bot takes the answer (ADR 0125).
+    if let (Some(thread), Some(ws)) = (&item.thread, &item.workspace) {
+        workspace_bot::message(backend, host, inbox, ws, comment, Some(thread)).await?;
+        // The plan may have gone on and resolved it already.
+        return match done(inbox, id) {
+            Err((ErrorCode::NotFound, _)) => Ok(()),
+            r => r,
+        };
+    }
     let Some(terminal) = item.terminal.as_deref() else {
         return Err((
             ErrorCode::BadRequest,
@@ -234,6 +301,7 @@ pub(crate) async fn reply_to<B: SessionBackend, H: Host>(
     if let Some(threads) = host.threads() {
         let id = now_on.as_str();
         kept(id, threads.said(id, kind, Some(comment)));
+        kept(id, threads.step_goes_on(id, kind == "reply", comment));
     }
     Ok(now_on)
 }

@@ -21,6 +21,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use crate::attachment::{Attachment, Checked, Cmd, Link};
 use crate::on_purpose::EndedOnPurpose;
 use crate::opened::Opened;
+use crate::plans::Denied;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
 use crate::tasks::{self, Host, TaskError, TaskSpec};
@@ -459,6 +460,14 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Some(Ok(false)) | None => self.no_thread(id, &thread),
                 }
             }
+            ClientMsg::PlanApprove {
+                id,
+                thread,
+                revision,
+            } => self.plan_reply(id, &thread, |t| t.approve_plan(&thread, revision)),
+            ClientMsg::PlanStop { id, thread } => {
+                self.plan_reply(id, &thread, |t| t.stop_plan(&thread));
+            }
             ClientMsg::WorkspaceMessage {
                 id,
                 workspace,
@@ -581,7 +590,15 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 }
             }
             ClientMsg::TaskReview { id, terminal, note } => {
-                match task_items::review(self.backend, self.inbox, &terminal, note).await {
+                match task_items::review(
+                    self.backend,
+                    self.inbox,
+                    self.host.threads(),
+                    &terminal,
+                    note,
+                )
+                .await
+                {
                     Ok(()) => self.reply(
                         id,
                         Reply::Inbox {
@@ -1071,6 +1088,28 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         self.error(Some(id), ErrorCode::NotFound, format!("no Thread {thread}"));
     }
 
+    fn plan_reply(
+        &self,
+        id: u64,
+        thread: &str,
+        answer: impl FnOnce(&Threads) -> Result<(), Denied>,
+    ) {
+        match self.host.threads().map(answer) {
+            Some(Ok(())) => self.reply(id, Reply::Empty {}),
+            None | Some(Err(Denied::NotFound)) => {
+                let message = format!("no Thread {thread} with a plan");
+                self.error(Some(id), ErrorCode::NotFound, message);
+            }
+            Some(Err(Denied::Changed)) => {
+                let message = "the plan changed meanwhile; read it again".to_owned();
+                self.error(Some(id), ErrorCode::Conflict, message);
+            }
+            Some(Err(Denied::Failed(e))) => {
+                self.error(Some(id), task_code(&TaskError::Failed(String::new())), e);
+            }
+        }
+    }
+
     fn workspace_bots(&self) -> Vec<v2::WorkspaceBot> {
         let bots = self.host.workspace_bots();
         bots.map(|b| b.list()).unwrap_or_default()
@@ -1092,9 +1131,13 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         {
             return self.no_thread(id, t);
         }
+        let by = workspace_bot::By {
+            thread,
+            ..Default::default()
+        };
         match self.adopted_agent(spec).await {
             Ok(Some(terminal)) => {
-                workspace_bot::join(self.host, spec, &terminal, thread, false);
+                workspace_bot::join(self.host, spec, &terminal, &by);
                 let (terminal, existing) = (self.wire(terminal), true);
                 return self.reply(id, Reply::Started { terminal, existing });
             }
@@ -1107,8 +1150,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             return self.error(Some(id), task_code(&e), e.to_string());
         }
         let started =
-            workspace_bot::start_new(self.backend, self.host, self.inbox, spec, thread, false)
-                .await;
+            workspace_bot::start_new(self.backend, self.host, self.inbox, spec, &by).await;
         let (terminal, existing) = match started {
             Ok(s) => s,
             Err((code, message)) => return self.error(Some(id), code, message),

@@ -11,6 +11,7 @@ use muxa_protocol::v2::{ErrorCode, ItemKind};
 use crate::Sessions;
 use crate::on_purpose::EndedOnPurpose;
 use crate::tasks::{BOT, BRANCH, KIND, ROLE, WORKSPACE};
+use crate::threads::Threads;
 
 fn agents() -> Labels {
     Labels::from([
@@ -21,6 +22,13 @@ fn agents() -> Labels {
 
 pub(crate) fn is_agent(t: &TerminalInfo) -> bool {
     agents().iter().all(|(k, v)| t.labels.get(k) == Some(v))
+}
+
+/// The agent reported that its turn is over.
+pub(crate) fn turn_ended(t: &TerminalInfo) -> bool {
+    t.status
+        .as_ref()
+        .is_some_and(|s| matches!(s.state.as_str(), "done" | "idle"))
 }
 
 /// What items call the Task: its branch, else its title (a folder Task).
@@ -34,14 +42,16 @@ fn branch(t: &TerminalInfo) -> &str {
 /// Adds a Failed item for each Task agent that fails, once per terminal,
 /// and keeps the waiting items equal to the agents that wait, until the
 /// backend's change stream ends. An agent muxa ended on purpose
-/// (a pause, a close) is not a failure.
+/// (a pause, a close) is not a failure. A failed step of a plan goes to its
+/// Bot first (ADR 0125).
 pub async fn watch_tasks<B: SessionBackend>(
     backend: &B,
     inbox: &Inbox,
     sessions: &Sessions,
+    threads: Option<&Threads>,
 ) -> Result<(), BackendError> {
     let on_purpose = sessions.on_purpose();
-    let report = |t: &TerminalInfo| report(inbox, on_purpose, t);
+    let report = |t: &TerminalInfo| report(inbox, on_purpose, threads, t);
     let (now, mut changes) = backend.subscribe(&agents()).await?;
     // Agents that failed while nobody watched.
     now.iter().for_each(report);
@@ -141,7 +151,7 @@ fn failed(exit: &Exit) -> bool {
         || exit.reason == "lost"
 }
 
-fn report(inbox: &Inbox, on_purpose: &EndedOnPurpose, t: &TerminalInfo) {
+fn report(inbox: &Inbox, on_purpose: &EndedOnPurpose, threads: Option<&Threads>, t: &TerminalInfo) {
     let Some(exit) = t.exit.as_ref().filter(|e| !t.live && failed(e)) else {
         return;
     };
@@ -167,6 +177,9 @@ fn report(inbox: &Inbox, on_purpose: &EndedOnPurpose, t: &TerminalInfo) {
         place: None,
         extra: Default::default(),
     };
+    if threads.is_some_and(|all| all.took(&new)) {
+        return;
+    }
     if let Err(e) = inbox.change(|b, now| b.add(new, now).map(drop)) {
         tracing::warn!(terminal = %t.id, error = %e, "no Failed item");
     }
@@ -176,6 +189,7 @@ fn report(inbox: &Inbox, on_purpose: &EndedOnPurpose, t: &TerminalInfo) {
 pub(crate) async fn review<B: SessionBackend>(
     backend: &B,
     inbox: &Inbox,
+    threads: Option<&Threads>,
     terminal: &str,
     note: Option<String>,
 ) -> Result<(), (ErrorCode, String)> {
@@ -206,6 +220,9 @@ pub(crate) async fn review<B: SessionBackend>(
         place: None,
         extra: Default::default(),
     };
+    if threads.is_some_and(|all| all.took(&new)) {
+        return Ok(());
+    }
     inbox
         .change(|b, now| b.add(new, now).map(drop))
         .map_err(|e| match e {

@@ -20,6 +20,9 @@ public enum V2Request: Sendable {
     case threads
     case thread(String)
     case threadDone(thread: String, done: Bool)
+    /// Approves the plan the user saw, or lets one that asks go on (ADR 0125).
+    case planApprove(thread: String, revision: Int)
+    case planStop(thread: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
     case workspaceMessage(workspace: String, text: String, thread: String?)
     case workspaceBots
@@ -125,6 +128,8 @@ public enum V2Request: Sendable {
         case .threads: set("threads", [:])
         case let .thread(id): set("thread", ["thread": id])
         case let .threadDone(thread, done): set("thread-done", ["thread": thread, "done": done])
+        case let .planApprove(thread, revision): set("plan-approve", ["thread": thread, "revision": revision])
+        case let .planStop(thread): set("plan-stop", ["thread": thread])
         case let .workspaceMessage(workspace, text, thread):
             set("workspace-message", ["workspace": workspace, "text": text, "thread": thread])
         case .workspaceBots: set("workspace-bots", [:])

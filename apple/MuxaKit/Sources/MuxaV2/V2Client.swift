@@ -333,6 +333,16 @@ public actor V2Client {
         return ThreadRecord(thread: try field("thread", of: reply), log: try field("log", of: reply))
     }
 
+    /// Starts the Thread's plan as `revision` shows it, or lets one that asks go on.
+    public func approvePlan(_ thread: String, revision: Int) async throws {
+        _ = try await request(.planApprove(thread: thread, revision: revision))
+    }
+
+    /// Ends the Thread's plan; its running Tasks stay.
+    public func stopPlan(_ thread: String) async throws {
+        _ = try await request(.planStop(thread: thread))
+    }
+
     /// Marks the Thread done, or open again.
     public func setThread(_ id: String, done: Bool) async throws {
         _ = try await request(.threadDone(thread: id, done: done))

@@ -17,15 +17,16 @@ use super::super::workspace_talk;
 use super::BridgeHost;
 use super::resume_tests::{Fixture, connect, request};
 
-struct World {
+pub(super) struct World {
     f: Fixture,
-    host: BridgeHost,
-    backend: FakeBackend,
-    client: DuplexStream,
+    pub host: BridgeHost,
+    pub backend: FakeBackend,
+    pub inbox: Arc<Inbox>,
+    pub client: DuplexStream,
 }
 
 impl World {
-    async fn new(name: &str) -> Self {
+    pub async fn new(name: &str) -> Self {
         let f = Fixture::new(name);
         repo(&f.root.join("app"));
         let (inbox, backend, host) = (Arc::new(Inbox::memory()), FakeBackend::new(), f.host(None));
@@ -36,16 +37,17 @@ impl World {
         });
         let (h, i, b) = (host.clone(), Arc::clone(&inbox), backend.clone());
         tokio::spawn(async move { workspace_talk::watch(&b, &h, &i, &records).await });
-        let client = connect(host.clone(), inbox, backend.clone()).await;
+        let client = connect(host.clone(), Arc::clone(&inbox), backend.clone()).await;
         World {
             f,
             host,
             backend,
+            inbox,
             client,
         }
     }
 
-    async fn say(&mut self, text: &str, thread: Option<&str>) -> Value {
+    pub async fn say(&mut self, text: &str, thread: Option<&str>) -> Value {
         let msg = json!({"type": "workspace-message", "id": 1, "workspace": "w",
                          "text": text, "thread": thread});
         request(&mut self.client, msg).await
@@ -57,7 +59,7 @@ impl World {
     }
 
     /// The Bot ends its turn with `out`; its actions once `count` ran.
-    async fn acts(
+    pub async fn acts(
         &self,
         bot: &TerminalInfo,
         out: Value,
@@ -79,7 +81,7 @@ impl World {
         panic!("not {count} actions: {:?}", self.actions());
     }
 
-    async fn terminal(&self, v: &Value) -> TerminalInfo {
+    pub async fn terminal(&self, v: &Value) -> TerminalInfo {
         let id = v["terminal"]["id"]
             .as_str()
             .unwrap_or_else(|| panic!("{v}"));
@@ -87,11 +89,11 @@ impl World {
     }
 }
 
-fn dir(t: &TerminalInfo) -> PathBuf {
+pub(super) fn dir(t: &TerminalInfo) -> PathBuf {
     PathBuf::from(&t.labels["muxa.dir"])
 }
 
-fn text(dir: &Path, name: &str) -> String {
+pub(super) fn text(dir: &Path, name: &str) -> String {
     std::fs::read_to_string(dir.join(".muxa").join(name)).unwrap()
 }
 

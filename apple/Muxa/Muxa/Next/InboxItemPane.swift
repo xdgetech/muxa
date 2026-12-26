@@ -23,7 +23,8 @@ struct InboxItemPane: View {
                     .accessibilityIdentifier("detail.title")
                 ItemCreatedLine(item: item).font(.system(size: 12.5))
                 ItemProtectedLine(item: item).font(.system(size: 12.5))
-                if let note = item.note {
+                // The plan below says it with its steps.
+                if let note = item.note, model.planToAnswer(item) == nil {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text("Summary").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
@@ -39,6 +40,7 @@ struct InboxItemPane: View {
                     .card(radius: 12, border: true)
                 }
                 if position != nil { ItemWaiting(item: item, onDone: onDone) }
+                ItemPlan(item: item)
                 ItemFiles(item: item)
                 ItemSources(item: item)
                 ItemAssist(item: item, live: position != nil, onDone: onDone)
@@ -91,16 +93,19 @@ struct InboxItemPane: View {
             }
         } else {
             HStack {
-                Button(item.closesTask ? "Approve" : "Done") {
+                let plan = model.planToAnswer(item)
+                Button(plan?.plan?.answer ?? (item.closesTask ? "Approve" : "Done")) {
                     Task {
-                        if item.closesTask { await approve(force: false) } else { await done() }
+                        if let plan {
+                            if await model.approvePlan(plan) { onDone() }
+                        } else if item.closesTask { await approve(force: false) } else { await done() }
                     }
                 }
                 .buttonStyle(FilledButtonStyle())
                 .keyboardShortcut(.return, modifiers: .command)
                 .accessibilityIdentifier("detail.main")
                 later
-                if item.closesTask {
+                if item.closesTask || plan != nil {
                     Button("Done", systemImage: "checkmark") { Task { await done() } }
                         .buttonStyle(QuietButtonStyle())
                         .accessibilityIdentifier("detail.done")

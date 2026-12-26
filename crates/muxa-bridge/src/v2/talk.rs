@@ -320,6 +320,7 @@ impl Talk {
                 files: Vec::new(),
                 waiting: false,
                 category: None,
+                thread: None,
             },
         }
     }

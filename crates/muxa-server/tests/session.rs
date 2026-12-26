@@ -1501,7 +1501,7 @@ async fn a_failed_agent_makes_one_failed_item_and_a_kill_none() {
     };
     backend.end(&early, exit(2)).unwrap();
     let (watched, inbox2) = (backend.clone(), Arc::clone(&inbox));
-    tokio::spawn(async move { watch_tasks(&watched, &inbox2, &Sessions::new()).await });
+    tokio::spawn(async move { watch_tasks(&watched, &inbox2, &Sessions::new(), None).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
 
     let crash = backend.run(&run("crash")).await.unwrap().id;
@@ -2716,7 +2716,7 @@ async fn watch_with(
     sessions: &Arc<Sessions>,
 ) -> JoinHandle<Result<(), muxa_backend::BackendError>> {
     let (b, i, s) = (backend.clone(), Arc::clone(inbox), Arc::clone(sessions));
-    let watched = tokio::spawn(async move { watch_tasks(&b, &i, &s).await });
+    let watched = tokio::spawn(async move { watch_tasks(&b, &i, &s, None).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
     watched
 }

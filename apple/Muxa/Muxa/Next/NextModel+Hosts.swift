@@ -121,6 +121,7 @@ extension NextModel {
         var i = i
         i.id = qualify(i.id, c.key)
         i.terminal = i.terminal.map { qualify($0, c.key) }
+        i.thread = i.thread.map { qualify($0, c.key) }
         return i
     }
 

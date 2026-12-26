@@ -92,7 +92,8 @@ fun ThreadSheet(model: NextModel, id: String, close: () -> Unit, newTask: (TaskS
                         )
                     }
                     model.requestError?.let { Text(it, fontSize = 13.sp, color = Theme.failure) }
-                    ItemBox("Tasks", Modifier) {
+                    thread.plan?.let { PlanBox(model, thread, it) }
+                    if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) {
                         for (t in thread.tasks) {
                             ThreadTaskRow(model, t) {
                                 close()
@@ -144,6 +145,12 @@ private val ThreadEntry.heading: String
         "reply" -> "You replied"
         "message" -> "You wrote to the Bot"
         "bot-reply" -> "The Bot replied"
+        "plan" -> "The Bot proposed a plan"
+        "plan-approved" -> "You approved the plan"
+        "plan-stopped" -> "You stopped the plan"
+        "accepted" -> "Step accepted"
+        "failed" -> "Step failed"
+        "asked" -> "The Bot asked you"
         "approved" -> "Approved"
         "closed" -> "Closed"
         else -> kind

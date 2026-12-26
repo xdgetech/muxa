@@ -272,7 +272,8 @@ fun InboxItemPane(
         }
         Text("Created ${createdText(item.created)}", Modifier.testTag("detail.created"), fontSize = 13.sp, color = Palette.textSecondary)
         if (item.protected != null) ProtectedNote()
-        item.note?.let { note ->
+        // The plan below says it with its steps.
+        item.note?.takeIf { model.planToAnswer(item) == null }?.let { note ->
             Column(
                 Modifier.fillMaxWidth().background(Palette.surface, RoundedCornerShape(10.dp))
                     .border(1.dp, Palette.border, RoundedCornerShape(10.dp)).padding(14.dp),
@@ -286,6 +287,7 @@ fun InboxItemPane(
             }
         }
         if (position != null && item.waiting) ItemWaiting(model, item, openTerminal, onDone)
+        ItemPlan(model, item)
         ItemFiles(model, item)
         if (item.links.isNotEmpty()) ItemLinks(item.links)
         item.proposal?.let { ProposalBox(it) }

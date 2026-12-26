@@ -25,8 +25,9 @@ struct HomeDetailPane: View {
                     ItemCreatedLine(item: item).font(.system(size: 12))
                     ItemProtectedLine(item: item).font(.system(size: 12))
                     if let task = liveTerminal { taskLine(task) }
-                    noteView(item.note).padding(.top, 8)
+                    noteView(model.planToAnswer(item) == nil ? item.note : nil).padding(.top, 8)
                     if position != nil { ItemWaiting(item: item, onDone: onDone).padding(.top, 8) }
+                    ItemPlan(item: item).padding(.top, 8)
                     ItemFiles(item: item).padding(.top, 8)
                     ItemSources(item: item).padding(.top, 8)
                     ItemAssist(item: item, live: position != nil, onDone: onDone)

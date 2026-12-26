@@ -55,5 +55,10 @@ val WorkspaceBotAction.heading: String
     get() = when (kind) {
         "start-task" -> if (error == null) "Started “$title”" else "Did not start “$title”"
         "reply" -> if (error == null) "Replied to “$title”" else "Did not reply to “$title”"
+        "plan" if error == null -> "Proposed a plan: “$title”"
+        "accept" if error == null -> "Accepted “$title”"
+        "change" if error == null -> "Asked for a change in “$title”"
+        "ask" if error == null -> "Asks you about “$title”"
+        "report" if error == null -> "Finished “$title”"
         else -> "$kind $title"
     }

@@ -54,6 +54,24 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
         if (at >= 0) records[at] = records[at].let { it.copy(log = it.log + ThreadEntry(now(), kind, text)) }
     }
 
+    /** A plan of two steps, as the demo's Bot splits any work. */
+    fun propose(title: String, workspace: String, repo: String, goal: String): String {
+        val id = "th${records.size + 1}"
+        fun place(branch: String) = PlanPlace("branch", repo, branch)
+        val steps = listOf(
+            PlanStep("change", "Make the change", goal, place("bot/change")),
+            PlanStep("tests", "Add the tests", "Cover the change with tests.", place("bot/tests"), after = listOf("change")),
+        )
+        val plan = ThreadPlan("proposed", 1, "The change first, then its tests.", steps)
+        records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan), emptyList())
+        return id
+    }
+
+    fun editPlan(id: String, change: (ThreadPlan) -> ThreadPlan) {
+        val at = records.indexOfFirst { it.thread.id == id }
+        if (at >= 0) edit(at) { it.copy(plan = it.plan?.let(change)) }
+    }
+
     fun threadOf(terminal: String): String? = records.getOrNull(indexOf(terminal))?.thread?.id
 
     /** False when there is no such Thread. */

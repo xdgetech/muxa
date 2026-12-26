@@ -24,6 +24,7 @@ fn start(threads: &Threads, t: &TerminalInfo, thread: Option<&str>) {
         title: "Fix",
         goal: Some("Fix it"),
         by_bot: false,
+        step: None,
     };
     threads.started(&s).unwrap();
 }
@@ -84,6 +85,7 @@ async fn the_log_is_bounded_and_an_unsaved_change_is_not_kept() {
         title: "Fix",
         goal: None,
         by_bot: false,
+        step: None,
     };
     assert!(full.started(&s).is_err());
     assert!(full.list().is_empty());

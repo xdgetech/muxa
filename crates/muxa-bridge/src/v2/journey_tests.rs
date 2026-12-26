@@ -49,10 +49,10 @@ async fn a_task_is_followed_from_start_to_approve_in_the_inbox() {
     repo(&app);
     let (inbox, backend) = (Arc::new(Inbox::memory()), FakeBackend::new());
     let (i, b) = (Arc::clone(&inbox), backend.clone());
-    tokio::spawn(async move { watch_tasks(&b, &i, &Sessions::new()).await });
-    let (i, b) = (Arc::clone(&inbox), backend.clone());
-    tokio::spawn(async move { review_file::watch(&i, &b).await });
+    tokio::spawn(async move { watch_tasks(&b, &i, &Sessions::new(), None).await });
     let host = f.host(None);
+    let (i, t, b) = (Arc::clone(&inbox), host.all_threads(), backend.clone());
+    tokio::spawn(async move { review_file::watch(&i, &t, &b).await });
     let (h, i, b) = (host.clone(), Arc::clone(&inbox), backend.clone());
     tokio::spawn(async move { muxa_server::threads::watch(&b, &h, &i).await });
     let mut c = connect(host, Arc::clone(&inbox), backend.clone()).await;

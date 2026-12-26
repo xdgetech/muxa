@@ -12,6 +12,7 @@ use muxa_inbox::Inbox;
 use muxa_protocol::v2::{ItemKind, Thread, ThreadEntry, ThreadRecord, ThreadTask};
 use tokio::sync::watch;
 
+use crate::plans;
 use crate::task_items::is_agent;
 use crate::tasks::{BOT, DIR, Host, TITLE, WORKSPACE};
 
@@ -35,6 +36,8 @@ pub struct Started<'a> {
     pub goal: Option<&'a str>,
     /// The Workspace Bot starts it (ADR 0124).
     pub by_bot: bool,
+    /// The step of the Thread's plan it does (ADR 0125).
+    pub step: Option<&'a str>,
 }
 
 /// The Threads in memory, oldest first. Memory changes only after `save`
@@ -99,6 +102,7 @@ impl Threads {
                         created: now,
                         done: false,
                         tasks: Vec::new(),
+                        plan: None,
                     },
                     log: Vec::new(),
                 });
@@ -107,6 +111,9 @@ impl Threads {
             let r = &mut list[at];
             r.thread.done = false;
             r.thread.tasks.push(task);
+            if let Some(step) = s.step {
+                plans::step_started(&mut r.thread, step, terminal);
+            }
             push(r, now, "task", s.goal.or(Some(s.title)), Some(terminal));
             true
         })
@@ -124,6 +131,7 @@ impl Threads {
             } else {
                 list[r].thread.tasks[t].terminal = new.to_owned();
             }
+            plans::step_moved(&mut list[r].thread, old, new);
             for e in &mut list[r].log {
                 if e.terminal.as_deref() == Some(old) {
                     e.terminal = Some(new.to_owned());
@@ -180,6 +188,7 @@ impl Threads {
             let r = &mut list[r];
             r.thread.tasks[t].closed = true;
             r.thread.done = r.thread.tasks.iter().all(|t| t.closed);
+            plans::step_closed(&mut r.thread, terminal);
             push(r, now, kind, None, Some(terminal));
             true
         })
@@ -193,12 +202,18 @@ impl Threads {
                 return false;
             };
             found = true;
+            if done {
+                plans::stop(&mut r.thread, None);
+            }
             std::mem::replace(&mut r.thread.done, done) != done
         })?;
         Ok(found)
     }
 
-    fn change(&self, f: impl FnOnce(&mut Vec<ThreadRecord>, u64) -> bool) -> Result<(), String> {
+    pub(crate) fn change(
+        &self,
+        f: impl FnOnce(&mut Vec<ThreadRecord>, u64) -> bool,
+    ) -> Result<(), String> {
         let mut list = self.lock();
         let mut next = list.clone();
         if !f(&mut next, now()) {
@@ -264,6 +279,7 @@ pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
         title: title(t),
         goal: None,
         by_bot: false,
+        step: None,
     };
     kept(t.id.as_str(), threads.started(&started));
 }
@@ -288,7 +304,7 @@ pub(crate) fn kept(terminal: &str, saved: Result<(), String>) {
     }
 }
 
-fn find_task(list: &[ThreadRecord], terminal: &str) -> Option<(usize, usize)> {
+pub(crate) fn find_task(list: &[ThreadRecord], terminal: &str) -> Option<(usize, usize)> {
     list.iter().enumerate().find_map(|(r, record)| {
         let tasks = &record.thread.tasks;
         tasks
@@ -298,7 +314,7 @@ fn find_task(list: &[ThreadRecord], terminal: &str) -> Option<(usize, usize)> {
     })
 }
 
-fn next_id(list: &[ThreadRecord]) -> String {
+pub(crate) fn next_id(list: &[ThreadRecord]) -> String {
     let last = list
         .iter()
         .filter_map(|r| r.thread.id.strip_prefix("th").and_then(|n| n.parse().ok()))
@@ -307,7 +323,13 @@ fn next_id(list: &[ThreadRecord]) -> String {
     format!("th{}", last + 1)
 }
 
-fn push(r: &mut ThreadRecord, at: u64, kind: &str, text: Option<&str>, terminal: Option<&str>) {
+pub(crate) fn push(
+    r: &mut ThreadRecord,
+    at: u64,
+    kind: &str,
+    text: Option<&str>,
+    terminal: Option<&str>,
+) {
     r.log.push(ThreadEntry {
         at,
         kind: kind.to_owned(),
@@ -319,7 +341,7 @@ fn push(r: &mut ThreadRecord, at: u64, kind: &str, text: Option<&str>, terminal:
 }
 
 /// At most [`MAX_TEXT`] bytes, cut between characters.
-fn cut(text: &str) -> String {
+pub(crate) fn cut(text: &str) -> String {
     let mut end = text.len().min(MAX_TEXT);
     while !text.is_char_boundary(end) {
         end -= 1;
@@ -346,7 +368,7 @@ fn prune(list: &mut Vec<ThreadRecord>) {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())

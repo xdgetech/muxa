@@ -282,6 +282,50 @@ async fn has_ref(dir: &Path, name: &str) -> bool {
 }
 
 /// `origin/HEAD`, else the main checkout's branch.
+/// The branch's commits since `base` (the default branch without one), the
+/// diff against it, and what is not committed. At most `max` bytes.
+pub async fn changes_since(dir: &Path, base: Option<&str>, max: usize) -> Result<String, GitError> {
+    let base = match base {
+        Some(b) => b.to_owned(),
+        None => default_base(&main_checkout(dir).await?).await?,
+    };
+    let text = async |args: &[&str]| {
+        let out = run(git(dir).args(args), "git").await?;
+        if !out.status.success() {
+            let why = last_line(&out.stderr).unwrap_or_default();
+            return Err(GitError::Failed(format!("git {}: {why}", args[0])));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let fork = text(&["merge-base", "HEAD", &base]).await?;
+    let fork = fork.trim();
+    let range = format!("{fork}..HEAD");
+    let commits = text(&["log", "--oneline", &range]).await?;
+    let loose = text(&["status", "--porcelain"]).await?;
+    // No configured program runs on the Task's files.
+    let diff = text(&[
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "-M",
+        fork,
+    ])
+    .await?;
+    let mut all = format!(
+        "# Commits since {base}\n{commits}\n# Not committed (the next step does not see it)\n{loose}\n# Diff\n{diff}"
+    );
+    if all.len() > max {
+        let mut end = max;
+        while !all.is_char_boundary(end) {
+            end -= 1;
+        }
+        all.truncate(end);
+        all.push_str("\n# The rest is cut.\n");
+    }
+    Ok(all)
+}
+
 pub(super) async fn default_base(main: &Path) -> Result<String, GitError> {
     for args in [
         &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"][..],

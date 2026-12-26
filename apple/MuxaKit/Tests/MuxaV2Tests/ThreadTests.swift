@@ -25,6 +25,28 @@ struct ThreadTests {
         }
     }
 
+    /// A plan (ADR 0125) starts nothing before the user approves the one they saw.
+    @Test(.timeLimit(.minutes(1)))
+    func aPlanStartsAfterItsApproval() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        _ = try await c.workspaceMessage("Plan the passkey login.", to: "app")
+        let item = try #require(try await c.inbox().items.first)
+        let id = try #require(item.thread)
+        #expect(item.kind == .decide && item.terminal == nil)
+        _ = try await c.inbox(.inboxRequestChanges(item: item.id, comment: "Smaller steps"))
+        let plan = try #require(try await c.thread(id).thread.plan)
+        #expect(plan.isProposed && plan.revision == 2 && plan.steps.count == 2)
+        #expect(try await c.thread(id).thread.tasks.isEmpty)
+        await #expect(throws: V2Error.self) { try await c.approvePlan(id, revision: 1) }
+        try await c.approvePlan(id, revision: 2)
+        let thread = try await c.thread(id).thread
+        #expect(thread.plan?.state == "active" && thread.plan?.steps.map(\.state) == ["working", "waiting"])
+        #expect(thread.tasks.map(\.terminal) == [thread.plan?.steps[0].terminal])
+        #expect(try await c.inbox().items.contains { $0.thread == id } == false)
+        try await c.stopPlan(id)
+        #expect(try await c.thread(id).thread.plan?.state == "stopped")
+    }
+
     /// The Workspace Bot (ADR 0124): the first message starts it and a Task,
     /// the next one about the Thread goes to that Task.
     @Test(.timeLimit(.minutes(1)))

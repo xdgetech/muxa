@@ -227,6 +227,16 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? =
         requestWithin(V2Request.WorkspaceBots, within)?.let { field("bots", it) }
 
+    /** Starts the Thread's plan as [revision] shows it, or lets one that asks go on. */
+    suspend fun approvePlan(thread: String, revision: Int) {
+        request(V2Request.PlanApprove(thread, revision))
+    }
+
+    /** Ends the Thread's plan; its running Tasks stay. */
+    suspend fun stopPlan(thread: String) {
+        request(V2Request.PlanStop(thread))
+    }
+
     /** Marks the Thread done, or open again. */
     suspend fun setThread(id: String, done: Boolean) {
         request(V2Request.ThreadDone(id, done))

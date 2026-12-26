@@ -977,6 +977,25 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("focus.pane"), TIMEOUT)
     }
 
+    /** A plan (ADR 0125) waits in the Inbox, and its approval starts the first step. */
+    @Test
+    fun aPlanIsApprovedFromTheInbox() {
+        launch()
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.open"), TIMEOUT)
+        compose.onNodeWithTag("workspacebot.open").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
+        compose.onNodeWithTag("chat.field").performTextReplacement("Plan the passkey login")
+        compose.onNodeWithTag("chat.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.action.plan"), TIMEOUT)
+        compose.onNodeWithTag("workspacebot.close").performClick()
+        val item = hasText("Approve the plan: Plan the passkey login")
+        compose.waitUntilAtLeastOneExists(item, TIMEOUT)
+        compose.onAllNodes(item).onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("plan.step.change"), TIMEOUT)
+        compose.onNodeWithTag("detail.main").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
+    }
+
     private fun openThread(row: String) {
         compose.waitUntilAtLeastOneExists(hasTestTag(row), TIMEOUT)
         compose.onNodeWithTag(row).performTouchInput { longClick() }

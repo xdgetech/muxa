@@ -234,6 +234,103 @@ pub struct Thread {
     /// The oldest first.
     #[serde(default)]
     pub tasks: Vec<ThreadTask>,
+    /// The steps the Workspace Bot proposed (ADR 0125).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Plan>,
+}
+
+/// The Workspace Bot's plan for a Thread (ADR 0125). The host starts its
+/// steps after the user approved it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plan {
+    pub state: PlanState,
+    /// Changes each time the plan needs the user; an approval names the one
+    /// the user saw.
+    pub revision: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    pub steps: Vec<PlanStep>,
+    /// Why it asks or stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// What the Bot says about the whole result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// Times the host woke the Bot since the user last spoke.
+    #[serde(default)]
+    pub wakes: u32,
+    /// When the Bot was told that every step is accepted, Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PlanState {
+    /// Waits for the user's approval; no step starts.
+    Proposed,
+    Active,
+    /// The Bot stopped and asks the user; `why` says what.
+    Asking,
+    /// The user stopped it.
+    Stopped,
+    /// Every step is accepted; the user reviews the Thread.
+    Done,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanStep {
+    pub id: String,
+    pub title: String,
+    pub goal: String,
+    pub place: PlaceSpec,
+    /// The steps that must be accepted first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    pub state: StepState,
+    /// The step's Task; a restart of its agent changes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
+    /// Changes the Bot asked for by itself.
+    #[serde(default)]
+    pub changes: u32,
+    #[serde(default)]
+    pub failures: u32,
+    /// The Task's review, or why the step failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<StepReport>,
+    /// Why the Bot accepted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<String>,
+    /// What the user told the Task, until the Bot heard it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    /// When the Bot was told about `report` or `reply`, Unix seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StepState {
+    /// Not started.
+    Waiting,
+    Working,
+    /// The Bot reviews it.
+    Review,
+    Failed,
+    /// The user reviews it.
+    User,
+    Accepted,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepReport {
+    pub note: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<ItemLink>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -263,7 +360,8 @@ pub struct WorkspaceBot {
 pub struct BotAction {
     /// Unix seconds.
     pub at: u64,
-    /// `start-task` or `reply`; a client shows another value as plain text.
+    /// `start-task`, `reply`, `plan`, `accept`, `change`, `ask` or `report`; a client
+    /// shows another value as plain text.
     pub kind: String,
     /// The Task's title.
     pub title: String,
@@ -434,6 +532,18 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
         done: bool,
+    },
+    /// Approves the Thread's plan as the user saw it, or lets a plan that
+    /// asks go on (ADR 0125).
+    PlanApprove {
+        id: u64,
+        thread: String,
+        revision: u32,
+    },
+    /// Ends the Thread's plan. Its running Tasks stay.
+    PlanStop {
+        id: u64,
+        thread: String,
     },
     /// The user's message to the Workspace's Bot (ADR 0124).
     WorkspaceMessage {
@@ -1310,6 +1420,9 @@ pub struct InboxItem {
     /// The Task agent terminal that made the item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<String>,
+    /// The Thread whose plan made the item (ADR 0125).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
     /// The Routine that made the item.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine: Option<RoutineRef>,

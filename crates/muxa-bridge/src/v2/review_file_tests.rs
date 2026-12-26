@@ -27,7 +27,8 @@ impl Host {
 
     async fn watch(&self) {
         let (inbox, backend) = (Arc::clone(&self.inbox), self.backend.clone());
-        tokio::spawn(async move { watch(&inbox, &backend).await });
+        let threads = Arc::new(muxa_server::threads::Threads::memory());
+        tokio::spawn(async move { watch(&inbox, &threads, &backend).await });
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 

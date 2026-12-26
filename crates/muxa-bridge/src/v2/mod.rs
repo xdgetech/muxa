@@ -143,15 +143,20 @@ pub fn inbox(state_dir: Option<&Path>) -> Arc<Inbox> {
 pub fn spawn_task_watch(herdr: Arc<Herdr>) {
     const FIRST: Duration = Duration::from_secs(2);
     const MOST: Duration = Duration::from_secs(60);
+    let threads = herdr.host.all_threads();
     tokio::spawn(async move {
         let mut wait = FIRST;
         loop {
             match herdr.backend().await {
                 Ok(backend) => {
                     wait = FIRST;
-                    if let Err(e) =
-                        muxa_server::watch_tasks(&backend, &herdr.inbox, &herdr.sessions).await
-                    {
+                    let watched = muxa_server::watch_tasks(
+                        &backend,
+                        &herdr.inbox,
+                        &herdr.sessions,
+                        Some(&threads),
+                    );
+                    if let Err(e) = watched.await {
                         tracing::info!(error = %e, "the Task watch ended");
                     }
                 }
@@ -231,10 +236,10 @@ pub fn spawn_review_runs(herdr: Arc<Herdr>, runner: Arc<runner::Runner>) {
 
 /// Turns the review files of Tasks into Review items (ADR 0120).
 pub fn spawn_reviews(herdr: Arc<Herdr>) {
-    let inbox = Arc::clone(&herdr.inbox);
+    let (inbox, threads) = (Arc::clone(&herdr.inbox), herdr.host.all_threads());
     keep_watching(herdr, "task reviews", move |backend| {
-        let inbox = Arc::clone(&inbox);
-        async move { review_file::watch(&inbox, &backend).await }
+        let (inbox, threads) = (Arc::clone(&inbox), Arc::clone(&threads));
+        async move { review_file::watch(&inbox, &threads, &backend).await }
     });
 }
 
@@ -245,6 +250,20 @@ pub fn spawn_threads(herdr: Arc<Herdr>) {
         let (host, inbox) = (host.clone(), Arc::clone(&inbox));
         async move {
             muxa_server::threads::watch(&backend, &host, &inbox)
+                .await
+                .map_err(|e| e.to_string())
+        }
+    });
+}
+
+/// Starts the steps of approved plans and wakes their Bots (ADR 0125).
+pub fn spawn_plans(herdr: Arc<Herdr>) {
+    use muxa_server::plan_runner::{Pace, watch};
+    let (host, inbox) = (herdr.host.clone(), Arc::clone(&herdr.inbox));
+    keep_watching(herdr, "plans", move |backend| {
+        let (host, inbox) = (host.clone(), Arc::clone(&inbox));
+        async move {
+            watch(&backend, &host, &inbox, Pace::default())
                 .await
                 .map_err(|e| e.to_string())
         }

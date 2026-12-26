@@ -41,12 +41,15 @@ struct HomeActions: View {
 
     @ViewBuilder
     private var buttons: some View {
+        let plan = model.planToAnswer(item)
         Button {
             Task {
-                if item.closesTask { await approve(force: false) } else { await act(.inboxDone(item: item.id)) }
+                if let plan {
+                    if await model.approvePlan(plan) { onDone() }
+                } else if item.closesTask { await approve(force: false) } else { await act(.inboxDone(item: item.id)) }
             }
         } label: {
-            ActionLabel(title: item.closesTask ? "Approve" : "Done", key: Shortcut.open.display, primary: true)
+            ActionLabel(title: plan?.plan?.answer ?? (item.closesTask ? "Approve" : "Done"), key: Shortcut.open.display, primary: true)
         }
         .buttonStyle(ActionButtonStyle(kind: .primary))
         .keyboardShortcut(.return, modifiers: .command)
@@ -88,7 +91,7 @@ struct HomeActions: View {
                 .accessibilityIdentifier("detail.maketask")
         }
         later
-        if item.closesTask {
+        if item.closesTask || plan != nil {
             Button { Task { await act(.inboxDone(item: item.id)) } } label: {
                 ActionLabel(title: "Done", key: Shortcut.done.display)
             }

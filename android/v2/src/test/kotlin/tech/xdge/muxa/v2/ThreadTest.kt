@@ -30,6 +30,31 @@ class ThreadTest {
         }
     }
 
+    /** A plan (ADR 0125) starts nothing before the user approves the one they saw. */
+    @Test
+    fun aPlanStartsAfterItsApproval() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            c.workspaceMessage("Plan the passkey login.", "app")
+            val item = c.inbox().items.first()
+            val id = item.thread!!
+            assertEquals(ItemKind.DECIDE to null, item.kind to item.terminal)
+            c.inbox(V2Request.InboxRequestChanges(item.id, "Smaller steps"))
+            val plan = c.thread(id).thread.plan!!
+            assertEquals("proposed" to 2, plan.state to plan.revision)
+            assertTrue(c.thread(id).thread.tasks.isEmpty())
+            assertTrue(runCatching { c.approvePlan(id, 1) }.isFailure)
+            c.approvePlan(id, 2)
+            val thread = c.thread(id).thread
+            assertEquals(listOf("working", "waiting"), thread.plan!!.steps.map { it.state })
+            assertEquals(listOf(thread.plan!!.steps[0].terminal), thread.tasks.map { it.terminal })
+            assertTrue(c.inbox().items.none { it.thread == id })
+            c.stopPlan(id)
+            assertEquals("stopped", c.thread(id).thread.plan!!.state)
+            c.close()
+        }
+    }
+
     /** The Workspace Bot (ADR 0124): the first message starts it and a Task, the next one about the Thread goes to that Task. */
     @Test
     fun aMessageStartsATaskAndTheNextOneChangesIt() = runBlocking {

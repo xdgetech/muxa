@@ -11,6 +11,7 @@ use muxa_backend::{Change, ChangeStream, Labels, SessionBackend, TerminalId, Ter
 use muxa_inbox::Inbox;
 use muxa_protocol::v2::{BotAction, PlaceSpec};
 use muxa_server::Host;
+use muxa_server::plans::NewStep;
 use muxa_server::tasks::{BOT, KIND, ROLE};
 use muxa_server::workspace_bot::{Action, WORKSPACE_BOT, is_workspace_bot, run_actions};
 use serde::Deserialize;
@@ -23,6 +24,9 @@ use crate::records::bots::{BOTS_DIR, SoulFiles};
 /// What the host tells the Bot before each turn, in `.muxa/`.
 const TURN: &str = "turn.json";
 const MAX_ACTIONS: usize = 5;
+/// Starts the name of a step's diff in `.muxa/`.
+const STEP: &str = "step-";
+const MAX_DIFF: usize = 256 << 10;
 
 /// Claude Code's `--append-system-prompt` for the Workspace Bot.
 pub const START_PROMPT: &str = "You are the muxa Workspace Bot in a lasting talk with the user. \
@@ -43,6 +47,55 @@ enum RawAction {
         task: String,
         text: String,
     },
+    Plan {
+        title: String,
+        #[serde(default)]
+        summary: Option<String>,
+        #[serde(default)]
+        thread: Option<String>,
+        steps: Vec<RawStep>,
+    },
+    Accept {
+        thread: String,
+        step: String,
+        text: String,
+    },
+    Change {
+        thread: String,
+        step: String,
+        text: String,
+    },
+    Ask {
+        thread: String,
+        text: String,
+    },
+    Report {
+        thread: String,
+        text: String,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawStep {
+    id: String,
+    title: String,
+    goal: String,
+    place: PlaceSpec,
+    #[serde(default)]
+    after: Vec<String>,
+}
+
+impl From<RawStep> for NewStep {
+    fn from(s: RawStep) -> Self {
+        NewStep {
+            id: s.id,
+            title: s.title,
+            goal: s.goal,
+            place: s.place,
+            after: s.after,
+        }
+    }
 }
 
 /// Pure. The reasons go to the Bot.
@@ -68,6 +121,21 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     thread,
                 },
                 RawAction::Reply { task, text } => Action::Reply { task, text },
+                RawAction::Plan {
+                    title,
+                    summary,
+                    thread,
+                    steps,
+                } => Action::Plan {
+                    title,
+                    summary,
+                    thread,
+                    steps: steps.into_iter().map(NewStep::from).collect(),
+                },
+                RawAction::Accept { thread, step, text } => Action::Accept { thread, step, text },
+                RawAction::Change { thread, step, text } => Action::Change { thread, step, text },
+                RawAction::Ask { thread, text } => Action::Ask { thread, text },
+                RawAction::Report { thread, text } => Action::Report { thread, text },
             })
         })
         .collect()
@@ -208,8 +276,61 @@ fn line(a: &BotAction) -> String {
 
 /// Writes `.muxa/turn.json` in the Bot's folder.
 pub async fn write_turn(dir: &Path, turn: &serde_json::Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(turn).map_err(|e| e.to_string())?;
+    let mut turn = turn.clone();
+    for step in steps_of(&mut turn) {
+        let Some(work) = step.remove("work") else {
+            continue;
+        };
+        // Without a diff the Bot still has the report.
+        match write_diff(dir, step, &work).await {
+            Ok(file) => step.insert("diff".into(), file.into()),
+            Err(e) => {
+                tracing::warn!(error = %e, "no diff of a step for the Workspace Bot");
+                step.insert("diff_error".into(), e.into())
+            }
+        };
+    }
+    let text = serde_json::to_string_pretty(&turn).map_err(|e| e.to_string())?;
     write(dir.to_owned(), TURN, text).await
+}
+
+fn steps_of(
+    turn: &mut serde_json::Value,
+) -> impl Iterator<Item = &mut serde_json::Map<String, serde_json::Value>> {
+    turn["threads"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t.get_mut("plan")?.get_mut("steps")?.as_array_mut())
+        .flatten()
+        .filter_map(|s| s.as_object_mut())
+}
+
+/// The step's changes as a file the Bot can read without a command.
+async fn write_diff(
+    dir: &Path,
+    step: &serde_json::Map<String, serde_json::Value>,
+    work: &serde_json::Value,
+) -> Result<String, String> {
+    let (Some(place), Some(id)) = (work["dir"].as_str(), step["step"].as_str()) else {
+        return Err("the step has no place".into());
+    };
+    let diff = super::git::changes_since(Path::new(place), work["base"].as_str(), MAX_DIFF)
+        .await
+        .map_err(|e| e.to_string())?;
+    // Terminal ids are the host's, but a file name must stay in the folder.
+    let task: String = step["task"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    let (folder, name) = (dir.to_owned(), format!("{STEP}{id}-{task}.diff"));
+    let file = format!(".muxa/{name}");
+    tokio::task::spawn_blocking(move || super::git::write_file(&folder, &name, &diff).map(drop))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(file)
 }
 
 async fn write(dir: PathBuf, name: &'static str, text: String) -> Result<(), String> {
@@ -300,13 +421,36 @@ Every key is optional.
 - When the message is about work that has an open Task, use `reply`. It goes on with that Task, also when its agent is paused or ended.
 - Otherwise use `start-task`. Give `thread` when the work belongs to an open Thread. Leave it out for new work: a new Thread starts.
 - `place` is `branch` with a new branch name (`base` is optional), or `{{"kind": "read", "repo": "…"}}` or `{{"kind": "all-read"}}` for a question that changes no file.
-- One request is one Task. Do not split it.
+- One small request is one Task: use `start-task`. For larger work, or work with parts that must wait for each other, write a plan (below).
 - The Task's agent sees only `title` and `goal`, not this talk. Write everything it needs there.
 - When you are not sure what the user wants, ask, and write no file. A question you can answer from `.muxa/turn.json` needs no Task.
-- muxa refuses an action when the user sent no message since your last ones, and when 3 Tasks you started still work.
+- muxa refuses `start-task` and `reply` when the user sent no message since your last ones, and `start-task` when 3 Tasks you started still work.
 - You cannot approve, close or remove a Task, or mark a Thread done. The user does that in the Inbox.
 - `items` are Inbox items the user asks you for: {{"kind": "todo", "key": "unique-key", "title": "…", "body": "…", "due": "YYYY-MM-DD"}}.
 - Keep in `memory` what helps later: the user's preferences and what each repo is for. Not the state of the work: the Threads have it.
+
+### Plans
+
+```json
+{{"actions": [{{"op": "plan", "title": "Log in with a passkey", "thread": "th-…", "summary": "How you split it and why. Markdown.",
+  "steps": [
+    {{"id": "api", "title": "Passkey API", "goal": "…", "place": {{"kind": "branch", "repo": "app", "branch": "feat/passkey-api"}}}},
+    {{"id": "ui", "title": "Passkey button", "goal": "…", "place": {{"kind": "branch", "repo": "app", "branch": "feat/passkey-ui"}}, "after": ["api"]}}
+  ]}}]}}
+```
+
+- The user approves the whole plan in the Inbox. Then muxa starts each step when the steps in its `after` are accepted, at most 3 at a time. You start nothing yourself.
+- At most 8 steps. Steps without `after` run at the same time, so they must not change the same files. A step starts from the branch of the step it waits for, in the same repo. When it waits for several, name one as `base`.
+- Say in each `goal` that the agent must commit its work: the next step sees only commits.
+- To change a plan, write `plan` again with its `thread` and the steps that have not started. The started ones stay. The user approves it again.
+
+muxa wakes you with a line that starts with `muxa:` when a step needs you. Read `.muxa/turn.json`: `threads[].plan.steps[]` has each step's `state`, `report`, `diff` (a file to read) and `user_replied` (what the user told that Task). You review before the user does:
+
+- `{{"op": "accept", "thread": "th-…", "step": "api", "text": "Why it meets the goal"}}` for a step in `review`. The steps that wait for it start. The user still reviews everything at the end.
+- `{{"op": "change", "thread": "th-…", "step": "api", "text": "What is wrong and what to do"}}` for a step in `review` or `failed`. You have 2 changes for each step. After that, `change` gives the step to the user with your text.
+- `{{"op": "ask", "thread": "th-…", "text": "Your question"}}` stops the plan until the user answers. Use it when the goal is not clear or you need the user to decide.
+- `{{"op": "report", "thread": "th-…", "text": "What changed, how it was checked, and what the user should look at"}}` when the plan's `state` is `done`. It goes into the user's last review.
+- Act on every step in `review` or `failed` before you end the turn. Read the diff and compare it with the goal. Do not accept what the diff does not show.
 
 ### Your memory
 

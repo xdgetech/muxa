@@ -36,7 +36,8 @@ What works today:
 1. Done: the host keeps Threads, each Task belongs to one, and Tasks from before get one each.
 2. Done: the apps show a Thread, group its Tasks and start another Task in it.
 3. Done: the Workspace Bot (ADR 0124). The user writes to the Workspace, and the Bot starts a Task or replies to one in the right Thread. Not checked with a real agent yet.
-4. Next: the Bot plans, splits and reviews work, and wakes when a Task ends. It needs its own ADR first.
+4. Done: plans (ADR 0125). The Bot splits larger work into steps, the user approves them once, the host starts them, and the Bot reviews each one before the user reviews the whole. Not checked with a real agent yet.
+5. Next: Projects and their memory. It needs its own ADR first.
 
 Order (ADR 0026, 0027). Each phase lists parallel lanes; the details follow below.
 
@@ -211,6 +212,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | The daemon, Routines, Task Loops, the Reader and Chat | `make check` (the runner, the loop engine and the chat source on the fake backend; the Reader on real git repos; the `install --print` golden files); `make test-herdr` (humans: against the running herdr-core); loading the real LaunchAgent or systemd unit by hand |
 | The protocol | `make check` (the server's session tests, `muxa-cli`'s end-to-end tests through a relay); `make test-apple-v2` and `make test-android-v2` against the real server on the fake backend |
 | The agent's review file (ADR 0120) | `make check` (`review_file` on the fake backend: one item per file, an update in place, a turn that ended while the host was away, a file muxa cannot use, a symlink, a working loop and a talk left alone; a loop's pass that carries the summary); by hand: a real Task writes the file |
+| Plans (ADR 0125) | `make check` (`plans_tests`, `plan_journey_tests`); `ThreadTests`, `ThreadTest`; `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one plan of two steps on a real host |
 | Workspace Bot (ADR 0124) | `make check` (`workspace_talk_tests`, `workspace_journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one message to the Bot on a real host |
 | Threads (ADR 0123) | `make check` (`threads_tests`, the session tests for joining and migration, `journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+Threads` and `NextTest` on the demo server |
 | Disk use (ADR 0102) | `make check` (`records::build` loading; `build_dirs` links on real git repos that stay clean; `build_access` on a refused folder and a write that blocks, and a Task start that falls back with one Inbox item; the sweep on real git repos and the fake backend: free and merged goes, dirty or unmerged stays with one Decide item, held by a live terminal or an ended agent's open item, a new place left alone, a worktree with no record never touched; `disk` and `disk-clean` rows, dry run, force and refused paths; the session test; `build_paths` detection on real git repos; `build-update` in the settings tests; `muxa-cli` parsing); `make test-apple-v2` and `make test-android-v2`; `muxa-cli disk` on the developer's host (humans) |

@@ -76,6 +76,8 @@ pub struct Extra {
     pub settings_proposal: Option<SettingsProposal>,
     /// The Routine's label (ADR 0118).
     pub category: Option<String>,
+    /// The Thread whose plan made the item (ADR 0125).
+    pub thread: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +187,7 @@ impl Book {
             created: now,
             source: new.source,
             terminal: new.terminal,
+            thread: new.extra.thread,
             routine: new.routine,
             place: new.place,
             links: new.extra.links,
@@ -229,6 +232,21 @@ impl Book {
             self.revision += 1;
         }
         Ok(Some(item.id.clone()))
+    }
+
+    /// Marks the open items of the Thread's plan Done, except the one with
+    /// `key`: the plan went on.
+    pub fn end_plan_items(&mut self, thread: &str, key: Option<&str>) {
+        let old: Vec<String> = self
+            .items
+            .iter()
+            .filter(|s| s.item.thread.as_deref() == Some(thread) && s.key.as_deref() != key)
+            .map(|s| s.item.id.clone())
+            .collect();
+        for id in old {
+            // The id was just read from the open items.
+            let _ = self.done(&id);
+        }
     }
 
     /// Removes the open waiting items whose agent does not wait any more, by
@@ -743,6 +761,7 @@ mod tests {
                 files: Vec::new(),
                 waiting: false,
                 category: None,
+                thread: None,
             },
             ..todo(title)
         }

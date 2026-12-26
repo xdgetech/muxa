@@ -231,6 +231,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
     crate::v2::spawn_workspace_bots(Arc::clone(&herdr), Arc::clone(&config));
     crate::v2::spawn_reviews(Arc::clone(&herdr));
     crate::v2::spawn_threads(Arc::clone(&herdr));
+    crate::v2::spawn_plans(Arc::clone(&herdr));
     crate::v2::sweep::spawn(Arc::clone(&herdr), Arc::clone(&config));
     tokio::spawn(crate::v2::accept(listener, herdr));
     tracing::info!(version = env!("CARGO_PKG_VERSION"), socket = %path.display(), "daemon started");

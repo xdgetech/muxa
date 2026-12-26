@@ -1,8 +1,11 @@
 package tech.xdge.muxa.app.next
 
 import kotlinx.coroutines.launch
+import tech.xdge.muxa.v2.InboxItem
+import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.ThreadEntry
+import tech.xdge.muxa.v2.V2Client
 import tech.xdge.muxa.v2.WorkThread
 
 /**
@@ -49,4 +52,30 @@ fun NextModel.setThread(id: String, done: Boolean) {
 }
 
 internal fun WorkThread.qualified(c: HostConnection): WorkThread =
-    copy(id = c.qualify(id), tasks = tasks.map { it.copy(terminal = c.qualify(it.terminal)) })
+    copy(
+        id = c.qualify(id),
+        tasks = tasks.map { it.copy(terminal = c.qualify(it.terminal)) },
+        plan = plan?.let { p -> p.copy(steps = p.steps.map { it.copy(terminal = it.terminal?.let(c::qualify)) }) },
+    )
+
+/** The Thread of an [item] whose plan waits for the user (ADR 0125). */
+fun NextModel.planToAnswer(item: InboxItem): WorkThread? =
+    item.thread?.takeIf { item.kind == ItemKind.DECIDE }?.let(::threadById)?.takeIf { it.plan?.answer != null }
+
+/** Approves the plan as [thread] shows it, or lets one that asks go on; false when the host refused. */
+suspend fun NextModel.approvePlan(thread: WorkThread): Boolean {
+    val revision = thread.plan?.revision ?: return false
+    return onPlan(thread.id) { client, raw -> client.approvePlan(raw, revision) }
+}
+
+suspend fun NextModel.stopPlan(id: String): Boolean = onPlan(id) { client, raw -> client.stopPlan(raw) }
+
+private suspend fun NextModel.onPlan(id: String, body: suspend (V2Client, String) -> Unit): Boolean {
+    val (c, raw) = connections.route(id) ?: return false.also { requestError = "Not connected." }
+    var ok = false
+    request(c) { _, client ->
+        body(client, raw)
+        ok = true
+    }
+    return ok
+}

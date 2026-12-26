@@ -10,6 +10,8 @@ public struct WorkThread: Codable, Equatable, Sendable, Identifiable {
     public var done: Bool?
     /// The oldest first.
     public var tasks: [ThreadTask]
+    /// The steps the Workspace Bot proposed (ADR 0125).
+    public var plan: ThreadPlan?
 
     public var isDone: Bool { done == true }
 
@@ -40,7 +42,7 @@ public struct ThreadTask: Codable, Equatable, Sendable {
 public struct ThreadEntry: Codable, Equatable, Sendable {
     /// Unix seconds.
     public var at: Int64
-    /// `task`, `message`, `review`, `reply`, `bot-reply`, `approved`, `closed`, or one a newer host added.
+    /// `task`, `message`, `review`, `reply`, `bot-reply`, `plan`, `accepted`, `approved`, `closed`, or one a newer host added.
     public var kind: String
     public var text: String?
     public var terminal: String?

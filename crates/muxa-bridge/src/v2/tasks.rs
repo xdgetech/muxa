@@ -126,10 +126,16 @@ impl BridgeHost {
     }
 
     pub fn with_loops(self, loops: Arc<TaskLoops>) -> Self {
+        loops.use_threads(Arc::clone(&self.threads));
         BridgeHost {
             loops: Some(loops),
             ..self
         }
+    }
+
+    /// The Threads, for the watches that give a Task's report to its plan.
+    pub fn all_threads(&self) -> Arc<muxa_server::threads::Threads> {
+        Arc::clone(&self.threads)
     }
 
     pub fn with_runner(self, runner: Arc<Runner>) -> Self {
@@ -1455,6 +1461,10 @@ mod resume_tests;
 #[cfg(test)]
 #[path = "workspace_journey_tests.rs"]
 mod workspace_journey_tests;
+
+#[cfg(test)]
+#[path = "plan_journey_tests.rs"]
+mod plan_journey_tests;
 
 /// A Task's shell: the user's login shell. A daemon that launchd started may
 /// have no `SHELL`, so it falls back to the system's default shell.

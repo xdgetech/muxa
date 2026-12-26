@@ -13,6 +13,8 @@ data class WorkThread(
     val done: Boolean = false,
     /** The oldest first. */
     val tasks: List<ThreadTask> = emptyList(),
+    /** The steps the Workspace Bot proposed (ADR 0125). */
+    val plan: ThreadPlan? = null,
 )
 
 /** [terminal] is the Task's agent, which a restart changes; [closed] is approved or closed. */
@@ -26,7 +28,7 @@ data class ThreadTask(
     @SerialName("by_bot") val byBot: Boolean = false,
 )
 
-/** What the user or the work said: `task`, `message`, `review`, `reply`, `bot-reply`, `approved`, `closed`, or a kind a newer host added. */
+/** What the user or the work said: `task`, `message`, `review`, `reply`, `bot-reply`, `plan`, `accepted`, `approved`, `closed`, or a kind a newer host added. */
 @Serializable
 data class ThreadEntry(val at: Long, val kind: String, val text: String? = null, val terminal: String? = null)
 

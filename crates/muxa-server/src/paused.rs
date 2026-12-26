@@ -19,7 +19,7 @@ use crate::tasks::{self, CHROME, CHROME_ON, DIR, Host};
 use crate::threads::kept;
 
 /// Loop states a pause stops and a resume arms again.
-const ACTIVE: [&str; 3] = ["armed", "checking", "paused"];
+pub(crate) const ACTIVE: [&str; 3] = ["armed", "checking", "paused"];
 
 /// The paused Tasks in memory, oldest first, with a revision for `watch`.
 /// A host that keeps them on disk saves inside [`MemoryPaused::keep`] and

@@ -239,6 +239,11 @@ extension WorkspaceBotAction {
         case ("reply", nil): "Replied to “\(title)”"
         case ("start-task", _): "Did not start “\(title)”"
         case ("reply", _): "Did not reply to “\(title)”"
+        case ("plan", nil): "Proposed a plan: “\(title)”"
+        case ("accept", nil): "Accepted “\(title)”"
+        case ("change", nil): "Asked for a change in “\(title)”"
+        case ("ask", nil): "Asks you about “\(title)”"
+        case ("report", nil): "Finished “\(title)”"
         default: "\(kind) \(title)"
         }
     }

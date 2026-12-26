@@ -56,6 +56,26 @@ struct DemoThreads {
         records[at].log.append(ThreadEntry(at: now, kind: kind, text: text))
     }
 
+    /// A plan of two steps, as the demo's Bot splits any work.
+    mutating func propose(_ title: String, workspace: String, repo: String, goal: String) -> String {
+        let id = "th\(records.count + 1)"
+        func place(_ branch: String) -> PlanPlace { PlanPlace(kind: "branch", repo: repo, branch: branch) }
+        let steps = [
+            PlanStep(id: "change", title: "Make the change", goal: goal, place: place("bot/change")),
+            PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change with tests.", place: place("bot/tests"), after: ["change"]),
+        ]
+        var new = WorkThread(id: id, workspace: workspace, title: title, created: now)
+        new.plan = ThreadPlan(state: "proposed", revision: 1, summary: "The change first, then its tests.", steps: steps)
+        records.append(ThreadRecord(thread: new, log: []))
+        return id
+    }
+
+    mutating func editPlan(_ id: String, _ change: (inout ThreadPlan) -> Void) {
+        guard let at = records.firstIndex(where: { $0.thread.id == id }), var plan = records[at].thread.plan else { return }
+        change(&plan)
+        records[at].thread.plan = plan
+    }
+
     func thread(of terminal: String) -> String? { find(terminal).map { records[$0.0].thread.id } }
 
     /// False when there is no such Thread.

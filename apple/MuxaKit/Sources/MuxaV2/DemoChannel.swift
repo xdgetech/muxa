@@ -294,6 +294,16 @@ actor DemoServer {
             resumeTask(id, m["terminal"] as? String ?? "")
         case "restart-task":
             restartTask(id, m["terminal"] as? String ?? "", chrome: m["chrome"] as? Bool ?? false)
+        case "plan-approve":
+            approvePlan(id, m)
+        case "plan-stop":
+            let thread = m["thread"] as? String ?? ""
+            guard threads.record(thread)?.thread.plan != nil else { return noThread(id) }
+            threads.editPlan(thread) { $0.state = "stopped" }
+            threads.note(thread, "plan-stopped", "")
+            endPlanItems(thread)
+            reply(id, [:])
+            sendThreads()
         case "workspace-message":
             messageWorkspaceBot(id, m)
         case "workspace-bots":
@@ -316,6 +326,10 @@ actor DemoServer {
         case "inbox-request-changes":
             // Any item of a Task takes a reply (ADR 0122).
             guard let found = openItem(id, item) else { return }
+            if let thread = found.thread {
+                messageWorkspaceBot(id, ["workspace": found.workspace ?? "", "text": m["comment"] ?? "", "thread": thread], answersItem: true)
+                return
+            }
             guard let terminal = found.terminal, let at = content.terminals.firstIndex(where: { $0.id == terminal }) else {
                 return send(["type": "error", "id": id, "code": "bad-request", "message": "this item has no Task to reply to"])
             }
@@ -1049,7 +1063,58 @@ actor DemoServer {
         }
     }
 
-    private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any]) {
+    /// The plan's one open item (ADR 0125).
+    private func showPlan(_ thread: String) {
+        guard let t = threads.record(thread)?.thread, let plan = t.plan else { return }
+        endPlanItems(thread)
+        var item = InboxItem(
+            id: "d\(nextItem)", kind: .decide, title: "Approve the plan: \(t.title)",
+            note: plan.summary, workspace: t.workspace, due: nil,
+            created: Int64(Date.now.timeIntervalSince1970), source: "task", terminal: nil)
+        item.thread = thread
+        nextItem += 1
+        inbox.items.insert(item, at: 0)
+        inbox.revision += 1
+        if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
+    }
+
+    private func endPlanItems(_ thread: String) {
+        let old = inbox.items.filter { $0.thread == thread }
+        guard !old.isEmpty else { return }
+        inbox.items.removeAll { $0.thread == thread }
+        inbox.done.insert(contentsOf: old, at: 0)
+        inbox.revision += 1
+        if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
+    }
+
+    /// Starts the first step; the demo's agents never finish it.
+    private func approvePlan(_ id: UInt64, _ m: [String: Any]) {
+        let thread = m["thread"] as? String ?? ""
+        guard let found = threads.record(thread)?.thread, let plan = found.plan else { return noThread(id) }
+        guard plan.isProposed, plan.revision == m["revision"] as? Int, let step = plan.steps.first else {
+            return send(["type": "error", "id": id, "code": "conflict", "message": "the plan changed meanwhile; read it again"])
+        }
+        let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": "/demo/\(nextTerminal)", "muxa.workspace": found.workspace ?? "",
+                      "muxa.title": step.title, "muxa.repo": step.place.repo ?? "", "muxa.branch": step.place.branch ?? "",
+                      Terminal.agentLabel: AgentKind.claude.id]
+        let t = Terminal(id: newTerminalID(), name: step.title, live: true, status: TerminalStatus(state: "working", app: "claude"),
+                         labels: labels, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
+        content.terminals.append(t)
+        content.screens[t.id] = "Starting the agent for \(step.title)…\r\n"
+        threads.start(t, in: thread, goal: step.goal, byBot: true)
+        threads.editPlan(thread) {
+            $0.state = "active"
+            $0.steps[0].state = "working"
+            $0.steps[0].terminal = t.id
+        }
+        threads.note(thread, "plan-approved", "")
+        endPlanItems(thread)
+        reply(id, [:])
+        if watching { send(["type": "changed", "terminal": json(t)]) }
+        sendThreads()
+    }
+
+    private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any], answersItem: Bool = false) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
         let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return refuse("the message is empty") }
@@ -1069,7 +1134,9 @@ actor DemoServer {
         }
         let bot = content.terminals.first { $0.live && $0.isWorkspaceBot && $0.labels["muxa.workspace"] == workspace.name }
             ?? agent("Workspace Bot", "/demo/tasks/workspace-bot", ["muxa.bot": WorkspaceBot.name])
-        reply(id, ["terminal": json(bot)])
+        if !answersItem { reply(id, ["terminal": json(bot)]) }
+        // An item's answer gets the Inbox, once the Bot changed it.
+        defer { if answersItem { reply(id, ["inbox": inbox.wireObject]) } }
         if let picked { threads.note(picked, "message", text) }
 
         let now = Int64(Date.now.timeIntervalSince1970)
@@ -1077,7 +1144,19 @@ actor DemoServer {
         let open = picked.flatMap { threads.record($0) }?.thread.tasks.last { t in
             !t.isClosed && content.terminals.contains { $0.id == t.terminal && $0.live }
         }
-        if let open {
+        if let picked, let plan = threads.record(picked)?.thread.plan, plan.isProposed {
+            threads.editPlan(picked) { $0.revision += 1; $0.summary = "Changed as you asked: \(text)" }
+            showPlan(picked)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(at: now, kind: "plan", title: DemoWorkspaceBot.title(text), thread: picked))
+            answer = "I changed the plan. Approve it in the Inbox."
+        } else if picked == nil, text.lowercased().contains("plan") {
+            let title = DemoWorkspaceBot.title(text)
+            let thread = threads.propose(title, workspace: workspace.name, repo: workspace.repos.first ?? "app", goal: text)
+            threads.note(thread, "message", text)
+            showPlan(thread)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(at: now, kind: "plan", title: title, thread: thread))
+            answer = "I split this into two steps. They start when you approve the plan in the Inbox."
+        } else if let open {
             type(open.terminal, Array((text + "\r\n").utf8))
             threads.said(open.terminal, "bot-reply", text)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(

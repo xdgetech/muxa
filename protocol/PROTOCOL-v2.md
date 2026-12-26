@@ -98,6 +98,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"threads"}` | `{"threads":[Thread...]}`: every Thread without its log, the newest first. See Threads |
 | `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...]}` |
 | `{"type":"thread-done","thread","done"}` | `{}`. Marks the Thread done, or open again |
+| `{"type":"plan-approve","thread","revision"}` | `{}`: the Thread's plan starts, or goes on when it asks. `conflict` when it is not the plan with this `revision`, or it does not wait for the user. See Plans |
+| `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
 | `{"type":"workspace-message","workspace","text","thread"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
 | `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
@@ -224,8 +226,8 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 
 ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 
-- `Thread`: `{"id","workspace"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?}]}`. `by_bot`: the Workspace Bot started the Task. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
-- `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
+- `Thread`: `{"id","workspace"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?}],"plan"?:Plan}`. `by_bot`: the Workspace Bot started the Task. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `plan` (proposed; `text` lists the steps), `plan-approved`, `plan-stopped`, `accepted` (a step), `failed` (a step), `asked` (the Bot's question), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
 - `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
 - A Thread is done when its last open Task is approved or closed.
 - When the daemon starts, each live or paused Task without a Thread gets one.
@@ -237,12 +239,33 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
 
 - `workspace-message` gives `text` (at most 8 KiB) to the Bot. It starts the Bot with the first message, and starts a paused or ended one again. A Bot at a menu is `conflict`, as in `inbox-request-changes`; nothing is sent. An unknown Workspace is `bad-request`. A `thread` that is not in the Workspace is `not-found`.
 - Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"picked_thread","threads":[{"thread","title","goal","tasks":[{"task","title","state"}]}]}`, the open Threads of the Workspace.
-- When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, no `proposal`, and up to 5 `actions`:
+- When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, no `proposal`, and up to 5 `actions` (more in Plans):
   - `{"op":"start-task","title","goal","place":Place,"thread"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`.
   - `{"op":"reply","task","text"}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
-- The host refuses every action when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
-- The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is `start-task` or `reply`, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
+- The host refuses `start-task` and `reply` when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
+- The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is the `op` of the action, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
 - A client sends the user's text with `workspace-message`, not as terminal input: typed text does not count as a message.
+
+### Plans
+
+ADR 0125. The Workspace Bot can give a Thread a plan. The user approves it once, and the host starts its steps.
+
+- `Plan`: `{"state","revision","summary"?,"steps":[Step...],"why"?,"report"?,"wakes","told"?}`. `state` is `proposed` (waits for the approval), `active`, `asking` (the Bot stopped; `why` is its question), `stopped` or `done` (every step is accepted). `revision` changes each time the plan needs the user. `report` is what the Bot says about the finished plan.
+- `Step`: `{"id","title","goal","place":Place,"after"?:[id...],"state","terminal"?,"changes","failures","report"?:{"note","links"?,"files"?},"accepted"?,"reply"?,"told"?}`. `state` is `waiting`, `working`, `review` (the Bot reviews), `failed`, `user` (the user reviews) or `accepted`. `terminal` is the step's Task, `accepted` why the Bot accepted it. A client shows another state as text.
+- More `actions` of the Bot. They need no message from the user:
+  - `{"op":"plan","title","summary"?,"thread"?,"steps":[{"id","title","goal","place","after"?}...]}`: at most 8 steps with the started ones, which stay when a plan is written again. Each branch is new. A step without `base` starts from the branch of the step of its repo in `after`.
+  - `{"op":"accept","thread","step","text"}` for a step in `review`.
+  - `{"op":"change","thread","step","text"}` for a step in `review` or `failed`: `text` goes to its Task. The third one that the user did not ask for makes the step `user`, with a Review item.
+  - `{"op":"ask","thread","text"}`: the plan becomes `asking`.
+  - `{"op":"report","thread","text"}` for a `done` plan.
+- The host starts a step when all steps in its `after` are accepted and fewer than 3 Tasks of the Bot work in the Workspace.
+- The review and the first failure of a step make no Inbox item: they go to the Bot. The host writes `.muxa/turn.json` with each step's state, report and diff, and gives the Bot a line that starts with `muxa:`. It also wakes the Bot when the user replied to a step's Task, and when every step is accepted. A Bot that works is told after its turn.
+- The plan becomes `asking` when a step fails twice, and after 20 wakes without a word from the user. `plan-approve` or a `workspace-message` with this `thread` lets it go on.
+- Inbox items of a plan carry `thread` and no `terminal`: a Decide item for `proposed` and `asking`, and one Review item for `done`. The host marks an item Done when the plan went on.
+  - `inbox-approve` on the Review item closes every open Task of the Thread. All are checked first, so nothing is closed when one is refused.
+  - `inbox-request-changes` on either item sends the comment to the Workspace Bot, as `workspace-message` with this `thread`.
+- `inbox-approve` on the Review item of a step with state `user` accepts the step and keeps its Task.
+- `plan-stop`, `thread-done` and closing a step's Task end the plan. Reviews and failures the Bot had not answered go to the Inbox.
 
 ### Claude in Chrome
 

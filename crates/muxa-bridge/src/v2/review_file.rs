@@ -11,6 +11,7 @@ use muxa_backend::{Change, ChangeStream, Labels, SessionBackend, TerminalId, Ter
 use muxa_inbox::{Extra, Inbox, InboxError, NewItem};
 use muxa_protocol::v2::{ItemKind, ItemLink};
 use muxa_server::tasks::{BOT, BRANCH, DIR, KIND, ROLE, WORKSPACE};
+use muxa_server::threads::Threads;
 use serde::Deserialize;
 
 use super::{bot_run, task_loop};
@@ -57,7 +58,12 @@ pub(super) struct Asked {
 }
 
 /// Follows the Task agents until the subscription ends.
-pub async fn watch<B: SessionBackend>(inbox: &Arc<Inbox>, backend: &B) -> Result<(), String> {
+/// Reviews of a plan's steps go to its Workspace Bot (ADR 0125).
+pub async fn watch<B: SessionBackend>(
+    inbox: &Arc<Inbox>,
+    threads: &Arc<Threads>,
+    backend: &B,
+) -> Result<(), String> {
     let filter = Labels::from([
         (KIND.to_owned(), "task".to_owned()),
         (ROLE.to_owned(), "agent".to_owned()),
@@ -68,7 +74,7 @@ pub async fn watch<B: SessionBackend>(inbox: &Arc<Inbox>, backend: &B) -> Result
         .map_err(|e| e.to_string())?;
     let mut known = BTreeMap::new();
     // Turns that ended while nobody watched.
-    follow(inbox, &mut known, now).await;
+    follow(inbox, threads, &mut known, now).await;
     while let Some(change) = changes.next().await {
         match change.map_err(|e| e.to_string())? {
             Change::Created(t) => {
@@ -79,14 +85,14 @@ pub async fn watch<B: SessionBackend>(inbox: &Arc<Inbox>, backend: &B) -> Result
                     continue;
                 };
                 t.status = status;
-                turn_ended(inbox, t).await;
+                turn_ended(inbox, threads, t).await;
             }
             Change::Removed { id } => {
                 known.remove(&id);
             }
             Change::Resync(all) => {
                 known.clear();
-                follow(inbox, &mut known, all).await;
+                follow(inbox, threads, &mut known, all).await;
             }
             _ => {}
         }
@@ -96,18 +102,19 @@ pub async fn watch<B: SessionBackend>(inbox: &Arc<Inbox>, backend: &B) -> Result
 
 async fn follow(
     inbox: &Arc<Inbox>,
+    threads: &Arc<Threads>,
     known: &mut BTreeMap<TerminalId, TerminalInfo>,
     all: Vec<TerminalInfo>,
 ) {
     for t in all {
-        turn_ended(inbox, &t).await;
+        turn_ended(inbox, threads, &t).await;
         known.insert(t.id.clone(), t);
     }
 }
 
 /// Reads the file of an agent that reports the end of its turn. A talk with
 /// a Bot has its own output file (ADR 0083).
-async fn turn_ended(inbox: &Arc<Inbox>, t: &TerminalInfo) {
+async fn turn_ended(inbox: &Arc<Inbox>, threads: &Arc<Threads>, t: &TerminalInfo) {
     let ended = t
         .status
         .as_ref()
@@ -115,15 +122,15 @@ async fn turn_ended(inbox: &Arc<Inbox>, t: &TerminalInfo) {
     if !ended || t.labels.contains_key(BOT) {
         return;
     }
-    let (inbox, t) = (Arc::clone(inbox), t.clone());
-    if let Err(e) = tokio::task::spawn_blocking(move || handle(&inbox, &t)).await {
+    let (inbox, threads, t) = (Arc::clone(inbox), Arc::clone(threads), t.clone());
+    if let Err(e) = tokio::task::spawn_blocking(move || handle(&inbox, &threads, &t)).await {
         tracing::warn!(error = %e, "a review file was not handled");
     }
 }
 
 /// Blocking. While a Task Loop works, its check decides when the Task is
 /// ready; the loop takes the file when the check passes.
-fn handle(inbox: &Inbox, t: &TerminalInfo) {
+fn handle(inbox: &Inbox, threads: &Threads, t: &TerminalInfo) {
     let Some(dir) = t.labels.get(DIR).map(PathBuf::from) else {
         return;
     };
@@ -131,7 +138,7 @@ fn handle(inbox: &Inbox, t: &TerminalInfo) {
         return;
     }
     let Some(asked) = read(&dir) else { return };
-    if let Err(e) = put(inbox, t, asked) {
+    if let Err(e) = put(inbox, threads, t, asked) {
         tracing::warn!(terminal = %t.id, error = %e, "a review did not reach the Inbox");
         return;
     }
@@ -139,7 +146,7 @@ fn handle(inbox: &Inbox, t: &TerminalInfo) {
     remove(&dir);
 }
 
-fn put(inbox: &Inbox, t: &TerminalInfo, asked: Asked) -> Result<(), InboxError> {
+fn put(inbox: &Inbox, threads: &Threads, t: &TerminalInfo, asked: Asked) -> Result<(), InboxError> {
     let name = t
         .labels
         .get(BRANCH)
@@ -163,6 +170,9 @@ fn put(inbox: &Inbox, t: &TerminalInfo, asked: Asked) -> Result<(), InboxError> 
             ..Extra::default()
         },
     };
+    if threads.took(&new) {
+        return Ok(());
+    }
     inbox.change(|b, now| b.put(new, now).map(drop))
 }
 

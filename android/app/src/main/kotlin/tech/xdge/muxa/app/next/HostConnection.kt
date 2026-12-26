@@ -243,7 +243,7 @@ class HostConnection internal constructor(
         if (ordinal == 0) {
             inbox
         } else {
-            val q = { i: InboxItem -> i.copy(id = qualify(i.id), terminal = i.terminal?.let(::qualify)) }
+            val q = { i: InboxItem -> i.copy(id = qualify(i.id), terminal = i.terminal?.let(::qualify), thread = i.thread?.let(::qualify)) }
             inbox.copy(items = inbox.items.map(q), done = inbox.done.map(q))
         }
     }

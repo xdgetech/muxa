@@ -153,6 +153,7 @@ fn collect(states: &[RoutineState], since: i64) -> (Vec<NewItem>, Option<i64>) {
                     files: Vec::new(),
                     waiting: false,
                     category: None,
+                    thread: None,
                 },
             });
         }

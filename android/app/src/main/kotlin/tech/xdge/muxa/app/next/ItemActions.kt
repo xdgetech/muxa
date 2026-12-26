@@ -41,6 +41,7 @@ import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.V2Request
+import tech.xdge.muxa.v2.WorkThread
 
 /**
  * The Task actions of an Inbox item (ADR 0072), shared by the detail's buttons
@@ -73,6 +74,9 @@ class ItemActionState(private val model: NextModel, private val scope: Coroutine
         loss = refused?.let { item to it }
         refused == null && model.requestError == null
     }, done)
+
+    /** Approves the plan of [thread], or lets one that asks go on (ADR 0125). */
+    fun approvePlan(thread: WorkThread, done: () -> Unit) = act({ model.approvePlan(thread) }, done)
 
     fun requestChanges(item: String, comment: String, done: () -> Unit) = act({
         model.inboxNow(V2Request.InboxRequestChanges(item, comment))
@@ -142,15 +146,16 @@ fun ItemActions(
     val bots by produceState(emptyList<String>(), item.id, workspace) { value = workspace?.let { model.botNames(item.id, it) }.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            PrimaryButton(item.kind.mainAction, { actions.main(item, onDone) }, Modifier.testTag("detail.main"), enabled = !actions.busy)
+            val plan = model.planToAnswer(item)
+            PrimaryButton(plan?.plan?.answer ?: item.kind.mainAction, { if (plan != null) actions.approvePlan(plan, onDone) else actions.main(item, onDone) }, Modifier.testTag("detail.main"), enabled = !actions.busy)
             // Any item of a Task takes a reply, also after its agent ended or paused (ADR 0122).
             // A waiting one is answered with its own choices instead.
-            if (item.terminal != null && !item.waiting) {
+            if ((item.terminal != null || item.thread != null) && !item.waiting) {
                 SecondaryButton(if (item.kind == ItemKind.REVIEW) "Request Changes" else "Reply", { actions.commenting = item.id }, Modifier.testTag("detail.changes"), enabled = !actions.busy)
             }
             if (item.place != null) {
                 SecondaryButton("Resume Task", { actions.resume(item, openTerminal, onDone) }, Modifier.testTag("detail.resume"), enabled = !actions.busy)
-            } else if (item.kind in TASK_KINDS && !item.waiting) {
+            } else if (item.kind in TASK_KINDS && !item.waiting && item.thread == null) {
                 SecondaryButton("Start Task", { newTask(TaskSeed.startTask(item).copy(host = model.hostOf(item.id)?.key)) }, Modifier.testTag("detail.starttask"))
             }
             if (item.kind == ItemKind.READ) {
@@ -164,7 +169,7 @@ fun ItemActions(
             }
             if (bots.isNotEmpty()) AskBotButton(bots, !actions.busy) { actions.ask(item, it, openTerminal) }
             SecondaryButton("Later", { act(V2Request.InboxLater(item.id)) }, Modifier.testTag("detail.later"))
-            if (item.kind.mainAction != "Done") {
+            if (item.kind.mainAction != "Done" || plan != null) {
                 SecondaryButton("Done", { act(V2Request.InboxDone(item.id)) }, Modifier.testTag("detail.done"))
             }
             Column {
@@ -221,7 +226,7 @@ private fun CommentField(item: InboxItem, actions: ItemActionState, onDone: () -
         OutlinedTextField(
             comment, { comment = it.replace(LINE_BREAK, " ") },
             Modifier.weight(1f).focusRequester(focus).testTag("detail.comment"),
-            placeholder = { Text(if (item.kind == ItemKind.REVIEW) "What should the agent change?" else "Reply to the agent") },
+            placeholder = { Text(item.replyPrompt) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
@@ -243,6 +248,14 @@ private fun LoseWorkDialog(item: InboxItem, message: String, actions: ItemAction
         dismissButton = { LinkButton("Cancel", { actions.loss = null }) },
     )
 }
+
+private val InboxItem.replyPrompt: String
+    get() = when {
+        // A plan's item goes to its Workspace Bot (ADR 0125).
+        thread != null -> if (kind == ItemKind.REVIEW) "What should change?" else "Tell the Bot what to change"
+        kind == ItemKind.REVIEW -> "What should the agent change?"
+        else -> "Reply to the agent"
+    }
 
 /** The kinds whose detail offers Start Task. */
 private val TASK_KINDS = setOf(ItemKind.REPLY, ItemKind.DECIDE, ItemKind.TODO)

@@ -338,7 +338,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "pause-task" -> pauseTask(id, m.str("terminal") ?: "")
             "resume-task" -> resumeTask(id, m.str("terminal") ?: "")
             "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
-            "workspace-message" -> messageWorkspaceBot(id, m)
+            "plan-approve" -> approvePlan(id, m)
+            "plan-stop" -> stopPlan(id, m.str("thread"))
+            "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"))
             "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
@@ -521,12 +523,74 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
     }
 
-    private fun messageWorkspaceBot(id: Long, m: JsonObject) {
-        val text = m.str("text")?.trim().orEmpty()
+    /** The plan's one open item (ADR 0125). */
+    private fun showPlan(id: String) {
+        val thread = threads.record(id)?.thread ?: return
+        endPlanItems(id)
+        val item = InboxItem(
+            "plan$id-${thread.plan?.revision}", ItemKind.DECIDE, "Approve the plan: ${thread.title}", note = thread.plan?.summary,
+            workspace = thread.workspace, created = now(), source = "task", thread = id,
+        )
+        inbox = inbox.copy(revision = inbox.revision + 1, items = listOf(item) + inbox.items)
+        sendInbox()
+    }
+
+    private fun endPlanItems(thread: String) {
+        val (old, rest) = inbox.items.partition { it.thread == thread }
+        if (old.isEmpty()) return
+        inbox = inbox.copy(revision = inbox.revision + 1, items = rest, done = old + inbox.done)
+        sendInbox()
+    }
+
+    private fun sendInbox() {
+        if (watching) send(buildJsonObject { put("type", "inbox"); put("inbox", enc(inbox)) })
+    }
+
+    /** Starts the first step; the demo's agents never finish it. */
+    private fun approvePlan(id: Long, m: JsonObject) {
+        val thread = threads.record(m.str("thread"))?.thread
+        val plan = thread?.plan ?: return noThread(id)
+        if (plan.state != "proposed" || (m["revision"] as? JsonPrimitive)?.longOrNull != plan.revision.toLong()) {
+            return send(error(id, "conflict", "the plan changed meanwhile; read it again"))
+        }
+        val step = plan.steps.first()
+        val labels = mapOf(
+            "muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to "/demo/plan-${terminals.size}",
+            "muxa.workspace" to thread.workspace.orEmpty(), "muxa.title" to step.title, "muxa.agent" to Terminal.CLAUDE_CODE,
+            "muxa.repo" to step.place.repo.orEmpty(), "muxa.branch" to step.place.branch.orEmpty(),
+        )
+        val t = Terminal(
+            newTerminalId(), step.title, live = true, status = TerminalStatus("working", CLAUDE),
+            labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
+        )
+        terminals += t
+        screens[t.id] = "Starting the agent for ${step.title}…\r\n"
+        threads.start(t, thread.id, step.goal, byBot = true)
+        threads.editPlan(thread.id) { p ->
+            p.copy(state = "active", steps = p.steps.map { if (it.id == step.id) it.copy(state = "working", terminal = t.id) else it })
+        }
+        threads.note(thread.id, "plan-approved", "")
+        endPlanItems(thread.id)
+        reply(id)
+        if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
+        sendThreads()
+    }
+
+    private fun stopPlan(id: Long, thread: String?) {
+        if (thread == null || threads.record(thread)?.thread?.plan == null) return noThread(id)
+        threads.editPlan(thread) { it.copy(state = "stopped") }
+        threads.note(thread, "plan-stopped", "")
+        endPlanItems(thread)
+        reply(id)
+        sendThreads()
+    }
+
+    /** [answersItem]: the reply is the Inbox, once the Bot changed it. */
+    private fun messageWorkspaceBot(id: Long, to: String?, message: String?, picked: String?, answersItem: Boolean = false) {
+        val text = message?.trim().orEmpty()
         if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
-        val workspace = workspaces.firstOrNull { it.name == m.str("workspace") }
+        val workspace = workspaces.firstOrNull { it.name == to }
             ?: return send(error(id, "bad-request", "no such Workspace"))
-        val picked = m.str("thread")
         if (picked != null && threads.record(picked) == null) return noThread(id)
         fun agent(title: String, dir: String, more: Map<String, String>): Terminal {
             val labels = mapOf(
@@ -543,13 +607,25 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         }
         val bot = terminals.firstOrNull { it.live && it.isWorkspaceBot && it.labels["muxa.workspace"] == workspace.name }
             ?: agent("Workspace Bot", "/demo/tasks/workspace-bot", mapOf("muxa.bot" to WorkspaceBot.NAME))
-        reply(id, "terminal" to enc(bot))
+        if (!answersItem) reply(id, "terminal" to enc(bot))
         picked?.let { threads.note(it, "message", text) }
 
         val open = picked?.let { threads.record(it) }?.thread?.tasks?.lastOrNull { t ->
             !t.closed && terminals.any { it.id == t.terminal && it.live }
         }
-        val answer = if (open != null) {
+        val answer = if (picked != null && threads.record(picked)?.thread?.plan?.state == "proposed") {
+            threads.editPlan(picked) { it.copy(revision = it.revision + 1, summary = "Changed as you asked: $text") }
+            showPlan(picked)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "plan", DemoWorkspaceBot.title(text), picked))
+            "I changed the plan. Approve it in the Inbox."
+        } else if (picked == null && text.contains("plan", ignoreCase = true)) {
+            val title = DemoWorkspaceBot.title(text)
+            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text)
+            threads.note(thread, "message", text)
+            showPlan(thread)
+            workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "plan", title, thread))
+            "I split this into two steps. They start when you approve the plan in the Inbox."
+        } else if (open != null) {
             show(open.terminal, "$text\r\n".toByteArray(Charsets.UTF_8))
             threads.said(open.terminal, "bot-reply", text)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "reply", open.title, picked, open.terminal))
@@ -573,6 +649,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             send(buildJsonObject { put("type", "changed"); put("terminal", enc(terminals[at])) })
             send(buildJsonObject { put("type", "workspace-bots"); put("bots", enc(workspaceBot.bots)) })
         }
+        if (answersItem) reply(id, "inbox" to enc(inbox))
         sendThreads()
     }
 
@@ -852,6 +929,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     /** Gives the user's reply to the Task's agent; an ended one runs again first (ADR 0122). */
     private fun requestChanges(id: Long, item: String, comment: String) {
         val found = openItem(id, item) ?: return
+        if (found.thread != null) return messageWorkspaceBot(id, found.workspace, comment, found.thread, answersItem = true)
         val at = terminals.indexOfFirst { it.id == found.terminal }
         if (at < 0) return send(error(id, "bad-request", "$item has no Task to reply to"))
         if (comment.isBlank()) return send(error(id, "bad-request", "the comment is empty"))

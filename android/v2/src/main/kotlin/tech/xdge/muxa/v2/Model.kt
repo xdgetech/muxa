@@ -64,6 +64,8 @@ data class InboxItem(
     val category: String? = null,
     /** When it was protected, Unix seconds: Delete Older skips it (ADR 0118). */
     val protected: Long? = null,
+    /** The Thread whose plan made the item (ADR 0125). */
+    val thread: String? = null,
 )
 
 /** Settings changes a Bot proposed, against the settings at [revision]. */

@@ -1,4 +1,4 @@
-//! The Thread and Workspace Bot commands (ADRs 0123, 0124).
+//! The Thread and Workspace Bot commands (ADRs 0123 to 0125).
 
 use serde_json::{Value, json};
 
@@ -17,6 +17,14 @@ pub enum Cmd {
     Done {
         thread: String,
         done: bool,
+    },
+    /// ADR 0125: the plan as `revision` shows it.
+    ApprovePlan {
+        thread: String,
+        revision: u32,
+    },
+    StopPlan {
+        thread: String,
     },
     Message {
         workspace: String,
@@ -49,6 +57,9 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                 println!("{reply}");
             } else {
                 println!("{}", row(&reply["thread"]));
+                for line in plan(&reply["thread"]["plan"]) {
+                    println!("{line}");
+                }
                 for e in reply["log"].as_array().into_iter().flatten() {
                     let text = e["text"].as_str().unwrap_or_default();
                     println!("{}: {text}", e["kind"].as_str().unwrap_or_default());
@@ -59,6 +70,16 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             c.request(json!({"type": "thread-done", "thread": thread, "done": done}))
                 .await?;
             println!("{} {thread}", if done { "done" } else { "reopened" });
+        }
+        Cmd::ApprovePlan { thread, revision } => {
+            c.request(json!({"type": "plan-approve", "thread": thread, "revision": revision}))
+                .await?;
+            println!("approved {thread}");
+        }
+        Cmd::StopPlan { thread } => {
+            c.request(json!({"type": "plan-stop", "thread": thread}))
+                .await?;
+            println!("stopped {thread}");
         }
         Cmd::Message {
             workspace,
@@ -96,6 +117,26 @@ fn action(bot: &Value, a: &Value) -> String {
         .map_or_else(|| text(&a["terminal"]), |e| format!("refused: {e}"));
     let (workspace, kind, title) = (text(&bot["workspace"]), text(&a["kind"]), text(&a["title"]));
     format!("{workspace}\t{kind}\t{title}\t{result}")
+}
+
+fn plan(p: &Value) -> Vec<String> {
+    let Some(steps) = p["steps"].as_array() else {
+        return Vec::new();
+    };
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let head = format!(
+        "plan revision {}: {} {}",
+        p["revision"],
+        text(&p["state"]),
+        text(&p["why"])
+    );
+    let steps = steps.iter().map(|s| {
+        let (id, state, title) = (text(&s["id"]), text(&s["state"]), text(&s["title"]));
+        format!("  {id}\t{state}\t{title}")
+    });
+    std::iter::once(head.trim_end().to_owned())
+        .chain(steps)
+        .collect()
 }
 
 fn row(t: &Value) -> String {

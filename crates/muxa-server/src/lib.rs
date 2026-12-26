@@ -13,6 +13,8 @@ mod on_purpose;
 mod opened;
 pub mod owners;
 pub mod paused;
+pub mod plan_runner;
+pub mod plans;
 pub mod reader;
 mod ring;
 mod session;

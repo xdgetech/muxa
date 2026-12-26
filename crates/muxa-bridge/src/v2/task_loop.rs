@@ -16,6 +16,7 @@ use muxa_inbox::{Extra, Inbox, NewItem};
 use muxa_protocol::v2::{self, ItemKind, LoopInfo};
 use muxa_server::TaskError;
 use muxa_server::tasks::{BRANCH, DIR, KIND, ROLE, SUBSCRIPTION, WORKSPACE};
+use muxa_server::threads::Threads;
 use tokio::sync::watch;
 
 use super::review_file::{Asked, MAX_NOTE};
@@ -42,6 +43,8 @@ struct Agent {
 pub struct TaskLoops {
     config: Arc<crate::config::Config>,
     inbox: Arc<Inbox>,
+    /// Set once the host has them; a plan takes its steps' items (ADR 0125).
+    threads: std::sync::OnceLock<Arc<Threads>>,
     changes: watch::Sender<u64>,
     agents: Mutex<HashMap<TerminalId, Agent>>,
 }
@@ -51,9 +54,15 @@ impl TaskLoops {
         TaskLoops {
             config,
             inbox,
+            threads: std::sync::OnceLock::new(),
             changes: watch::channel(0).0,
             agents: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub fn use_threads(&self, threads: Arc<Threads>) {
+        // A second host of the same daemon has the same Threads.
+        let _ = self.threads.set(threads);
     }
 
     pub fn subscribe(&self) -> watch::Receiver<u64> {
@@ -467,6 +476,7 @@ impl TaskLoops {
             .await;
         if saved.is_some_and(|lp| lp == next)
             && let Some(item) = item
+            && !self.threads.get().is_some_and(|t| t.took(&item))
             && let Err(e) = self.inbox.change(|b, at| b.put(item, at).map(drop))
         {
             tracing::warn!(terminal = %id, error = %e, "no Task Loop item");

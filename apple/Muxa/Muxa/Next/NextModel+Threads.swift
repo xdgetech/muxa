@@ -60,10 +60,40 @@ extension NextModel {
         await run(on: id) { _, client, raw in try await client.setThread(raw, done: done) }
     }
 
+    /// The Thread of an item whose plan waits for the user.
+    func planToAnswer(_ item: InboxItem) -> WorkThread? {
+        guard item.kind == .decide, let thread = item.thread.flatMap({ thread($0) }), thread.plan?.answer != nil else { return nil }
+        return thread
+    }
+
+    /// Approves the plan as `thread` shows it, or lets one that asks go on; false when the host refused.
+    func approvePlan(_ thread: WorkThread) async -> Bool {
+        guard let revision = thread.plan?.revision else { return false }
+        var ok = false
+        await run(on: thread.id) { _, client, raw in
+            try await client.approvePlan(raw, revision: revision)
+            ok = true
+        }
+        return ok
+    }
+
+    func stopPlan(_ id: String) async -> Bool {
+        var ok = false
+        await run(on: id) { _, client, raw in
+            try await client.stopPlan(raw)
+            ok = true
+        }
+        return ok
+    }
+
     func qualified(_ t: WorkThread, _ c: HostConnection) -> WorkThread {
         var t = t
         t.id = qualify(t.id, c.key)
         for i in t.tasks.indices { t.tasks[i].terminal = qualify(t.tasks[i].terminal, c.key) }
+        if var plan = t.plan {
+            for i in plan.steps.indices { plan.steps[i].terminal = plan.steps[i].terminal.map { qualify($0, c.key) } }
+            t.plan = plan
+        }
         return t
     }
 }
