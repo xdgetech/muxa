@@ -30,20 +30,24 @@ struct UnderlineTabs<Tag: Hashable>: View {
     }
 }
 
-/// The Home/Focus/Bots switch of the header: three segments with their keys.
+/// The Inbox/Work/Bots switch of the header: three segments with their keys.
+/// None is on in Focus, which is not a main place (ADR 0127).
 struct ModeSwitch: View {
-    enum Mode { case home, focus, bots }
+    enum Mode { case home, work, bots, focus }
 
     @Environment(NextNavigation.self) private var nav
     let mode: Mode
 
     var body: some View {
         HStack(spacing: 4) {
-            segment("Home", key: Shortcut.home.display, on: mode == .home, id: "mode.home") {
+            segment("Inbox", key: Shortcut.home.display, on: mode == .home, id: "mode.home") {
                 nav.focus = false
                 nav.tab = .inbox
             }
-            segment("Focus", key: Shortcut.focus.display, on: mode == .focus, id: "mode.focus") { nav.focus = true }
+            segment("Work", key: Shortcut.work.display, on: mode == .work, id: "mode.work") {
+                nav.focus = false
+                nav.tab = .tasks
+            }
             segment("Bots", key: Shortcut.bots.display, on: mode == .bots, id: "mode.bots") {
                 nav.focus = false
                 nav.tab = .bots

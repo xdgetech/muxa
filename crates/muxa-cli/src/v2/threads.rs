@@ -39,7 +39,14 @@ pub enum Cmd {
     Bots {
         json: bool,
     },
+    /// ADR 0127.
+    Stats {
+        json: bool,
+    },
 }
+
+/// The period `stats` prints.
+const STATS_DAYS: u32 = 30;
 
 pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
     let (mut c, _child) = open(bridge, State::default()).await?;
@@ -104,6 +111,15 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             let reply = c.request(msg).await?;
             println!("sent {}", reply["terminal"]["id"].as_str().unwrap_or("?"));
         }
+        Cmd::Stats { json } => {
+            let msg = json!({"type": "stats", "days": STATS_DAYS});
+            let reply = c.request(msg).await?;
+            if json {
+                println!("{}", reply["stats"]);
+            } else {
+                println!("{}", stats(&reply["stats"]));
+            }
+        }
         Cmd::Bots { json } => {
             let reply = c.request(json!({"type": "workspace-bots"})).await?;
             if json {
@@ -118,6 +134,26 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn stats(s: &Value) -> String {
+    let n = |key: &str| s[key].as_u64().unwrap_or(0);
+    let share = |part: u64, of: u64| match (part * 100).checked_div(of) {
+        Some(percent) => format!("{part} of {of} ({percent}%)"),
+        None => "none yet".to_owned(),
+    };
+    let (tasks, threads) = (n("tasks"), n("threads"));
+    let each = match threads {
+        0 => "none yet".to_owned(),
+        _ => format!("{:.1}", n("interventions") as f64 / threads as f64),
+    };
+    format!(
+        "last {} days\nTasks finished without Focus\t{}\nTasks started by the Bot\t{}\n\
+         times you stepped in, for each done Thread\t{each}",
+        n("days"),
+        share(n("unopened"), tasks),
+        share(n("by_bot"), tasks),
+    )
 }
 
 fn action(bot: &Value, a: &Value) -> String {
@@ -157,4 +193,18 @@ fn row(t: &Value) -> String {
         t["id"].as_str().unwrap_or("?"),
         t["title"].as_str().unwrap_or_default()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stats_are_shares() {
+        let s = json!({"days": 30, "tasks": 4, "unopened": 3, "by_bot": 1, "threads": 2, "interventions": 5});
+        let text = stats(&s);
+        assert!(text.contains("without Focus\t3 of 4 (75%)"), "{text}");
+        assert!(text.ends_with("\t2.5"), "{text}");
+        assert!(stats(&json!({"days": 30})).contains("none yet"));
+    }
 }

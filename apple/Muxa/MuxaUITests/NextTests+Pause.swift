@@ -5,10 +5,11 @@ extension NextTests {
     @MainActor
     func testATaskPausesAndResumesFromItsRowMenu() throws {
         let app = launch()
-        showTasks(app)
+        showWork(app)
+        openThread("th1", in: app)
         let any = app.descendants(matching: .any)
-        let row = any["terminal.t1"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let row = app.buttons["thread.task.t1"]
+        scrollTo(row, in: app)
         row.press(forDuration: 1.2)
         let pause = app.buttons["Pause Task"]
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
@@ -23,22 +24,18 @@ extension NextTests {
         let pane = any["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Resuming fix-login"))
-        leaveTaskOnPhone(app)
-        let again = any.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.' AND label CONTAINS 'fix-login'"))
+        leaveTask(app)
+        let again = any.matching(NSPredicate(format: "identifier BEGINSWITH 'thread.task.' AND label CONTAINS 'fix-login'"))
             .firstMatch
         XCTAssertTrue(again.waitForExistence(timeout: 5))
-        XCTAssertNotEqual(again.identifier, "terminal.t1", "a new agent, with the same title")
+        XCTAssertNotEqual(again.identifier, "thread.task.t1", "a new agent, with the same title")
         XCTAssertNotEqual(again.value as? String, "paused")
     }
 
     @MainActor
     func testAPausedTaskOpensOnItsPausedViewAndResumes() throws {
         let app = launch()
-        showTasks(app)
-        let row = app.descendants(matching: .any)["terminal.t10"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertEqual(row.value as? String, "paused")
-        row.tap()
+        openTask("t10", in: app)
         let title = app.staticTexts["paused.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.label, "Wait for the API review")
@@ -52,10 +49,7 @@ extension NextTests {
     @MainActor
     func testAPausedTaskClosesAfterAsking() throws {
         let app = launch()
-        showTasks(app)
-        let row = app.descendants(matching: .any)["terminal.t10"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
+        openTask("t10", in: app)
         let close = app.buttons["paused.close"]
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         close.tap()
@@ -63,17 +57,18 @@ extension NextTests {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(waitForGone(app.staticTexts["paused.title"]))
-        leaveTaskOnPhone(app)
-        XCTAssertTrue(waitForGone(app.descendants(matching: .any)["terminal.t10"]))
+        leaveTask(app)
+        XCTAssertTrue(waitForGone(app.buttons["work.thread.th3"]))
     }
 
     /// `t2`'s worktree holds work: Close asks again with the host's reason.
     @MainActor
     func testAPausedTaskThatWouldLoseWorkAsksToRemoveAnyway() throws {
         let app = launch()
-        showTasks(app)
-        let row = app.descendants(matching: .any)["terminal.t2"]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        showWork(app)
+        openThread("th2", in: app)
+        let row = app.buttons["thread.task.t2"]
+        scrollTo(row, in: app)
         row.press(forDuration: 1.2)
         let pause = app.buttons["Pause Task"]
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
@@ -92,16 +87,16 @@ extension NextTests {
         XCTAssertTrue(why.firstMatch.exists, "the host's reason is shown")
         force.tap()
         XCTAssertTrue(waitForGone(app.staticTexts["paused.title"]))
-        leaveTaskOnPhone(app)
-        XCTAssertTrue(waitForGone(app.descendants(matching: .any)["terminal.t2"]))
+        leaveTask(app)
+        XCTAssertTrue(waitForGone(app.buttons["work.thread.th2"]))
     }
 
-    /// A phone's Task screen covers the Workspaces tab; a tablet keeps its sidebar.
-    func leaveTaskOnPhone(_ app: XCUIApplication) {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        let back = app.buttons["mode.home"]
+    /// A phone's Task screen covers the Work tab; a tablet keeps its sidebar.
+    /// Back from the Task to the Thread it was opened from (ADR 0127).
+    func leaveTask(_ app: XCUIApplication) {
+        let back = app.buttons[UIDevice.current.userInterfaceIdiom == .phone ? "mode.home" : "focus.back"]
         if back.exists { back.tap() }
-        XCTAssertTrue(app.tabBars.buttons["Workspaces"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["thread.title"].waitForExistence(timeout: 5))
     }
 
     func waitFor(_ e: XCUIElement, valueIs value: String) -> Bool {

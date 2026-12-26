@@ -45,8 +45,9 @@ class ReleaseSshTest {
         // First use: the host key is new, so the app asks.
         await(By.text("Trust")).click()
 
-        // Home, then the server's one terminal in Focus.
-        await(By.res("mode.focus")).click()
+        // The Inbox, then the server's one terminal, which is no Task, from the end of Work.
+        await(By.res("mode.work")).click()
+        await(By.res("terminals.other")).click()
         await(By.text("demo")).click()
         // The server sends the terminal's screen; the terminal view reports it as its text.
         val pane = device.wait(Until.findObject(By.textContains(marker)), CONNECT_TIMEOUT)

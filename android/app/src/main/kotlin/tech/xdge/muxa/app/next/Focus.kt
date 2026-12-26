@@ -56,58 +56,29 @@ import tech.xdge.muxa.v2.V2Request
 /** What Focus shows of a Task. The terminal stays attached under Chat and the Reader. */
 private enum class View { CHAT, TERMINAL, READER }
 
+/** Whether [id] is a Task or terminal Focus can show: live, or paused (ADR 0104). */
+fun NextModel.canFocus(id: String?): Boolean = terminals.any { it.id == id } || paused.any { it.terminal.id == id }
+
 /**
- * Focus (ADR 0066 decision 1): one Task as Chat, its terminal or the Reader,
- * with the Tasks beside it on a tablet. The Inbox is a panel, closed by default.
+ * Focus: one Task, over the place the user came from (ADR 0127). [select] follows a resumed Task to
+ * its new agent; [back] returns to that place.
  */
 @Composable
-fun Focus(model: NextModel, nav: Nav, selected: String?, select: (String?) -> Unit) {
-    val phone = LocalPhoneLayout.current
+fun Focus(model: NextModel, selected: String?, modifier: Modifier, select: (String) -> Unit, back: () -> Unit) {
+    BackHandler(onBack = back)
     val terminal = model.terminals.firstOrNull { it.id == selected }
-    // A paused Task keeps its agent's id (ADR 0104); it shows a Paused view in place of the terminal.
+    // A paused Task keeps its agent's id; it shows a Paused view in place of the terminal.
     val paused = if (terminal == null) model.paused.firstOrNull { it.terminal.id == selected } else null
-    // Here, not in the list: the phone's list leaves the screen while a terminal is open.
-    val othersOpen = rememberSaveable { mutableStateOf(false) }
-    // A pick in a list is the user opening the Task; a resume that keeps it shown is not.
-    val pick: (String) -> Unit = { id ->
-        model.opened(id)
-        select(id)
-    }
-    if (phone) {
-        if (paused != null) {
-            BackHandler { select(null) }
-            key(paused.terminal.id) { PausedView(model, paused, Modifier.fillMaxSize(), select) { select(null) } }
-        } else if (terminal == null) {
-            PhoneTabs(nav) {
-                LargeTitle("Workspaces") {
-                    BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round = true)
-                }
-                // With several hosts, one status line each on top (ADR 0109 §9).
-                if (model.several) HostSummary(model, nav.hostResources, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), card = true)
-                Box(Modifier.weight(1f)) { WorkspaceList(model, othersOpen, pick, nav.newTask) }
-            }
-        } else {
-            BackHandler { select(null) }
-            key(terminal.id) { TaskView(model, terminal, Modifier.fillMaxSize()) { select(null) } }
-        }
-    } else {
-        Row(Modifier.fillMaxSize()) {
-            Sidebar(model, nav) { StateList(model, othersOpen, selected, pick) }
-            if (paused != null) {
-                key(paused.terminal.id) { PausedView(model, paused, Modifier.weight(1f).fillMaxHeight(), select, null) }
-            } else if (terminal == null) {
-                Box(Modifier.weight(1f).fillMaxHeight()) { Empty("Select a Task") }
-            } else {
-                key(terminal.id) { TaskView(model, terminal, Modifier.weight(1f).fillMaxHeight(), null) }
-            }
-        }
+    when {
+        terminal != null -> key(terminal.id) { TaskView(model, terminal, modifier, back) }
+        paused != null -> key(paused.terminal.id) { PausedView(model, paused, modifier, { if (it == null) back() else select(it) }, back) }
     }
 }
 
-/** One Task: its header, the view, and the draft to answer it. [back] is the phone's way back. */
+/** One Task: its header, the view, and the draft to answer it. */
 @Composable
-private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, back: (() -> Unit)?) {
-    val phone = back != null
+private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, back: () -> Unit) {
+    val phone = LocalPhoneLayout.current
     var view by rememberSaveable { mutableStateOf(View.TERMINAL) }
     var inbox by rememberSaveable { mutableStateOf(false) }
     var loopOpen by rememberSaveable { mutableStateOf(false) }
@@ -245,19 +216,19 @@ private val Cover: Modifier get() = Modifier.fillMaxSize().background(Palette.gr
 private fun Header(
     model: NextModel,
     terminal: Terminal,
-    back: (() -> Unit)?,
+    back: () -> Unit,
     openLoop: () -> Unit,
     inbox: Boolean,
     toggleInbox: () -> Unit,
     switcher: (@Composable (Modifier) -> Unit)?,
 ) {
-    val phone = back != null
+    val phone = LocalPhoneLayout.current
     Row(
         Modifier.fillMaxWidth().then(if (phone) Modifier else Modifier.bottomBorder())
-            .padding(start = if (phone) 4.dp else 24.dp, end = if (phone) 4.dp else 16.dp, top = 8.dp, bottom = if (phone) 8.dp else 12.dp),
+            .padding(start = if (phone) 4.dp else 8.dp, end = if (phone) 4.dp else 16.dp, top = 8.dp, bottom = if (phone) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        back?.let { IconButton(it, Modifier.testTag("focus.back")) { Icon(Icons.backChevron, "Back", tint = Palette.accent) } }
+        IconButton(back, Modifier.testTag("focus.back")) { Icon(Icons.backChevron, "Back", tint = Palette.accent) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (phone) 0.dp else 4.dp)) {
             Text(terminal.path(), fontSize = if (phone) 12.sp else 13.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(terminal.title, fontSize = if (phone) 16.sp else 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

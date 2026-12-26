@@ -49,8 +49,8 @@ extension NextTests {
     @MainActor
     func testATalkIsNotAWorkspacesTask() throws {
         let app = launch()
-        showTasks(app)
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.t1"].waitForExistence(timeout: 10))
+        showWork(app)
+        XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["terminal.t7"].exists, "pr-watch's talk is on its page")
     }
 

@@ -3,6 +3,7 @@ package tech.xdge.muxa.app.next
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -89,6 +90,8 @@ fun BoxedIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     round: Boolean = false,
+    /** Opens the button's menu. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val shape = if (round) CircleShape else RoundedCornerShape(12.dp)
     Box(
@@ -97,7 +100,7 @@ fun BoxedIconButton(
             .clip(shape)
             .background(Palette.control)
             .border(1.dp, Palette.borderStrong, shape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .combinedClickable(role = Role.Button, onLongClickLabel = "More".takeIf { onLongClick != null }, onLongClick = onLongClick, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, null, tint = Palette.text) }

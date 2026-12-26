@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
@@ -43,76 +44,81 @@ import tech.xdge.muxa.v2.ThreadEntry
 import tech.xdge.muxa.v2.ThreadTask
 import tech.xdge.muxa.v2.WorkThread
 
-/** A Thread (ADR 0123): its Tasks, what was said, a new Task in it, and Done. */
+/** A Thread over another place, such as the Inbox or Focus. */
 @Composable
 fun ThreadSheet(model: NextModel, id: String, close: () -> Unit, newTask: (TaskSeed) -> Unit, open: (Terminal) -> Unit) {
     val phone = LocalPhoneLayout.current
-    val thread = model.threadById(id)
-    var log by remember(id) { mutableStateOf(emptyList<ThreadEntry>()) }
-    LaunchedEffect(id, model.threadsChanged(id)) { model.threadLog(id)?.let { log = it } }
-    // Settings may have changed the Projects since.
-    LaunchedEffect(id) { model.hostOf(id)?.key?.let { model.workspaces(it) } }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             (if (phone) Modifier.fillMaxSize() else Modifier.widthIn(max = 600.dp).heightIn(max = 720.dp)).testTag("thread.sheet"),
             shape = MaterialTheme.shapes.large,
             color = if (phone) Palette.ground else Palette.surface,
         ) {
-            Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Thread", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     LinkButton("Close", close, Modifier.testTag("thread.close"))
                 }
-                if (thread == null) {
-                    Text("This Thread is not on the host any more.", color = Palette.textSecondary)
-                    return@Column
-                }
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Column {
-                        Text(thread.title, Modifier.testTag("thread.title"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            listOfNotNull(thread.workspace, if (thread.done) "Done" else "Open").joinToString(" · "),
-                            Modifier.testTag("thread.state"), fontSize = 13.sp, color = Palette.textSecondary,
-                        )
-                    }
-                    // The Project the Thread's next Tasks get their memory from (ADR 0126).
-                    val projects = model.projectsFor(thread)
-                    if (projects.isNotEmpty() || thread.project != null) {
-                        ProjectMenu(projects, thread.project, "No Project", "thread.project") { model.moveThread(thread.id, it) }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PrimaryButton("New Task", {
+                    ThreadPage(
+                        model, id,
+                        newTask = {
                             close()
-                            newTask(TaskSeed(workspace = thread.workspace, host = model.hostOf(thread.id)?.key, thread = thread))
-                        }, Modifier.testTag("thread.newtask"))
-                        val host = model.hostOf(thread.id)?.key
-                        val place = thread.workspace?.let { w -> host?.let { WorkspaceBotPlace(it, w) } }
-                        if (!thread.done && place != null && place in model.workspaceBotPlaces) {
-                            SecondaryButton("Ask the Bot", {
-                                close()
-                                model.openWorkspaceBot = WorkspaceBotLink(place, thread.id)
-                            }, Modifier.testTag("thread.bot"))
-                        }
-                        SecondaryButton(
-                            if (thread.done) "Open Again" else "Mark Done",
-                            { model.setThread(thread.id, !thread.done) }, Modifier.testTag("thread.done"),
-                        )
-                    }
-                    model.requestError?.let { Text(it, fontSize = 13.sp, color = Theme.failure) }
-                    thread.plan?.let { PlanBox(model, thread, it) }
-                    if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) {
-                        for (t in thread.tasks) {
-                            ThreadTaskRow(model, t) {
-                                close()
-                                open(it)
-                            }
-                        }
-                    }
-                    if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log) LogEntry(e, thread) }
+                            newTask(it)
+                        },
+                        open = {
+                            close()
+                            open(it)
+                        },
+                    )
                 }
             }
         }
     }
+}
+
+/** A Thread (ADR 0123): its Tasks, what was said, a message to the Bot about it, and Done. The caller scrolls it. */
+@Composable
+fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: (Terminal) -> Unit) {
+    val thread = model.threadById(id)
+    var log by remember(id) { mutableStateOf(emptyList<ThreadEntry>()) }
+    LaunchedEffect(id, model.threadsChanged(id)) { model.threadLog(id)?.let { log = it } }
+    // Settings may have changed the Projects since.
+    LaunchedEffect(id) { model.hostOf(id)?.key?.let { model.workspaces(it) } }
+    if (thread == null) {
+        Text("This Thread is not on the host any more.", color = Palette.textSecondary)
+        return
+    }
+    Column {
+        Text(thread.title, Modifier.testTag("thread.title"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            listOfNotNull(thread.workspace, if (thread.done) "Done" else "Open").joinToString(" · "),
+            Modifier.testTag("thread.state"), fontSize = 13.sp, color = Palette.textSecondary,
+        )
+    }
+    // The Project the Thread's next Tasks get their memory from (ADR 0126).
+    val projects = model.projectsFor(thread)
+    if (projects.isNotEmpty() || thread.project != null) {
+        ProjectMenu(projects, thread.project, "No Project", "thread.project") { model.moveThread(thread.id, it) }
+    }
+    val host = model.hostOf(thread.id)?.key
+    val place = thread.workspace?.let { w -> host?.let { WorkspaceBotPlace(it, w) } }
+    // The Bot works on open Threads only; a new Task opens a done one again.
+    val asks = !thread.done && place != null
+    if (!thread.done && place != null) BotMessageField(model, place, thread, newTask)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!asks) {
+            PrimaryButton("New Task", { newTask(TaskSeed(workspace = thread.workspace, host = host, thread = thread)) }, Modifier.testTag("thread.newtask"))
+        }
+        SecondaryButton(
+            if (thread.done) "Open Again" else "Mark Done",
+            { model.setThread(thread.id, !thread.done) }, Modifier.testTag("thread.done"),
+        )
+    }
+    model.requestError?.let { Text(it, fontSize = 13.sp, color = Theme.failure) }
+    thread.plan?.let { PlanBox(model, thread, it) }
+    if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
+    if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log) LogEntry(e, thread) }
 }
 
 /** A Task whose agent is live or paused opens; the others only have their title. */
@@ -122,16 +128,18 @@ private fun ThreadTaskRow(model: NextModel, task: ThreadTask, open: (Terminal) -
     val agent = groups.tasks.firstOrNull { it.id == task.terminal }
     val state = agent?.let(groups::stateOf)
     val color = state?.color ?: Palette.textTertiary
-    Row(
-        (if (agent == null) Modifier else Modifier.clickable { open(agent) })
-            .fillMaxWidth().heightIn(min = 48.dp).testTag("thread.task.${task.terminal}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Dot(color)
-        Text(task.title, Modifier.weight(1f))
-        Text(if (task.closed) "closed" else state?.title?.lowercase() ?: "ended", fontSize = 12.5.sp, color = color)
+    val row: @Composable (Modifier) -> Unit = { touch ->
+        Row(
+            touch.fillMaxWidth().heightIn(min = 48.dp).pausedState(state).testTag("thread.task.${task.terminal}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Dot(color)
+            Text(task.title, Modifier.weight(1f))
+            Text(if (task.closed) "closed" else state?.title?.lowercase() ?: "ended", fontSize = 12.5.sp, color = color)
+        }
     }
+    if (agent == null) row(Modifier) else TaskMenu(model, agent, groups, { open(agent) }, showsThread = false, row)
 }
 
 @Composable
@@ -162,18 +170,3 @@ private val ThreadEntry.heading: String
         "closed" -> "Closed"
         else -> kind
     }
-
-/** The title over a Thread's Tasks in a list; it opens the Thread. */
-@Composable
-fun ThreadHeader(thread: WorkThread, open: () -> Unit) {
-    HorizontalDivider(color = Palette.divider)
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = 48.dp).padding(horizontal = 14.dp).testTag("thread.${thread.id}"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            thread.title, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = Palette.textSecondary,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-    }
-}

@@ -1,27 +1,14 @@
 import MuxaV2
 import SwiftUI
 
-/// A Thread (ADR 0123): its Tasks, what was said, a new Task in it, and Done.
+/// A Thread over another place, such as the Inbox or Focus.
 struct ThreadSheet: View {
-    @Environment(NextModel.self) private var model
-    @Environment(NextNavigation.self) private var nav
     @Environment(\.dismiss) private var dismiss
     let id: String
-    @State private var log: [ThreadEntry]?
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                if let thread = model.thread(id) {
-                    content(thread)
-                } else {
-                    Text("This Thread is not on the host any more.").foregroundStyle(Palette.textSecondary).padding(24)
-                }
-            }
-            .background(Palette.ground)
-            .navigationTitle("Thread")
-            .inlineTitle()
-            .toolbar {
+            ThreadPage(id: id).toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Close") { dismiss() }.accessibilityIdentifier("thread.close")
                 }
@@ -30,6 +17,27 @@ struct ThreadSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 520)
         #endif
+    }
+}
+
+/// A Thread (ADR 0123): its Tasks, what was said, a message to the Bot about it, and Done.
+struct ThreadPage: View {
+    @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
+    let id: String
+    @State private var log: [ThreadEntry]?
+
+    var body: some View {
+        ScrollView {
+            if let thread = model.thread(id) {
+                content(thread)
+            } else {
+                Text("This Thread is not on the host any more.").foregroundStyle(Palette.textSecondary).padding(24)
+            }
+        }
+        .background(Palette.ground)
+        .navigationTitle("Thread")
+        .inlineTitle()
         .task { await model.refreshWorkspaces() }
         .task(id: model.threadsChanged(id)) { log = await model.threadLog(id) ?? log }
     }
@@ -47,18 +55,15 @@ struct ThreadSheet: View {
                     .accessibilityIdentifier("thread.state")
             }
             project(of: thread)
+            // The Bot works on open Threads only; a new Task opens a done one again.
+            if !thread.isDone, let place = place(thread) { BotMessageField(place: place, thread: thread) }
             HStack(spacing: 10) {
-                Button("New Task", systemImage: "plus") {
-                    nav.leaveThread(.newTask(TaskSeed(workspace: thread.workspace, host: model.hostRef(of: thread.id), thread: thread)))
-                }
-                .buttonStyle(FilledButtonStyle())
-                .accessibilityIdentifier("thread.newtask")
-                if let place = place(thread) {
-                    Button("Ask the Bot", systemImage: "bubble.left.and.text.bubble.right") {
-                        nav.leaveThread(.workspaceBot(WorkspaceBotLink(place: place, thread: thread.id)))
+                if thread.isDone {
+                    Button("New Task", systemImage: "plus") {
+                        nav.leaveThread(.newTask(TaskSeed(workspace: thread.workspace, host: model.hostRef(of: thread.id), thread: thread)))
                     }
-                    .buttonStyle(QuietButtonStyle())
-                    .accessibilityIdentifier("thread.bot")
+                    .buttonStyle(FilledButtonStyle())
+                    .accessibilityIdentifier("thread.newtask")
                 }
                 Button(thread.isDone ? "Open Again" : "Mark Done") {
                     Task { await model.setThread(id, done: !thread.isDone) }
@@ -129,11 +134,9 @@ struct ThreadSheet: View {
         }
     }
 
-    /// Whose Bot can take a message about this Thread; nil on a host without one.
     private func place(_ thread: WorkThread) -> WorkspaceBotPlace? {
-        guard !thread.isDone, let workspace = thread.workspace, let host = model.hostRef(of: thread.id) else { return nil }
-        let place = WorkspaceBotPlace(host: host, workspace: workspace)
-        return model.workspaceBotPlaces.contains(place) ? place : nil
+        guard let workspace = thread.workspace, let host = model.hostRef(of: thread.id) else { return nil }
+        return WorkspaceBotPlace(host: host, workspace: workspace)
     }
 
     private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
@@ -165,7 +168,9 @@ struct ThreadSheet: View {
         .buttonStyle(.plain)
         .disabled(agent == nil)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(state == .paused ? "paused" : "")
         .accessibilityIdentifier("thread.task.\(t.terminal)")
+        .contextMenu { if let agent, agent.isTaskAgent { PauseMenuItems(terminal: agent, showsThread: false) } }
     }
 
     private func entry(_ e: ThreadEntry, in thread: WorkThread) -> some View {

@@ -53,9 +53,9 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(waitForGone(app.descendants(matching: .any)["item.d1"]))
         // The demo closes the Task's agent, t1.
         backToList(app)
-        showTasks(app)
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.t2"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.descendants(matching: .any)["terminal.t1"].exists)
+        showWork(app)
+        XCTAssertTrue(app.buttons["work.thread.th2"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["work.thread.th1"].exists)
     }
 
     @MainActor
@@ -100,6 +100,7 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Weekly dependency digest")
         app.buttons["task.start"].tap()
+        openStarted(app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Starting the agent for Weekly dependency digest"))
@@ -126,9 +127,9 @@ final class NextTests: XCTestCase {
     @MainActor
     func testOtherTerminalsStayClosedUntilOpened() throws {
         let app = launch()
-        showTasks(app)
+        showWork(app)
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["terminal.t1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 5))
         let others = app.buttons["tasks.others"]
         XCTAssertTrue(others.exists)
         for id in ["t3", "t4", "t5"] { XCTAssertFalse(any["terminal.\(id)"].exists, id) }
@@ -153,10 +154,7 @@ final class NextTests: XCTestCase {
         app.buttons["detail.send"].tap()
         XCTAssertTrue(waitForGone(app.descendants(matching: .any)["item.d1"]))
         backToList(app)
-        showTasks(app)
-        let agent = app.descendants(matching: .any)["terminal.t1"]
-        XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        agent.tap()
+        openTask("t1", in: app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Use a 30 s margin"))
@@ -183,9 +181,7 @@ final class NextTests: XCTestCase {
     @MainActor
     func testATaskStartsFromTheSheetWithItsLoop() throws {
         let app = launch()
-        // New Task sits on the Tasks: the phone's Workspaces tab, the tablet's sidebar.
-        showTasks(app)
-        app.buttons["home.newtask"].tap()
+        openNewTask(app)
         let title = app.textFields["task.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap()
@@ -199,6 +195,7 @@ final class NextTests: XCTestCase {
         turnOn(loop)
         XCTAssertTrue(app.descendants(matching: .any)["task.check"].waitForExistence(timeout: 5))
         app.buttons["task.start"].tap()
+        openStarted(app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Starting the agent for Write the session tests"))
@@ -249,11 +246,8 @@ final class NextTests: XCTestCase {
     @MainActor
     func testATasksShellIsListedWithItAndPicked() throws {
         let app = launch()
-        showTasks(app)
+        openTask("t1", in: app)
         let any = app.descendants(matching: .any)
-        XCTAssertTrue(any["terminal.t1"].waitForExistence(timeout: 5))
-        XCTAssertFalse(any["terminal.t6"].exists, "a shell is not a Task of its own")
-        any["terminal.t1"].tap()
         let shell = app.buttons["task.terminal.t6"]
         XCTAssertTrue(shell.waitForExistence(timeout: 10))
         shell.tap()
@@ -266,7 +260,7 @@ final class NextTests: XCTestCase {
     @MainActor
     func testTypingInFocusReachesTheTerminal() throws {
         let app = launch()
-        showTasks(app)
+        showWork(app)
         app.buttons["tasks.others"].tap()
         let shell = app.descendants(matching: .any)["terminal.t3"]
         XCTAssertTrue(shell.waitForExistence(timeout: 5))
@@ -434,9 +428,42 @@ final class NextTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["inbox.list"].waitForExistence(timeout: 5))
     }
 
-    /// The Tasks: the phone's Workspaces tab, or the tablet sidebar's Tasks segment.
-    func showTasks(_ app: XCUIApplication) {
-        show(app, tab: "Workspaces", segment: "mode.focus")
+    /// Work: the phone's tab, or the tablet sidebar's segment.
+    func showWork(_ app: XCUIApplication) {
+        show(app, tab: "Work", segment: "mode.work")
+    }
+
+    func openThread(_ id: String, in app: XCUIApplication) {
+        let row = app.buttons["work.thread.\(id)"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["thread.title"].waitForExistence(timeout: 5))
+    }
+
+    /// Work, the Thread of the demo's Task, then the Task.
+    func openTask(_ id: String, in app: XCUIApplication) {
+        showWork(app)
+        openThread(["t1": "th1", "t2": "th2", "t10": "th3"][id] ?? "", in: app)
+        let task = app.buttons["thread.task.\(id)"]
+        scrollTo(task, in: app)
+        task.tap()
+    }
+
+    /// New Task is in the menu of Work's message field.
+    func openNewTask(_ app: XCUIApplication) {
+        showWork(app)
+        let more = app.buttons["work.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        app.buttons["home.newtask"].tap()
+    }
+
+    /// A started Task does not open by itself (ADR 0127): the notice's Open does.
+    func openStarted(_ app: XCUIApplication) {
+        let open = app.buttons["started.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["focus.pane"].exists)
+        open.tap()
     }
 
     /// The Routines: the phone's tab, or the tablet sidebar's segment.

@@ -122,7 +122,7 @@ fun BotsScreen(model: NextModel, nav: Nav) {
             }) {
                 Box(Modifier.weight(1f)) { list() }
             }
-            detail(Modifier.weight(1f).fillMaxHeight())
+            (nav.task ?: detail)(Modifier.weight(1f).fillMaxHeight())
         }
     }
     if (creating) NewBotSheet(model, nav, newBotHost(model, entries, bots), editorOf) { creating = false }

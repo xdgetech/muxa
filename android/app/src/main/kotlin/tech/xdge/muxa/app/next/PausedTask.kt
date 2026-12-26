@@ -45,7 +45,7 @@ import java.time.format.FormatStyle
  * What a Task row's long press offers (ADR 0104): Pause Task while it runs, Resume Task while it is paused.
  * [thread] opens its Thread (ADR 0123). [chrome] restarts a running Claude Code agent with Claude in Chrome turned the other way (ADR 0107).
  */
-class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit, val chrome: ChromeRestart? = null, val thread: (() -> Unit)? = null)
+data class RowMenu(val paused: Boolean, val pause: () -> Unit, val resume: () -> Unit, val chrome: ChromeRestart? = null, val thread: (() -> Unit)? = null)
 
 /** Restarts the agent with Claude in Chrome off when [on], else on. */
 class ChromeRestart(val on: Boolean, val restart: () -> Unit)
@@ -82,10 +82,10 @@ fun TaskRowMenu(menu: RowMenu, open: Boolean, dismiss: () -> Unit) {
 
 /**
  * Focus on a paused Task: no terminal runs, so it offers Resume and Close Task.
- * [select] moves Focus to the resumed agent, or away after Close. [back] is the phone's way back.
+ * [select] moves Focus to the resumed agent, or away after Close. [back] returns to where the user was.
  */
 @Composable
-fun PausedView(model: NextModel, paused: Paused, modifier: Modifier, select: (String?) -> Unit, back: (() -> Unit)?) {
+fun PausedView(model: NextModel, paused: Paused, modifier: Modifier, select: (String?) -> Unit, back: () -> Unit) {
     val t = paused.terminal
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -110,7 +110,7 @@ fun PausedView(model: NextModel, paused: Paused, modifier: Modifier, select: (St
     }
 
     Column(modifier.testTag("paused.view")) {
-        back?.let { IconButton(it, Modifier.testTag("focus.back")) { Icon(Icons.backChevron, "Back", tint = Palette.accent) } }
+        IconButton(back, Modifier.testTag("focus.back")) { Icon(Icons.backChevron, "Back", tint = Palette.accent) }
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.widthIn(max = 420.dp),

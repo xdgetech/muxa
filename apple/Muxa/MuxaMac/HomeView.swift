@@ -8,14 +8,13 @@ struct HomeView: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
     var openTerminal: (Terminal) -> Void = { _ in }
-    var showFocus: () -> Void = {}
 
     @State private var selected: String?
     @State private var filter = InboxFilter()
 
     var body: some View {
         VStack(spacing: 0) {
-            HomeHeader(openTerminal: openTerminal, showFocus: showFocus)
+            HomeHeader(mode: .home)
             HStack(spacing: 0) {
                 HomeInboxColumn(selected: $selected, filter: $filter, open: openTask)
                     .column(width: 540, background: Palette.ground)

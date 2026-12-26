@@ -96,9 +96,6 @@ fun WorkspaceBotSheet(model: NextModel, link: WorkspaceBotLink, close: () -> Uni
     }
 }
 
-private fun NextModel.titleOf(p: WorkspaceBotPlace): String =
-    if (several) "${p.workspace} · ${connections.connection(p.host)?.title ?: p.host}" else p.workspace
-
 @Composable
 private fun <T> Pick(shown: String, tag: String, choices: List<Pair<T, String>>, pick: (T) -> Unit) {
     var menu by remember { mutableStateOf(false) }
@@ -202,12 +199,22 @@ private fun ActionRow(model: NextModel, a: WorkspaceBotAction, open: (Terminal) 
     }
 }
 
-/** Opens the Workspace Bot; nothing while no host has one. */
+/** Opens the Workspace Bot; a long press has New Task (ADR 0127). While no host has a Workspace Bot it is New Task itself. */
 @Composable
-fun WorkspaceBotButton(model: NextModel) {
-    if (model.workspaceBotPlaces.isEmpty()) return
-    BoxedIconButton(
-        Icons.ask, "Message the Workspace Bot", { model.openWorkspaceBot = WorkspaceBotLink() },
-        Modifier.testTag("workspacebot.open"), round = LocalPhoneLayout.current,
-    )
+fun WorkspaceBotButton(model: NextModel, newTask: (TaskSeed) -> Unit) {
+    val round = LocalPhoneLayout.current
+    if (model.workspaceBotPlaces.isEmpty()) {
+        BoxedIconButton(Icons.add, "New Task", { newTask(TaskSeed()) }, Modifier.testTag("home.newtask"), round)
+        return
+    }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        BoxedIconButton(
+            Icons.ask, "Message the Workspace Bot", { model.openWorkspaceBot = WorkspaceBotLink() },
+            Modifier.testTag("workspacebot.open"), round, onLongClick = { menu = true },
+        )
+        DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem({ Text("New Task") }, { menu = false; newTask(TaskSeed()) }, Modifier.testTag("workspacebot.newtask"))
+        }
+    }
 }

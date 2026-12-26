@@ -285,13 +285,16 @@ fun MessageField(
     modifier: Modifier = Modifier,
     focus: FocusRequester = remember { FocusRequester() },
     enabled: Boolean = true,
+    /** The part of the screen the test tags name. */
+    tag: String = "chat",
+    description: String = "Reply",
 ) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicTextField(
                 draft, onDraftChange,
-                Modifier.weight(1f).focusRequester(focus).testTag("chat.field").semantics { contentDescription = "Reply" },
+                Modifier.weight(1f).focusRequester(focus).testTag("$tag.field").semantics { contentDescription = description },
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Palette.accent),
                 maxLines = 8,
@@ -311,7 +314,7 @@ fun MessageField(
                     }
                 },
             )
-            SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("chat.send"))
+            SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("$tag.send"))
         }
     }
 }

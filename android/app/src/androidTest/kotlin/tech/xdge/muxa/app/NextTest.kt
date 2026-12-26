@@ -116,27 +116,17 @@ class NextTest {
         assertFalse("one host shown: no marks", context.connections.several)
     }
 
+    /** Work shows one Workspace of one host (ADR 0127); its menu names the host of each. */
     @Test
-    fun needsYouTakesBothHostsWithTheirMarks() {
+    fun twoHostsWorkspacesOfOneNameAreTwoChoicesInWork() {
         val studio = launchTwoHosts()
-        compose.onNodeWithTag("mode.focus").performClick()
-        // Both hosts' t2 wait on the user; the ids collide, the rows do not.
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2"), TIMEOUT)
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2@$studio"), TIMEOUT)
-        compose.onNode(hasTestTag("terminal.t2.host"), useUnmergedTree = true).assert(hasText("Demo"))
-        compose.onNode(hasTestTag("terminal.t2@$studio.host"), useUnmergedTree = true).assert(hasText("Studio"))
-    }
-
-    @Test
-    fun twoHostsWorkspacesOfOneNameAreTwoGroups() {
-        launchTwoHosts()
-        compose.onNodeWithTag("mode.focus").performClick()
-        // A tablet keeps its state groups (ADR 0109 §7): only the phone groups by Workspace.
-        if (compose.onAllNodesWithTag("home.settings").fetchSemanticsNodes().isEmpty()) return
-        compose.waitUntilAtLeastOneExists(hasTestTag("workspace.group.app.Demo"), TIMEOUT)
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.app.Studio"))
-        compose.onNodeWithTag("workspace.group.app.Studio").assertExists()
-        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasTestTag("workspace.group.site.Studio"))
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1"), TIMEOUT)
+        compose.onNodeWithTag("work.workspace").performClick()
+        compose.onNodeWithTag("work.workspace.app · Demo").assertExists()
+        compose.onNodeWithTag("work.workspace.app · Studio").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1@$studio"), TIMEOUT)
+        compose.onNodeWithTag("work.thread.th1").assertDoesNotExist()
     }
 
     // ADR 0109 addendum 2: Bots mix every host, as Focus does; no Host picker.
@@ -744,9 +734,7 @@ class NextTest {
         compose.onNodeWithTag("detail.comment.send").performClick()
         compose.backToList()
         compose.waitUntilDoesNotExist(hasTestTag("item.d1"), TIMEOUT)
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t1").performClick()
+        openTask("t1")
         compose.waitUntilAtLeastOneExists(screenContains("Use a 30 s margin"), TIMEOUT)
     }
 
@@ -817,9 +805,7 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("settings.sub.claude-app"), TIMEOUT)
         // A tablet's Settings is a sheet over Home.
         if (compose.onAllNodesWithTag("settings.close").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("settings.close").performClick()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("home.newtask"), TIMEOUT)
-        compose.onNodeWithTag("home.newtask").performClick()
+        openNewTask()
         compose.waitUntilAtLeastOneExists(hasTestTag("task.subscription"), TIMEOUT)
         compose.onNodeWithTag("task.subscription").performScrollTo().assert(hasText("Runs on claude-app · no data yet"))
     }
@@ -827,10 +813,7 @@ class NextTest {
     @Test
     fun aTaskStartsFromTheSheetWithALoop() {
         launch()
-        // New Task sits with the Tasks: the phone's Workspaces tab, the tablet's sidebar.
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("home.newtask"), TIMEOUT)
-        compose.onNodeWithTag("home.newtask").performClick()
+        openNewTask()
         compose.waitUntilAtLeastOneExists(hasTestTag("task.repo"), TIMEOUT)
         compose.onNodeWithTag("task.title").performTextInput("Add rate limits")
         compose.onNodeWithTag("task.repo").performScrollTo().performClick()
@@ -839,17 +822,19 @@ class NextTest {
         compose.onNodeWithTag("task.loop").performScrollTo().performClick()
         compose.onNodeWithTag("task.check.make lint").performScrollTo().performClick()
         compose.onNodeWithTag("task.start").performClick()
-        compose.waitUntilAtLeastOneExists(screenContains("Starting the agent for Add rate limits"), TIMEOUT)
+        // The user stays in Work; the notice opens the Task (ADR 0127).
+        compose.waitUntilAtLeastOneExists(hasTestTag("started.open"), TIMEOUT)
         compose.onNodeWithTag("task.sheet").assertDoesNotExist()
+        compose.onNodeWithTag("focus.pane").assertDoesNotExist()
+        compose.onNodeWithTag("started.open").performClick()
+        compose.waitUntilAtLeastOneExists(screenContains("Starting the agent for Add rate limits"), TIMEOUT)
         compose.waitUntilAtLeastOneExists(hasText("Loop 0/3"), TIMEOUT)
     }
 
     @Test
     fun startTaskSaysWhatTheWorkspacesAgentsGet() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("home.newtask"), TIMEOUT)
-        compose.onNodeWithTag("home.newtask").performClick()
+        openNewTask()
         compose.waitUntilAtLeastOneExists(hasTestTag("task.tools"), TIMEOUT)
         compose.onNodeWithTag("task.tools").performScrollTo().assert(hasText("This Workspace's agents get: github, linear · MCP: docs"))
         compose.onNodeWithTag("task.connection.github").assertDoesNotExist()
@@ -927,54 +912,75 @@ class NextTest {
     @Test
     fun otherTerminalsSitApartFromTheTasksAndStartClosed() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t2").assertExists()
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1"), TIMEOUT)
+        compose.onNodeWithTag("work.thread.th2").assertExists()
         compose.onNodeWithTag("terminal.t3").assertDoesNotExist()
         compose.onNodeWithTag("terminal.t4").assertDoesNotExist()
-        compose.onNodeWithTag("terminals.other").assert(hasText("Other terminals", ignoreCase = true)).performClick()
+        compose.onNodeWithTag("terminals.other").assert(hasText("Other terminals", ignoreCase = true)).performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t4"), TIMEOUT)
         // Without a name or a label, a terminal is called by its id.
         compose.onNodeWithTag("terminal.t4").assert(hasText("Terminal t4"))
         compose.onNodeWithTag("terminal.t3").assert(hasText("shell"))
-        compose.onNodeWithTag("terminals.other").performClick()
+        compose.onNodeWithTag("terminals.other").performScrollTo().performClick()
         compose.waitUntilDoesNotExist(hasTestTag("terminal.t4"), TIMEOUT)
     }
 
     @Test
     fun aTaskIsPausedAndResumedFromItsRowMenu() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
+        compose.onNodeWithTag("mode.work").performClick()
         // The demo ships one paused Task.
-        compose.onNode(hasTestTag("terminal.t9") and isPaused).assertExists()
-        compose.onNodeWithTag("terminal.t1").performTouchInput { longClick() }
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th3") and hasText("paused"), TIMEOUT)
+        openThread("th1")
+        compose.onNodeWithTag("thread.task.t1").performScrollTo().performTouchInput { longClick() }
         compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.pause"), TIMEOUT)
         compose.onNodeWithTag("task.menu.pause").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1") and isPaused, TIMEOUT)
-        compose.onNodeWithTag("terminal.t1").performTouchInput { longClick() }
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.task.t1") and isPaused, TIMEOUT)
+        compose.onNodeWithTag("thread.task.t1").performTouchInput { longClick() }
         compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.resume"), TIMEOUT)
         compose.onNodeWithTag("task.menu.resume").performClick()
-        compose.waitUntilDoesNotExist(hasTestTag("terminal.t1"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("thread.task.t1"), TIMEOUT)
         // The new agent keeps the Task's title.
-        compose.waitUntilAtLeastOneExists(hasTerminalTag and hasText("fix-login") and !isPaused, TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasThreadTaskTag and hasText("fix-login") and !isPaused, TIMEOUT)
     }
 
     @Test
     fun aTaskJoinsAThreadAndTheThreadIsMarkedDone() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        openThread("terminal.t1")
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.onNodeWithTag("thread.more").performClick()
         compose.onNodeWithTag("thread.newtask").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("task.thread"), TIMEOUT)
         compose.onNodeWithTag("task.title").performTextReplacement("Write the login tests")
         compose.onNodeWithTag("task.start").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("focus.pane"), TIMEOUT)
-        if (compose.onAllNodesWithTag("focus.back").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("focus.back").performClick()
-        openThread("terminal.t1")
-        compose.waitUntilAtLeastOneExists(hasText("Write the login tests") and hasAnyAncestor(hasTestTag("thread.sheet")), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasThreadTaskTag and hasText("Write the login tests"), TIMEOUT)
         compose.onNodeWithTag("thread.done").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
+    }
+
+    /** Work's own field reaches the Workspace Bot, and its Task shows as a Thread (ADR 0127). */
+    @Test
+    fun aMessageInWorkStartsAThread() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.field"), TIMEOUT)
+        compose.onNodeWithTag("work.field").performTextInput("The login fails after an hour")
+        compose.onNodeWithTag("work.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("The Bot has your message."), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th4"), TIMEOUT)
+        compose.onNodeWithTag("focus.pane").assertDoesNotExist()
+    }
+
+    /** Focus opens over the place the user was in, and Back returns there (ADR 0127). */
+    @Test
+    fun backFromFocusReturnsToTheThread() {
+        launch()
+        openTask("t1")
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.back"), TIMEOUT)
+        compose.onNodeWithTag("focus.back").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.title") and hasText("fix-login"), TIMEOUT)
     }
 
     /** The Workspace Bot (ADR 0124): a message starts a Task, and its row opens it. */
@@ -1012,20 +1018,31 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
     }
 
-    private fun openThread(row: String) {
-        compose.waitUntilAtLeastOneExists(hasTestTag(row), TIMEOUT)
-        compose.onNodeWithTag(row).performTouchInput { longClick() }
-        compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.thread"), TIMEOUT)
-        compose.onNodeWithTag("task.menu.thread").performClick()
+    private fun openThread(id: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.$id"), TIMEOUT)
+        compose.onNodeWithTag("work.thread.$id").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.title"), TIMEOUT)
+    }
+
+    /** Work, the Thread of the demo's Task [id], then the Task. */
+    private fun openTask(id: String) {
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread(mapOf("t1" to "th1", "t2" to "th2", "t9" to "th3").getValue(id))
+        compose.onNodeWithTag("thread.task.$id").performScrollTo().performClick()
+    }
+
+    /** New Task is in the menu of Work's message field. */
+    private fun openNewTask() {
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.more"), TIMEOUT)
+        compose.onNodeWithTag("work.more").performClick()
+        compose.onNodeWithTag("home.newtask").performClick()
     }
 
     @Test
     fun aPausedTaskResumesFromFocus() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t9"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t9").performClick()
+        openTask("t9")
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.view"), TIMEOUT)
         compose.onNodeWithTag("paused.title").assertTextEquals("Wait for the API review")
         compose.onNodeWithTag("paused.resume").performClick()
@@ -1035,27 +1052,25 @@ class NextTest {
     @Test
     fun aPausedTaskClosesFromFocus() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t9"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t9").performClick()
+        openTask("t9")
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close"), TIMEOUT)
         compose.onNodeWithTag("paused.close").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close.confirm"), TIMEOUT)
         compose.onNodeWithTag("paused.close.confirm").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
-        compose.waitUntilDoesNotExist(hasTestTag("terminal.t9"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th3"), TIMEOUT)
     }
 
     @Test
     fun aPausedTaskThatWouldLoseWorkAsksToRemoveAnyway() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t2").performTouchInput { longClick() }
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th2")
+        compose.onNodeWithTag("thread.task.t2").performScrollTo().performTouchInput { longClick() }
         compose.waitUntilAtLeastOneExists(hasTestTag("task.menu.pause"), TIMEOUT)
         compose.onNodeWithTag("task.menu.pause").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t2") and isPaused, TIMEOUT)
-        compose.onNodeWithTag("terminal.t2").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.task.t2") and isPaused, TIMEOUT)
+        compose.onNodeWithTag("thread.task.t2").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close"), TIMEOUT)
         compose.onNodeWithTag("paused.close").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("paused.close.confirm"), TIMEOUT)
@@ -1064,7 +1079,7 @@ class NextTest {
         compose.onNodeWithTag("paused.loss").assert(hasText("uncommitted changes", substring = true))
         compose.onNodeWithTag("paused.force").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("paused.view"), TIMEOUT)
-        compose.waitUntilDoesNotExist(hasTestTag("terminal.t2"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("work.thread.th2"), TIMEOUT)
     }
 
     @Test
@@ -1090,10 +1105,7 @@ class NextTest {
     @Test
     fun aTasksShellIsListedWithItAndPicked() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t6").assertDoesNotExist()
-        compose.onNodeWithTag("terminal.t1").performClick()
+        openTask("t1")
         compose.waitUntilAtLeastOneExists(hasTestTag("task.terminal.t6"), TIMEOUT)
         compose.onNodeWithTag("task.terminal.t6").performClick()
         compose.waitUntilAtLeastOneExists(screenContains("app-fix-login $"), TIMEOUT)
@@ -1104,12 +1116,12 @@ class NextTest {
     @Test
     fun typingInFocusReachesTheTerminal() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
+        compose.onNodeWithTag("mode.work").performClick()
         // The shell has no muxa labels: it is under Other terminals, closed by default.
         compose.waitUntilAtLeastOneExists(hasTestTag("terminals.other"), TIMEOUT)
-        compose.onNodeWithTag("terminals.other").performClick()
+        compose.onNodeWithTag("terminals.other").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t3"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t3").performClick()
+        compose.onNodeWithTag("terminal.t3").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(screenContains("$"), TIMEOUT)
         // The view takes keys as the input method sends them.
         scenario?.onActivity { activity ->
@@ -1188,9 +1200,7 @@ class NextTest {
     @Test
     fun codexsCopyReachesThisDevicesClipboard() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t1").performClick()
+        openTask("t1")
         compose.waitUntilAtLeastOneExists(screenContains("session now refreshes"), TIMEOUT)
         val clipboard = { activity: MainActivity -> activity.getSystemService(ClipboardManager::class.java) }
         scenario?.onActivity { activity ->
@@ -1212,9 +1222,7 @@ class NextTest {
     @Test
     fun chatEnterAddsALineAndTerminalTakesInputDirectly() {
         launch()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t1").performClick()
+        openTask("t1")
         compose.waitUntilAtLeastOneExists(screenContains("session now refreshes"), TIMEOUT)
         compose.onNodeWithTag("focus.chat").performClick()
         val field = compose.onNodeWithTag("chat.field")
@@ -1326,9 +1334,7 @@ class NextTest {
     @Test
     fun aQuestionWithoutCheckedKeysSendsTheUserToTheTerminal() {
         launchAsking()
-        compose.onNodeWithTag("mode.focus").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("terminal.t1"), TIMEOUT)
-        compose.onNodeWithTag("terminal.t1").performClick()
+        openTask("t1")
         compose.onNodeWithTag("focus.chat").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.prompt.terminal"), TIMEOUT)
         compose.onNodeWithText("Answer it in the Terminal.").assertExists()
@@ -1411,8 +1417,8 @@ private val isItem = SemanticsMatcher("an Inbox item") { it.config.getOrNull(Sem
 /** A Task row the list marks Paused (ADR 0104). */
 private val isPaused = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Paused")
 
-private val hasTerminalTag = SemanticsMatcher("a terminal's row") { node ->
-    node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("terminal\\.t\\d+")) == true
+private val hasThreadTaskTag = SemanticsMatcher("a Thread's Task") { node ->
+    node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("thread\\.task\\.t\\d+")) == true
 }
 
 private fun screenContains(text: String) = SemanticsMatcher("screen contains \"$text\"") { node ->

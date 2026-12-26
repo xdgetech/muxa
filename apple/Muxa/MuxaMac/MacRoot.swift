@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Mac once connected: Home, Bots or Focus, as the desktop mocks (ADR
-/// 0070, ADR 0086).
+/// The Mac once connected: the Inbox, Work or Bots, with Focus over them
+/// (ADR 0070, 0086 and 0127).
 struct ConnectedRoot: View {
     @Environment(NextNavigation.self) private var nav
 
@@ -10,8 +10,10 @@ struct ConnectedRoot: View {
             FocusView(selected: Bindable(nav).terminal)
         } else if nav.tab == .bots || nav.tab == .routines {
             BotsView()
+        } else if nav.tab == .tasks {
+            WorkView()
         } else {
-            HomeView(openTerminal: nav.open, showFocus: { nav.focus = true })
+            HomeView(openTerminal: nav.open)
         }
     }
 }

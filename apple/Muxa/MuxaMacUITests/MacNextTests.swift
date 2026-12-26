@@ -117,6 +117,9 @@ final class MacNextTests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Weekly dependency digest")
         app.buttons["task.start"].click()
+        // The user stays where they were; the notice opens the Task (ADR 0127).
+        XCTAssertTrue(app.buttons["started.open"].waitForExistence(timeout: 10))
+        app.buttons["started.open"].click()
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Starting the agent for Weekly dependency digest"))
@@ -293,6 +296,9 @@ final class MacNextTests: XCTestCase {
         loop.click()
         XCTAssertTrue(app.descendants(matching: .any)["task.check"].waitForExistence(timeout: 5))
         app.buttons["task.start"].click()
+        // The user stays where they were; the notice opens the Task (ADR 0127).
+        XCTAssertTrue(app.buttons["started.open"].waitForExistence(timeout: 10))
+        app.buttons["started.open"].click()
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Loop 0/3"].waitForExistence(timeout: 5))

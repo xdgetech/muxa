@@ -49,9 +49,11 @@ flowchart LR
 
 ## Using it
 
-**Home** is the Inbox and Capture. Type a line such as `reply Anna about the launch #personal due fri`; muxa reads the kind, the workspace and the date into chips, and the item goes on top. Drag items into your order, swipe Done or Later, open one for its note and its Task. A Review's **Approve** (`⌘⏎`) closes its Task: the agent ends and its worktrees go, after a question when one holds work. **Request changes** (`⌘R`) types a one-line comment into the agent, and a Failed item's **Retry** (`⌘R`) runs it again. **New Task** (`⌘⇧N`, or Start Task on an item) picks a workspace, the places, plan mode and a Task Loop, then opens the agent in Focus. It shows what every agent of the workspace gets: its connections and MCP servers. **Needs you** lists the agents that wait on you right now. **Routines** lists each Routine with its next run and last result, and runs one now.
+**Home** is the Inbox and Capture. Type a line such as `reply Anna about the launch #personal due fri`; muxa reads the kind, the workspace and the date into chips, and the item goes on top. Drag items into your order, swipe Done or Later, open one for its note and its Task. A Review's **Approve** (`⌘⏎`) closes its Task: the agent ends and its worktrees go, after a question when one holds work. **Request changes** (`⌘R`) types a one-line comment into the agent, and a Failed item's **Retry** (`⌘R`) runs it again. **New Task** (`⌘⇧N`, or Start Task on an item) picks a workspace, the places, plan mode and a Task Loop, then starts the agent; you stay where you are, and a short notice opens it. It shows what every agent of the workspace gets: its connections and MCP servers. **Needs you** lists the agents that wait on you right now. **Routines** lists each Routine with its next run and last result, and runs one now.
 
-**Focus** is one Task's terminal, with the Tasks and other terminals beside it. The terminal takes the size of the view you look at it in. Beside it, one panel at a time:
+**Work** (`⌘⇧T` on the Mac) shows one workspace at a time: a line to its Workspace Bot, which starts and steers Tasks for you, then its Threads by Project. Each row says what the work waits for: you, an agent, or nothing. A Thread shows its plan, its Tasks and what was said.
+
+**Focus** is one Task's terminal, for when you want to step in; Back returns to where you were. On the Mac the Tasks and other terminals stand beside it. The terminal takes the size of the view you look at it in. Beside it, one panel at a time:
 - **Inbox** (`⌘⇧I`);
 - **Reader** (`⌘⇧R`, `Ctrl+Shift+R` on Android): the Task folder's Markdown and HTML documents, its changed files and the branch's commits as diffs, and its images, kept current while open; a link to another of the documents opens it; on iOS and the Mac the shown file saves (`⌘S` on the Mac), shares and drags out as the file itself, and a folder's menu does the same with the folder as a zip, for example into a GitHub comment;
 - **Chat** (`⌘⇧C`, `Ctrl+Shift+C`): the agent's conversation from its own records, the approval card when it waits on you, and a line to send it.
@@ -66,7 +68,7 @@ flowchart LR
 
 On the Mac: the Go, Pane and Host menus, a Task's agent with up to three shells beside it in Focus, which your other devices show too (`⌘D`, `⌘W`; keys you can change, or Vim's `⌃W` keys; ADR 0078, 0079), the Reader over the window, Chat in the agent's pane, Close Task from a tab, and `⌃⌥Space` for a Capture window from any app, where `⌘⏎` adds the item and starts a Task from it (ADR 0070).
 
-On Android with a keyboard: `Ctrl+N` Capture, `Ctrl+Shift+N` a new Task (`Ctrl+Enter` starts it), `Ctrl+Enter` the item's main action (Approve, Retry or Done), `Ctrl+R` Request changes on a Review or Retry on a Failed item, `Ctrl+L` Later, `Ctrl+Backspace` Done, `Alt+↑↓` to reorder, and `Ctrl+Shift+H`, `Ctrl+Shift+F` for Home and Focus.
+On Android with a keyboard: `Ctrl+N` Capture, `Ctrl+Shift+N` a new Task (`Ctrl+Enter` starts it), `Ctrl+Enter` the item's main action (Approve, Retry or Done), `Ctrl+R` Request changes on a Review or Retry on a Failed item, `Ctrl+L` Later, `Ctrl+Backspace` Done, `Alt+↑↓` to reorder, and `Ctrl+Shift+H`, `Ctrl+Shift+F` for the Inbox and Focus.
 
 From a terminal: `muxa-cli --bridge 'ssh host ~/.local/bin/muxa-bridge connect' terminals`, then `inbox`, `capture`, `start-task`, `attach`, `reader`, `chat`, `loops` and the rest (`muxa-cli --help`).
 

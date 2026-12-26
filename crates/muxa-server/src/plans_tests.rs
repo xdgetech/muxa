@@ -43,6 +43,7 @@ async fn running() -> (Threads, String, String) {
         by_bot: true,
         step: Some("a"),
         project: None,
+        opened: Some(false),
     })
     .unwrap();
     let terminal = agent.id.as_str().to_owned();
@@ -158,6 +159,7 @@ async fn an_accepted_step_lets_the_next_one_start_and_the_last_one_ends_the_plan
         by_bot: true,
         step: Some("b"),
         project: None,
+        opened: Some(false),
     })
     .unwrap();
     assert!(t.took(&item(ItemKind::Review, b.id.as_str(), "Done.")));

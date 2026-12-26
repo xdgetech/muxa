@@ -5,9 +5,9 @@ extension NextTests {
     @MainActor
     func testATaskJoinsAThreadAndTheThreadIsMarkedDone() throws {
         let app = launch()
-        showTasks(app)
-        openThread(of: "terminal.t1", in: app)
-        let title = app.staticTexts["thread.title"].label
+        showWork(app)
+        openThread("th1", in: app)
+        app.buttons["thread.more"].tap()
         app.buttons["thread.newtask"].tap()
         let field = app.textFields["task.title"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -15,13 +15,10 @@ extension NextTests {
         field.tap()
         field.typeText("Write the login tests")
         app.buttons["task.start"].tap()
+        openStarted(app)
         XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 10))
-        leaveTaskOnPhone(app)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            let header = app.buttons["Thread \(title)"]
-            XCTAssertTrue(header.waitForExistence(timeout: 5), "two Tasks stand under their Thread")
-        }
-        openThread(of: "terminal.t1", in: app)
+        // Back returns to the Thread, which now has both Tasks.
+        leaveTask(app)
         let tasks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'thread.task.'"))
         XCTAssertEqual(tasks.count, 2)
         app.buttons["thread.done"].tap()
@@ -30,14 +27,18 @@ extension NextTests {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: state)], timeout: 10), .completed)
     }
 
+    /// Work's own field reaches the Workspace Bot, and its Task shows as a Thread (ADR 0127).
     @MainActor
-    private func openThread(of row: String, in app: XCUIApplication) {
-        let row = app.descendants(matching: .any)[row]
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 1.2)
-        let show = app.buttons["Show Thread"]
-        XCTAssertTrue(show.waitForExistence(timeout: 5))
-        show.tap()
-        XCTAssertTrue(app.staticTexts["thread.title"].waitForExistence(timeout: 5))
+    func testAMessageInWorkStartsAThread() throws {
+        let app = launch()
+        showWork(app)
+        let field = app.descendants(matching: .any)["work.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("The login fails after an hour")
+        app.buttons["work.send"].tap()
+        XCTAssertTrue(app.buttons["work.chat"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["work.thread.th4"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["focus.pane"].exists)
     }
 }

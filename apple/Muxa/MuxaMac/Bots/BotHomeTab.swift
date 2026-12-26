@@ -124,7 +124,7 @@ struct BotHomeTab: View {
                 } subtitle: {
                     done ? item.age(at: context.date) : "\(item.origin) · \(item.age(at: context.date))"
                 } trailing: {
-                    Text(done ? "" : "Open in Home")
+                    Text(done ? "" : "Open in Inbox")
                 }
             }
         }

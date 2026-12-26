@@ -26,6 +26,7 @@ fn start(threads: &Threads, t: &TerminalInfo, thread: Option<&str>) {
         by_bot: false,
         step: None,
         project: None,
+        opened: Some(false),
     };
     threads.started(&s).unwrap();
 }
@@ -88,6 +89,7 @@ async fn the_log_is_bounded_and_an_unsaved_change_is_not_kept() {
         by_bot: false,
         step: None,
         project: None,
+        opened: Some(false),
     };
     assert!(full.started(&s).is_err());
     assert!(full.list().is_empty());

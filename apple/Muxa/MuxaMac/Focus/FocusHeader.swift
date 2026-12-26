@@ -1,12 +1,18 @@
 import SwiftUI
 
-/// Focus's top bar: the same start and Home/Focus switch as Home, Go to Task
+/// Focus's top bar: Back to the place under it (ADR 0127), the switch, Go to Task
 /// and the Inbox panel's button. The sidebar lists the Tasks.
 struct FocusHeader: View {
+    @Environment(NextNavigation.self) private var nav
+
     var body: some View {
         MacHeaderBar {
             HStack(spacing: 16) {
                 HeaderBrand()
+                Button("Back", systemImage: "chevron.left") { nav.focus = false }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(QuietButtonStyle())
+                    .accessibilityIdentifier("focus.back")
                 ModeSwitch(mode: .focus)
             }
             .frame(maxHeight: .infinity)

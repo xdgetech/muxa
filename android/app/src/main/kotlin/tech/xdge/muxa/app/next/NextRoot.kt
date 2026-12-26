@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -54,13 +55,17 @@ import tech.xdge.muxa.app.ui.WindowLayout
 import tech.xdge.muxa.app.ui.currentWindowLayout
 import tech.xdge.muxa.v2.Terminal
 
-/** The app on protocol v2: the hosts until one is connected, then Home or Focus. */
+/** The app on protocol v2: the hosts until one is connected, then the main places with Focus over them. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NextRoot(model: NextModel) {
     val layout = currentWindowLayout()
     var section by rememberSaveable { mutableStateOf(Section.INBOX) }
     var terminal by rememberSaveable { mutableStateOf<String?>(null) }
+    // Focus is open over the section, which shows again when it closes (ADR 0127).
+    var focus by rememberSaveable { mutableStateOf(false) }
+    var started by remember { mutableStateOf<Terminal?>(null) }
+    val places = rememberSaveableStateHolder()
     var newTask by remember { mutableStateOf<TaskSeed?>(null) }
     // The phone's Settings tab shows Host resources; leaving the tab closes it.
     var hostPage by remember { mutableStateOf(false) }
@@ -77,8 +82,12 @@ fun NextRoot(model: NextModel) {
         } else {
             model.opened(t.id)
             terminal = t.id
-            section = Section.TASKS
+            focus = true
         }
+    }
+    fun go(to: Section) {
+        focus = false
+        section = to
     }
 
     // Ctrl+Shift+H and Ctrl+Shift+F, as on the desktop (ADR 0070); Ctrl+Shift+N for a new Task,
@@ -86,8 +95,9 @@ fun NextRoot(model: NextModel) {
     val modeKeys = Modifier.onPreviewKeyEvent { e ->
         if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed || !e.isShiftPressed) return@onPreviewKeyEvent false
         when (e.key) {
-            Key.H -> true.also { section = Section.INBOX }
-            Key.F -> true.also { section = Section.TASKS }
+            Key.H -> true.also { go(Section.INBOX) }
+            // With no Task open, Work instead.
+            Key.F -> true.also { if (model.canFocus(terminal)) focus = true else go(Section.WORK) }
             Key.N -> true.also { if (model.isConnected) newTask = TaskSeed() }
             else -> false
         }
@@ -100,15 +110,30 @@ fun NextRoot(model: NextModel) {
                     HostConnection.Link.Connected, is HostConnection.Link.Reconnecting -> {
                         // A tablet has no Settings tab: the host in its sidebar's footer opens Settings as a sheet.
                         val shown = if (layout != WindowLayout.Phone && section == Section.SETTINGS) Section.INBOX else section
-                        val nav = Nav(shown, { section = it }, { newTask = it }, ::open, bots) {
+                        val task: (@Composable (Modifier) -> Unit)? =
+                            if (focus && model.canFocus(terminal)) { m -> Focus(model, terminal, m, { terminal = it }) { focus = false } } else null
+                        val phone = layout == WindowLayout.Phone
+                        val nav = Nav(shown, ::go, { newTask = it }, ::open, bots, task.takeUnless { phone }, { focus = false }) {
                             hostPage = true
-                            section = Section.SETTINGS
+                            go(Section.SETTINGS)
                         }
-                        when (shown) {
-                            Section.INBOX -> Home(model, nav, ::open)
-                            Section.BOTS -> BotsScreen(model, nav)
-                            Section.TASKS -> Focus(model, nav, terminal) { terminal = it }
-                            Section.SETTINGS -> SettingsScreen(model, nav, hostPage) { hostPage = it }
+                        if (phone && task != null) {
+                            task(Modifier.fillMaxSize())
+                        } else {
+                            places.SaveableStateProvider(shown) {
+                                when (shown) {
+                                    Section.INBOX -> Home(model, nav, ::open)
+                                    Section.BOTS -> BotsScreen(model, nav)
+                                    Section.WORK -> Work(model, nav)
+                                    Section.SETTINGS -> SettingsScreen(model, nav, hostPage) { hostPage = it }
+                                }
+                            }
+                        }
+                        started?.let { t ->
+                            StartedNotice(t, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 76.dp), { started = null }) {
+                                started = null
+                                open(t)
+                            }
                         }
                     }
                     else -> Hosts(model)
@@ -125,7 +150,8 @@ fun NextRoot(model: NextModel) {
             newTask?.takeIf { model.isConnected }?.let { seed ->
                 StartTaskSheet(model, seed, { newTask = null }) { t ->
                     newTask = null
-                    open(t)
+                    // A Bot's talk is what the user asked to see; a Task runs without them.
+                    if (t.belongsToBot) open(t) else started = t
                 }
             }
         }

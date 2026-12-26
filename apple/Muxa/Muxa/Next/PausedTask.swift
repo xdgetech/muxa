@@ -68,11 +68,13 @@ struct PauseMenuItems: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
     let terminal: MuxaV2.Terminal
+    /// Off on the Thread's own page.
+    var showsThread = true
 
     var body: some View {
         if let p = model.pausedRecord(terminal.id) {
             Button("Resume Task", systemImage: Icon.resume) { Task { await nav.resume(p, model: model) } }
-            ThreadButton(terminal: terminal.id)
+            if showsThread { ThreadButton(terminal: terminal.id) }
         } else if terminal.isTaskAgent, terminal.live {
             Button("Pause Task", systemImage: Icon.pause) { Task { await nav.pause(terminal.id, model: model) } }
             if model.takesChrome(terminal) {
@@ -80,7 +82,7 @@ struct PauseMenuItems: View {
                     Task { await nav.restart(terminal, model: model) }
                 }
             }
-            ThreadButton(terminal: terminal.id)
+            if showsThread { ThreadButton(terminal: terminal.id) }
         }
     }
 

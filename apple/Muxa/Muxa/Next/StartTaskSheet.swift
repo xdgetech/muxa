@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// Opens an empty Start Task sheet; `⌘⇧N` (the Mac's File menu has the key).
+/// Opens an empty Start Task sheet.
 struct NewTaskButton: View {
     @Environment(NextNavigation.self) private var nav
     let id: String
@@ -12,14 +12,13 @@ struct NewTaskButton: View {
 
     var body: some View {
         Button("New Task", systemImage: "plus") { nav.newTask = TaskSeed(workspace: workspace, host: host) }
-            .touchShortcut("n")
             .accessibilityIdentifier(id)
     }
 }
 
 /// Start Task (ADR 0068): a Workspace, a title and a goal, the places, plan
-/// mode and a Task Loop, and what the Workspace's agents get. The started
-/// agent opens in Focus.
+/// mode and a Task Loop, and what the Workspace's agents get. The user
+/// stays where they are (ADR 0127).
 struct StartTaskSheet: View {
     @Environment(NextModel.self) private var model
     let seed: TaskSeed

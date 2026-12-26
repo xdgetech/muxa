@@ -25,7 +25,7 @@ use crate::plans::Denied;
 use crate::reader::{self, ReaderOpen, Readers};
 use crate::sessions::{Handle, Sessions};
 use crate::tasks::{self, Host, TaskError, TaskSpec};
-use crate::threads::Threads;
+use crate::threads::{Threads, kept};
 use crate::uploads;
 use crate::wire::{self, Incoming};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
@@ -453,6 +453,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Some(record) => self.reply(id, Reply::ThreadOne(record)),
                     None => self.no_thread(id, &thread),
                 }
+            }
+            ClientMsg::Stats { id, days } => {
+                let stats = self.host.threads().map(|t| t.stats(days));
+                let stats = stats.unwrap_or_default();
+                self.reply(id, Reply::Stats { stats });
             }
             ClientMsg::ThreadDone { id, thread, done } => {
                 match self.host.threads().map(|t| t.set_done(&thread, done)) {
@@ -1315,6 +1320,9 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
         match known {
             Ok(()) => {
                 self.opened.record(terminal);
+                if let Some(threads) = self.host.threads() {
+                    kept(terminal, threads.opened(terminal));
+                }
                 self.reply(id, Reply::Empty {});
             }
             Err((code, message)) => self.error(Some(id), code, message),

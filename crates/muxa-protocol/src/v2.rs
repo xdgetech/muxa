@@ -349,6 +349,26 @@ pub struct ThreadTask {
     /// The Workspace Bot started it (ADR 0124).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub by_bot: bool,
+    /// The user opened it in Focus (ADR 0127). Absent for a Task from before
+    /// the host counted this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened: Option<bool>,
+}
+
+/// How much the user stepped in (ADR 0127). It never leaves the host by itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkStats {
+    pub days: u32,
+    /// Tasks closed in the period.
+    pub tasks: u32,
+    /// Of them, never opened in Focus.
+    pub unopened: u32,
+    /// Of them, started by the Workspace Bot.
+    pub by_bot: u32,
+    /// Threads done in the period.
+    pub threads: u32,
+    /// What the user wrote or decided in those Threads.
+    pub interventions: u32,
 }
 
 /// What a Workspace's Bot did last (ADR 0124), the oldest first.
@@ -687,6 +707,11 @@ pub enum ClientMsg {
     },
     PausedTasks {
         id: u64,
+    },
+    /// ADR 0127.
+    Stats {
+        id: u64,
+        days: u32,
     },
     /// The user opened this Task on a device (ADR 0106).
     Opened {
@@ -1899,6 +1924,9 @@ pub enum Reply {
     },
     PausedList {
         paused: Vec<Paused>,
+    },
+    Stats {
+        stats: WorkStats,
     },
     PausedOne {
         paused: Paused,

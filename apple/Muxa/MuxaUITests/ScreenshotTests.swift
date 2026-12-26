@@ -45,8 +45,8 @@ final class ScreenshotTests: XCTestCase {
             app.buttons["home.bots"].tap()
         } else {
             app.buttons["mode.home"].tap()
-            app.tabBars.buttons["Workspaces"].tap()
-            XCTAssertTrue(any["terminal.t1"].waitForExistence(timeout: 5))
+            app.tabBars.buttons["Work"].tap()
+            XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 5))
             save(dir, "tasks")
             app.tabBars.buttons["Bots"].tap()
         }
@@ -90,12 +90,14 @@ final class ScreenshotTests: XCTestCase {
         app.launch()
         XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
         if UIDevice.current.userInterfaceIdiom == .pad {
-            app.buttons["mode.focus"].tap()
+            app.buttons["mode.work"].tap()
         } else {
-            app.tabBars.buttons["Workspaces"].tap()
+            app.tabBars.buttons["Work"].tap()
         }
-        XCTAssertTrue(any["terminal.t1"].waitForExistence(timeout: 5))
-        any["terminal.t1"].tap()
+        XCTAssertTrue(app.buttons["work.thread.th1"].waitForExistence(timeout: 5))
+        app.buttons["work.thread.th1"].tap()
+        XCTAssertTrue(app.buttons["thread.task.t1"].waitForExistence(timeout: 5))
+        app.buttons["thread.task.t1"].tap()
         app.buttons["focus.chat"].tap()
         XCTAssertTrue(any["chat.prompt.terminal"].waitForExistence(timeout: 10))
         save(dir, "question-handoff")
@@ -135,8 +137,9 @@ final class ScreenshotTests: XCTestCase {
         save(dir, "loop")
         app.launch()
         XCTAssertTrue(any["item.d1"].waitForExistence(timeout: 10))
-        let tab = app.tabBars.buttons["Workspaces"]
-        if tab.exists { tab.tap() } else { app.buttons["mode.focus"].tap() }
+        let tab = app.tabBars.buttons["Work"]
+        if tab.exists { tab.tap() } else { app.buttons["mode.work"].tap() }
+        app.buttons["work.more"].tap()
         app.buttons["home.newtask"].tap()
         XCTAssertTrue(app.textFields["task.title"].waitForExistence(timeout: 10))
         save(dir, "start-task")

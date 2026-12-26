@@ -76,7 +76,7 @@ struct MacSettingsView: View {
             Button(action: goHome) {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold))
-                    Text("Home")
+                    Text("Inbox")
                 }
                 .foregroundStyle(Palette.textSecondary)
                 .contentShape(Rectangle())

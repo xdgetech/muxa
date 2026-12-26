@@ -116,13 +116,16 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
     }
     val list: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.padding(horizontal = if (phone) 18.dp else 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            NeedsYouBanner(model, openTerminal) { nav.go(Section.TASKS) }
+            NeedsYouBanner(model, openTerminal) { nav.go(Section.WORK) }
             CaptureField(model, capture)
             InboxCategoryBar(model.inbox, filter) { filter = it }
             InboxFilterStrip(filter, model.inbox.items.size, visible.size) { filter = it }
         }
         val getStarted: (@Composable () -> Unit)? = if (model.getStarted) ({ GetStartedCard(model, nav) }) else null
-        Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering, getStarted) { selectedItem = it } }
+        Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering, getStarted) {
+            nav.closeTask()
+            selectedItem = it
+        } }
         LinkBanner(model)
     }
     val detail: @Composable (Modifier) -> Unit = { modifier ->
@@ -152,7 +155,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
                 PhoneTabs(nav) {
                     LargeTitle(filter.title) {
                         HostMenu(model) { nav.go(Section.SETTINGS) }
-                        WorkspaceBotButton(model)
+                        WorkspaceBotButton(model, newTask)
                         tools()
                     }
                     // Under the host menu: the title row has no room for it on a phone.
@@ -173,7 +176,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
         } else {
             Row(Modifier.fillMaxSize()) {
                 Sidebar(model, nav, title = filter.title, actions = tools, content = list)
-                detail(Modifier.weight(1f).fillMaxHeight())
+                (nav.task ?: detail)(Modifier.weight(1f).fillMaxHeight())
             }
         }
     }

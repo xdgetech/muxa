@@ -66,8 +66,7 @@ extension NextTests {
         XCTAssertTrue(add.waitForExistence(timeout: 10))
         add.tap()
         XCTAssertTrue(app.descendants(matching: .any)["sub.claude-app"].waitForExistence(timeout: 5))
-        showTasks(app)
-        app.buttons["home.newtask"].tap()
+        openNewTask(app)
         XCTAssertTrue(app.textFields["task.title"].waitForExistence(timeout: 10))
         let line = app.staticTexts["task.subscription"]
         scrollTo(line, in: app)

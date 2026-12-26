@@ -21,6 +21,7 @@ mod ring;
 mod session;
 mod sessions;
 mod shells;
+mod stats;
 mod task_actions;
 mod task_items;
 pub mod tasks;

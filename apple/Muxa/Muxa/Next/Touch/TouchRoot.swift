@@ -16,6 +16,13 @@ struct ConnectedRoot: View {
                 TabletRoot()
             }
         }
+        .onChange(of: nav.focus) { _, focus in
+            // ⌘⇧F with no Task open shows Work instead.
+            if focus, nav.terminal == nil {
+                nav.focus = false
+                nav.tab = .tasks
+            }
+        }
         .onAppear {
             nav.openElsewhere = { [weak nav, weak model] t in
                 guard let nav, let model else { return false }
@@ -40,13 +47,6 @@ struct PhoneRoot: View {
                 tabs
             }
         }
-        .onChange(of: nav.focus) { _, focus in
-            // ⌘⇧F with no Task open shows the Tasks instead.
-            if focus, nav.terminal == nil {
-                nav.focus = false
-                nav.tab = .tasks
-            }
-        }
     }
 
     private var tabs: some View {
@@ -54,8 +54,8 @@ struct PhoneRoot: View {
             PhoneInbox()
                 .tabItem { Label("Inbox", systemImage: "tray") }
                 .tag(NextNavigation.Tab.inbox)
-            PhoneTasks()
-                .tabItem { Label("Workspaces", systemImage: "rectangle.stack") }
+            PhoneWork()
+                .tabItem { Label("Work", systemImage: "rectangle.stack") }
                 .tag(NextNavigation.Tab.tasks)
             PhoneBots()
                 .tabItem { Label("Bots", systemImage: "sparkles") }

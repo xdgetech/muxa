@@ -87,10 +87,7 @@ extension NextTests {
     @MainActor
     func testAQuestionWithoutCheckedKeysSendsTheUserToTheTerminal() throws {
         let app = launchAsking()
-        showTasks(app)
-        let task = app.descendants(matching: .any)["terminal.t1"]
-        XCTAssertTrue(task.waitForExistence(timeout: 5))
-        task.tap()
+        openTask("t1", in: app)
         app.buttons["focus.chat"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat.prompt"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Answer it in the Terminal."].exists)

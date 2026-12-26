@@ -59,6 +59,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] thread-project THREAD [PROJECT]
        muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD]
        muxa-cli v2 [--bridge CMD] workspace-bots [--json]
+       muxa-cli v2 [--bridge CMD] stats [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
        muxa-cli v2 [--bridge CMD] close-shell TERMINAL
@@ -117,6 +118,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   plan-approve   starts the plan of a Thread, or lets a plan that asks go on
   plan-stop      ends the plan of a Thread; its running Tasks stay
   thread-project moves a Thread to a Project of its Workspace; without PROJECT, to none
+  stats          the last 30 days: Tasks finished without Focus, Tasks the Bot started,
+                 and how often you stepped in
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
                  --thread names the Thread it is about
   workspace-bots what each Workspace Bot did last
@@ -521,6 +524,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             text: text.join(" "),
             thread: thread.clone(),
         }),
+        ["stats"] => Cmd::Threads(threads::Cmd::Stats { json }),
         ["workspace-bots"] => Cmd::Threads(threads::Cmd::Bots { json }),
         ["opened", t] => Cmd::Opened {
             terminal: (*t).to_owned(),

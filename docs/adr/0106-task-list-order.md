@@ -1,6 +1,6 @@
 # 0106: Task lists show Needs you, then Recent, then the newest change
 
-Status: accepted (2026-11-29).
+Status: accepted (2026-11-29). Amended by ADR 0127: on iOS and Android, Work replaces the Task list.
 
 ## Context
 

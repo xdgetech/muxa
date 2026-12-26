@@ -1,8 +1,8 @@
 import MuxaV2
 import SwiftUI
 
-/// The tablet (Tablet mock): a sidebar with Inbox | Tasks | Bots, and the
-/// picked item, Task or Bot beside it (ADR 0086). Settings has its index in the
+/// The tablet (Tablet mock): a sidebar with Inbox | Work | Bots, and the
+/// picked item, Thread or Bot beside it, or the open Task (ADR 0127). Settings has its index in the
 /// sidebar and the picked page beside it.
 struct TabletRoot: View {
     @Environment(NextModel.self) private var model
@@ -44,30 +44,35 @@ struct TabletRoot: View {
         }
     }
 
-    /// The sidebar's segment: Tasks while a Task is open, else the Inbox, Bots or Settings.
+    /// The sidebar's segment. Picking one leaves the open Task.
     private var mode: Binding<NextNavigation.Tab> {
         Binding(
-            get: { nav.focus ? .tasks : ([.bots, .hosts].contains(nav.tab) ? nav.tab : .inbox) },
+            get: { [.tasks, .bots, .hosts].contains(nav.tab) ? nav.tab : .inbox },
             set: { tab in
-                if tab == .tasks {
-                    nav.focus = true
-                } else {
-                    nav.focus = false
-                    nav.tab = tab
-                }
+                nav.focus = false
+                nav.tab = tab
             })
     }
 
     @ViewBuilder
     private var main: some View {
+        if nav.focus, let t = model.terminals.first(where: { $0.id == nav.terminal }) {
+            TabletTaskView(terminal: t).id(t.id)
+        } else if nav.focus, let p = model.pausedRecord(nav.terminal) {
+            PausedTaskScreen(paused: p).id(p.id)
+        } else {
+            place
+        }
+    }
+
+    @ViewBuilder
+    private var place: some View {
         switch mode.wrappedValue {
         case .tasks:
-            if let t = model.terminals.first(where: { $0.id == nav.terminal }) {
-                TabletTaskView(terminal: t).id(t.id)
-            } else if let p = model.pausedRecord(nav.terminal) {
-                PausedTaskScreen(paused: p).id(p.id)
+            if let id = nav.workThread {
+                NavigationStack { ThreadPage(id: id) }.id(id)
             } else {
-                ContentUnavailableView("Select a Task", systemImage: "terminal")
+                ContentUnavailableView("Select a Thread", systemImage: "text.bubble")
             }
         case .hosts:
             if let place = selectedSetting {

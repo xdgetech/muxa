@@ -6,13 +6,12 @@ import SwiftUI
 struct PhoneInbox: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
-    @State private var path: [String] = []
     @State private var filter = InboxFilter()
     @State private var reordering = false
     @State private var deleteOlder = InboxDeleteOlder.Pick()
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: Bindable(nav).inboxPath) {
             VStack(spacing: 0) {
                 header
                 list
@@ -52,7 +51,7 @@ struct PhoneInbox: View {
         List {
             if model.getStarted { GetStartedCard().cardRow() }
             ForEach(visible) { item in
-                Button { path.append(item.id) } label: { ItemCard(item: item) }
+                Button { nav.inboxPath.append(item.id) } label: { ItemCard(item: item) }
                     .buttonStyle(.plain)
                     .cardRow()
                     .swipeActions(edge: .trailing) { ItemSwipeActions(item: item) }
@@ -67,7 +66,7 @@ struct PhoneInbox: View {
             if filter.showDone, !done.isEmpty {
                 Section {
                     ForEach(done) { item in
-                        Button { path.append(item.id) } label: { ItemCard(item: item) }
+                        Button { nav.inboxPath.append(item.id) } label: { ItemCard(item: item) }
                             .buttonStyle(.plain)
                             .cardRow()
                     }
@@ -86,7 +85,7 @@ struct PhoneInbox: View {
     private func detail(_ id: String) -> some View {
         if let item = (model.inbox.items + model.inbox.done).first(where: { $0.id == id }) {
             let position = model.inbox.items.firstIndex(where: { $0.id == id }).map { $0 + 1 }
-            InboxItemPane(item: item, position: position) { path.removeAll() }
+            InboxItemPane(item: item, position: position) { nav.inboxPath.removeAll() }
         } else {
             ContentUnavailableView("Not in the Inbox", systemImage: "tray")
         }

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{ItemKind, Thread, ThreadEntry, ThreadRecord, ThreadTask};
+use muxa_protocol::v2::{ItemKind, Thread, ThreadEntry, ThreadRecord, ThreadTask, WorkStats};
 use tokio::sync::watch;
 
 use crate::plans;
@@ -40,6 +40,8 @@ pub struct Started<'a> {
     pub step: Option<&'a str>,
     /// The Project of a new Thread (ADR 0126).
     pub project: Option<&'a str>,
+    /// `None`: a Task from before, which the stats leave out (ADR 0127).
+    pub opened: Option<bool>,
 }
 
 /// The Threads in memory, oldest first. Memory changes only after `save`
@@ -86,6 +88,7 @@ impl Threads {
             dir: s.terminal.labels.get(DIR).cloned(),
             closed: false,
             by_bot: s.by_bot,
+            opened: s.opened,
         };
         self.change(|list, now| {
             if find_task(list, terminal).is_some() {
@@ -142,6 +145,22 @@ impl Threads {
             }
             true
         })
+    }
+
+    /// The user opened the Task of `terminal` in Focus.
+    pub fn opened(&self, terminal: &str) -> Result<(), String> {
+        self.change(|list, _| {
+            let Some((r, t)) = find_task(list, terminal) else {
+                return false;
+            };
+            let opened = &mut list[r].thread.tasks[t].opened;
+            opened.is_some_and(|o| !o) && opened.replace(true).is_some()
+        })
+    }
+
+    /// ADR 0127.
+    pub fn stats(&self, days: u32) -> WorkStats {
+        crate::stats::count(&self.lock(), days, now())
     }
 
     /// Adds what was said to the Thread itself.
@@ -298,6 +317,7 @@ pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
         by_bot: false,
         step: None,
         project: None,
+        opened: None,
     };
     kept(t.id.as_str(), threads.started(&started));
 }

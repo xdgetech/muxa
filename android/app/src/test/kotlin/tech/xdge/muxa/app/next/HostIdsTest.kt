@@ -2,8 +2,6 @@ package tech.xdge.muxa.app.next
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import tech.xdge.muxa.v2.Terminal
-import tech.xdge.muxa.v2.TerminalStatus
 
 class HostIdsTest {
     @Test
@@ -48,21 +46,5 @@ class HostIdsTest {
         // i2 above i1: mini moves it to its top.
         val within = InboxMerge.moved(merged, 2, 0)
         assertEquals(0, InboxMerge.hostIndex(within, "i2", ::mini))
-    }
-
-    @Test
-    fun twoHostsWorkspacesOfOneNameStayTwoGroupsSortedByNameThenHost() {
-        fun task(id: String, ws: String) = Terminal(
-            id, live = true, cols = 80, rows = 24, status = TerminalStatus("working"),
-            labels = mapOf("muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to "/w/$id", "muxa.workspace" to ws),
-        )
-        val groups = TerminalGroups.of(listOf(task("t1", "site"), task("t2", "app"), task("t1@1", "app"), task("t2@1", "docs")))
-        assertEquals(
-            listOf(0 to "app", 1 to "app", 1 to "docs", 0 to "site"),
-            groups.byHostWorkspace.map { it.host to it.workspace },
-        )
-        // One host keeps its own order.
-        val one = TerminalGroups.of(listOf(task("t1", "site"), task("t2", "app")))
-        assertEquals(listOf("site", "app"), one.byHostWorkspace.map { it.workspace })
     }
 }

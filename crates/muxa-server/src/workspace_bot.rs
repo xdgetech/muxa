@@ -826,6 +826,7 @@ pub(crate) fn join<H: Host>(host: &H, spec: &TaskSpec, terminal: &TerminalInfo, 
         by_bot: by.by_bot,
         step: by.step,
         project: spec.project.as_deref(),
+        opened: Some(false),
     };
     kept(terminal.id.as_str(), threads.started(&started));
 }

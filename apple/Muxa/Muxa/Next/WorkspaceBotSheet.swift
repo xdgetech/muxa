@@ -50,25 +50,23 @@ struct WorkspaceBotSheet: View {
         .onAppear {
             if place == nil {
                 let all = model.workspaceBotPlaces
-                place = all.first { key($0) == last } ?? all.first
+                place = all.first { $0.key == last } ?? all.first
             }
         }
-        .onChange(of: place) { _, now in if let now { last = key(now) } }
+        .onChange(of: place) { _, now in if let now { last = now.key } }
     }
-
-    private func key(_ p: WorkspaceBotPlace) -> String { "\(p.host.stable)/\(p.workspace)" }
 
     private func pickers(_ place: WorkspaceBotPlace) -> some View {
         HStack(spacing: 8) {
             Menu {
                 ForEach(model.workspaceBotPlaces, id: \.self) { p in
-                    Button(title(p)) {
+                    Button(model.workTitle(p)) {
                         guard p != place else { return }
                         self.place = p
                         thread = nil
                     }
                 }
-            } label: { chip(title(place), "folder") }
+            } label: { chip(model.workTitle(place), "folder") }
                 .accessibilityIdentifier("workspacebot.workspace")
             Menu {
                 Button("Let the Bot pick") { thread = nil }
@@ -81,10 +79,6 @@ struct WorkspaceBotSheet: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-    }
-
-    private func title(_ p: WorkspaceBotPlace) -> String {
-        model.showsMarks ? "\(p.workspace) · \(model.title(p.host))" : p.workspace
     }
 
     private func chip(_ text: String, _ icon: String) -> some View {
@@ -249,16 +243,20 @@ extension WorkspaceBotAction {
     }
 }
 
-/// Opens the Workspace Bot; nothing while no host has one.
+/// Opens the Workspace Bot; its menu has New Task (ADR 0127). While no host has
+/// a Workspace Bot it is New Task itself.
 struct WorkspaceBotButton: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
 
     var body: some View {
-        if !model.workspaceBotPlaces.isEmpty {
+        if model.workspaceBotPlaces.isEmpty {
+            NewTaskButton(id: "home.newtask")
+        } else {
             Button("Message the Workspace Bot", systemImage: "bubble.left.and.text.bubble.right") {
                 nav.workspaceBot = WorkspaceBotLink()
             }
+            .contextMenu { NewTaskButton(id: "home.newtask") }
             .accessibilityIdentifier("workspacebot.open")
         }
     }

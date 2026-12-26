@@ -164,8 +164,7 @@ extension NextTests {
     @MainActor
     func testStartTaskShowsWhatTheWorkspacesAgentsGet() throws {
         let app = launch()
-        showTasks(app)
-        app.buttons["home.newtask"].tap()
+        openNewTask(app)
         XCTAssertTrue(app.textFields["task.title"].waitForExistence(timeout: 10))
         let line = app.staticTexts["task.tools"]
         scrollTo(line, in: app)

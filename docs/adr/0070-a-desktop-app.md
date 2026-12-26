@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-21). Supersedes ADR 0017, 0032 and 0038 once built. Changes ADR 0035.
+Proposed (2026-11-21). Supersedes ADR 0017, 0032 and 0038 once built. Changes ADR 0035. Amended by ADR 0127: Work replaces Focus as a main place.
 
 muxa for tmux (`tmux/`) was removed on 2026-11-22 with the assistant layer (plan C3), before the rest of the tmux code. The bridge's tmux-agents launcher goes in F; without the plugin it uses the built-in launcher.
 

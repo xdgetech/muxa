@@ -34,6 +34,10 @@ struct TabletTaskView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
+            Button { nav.focus = false } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(BareIconStyle(color: Palette.textSecondary))
+                .accessibilityLabel("Back")
+                .accessibilityIdentifier("focus.back")
             VStack(alignment: .leading, spacing: 4) {
                 Text(path).font(.system(size: 13)).foregroundStyle(Palette.textSecondary).lineLimit(1)
                 HStack(spacing: 8) {

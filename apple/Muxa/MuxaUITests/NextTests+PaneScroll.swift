@@ -7,10 +7,7 @@ extension NextTests {
     @MainActor
     func testADragScrollsAnAgentThatTakesTheMouse() throws {
         let app = launch()
-        showTasks(app)
-        let agent = app.descendants(matching: .any)["terminal.t1"]
-        XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        agent.tap()
+        openTask("t1", in: app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Reading src/auth/session.ts"))
@@ -26,10 +23,7 @@ extension NextTests {
     @MainActor
     func testCodexsCopyReachesThisDevicesClipboard() throws {
         let app = launch()
-        showTasks(app)
-        let agent = app.descendants(matching: .any)["terminal.t1"]
-        XCTAssertTrue(agent.waitForExistence(timeout: 5))
-        agent.tap()
+        openTask("t1", in: app)
         let pane = app.descendants(matching: .any)["focus.pane"]
         XCTAssertTrue(pane.waitForExistence(timeout: 10))
         XCTAssertTrue(waitFor(pane, valueContaining: "Reading src/auth/session.ts"))

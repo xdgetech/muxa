@@ -103,6 +103,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
 | `{"type":"workspace-message","workspace","text","thread"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
 | `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
+| `{"type":"stats","days"}` | `{"stats":{"days","tasks","unopened","by_bot","threads","interventions"}}`. See Threads |
 | `{"type":"paused-tasks"}` | `{"paused":[Paused...]}`: the paused Tasks, oldest first |
 | `{"type":"opened","terminal"}` | `{}`. The user opened this Task on this device. See Task order |
 | `{"type":"watch"}` | `{}`. `changed`, `removed`, `resync`, `inbox`, `loops` and `paused` notifications follow |
@@ -227,12 +228,13 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 
 ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 
-- `Thread`: `{"id","workspace"?,"project"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?}],"plan"?:Plan}`. `by_bot`: the Workspace Bot started the Task. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Thread`: `{"id","workspace"?,"project"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?,"opened"?}],"plan"?:Plan}`. `by_bot`: the Workspace Bot started the Task. `opened`: the user opened it in Focus (`opened`); absent for a Task from before the host counted this. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
 - `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `plan` (proposed; `text` lists the steps), `plan-approved`, `plan-stopped`, `accepted` (a step), `failed` (a step), `asked` (the Bot's question), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
 - `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
 - A Thread is done when its last open Task is approved or closed.
 - When the daemon starts, each live or paused Task without a Thread gets one.
 - The host keeps the last 200 done Threads.
+- `stats` counts the Tasks closed in the last `days` days (`tasks`), those never opened in Focus (`unopened`), those the Workspace Bot started (`by_bot`), the Threads done (`threads`), and the user's `message`, `reply`, `plan-approved`, `plan-stopped` and `approved` entries in them (`interventions`). It leaves out Tasks without `opened` and their Threads. Clients do not send it anywhere (ADR 0127).
 
 ### Projects
 

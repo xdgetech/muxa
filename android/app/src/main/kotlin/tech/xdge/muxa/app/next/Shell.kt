@@ -47,11 +47,11 @@ import tech.xdge.muxa.app.ui.StateColors
 import tech.xdge.muxa.v2.Terminal
 
 /** The app's places once connected. Settings is a phone tab; a tablet opens it from the host in the sidebar's footer. */
-enum class Section { INBOX, TASKS, BOTS, SETTINGS }
+enum class Section { INBOX, WORK, BOTS, SETTINGS }
 
 /**
  * Where a screen can send the user: another section, a new Task, or a terminal: a Task's in Focus,
- * a Bot's talk, run or member on the Bot's page (ADR 0086). [bots] is where the Bots place stands.
+ * which opens over the section (ADR 0127), a Bot's talk, run or member on the Bot's page (ADR 0086). [bots] is where the Bots place stands.
  */
 class Nav(
     val section: Section,
@@ -59,6 +59,9 @@ class Nav(
     val newTask: (TaskSeed) -> Unit,
     val open: (Terminal) -> Unit,
     val bots: BotNav,
+    /** The open Task: a tablet shows it beside the sidebar in place of the picked item. Null on a phone. */
+    val task: (@Composable (Modifier) -> Unit)? = null,
+    val closeTask: () -> Unit = {},
     /** Settings › Host resources: the phone's Settings tab on that page. */
     val hostResources: () -> Unit = { go(Section.SETTINGS) },
 )
@@ -67,7 +70,7 @@ private data class Tab(val section: Section, val title: String, val icon: ImageV
 
 private val tabs = listOf(
     Tab(Section.INBOX, "Inbox", Icons.inbox, "home.part.Inbox"),
-    Tab(Section.TASKS, "Workspaces", Icons.workspaces, "mode.focus"),
+    Tab(Section.WORK, "Work", Icons.workspaces, "mode.work"),
     Tab(Section.BOTS, "Bots", Icons.bots, "home.part.Bots"),
     Tab(Section.SETTINGS, "Settings", Icons.settingsTab, "home.settings"),
 )
@@ -103,7 +106,7 @@ fun PhoneTabs(nav: Nav, content: @Composable ColumnScope.() -> Unit) {
 }
 
 /**
- * A tablet's sidebar: its title and New Task, Inbox | Tasks | Bots, the
+ * A tablet's sidebar: its title and the message button, Inbox | Work | Bots, the
  * list, and the host in the footer.
  */
 @Composable
@@ -116,7 +119,7 @@ fun Sidebar(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val parts = listOf(Section.INBOX, Section.TASKS, Section.BOTS)
+    val parts = listOf(Section.INBOX, Section.WORK, Section.BOTS)
     val open = model.inbox.items.size
     var settings by remember { mutableStateOf(false) }
     var hostPage by remember { mutableStateOf(false) }
@@ -125,13 +128,12 @@ fun Sidebar(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title ?: sectionTitle(nav.section), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 actions()
-                WorkspaceBotButton(model)
-                BoxedIconButton(Icons.add, "New Task", { nav.newTask(TaskSeed()) }, Modifier.testTag("home.newtask"))
+                WorkspaceBotButton(model, nav.newTask)
             }
             Segmented(
                 listOf(
                     Segment(if (open > 0) "Inbox $open" else "Inbox", "home.part.Inbox"),
-                    Segment("Tasks", "mode.focus"),
+                    Segment("Work", "mode.work"),
                     Segment("Bots", "home.part.Bots"),
                 ),
                 parts.indexOf(nav.section).coerceAtLeast(0),
@@ -160,7 +162,7 @@ fun Sidebar(
 
 private fun sectionTitle(s: Section) = when (s) {
     Section.INBOX -> "Inbox"
-    Section.TASKS -> "Tasks"
+    Section.WORK -> "Work"
     Section.BOTS -> "Bots"
     Section.SETTINGS -> "Settings"
 }

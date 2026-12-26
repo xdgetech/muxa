@@ -7,14 +7,23 @@ import SwiftUI
 @MainActor
 @Observable
 final class NextNavigation {
-    /// The touch app's main parts: the iPhone's tabs, the iPad sidebar's segments.
-    /// `bots` is the Mac's Bots page (ADR 0086).
+    /// The main places (ADR 0127): the iPhone's tabs, the iPad sidebar's segments,
+    /// the Mac's pages. `tasks` is Work.
     enum Tab: Hashable { case inbox, tasks, routines, hosts, bots }
 
-    /// A Task is open: Focus on the Mac, the Task screen on a phone, and the
-    /// sidebar's Tasks on an iPad.
+    /// A Task is open over the place in `tab`, which shows again when it closes.
     var focus = false
     var tab = Tab.inbox
+    /// The Thread open in Work, by its qualified id.
+    var workThread: String?
+    /// The phone's stacks, kept while a Task is open over them.
+    var inboxPath: [String] = []
+    var workPath: [String] {
+        get { workThread.map { [$0] } ?? [] }
+        set { workThread = newValue.last }
+    }
+    /// The Task the user just started, for the notice.
+    var started: StartedTask?
     /// The open Task's terminal, then its shells (ADR 0079): the Mac shows
     /// them side by side, iOS one at a time.
     private(set) var panes: [String] = []
@@ -107,14 +116,15 @@ final class NextNavigation {
         focus = true
     }
 
-    /// Closes the Start Task sheet; a started Task opens in Focus.
+    /// Closes the Start Task sheet. The user stays where they are (ADR 0127).
     func taskStarted(_ t: MuxaV2.Terminal?) {
         newTask = nil
-        if let t { open(t) }
+        if let t, openElsewhere?(t) != true { started = StartedTask(terminal: t) }
     }
 
-    /// Closes the Thread sheet, then goes on to `next`.
+    /// Goes on to `next`, after the Thread sheet when it is open.
     func leaveThread(_ next: AfterThread) {
+        guard thread != nil else { return go(next) }
         afterThread = next
         thread = nil
     }
@@ -127,11 +137,14 @@ final class NextNavigation {
     func threadClosed() {
         let next = afterThread
         afterThread = nil
+        if let next { go(next) }
+    }
+
+    private func go(_ next: AfterThread) {
         switch next {
         case .newTask(let seed): newTask = seed
         case .open(let t): open(t)
         case .workspaceBot(let link): workspaceBot = link
-        case nil: break
         }
     }
 

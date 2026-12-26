@@ -63,8 +63,10 @@ struct GoMenuItems: View {
     let nav: NextNavigation
 
     var body: some View {
-        Button("Home") { nav.focus = false; nav.tab = .inbox }
+        Button("Inbox") { nav.focus = false; nav.tab = .inbox }
             .shortcut(.home)
+        Button("Work") { nav.focus = false; nav.tab = .tasks }
+            .shortcut(.work)
         Button("Focus") { nav.focus = true }
             .shortcut(.focus)
         // Bots shows its own state when not connected.

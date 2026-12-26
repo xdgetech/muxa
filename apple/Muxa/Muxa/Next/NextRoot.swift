@@ -20,6 +20,7 @@ struct NextRoot: View {
                     .sheet(item: Bindable(nav).thread, onDismiss: nav.threadClosed) { ThreadSheet(id: $0.id) }
                     .sheet(item: Bindable(nav).workspaceBot, onDismiss: nav.threadClosed) { WorkspaceBotSheet(link: $0) }
                     .background { modeKeys }
+                    .overlay(alignment: .bottom) { StartedNotice() }
                     #if os(macOS)
                     .overlay { if nav.showPalette { PaletteOverlay() } }
                     #else
@@ -45,8 +46,10 @@ struct NextRoot: View {
     private var modeKeys: some View {
         Group {
             #if os(iOS)
-            Button("") { nav.focus = false }.keyboardShortcut("h", modifiers: [.command, .shift])
+            Button("") { nav.focus = false; nav.tab = .inbox }.keyboardShortcut("h", modifiers: [.command, .shift])
             Button("") { nav.focus = true }.keyboardShortcut("f", modifiers: [.command, .shift])
+            Button("") { nav.newTask = TaskSeed() }.keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!model.isConnected)
             Button("") { nav.showPalette = true }.keyboardShortcut("p", modifiers: .command)
             #endif
         }
