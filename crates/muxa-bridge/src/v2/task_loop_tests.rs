@@ -139,6 +139,29 @@ async fn a_failed_check_types_the_prompt_and_a_pass_makes_a_review() {
 }
 
 #[tokio::test]
+async fn a_pass_takes_the_agents_review_file() {
+    let h = Host::new("asked").await;
+    let t = h.agent().await;
+    std::fs::write(h.task.join("ok"), "").unwrap();
+    let spec = v2::LoopSpec::default();
+    h.loops.start(&t, &spec, false).await.unwrap();
+    let file = h.task.join(".muxa/review.json");
+    std::fs::write(&file, r#"{"summary": "Fixed the crash."}"#).unwrap();
+    h.backend.set_status(&t.id, "done");
+    h.until("passed", 0).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.items().is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let note = h.inbox.view().items[0].note.clone();
+    assert_eq!(
+        note.as_deref(),
+        Some("The Task Loop's check passed.\n\nFixed the crash.")
+    );
+    assert!(!file.exists());
+}
+
+#[tokio::test]
 async fn the_last_failed_attempt_stops_with_a_failed_item() {
     let h = Host::new("limit").await;
     let t = h.agent().await;

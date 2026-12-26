@@ -12,12 +12,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use muxa_backend::{Change, ChangeStream, Labels, SessionBackend, TerminalId, TerminalInfo};
-use muxa_inbox::{Inbox, NewItem};
+use muxa_inbox::{Extra, Inbox, NewItem};
 use muxa_protocol::v2::{self, ItemKind, LoopInfo};
 use muxa_server::TaskError;
 use muxa_server::tasks::{BRANCH, DIR, KIND, ROLE, SUBSCRIPTION, WORKSPACE};
 use tokio::sync::watch;
 
+use super::review_file::{Asked, MAX_NOTE};
 use crate::loops::CheckEnd;
 use crate::loops::check::{self, CheckRun};
 use crate::loops::fail_prompt;
@@ -285,7 +286,16 @@ impl TaskLoops {
                     last_check: Some(last(Some(0), seconds)),
                     ..lp.clone()
                 };
-                self.finish(id, &agent, pass, Some(review(id, &agent)))
+                // Before the loop reads as passed: then the review watch
+                // takes the file itself (ADR 0120).
+                let dir = agent.dir.clone();
+                let asked = blocking(move || Ok(super::review_file::take(&dir)))
+                    .await
+                    .unwrap_or_else(|e| {
+                        tracing::warn!(terminal = %id, error = %e, "no review file read");
+                        None
+                    });
+                self.finish(id, &agent, pass, Some(review(id, &agent, asked)))
                     .await;
                 return;
             }
@@ -457,7 +467,7 @@ impl TaskLoops {
             .await;
         if saved.is_some_and(|lp| lp == next)
             && let Some(item) = item
-            && let Err(e) = self.inbox.change(|b, at| b.add(item, at).map(drop))
+            && let Err(e) = self.inbox.change(|b, at| b.put(item, at).map(drop))
         {
             tracing::warn!(terminal = %id, error = %e, "no Task Loop item");
         }
@@ -601,11 +611,30 @@ fn agent_of(t: &TerminalInfo) -> Option<Agent> {
     })
 }
 
-fn review(id: &TerminalId, agent: &Agent) -> NewItem {
+/// Blocking. The loop in `dir` still decides when the Task is ready.
+pub(super) fn is_active(dir: &Path) -> bool {
+    read(dir).is_some_and(|lp| {
+        matches!(
+            lp.state,
+            LoopState::Armed | LoopState::Checking | LoopState::Paused
+        )
+    })
+}
+
+fn review(id: &TerminalId, agent: &Agent, asked: Option<Asked>) -> NewItem {
+    const PASSED: &str = "The Task Loop's check passed.";
+    let (note, links) = match asked {
+        // The Inbox refuses a note past its limit; the agent's part fills it.
+        Some(a) if a.note.len() + PASSED.len() + 2 <= MAX_NOTE => {
+            (format!("{PASSED}\n\n{}", a.note), a.links)
+        }
+        Some(a) => (a.note, a.links),
+        None => (PASSED.to_owned(), Vec::new()),
+    };
     NewItem {
         kind: ItemKind::Review,
         title: format!("Review {}", agent.title),
-        note: Some("The Task Loop's check passed.".into()),
+        note: Some(note),
         workspace: Some(agent.workspace.clone()),
         due: None,
         source: "task".into(),
@@ -614,7 +643,10 @@ fn review(id: &TerminalId, agent: &Agent) -> NewItem {
         terminal: Some(id.as_str().to_owned()),
         routine: None,
         place: None,
-        extra: Default::default(),
+        extra: Extra {
+            links,
+            ..Extra::default()
+        },
     }
 }
 

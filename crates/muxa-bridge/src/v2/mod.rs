@@ -22,6 +22,7 @@ mod places;
 pub mod reader;
 mod reader_folder;
 mod resources;
+mod review_file;
 pub mod review_runs;
 mod routines;
 pub mod runner;
@@ -224,6 +225,15 @@ pub fn spawn_runner(herdr: Arc<Herdr>, runner: Arc<runner::Runner>) {
 pub fn spawn_review_runs(herdr: Arc<Herdr>, runner: Arc<runner::Runner>) {
     let inbox = Arc::clone(&herdr.inbox);
     review_runs::spawn(herdr, runner, inbox);
+}
+
+/// Turns the review files of Tasks into Review items (ADR 0120).
+pub fn spawn_reviews(herdr: Arc<Herdr>) {
+    let inbox = Arc::clone(&herdr.inbox);
+    keep_watching(herdr, "task reviews", move |backend| {
+        let inbox = Arc::clone(&inbox);
+        async move { review_file::watch(&inbox, &backend).await }
+    });
 }
 
 /// Turns talks' proposals into Inbox items (ADR 0083).

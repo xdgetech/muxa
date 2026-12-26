@@ -311,7 +311,7 @@ ADR 0066. `Inbox`: `{"revision","items":[Item...],"done":[Item...],"bots"?:[{"wo
 `parse-capture` reads a line by ADR 0066's rules: a first word `reply`, `read` or `decide` sets the kind (else `todo`); `#name` sets the Workspace only when one has that name; `due` takes `today`, `tomorrow`, a weekday (the next one, today included), `M/D` (the next one) or `YYYY-MM-DD`. The client shows the fields, lets the user change them, and sends `inbox-add`. A title is 1 to 300 characters; a note at most 4 KiB.
 
 Items the server makes:
-- **Review** (`source: task`): on `task-review`. An agent can send it for its own Task (`muxa-cli v2 review` uses `HC_TERMINAL_ID`). While one is open, another `task-review` for the Task makes none.
+- **Review** (`source: task`): on `task-review`. An agent can send it for its own Task (`muxa-cli v2 review` uses `HC_TERMINAL_ID`). While one is open, another `task-review` for the Task makes none. The host also makes it from `.muxa/review.json`, which a Task's agent writes when its work is ready (ADR 0120): the summary and the files to look at are its `note`, the pages its `links`. A newer file replaces both on the open item. A Task Loop's Review item carries them too.
 - **Failed** (`source: task`): a Task's agent ended with a non-zero code, on a signal it did not get from a kill, or was lost. Once per terminal. A clean exit or a kill makes none.
 - **Read** and **Decide** (`source: routine`): a Routine's briefing and proposal entries; **Failed** for a Routine's failure. Once each. Entries from before the server first ran are not copied.
 - **Decide** (`source: host`): the place sweep kept a Task worktree that nothing holds, because removing it would lose work (ADR 0102). Once per worktree.

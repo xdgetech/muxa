@@ -29,7 +29,7 @@ The assistant layer goes: the secretary, staff, delegates, plans, policies and t
 
 | Kind | Example | Source |
 |---|---|---|
-| Review | "Inbox UI is ready for review" | A Task entered review: its check passed, its agent opened a draft PR, or you moved it |
+| Review | "Inbox UI is ready for review" | A Task entered review: its check passed, its agent asked for review (ADR 0120), its agent opened a draft PR, or you moved it |
 | Reply | "Reply to the auditor about access logs" | Capture |
 | Decide | "An assumption broke: Q1 hiring plan" | Capture, or a Routine whose output asks for a decision |
 | Read | "News digest: 6 items" | A Routine's output |

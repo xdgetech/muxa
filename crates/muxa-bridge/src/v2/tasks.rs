@@ -781,7 +781,12 @@ impl Host for BridgeHost {
             {
                 ask_for_build_access(inbox, &ws_name, &why);
             }
-            places::brief(&made, &title_owned, goal.as_deref())?;
+            // A talk's own text says how it hands over (ADR 0083).
+            let ending = match talk_text {
+                Some(_) => "",
+                None => super::review_file::INSTRUCTIONS,
+            };
+            places::brief(&made, &title_owned, goal.as_deref(), ending)?;
             if let Some(text) = &talk_text {
                 super::git::append_file(made.working(), "TASK.md", text)?;
             }

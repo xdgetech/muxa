@@ -203,6 +203,26 @@ impl Book {
         Ok(Some(id))
     }
 
+    /// As [`Self::add`], but an open item with the same key gets the new note
+    /// and links, in its place: a Task's newer review replaces the older one.
+    pub fn put(&mut self, new: NewItem, now: i64) -> Result<Option<String>, InboxError> {
+        let at = new
+            .key
+            .as_ref()
+            .and_then(|key| self.items.iter().position(|s| s.key.as_ref() == Some(key)));
+        let Some(at) = at else {
+            return self.add(new, now);
+        };
+        let new = checked(new)?;
+        let item = &mut self.items[at].item;
+        if item.note != new.note || item.links != new.extra.links {
+            item.note = new.note;
+            item.links = new.extra.links;
+            self.revision += 1;
+        }
+        Ok(Some(item.id.clone()))
+    }
+
     /// Adds a Bot's item and counts it on `day` (the host's local date). A key
     /// the Inbox already knows makes no item and is not counted.
     pub fn add_from_bot(
@@ -478,22 +498,7 @@ fn checked(mut new: NewItem) -> Result<NewItem, InboxError> {
 
 fn check_extra(extra: &Extra) -> Result<(), InboxError> {
     let bad = |what: &str| Err(InboxError::Invalid(what.to_owned()));
-    if extra.links.len() > MAX_LINKS {
-        return bad("an item has at most 10 links");
-    }
-    for link in &extra.links {
-        let web = link.url.starts_with("https://") || link.url.starts_with("http://");
-        if !web || link.url.len() > MAX_URL || link.url.chars().any(char::is_whitespace) {
-            return bad("a link is an http or https URL without spaces");
-        }
-        if link
-            .title
-            .as_ref()
-            .is_some_and(|t| t.chars().count() > MAX_TITLE)
-        {
-            return bad("a link title is too long");
-        }
-    }
+    check_links(&extra.links)?;
     if let Some(p) = &extra.proposal {
         if p.action.len() + p.target.len() + p.content.len() > MAX_PROPOSAL + 1024 {
             return bad("a proposal is too long");
@@ -507,6 +512,28 @@ fn check_extra(extra: &Extra) -> Result<(), InboxError> {
     if let Some(p) = &extra.settings_proposal {
         if p.ops.is_empty() || p.ops.len() > MAX_PROPOSAL_OPS {
             return bad("a settings proposal has 1 to 20 ops");
+        }
+    }
+    Ok(())
+}
+
+/// An item's links: at most 10 web pages.
+pub fn check_links(links: &[ItemLink]) -> Result<(), InboxError> {
+    let bad = |what: &str| Err(InboxError::Invalid(what.to_owned()));
+    if links.len() > MAX_LINKS {
+        return bad("an item has at most 10 links");
+    }
+    for link in links {
+        let web = link.url.starts_with("https://") || link.url.starts_with("http://");
+        if !web || link.url.len() > MAX_URL || link.url.chars().any(char::is_whitespace) {
+            return bad("a link is an http or https URL without spaces");
+        }
+        if link
+            .title
+            .as_ref()
+            .is_some_and(|t| t.chars().count() > MAX_TITLE)
+        {
+            return bad("a link title is too long");
         }
     }
     Ok(())
@@ -556,6 +583,28 @@ mod tests {
         b.move_to(&a, 99).unwrap();
         assert_eq!(titles(&b), ["c", "b", "a"]);
         assert_eq!(b.revision(), 5);
+    }
+
+    #[test]
+    fn put_updates_the_open_item_with_the_key_in_its_place() {
+        let mut b = Book::default();
+        let review = |note: &str| NewItem {
+            key: Some("review:t".into()),
+            note: Some(note.into()),
+            ..todo("Review fix")
+        };
+        let id = b.put(review("first"), 1).unwrap().unwrap();
+        add(&mut b, todo("other"), 2);
+        let before = b.revision();
+        assert_eq!(b.put(review("second"), 3).unwrap(), Some(id.clone()));
+        assert_eq!(titles(&b), ["other", "Review fix"]);
+        assert_eq!(b.item(&id).unwrap().note.as_deref(), Some("second"));
+        assert_eq!(b.revision(), before + 1);
+        b.put(review("second"), 4).unwrap();
+        assert_eq!(b.revision(), before + 1, "nothing changed");
+
+        b.done(&id).unwrap();
+        assert_ne!(b.put(review("third"), 5).unwrap(), Some(id));
     }
 
     #[test]

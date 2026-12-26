@@ -258,8 +258,9 @@ fn new_id() -> Option<String> {
 }
 
 /// Writes `.muxa/TASK.md` in the working place unless one is there: a
-/// restarted Task keeps its notes. Blocking.
-pub fn brief(made: &Made, title: &str, goal: Option<&str>) -> Result<(), String> {
+/// restarted Task keeps its notes. `ending` says how the agent hands over
+/// its work. Blocking.
+pub fn brief(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> Result<(), String> {
     let working = made.working();
     if made.in_repo {
         git::exclude(working)?;
@@ -267,11 +268,11 @@ pub fn brief(made: &Made, title: &str, goal: Option<&str>) -> Result<(), String>
     if working.join(".muxa").join(TASK_FILE).exists() {
         return Ok(());
     }
-    git::write_file(working, TASK_FILE, &task_text(made, title, goal)).map(drop)
+    git::write_file(working, TASK_FILE, &task_text(made, title, goal, ending)).map(drop)
 }
 
 /// Pure.
-pub fn task_text(made: &Made, title: &str, goal: Option<&str>) -> String {
+pub fn task_text(made: &Made, title: &str, goal: Option<&str>, ending: &str) -> String {
     let mut out = format!("# {title}\n\n");
     if let Some(goal) = goal.map(str::trim).filter(|g| !g.is_empty()) {
         out.push_str(&format!("## Goal\n\n{goal}\n\n"));
@@ -297,7 +298,9 @@ pub fn task_text(made: &Made, title: &str, goal: Option<&str>) -> String {
         };
         out.push_str(&format!("- {lead}{} ({what})\n", p.path));
     }
-    out.push_str("\nKeep your notes on progress, decisions and next actions below this line.\n");
+    out.push('\n');
+    out.push_str(ending);
+    out.push_str("Keep your notes on progress, decisions and next actions below this line.\n");
     out
 }
 

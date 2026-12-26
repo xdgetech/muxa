@@ -7,7 +7,7 @@ mod capture;
 mod service;
 mod store;
 
-pub use book::{Book, Extra, InboxError, NewItem};
+pub use book::{Book, Extra, InboxError, NewItem, check_links};
 pub use capture::parse;
 pub use service::Inbox;
 pub use store::StoreError;

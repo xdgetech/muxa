@@ -170,13 +170,21 @@ fn task_md_lists_each_place_with_its_mode() {
         branch: None,
         in_repo: false,
     };
-    let text = task_text(&made, "Audit", Some("Find the gaps."));
+    let text = task_text(
+        &made,
+        "Audit",
+        Some("Find the gaps."),
+        "## Ending\n\nSay so.\n\n",
+    );
     assert!(text.starts_with("# Audit\n\n## Goal\n\nFind the gaps.\n\n## Places\n\n"));
     assert!(text.contains(
         "- Working place, you start here: /w/tasks/a-t-000001 (a folder for this Task)\n"
     ));
     assert!(text.contains("- /w/app-fix (a worktree on branch fix)\n"));
     assert!(text.contains("- /w/docs (read only: do not change anything here)\n"));
+    assert!(text.contains(
+        "\n\n## Ending\n\nSay so.\n\nKeep your notes on progress, decisions and next actions below this line.\n"
+    ));
 }
 
 #[test]

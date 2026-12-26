@@ -6,6 +6,8 @@ Proposed (2026-11-21). Product description: `docs/next.md`.
 
 ADR 0096 changes §7's Later: it moves an item to the bottom, and nothing is hidden.
 
+ADR 0120 adds to §4: the agent asks for review with a file. ADR 0121 changes §3: a waiting agent becomes an item (not built yet).
+
 The removal is done (2026-11-22, plan C3). Two decisions came with it:
 
 - Workspace memory (ADR 0053) is removed too. Its copy into a run's folder and its `memory` items ran through the assistant's notes code. ADR 0053 is superseded.
