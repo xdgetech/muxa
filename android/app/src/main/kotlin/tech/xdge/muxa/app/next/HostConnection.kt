@@ -218,8 +218,7 @@ class HostConnection internal constructor(
     private var closed = false
 
     // Raw numbers of the wire and the app-wide handles the views hold, both ways.
-    private val sinks = mutableMapOf<Int, (V2Event) -> Unit>()
-    private val channelHandle = mutableMapOf<Int, Int>()
+    private val sinks = TerminalSinks()
     private val rawChannel = mutableMapOf<Int, Int>()
     private val chatHandle = mutableMapOf<Int, Int>()
     private val rawChat = mutableMapOf<Int, Int>()
@@ -441,9 +440,9 @@ class HostConnection internal constructor(
             }
             is V2Event.Removed -> terminals = terminals.filter { it.id != e.terminal }
             V2Event.Resync -> terminals = runCatching { c.terminals() }.getOrDefault(terminals)
-            is V2Event.Output -> toSink(e.channel) { V2Event.Output(it, e.bytes) }
-            is V2Event.Paint -> toSink(e.channel) { V2Event.Paint(it) }
-            is V2Event.Closed -> toSink(e.channel) { V2Event.Closed(it, e.exit) }
+            is V2Event.Output -> sinks.send(e.channel, e)
+            is V2Event.Paint -> sinks.send(e.channel, e)
+            is V2Event.Closed -> sinks.send(e.channel, e)
             is V2Event.Chat -> chatHandle[e.chat]?.let { h ->
                 chats[h]?.let { entries ->
                     chats = chats + (h to e.update.appliedTo(entries))
@@ -472,11 +471,6 @@ class HostConnection internal constructor(
             }
             is V2Event.Lost -> lost(e.reason, c)
         }
-    }
-
-    private fun toSink(raw: Int, rewrite: (Int) -> V2Event) {
-        val h = channelHandle[raw] ?: return
-        sinks[raw]?.invoke(rewrite(h))
     }
 
     private suspend fun lost(reason: String, c: V2Client) {
@@ -620,19 +614,24 @@ class HostConnection internal constructor(
 
     /** Attaches the raw [terminal]; its events go to [sink], with the handle, until [detach]. */
     internal suspend fun attach(c: V2Client, terminal: String, cols: Int, rows: Int, history: Int, sink: (V2Event) -> Unit): Int {
-        val raw = c.attach(terminal, cols, rows, history)
         val h = handles.take(this)
-        sinks[raw] = sink
-        channelHandle[raw] = h
-        rawChannel[h] = raw
-        channelOf[terminal] = raw
+        try {
+            sinks.attach({ c.attach(terminal, cols, rows, history) }) { raw ->
+                rawChannel[h] = raw
+                channelOf[terminal] = raw
+                val renumbered: (V2Event) -> Unit = { e -> sink(e.onChannel(h)) }
+                renumbered
+            }
+        } catch (e: Exception) {
+            handles.release(h)
+            throw e
+        }
         return h
     }
 
     fun detach(handle: Int) {
         val raw = rawChannel.remove(handle) ?: return
         handles.release(handle)
-        channelHandle.remove(raw)
         sinks.remove(raw)
         channelOf.entries.removeAll { it.value == raw }
         scope.launch { runCatching { client?.detach(raw) } }
@@ -700,4 +699,12 @@ class Handles {
     fun release(handle: Int) {
         owners.remove(handle)
     }
+}
+
+/** A terminal's event with the app-wide [handle] in place of the host's channel number. */
+private fun V2Event.onChannel(handle: Int): V2Event = when (this) {
+    is V2Event.Output -> V2Event.Output(handle, bytes)
+    is V2Event.Paint -> V2Event.Paint(handle)
+    is V2Event.Closed -> V2Event.Closed(handle, exit)
+    else -> this
 }
