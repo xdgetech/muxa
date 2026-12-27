@@ -11,9 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{
-    BotAction, ErrorCode, ItemKind, PlaceSpec, Plan, PlanStep, StepState, WorkspaceBot,
-};
+use muxa_protocol::v2::{BotAction, ErrorCode, PlaceSpec, Plan, PlanStep, StepState, WorkspaceBot};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
@@ -661,7 +659,7 @@ async fn run<B: SessionBackend, H: Host>(
             let text = task_actions::checked_comment(text)?;
             let now_on =
                 task_actions::reply_to(backend, host, inbox, to, &text, "bot-reply").await?;
-            review_answered(inbox, &now_on)?;
+            task_actions::review_answered(inbox, &now_on)?;
             Ok(task(&now_on))
         }
         Action::Plan {
@@ -718,7 +716,9 @@ async fn run<B: SessionBackend, H: Host>(
                 .map_err(not_now)?;
             let mut terminal = s.terminal.clone();
             match (&verdict, &terminal) {
-                (Verdict::Accept, Some(id)) => review_answered(inbox, &TerminalId::new(id))?,
+                (Verdict::Accept, Some(id)) => {
+                    task_actions::review_answered(inbox, &TerminalId::new(id))?
+                }
                 (Verdict::Change, Some(_)) if s.state == StepState::User && !asked => {
                     plan_runner::step_to_user(threads, inbox, &s, Some(&text));
                 }
@@ -726,7 +726,7 @@ async fn run<B: SessionBackend, H: Host>(
                     let now_on =
                         task_actions::reply_to(backend, host, inbox, id, &text, "bot-reply")
                             .await?;
-                    review_answered(inbox, &now_on)?;
+                    task_actions::review_answered(inbox, &now_on)?;
                     terminal = Some(now_on.as_str().to_owned());
                 }
                 (_, None) => {}
@@ -750,16 +750,6 @@ async fn run<B: SessionBackend, H: Host>(
             })
         }
     }
-}
-
-/// As Request changes does: the Task's open review is answered.
-fn review_answered(inbox: &Inbox, agent: &TerminalId) -> Result<(), Refusal> {
-    for i in inbox.view().items {
-        if i.kind == ItemKind::Review && i.terminal.as_deref() == Some(agent.as_str()) {
-            task_actions::done(inbox, &i.id)?;
-        }
-    }
-    Ok(())
 }
 
 fn checked_title(title: &str) -> Result<&str, Refusal> {

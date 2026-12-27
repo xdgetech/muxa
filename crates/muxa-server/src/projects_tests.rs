@@ -27,6 +27,7 @@ fn the_first_repo_names_the_project() {
 
 fn record(log: &[(&str, &str)]) -> ThreadRecord {
     ThreadRecord {
+        outputs: Vec::new(),
         thread: Thread {
             id: "th1".into(),
             workspace: Some("w".into()),

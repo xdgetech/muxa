@@ -290,6 +290,7 @@ impl Threads {
                 Some(id) => list.iter().position(|r| r.thread.id == id),
                 None => {
                     list.push(ThreadRecord {
+                        outputs: Vec::new(),
                         thread: Thread {
                             id: next_id(list),
                             workspace: Some(workspace.to_owned()),
@@ -581,6 +582,11 @@ impl Threads {
         };
         let ok = saved.is_ok();
         kept(terminal, saved);
+        if ok && took && new.kind == ItemKind::Review {
+            // The Inbox, which `threads::watch` follows, does not get this one.
+            let (files, links) = (&new.extra.files, &new.extra.links);
+            kept(terminal, self.reviewed(terminal, files, links));
+        }
         ok && took
     }
 

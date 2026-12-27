@@ -346,7 +346,7 @@ pub fn read_raw(doc: &Doc) -> Result<(Vec<u8>, Option<u64>), ReadError> {
 
 /// The bytes of the listed file `file`, named `path` in errors, and its mtime.
 /// Checked again on every read: a symlink can be changed after the file was listed.
-pub(super) fn read_bytes(
+pub(crate) fn read_bytes(
     file: &Path,
     root: &Path,
     path: &str,

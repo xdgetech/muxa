@@ -96,11 +96,13 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"resume-task","terminal"}` | `{"terminal":Terminal,"existing"}`: the agent that runs the paused Task `terminal` again. See Paused Tasks |
 | `{"type":"restart-task","terminal","chrome"}` | `{"terminal":Terminal,"existing"}`: the Task's agent again, with Claude in Chrome on or off. See Claude in Chrome |
 | `{"type":"threads"}` | `{"threads":[Thread...]}`: every Thread without its log, the newest first. See Threads |
-| `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...]}` |
+| `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...],"outputs"?:[Outputs...]}` |
+| `{"type":"thread-output","thread","terminal","path"}` | `{"content":ReaderContent}`: a file that `outputs` names. See Threads |
 | `{"type":"thread-done","thread","done"}` | `{}`. Marks the Thread done, or open again |
 | `{"type":"thread-project","thread","project"}` | `{}`. Moves the Thread to a Project of its Workspace; `null` takes it out. See Projects |
 | `{"type":"plan-approve","thread","revision"}` | `{}`: the Thread's plan starts, or goes on when it asks. `conflict` when it is not the plan with this `revision`, or it does not wait for the user. See Plans |
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
+| `{"type":"task-message","terminal","text"}` | `{"terminal":Terminal}`: the Task's agent, which got the message. See Threads |
 | `{"type":"workspace-message","workspace","text","thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
 | `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
 | `{"type":"message-file","text"}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
@@ -233,10 +235,13 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 
 ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 
-- `Thread`: `{"id","workspace"?,"project"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"closed"?,"by_bot"?,"opened"?}],"plan"?:Plan}`. `by_bot`: the Workspace Bot started the Task. `opened`: the user opened it in Focus (`opened`); absent for a Task from before the host counted this. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Thread`: `{"id","workspace"?,"project"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"branch"?,"closed"?,"by_bot"?,"opened"?}],"plan"?:Plan}`. `by_bot`: the Workspace Bot started the Task. `opened`: the user opened it in Focus (`opened`); absent for a Task from before the host counted this. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
 - `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `plan` (proposed; `text` lists the steps), `plan-approved`, `plan-stopped`, `accepted` (a step), `failed` (a step), `asked` (the Bot's question), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
+- `Outputs` (ADR 0131): `{"terminal","at","files"?:[path...],"links"?:[Link...]}`, what the last review of the Task `terminal` named. A newer review replaces it, also with nothing. It stays when the Task closes. Older hosts send no `outputs`.
+- `thread-output` opens a `path` of those `files`; another path is `not-found`. The host reads it from the Task's working place, or from the repo's default branch when the worktree is gone. A file in neither is `bad-request` ("no longer on the host"). It opens documents, images, and files that git tracks, within the Reader's sizes. The reply is one read: no `reader` events follow.
 - `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
 - A Thread is done when its last open Task is approved or closed.
+- `task-message` (ADR 0131) gives `text` (at most 8 KiB) to the Task's agent, as `inbox-request-changes` does, but without an item. An ended or paused agent starts again with it, so the reply can name a new terminal. It is a `reply` in the Thread's log, and it answers the Task's open Review item. An agent at a menu is `conflict`, and nothing is sent. The Workspace Bot is `bad-request`; use `workspace-message`. A host before ADR 0131 answers `bad-request`.
 - When the daemon starts, each live or paused Task without a Thread gets one.
 - The host keeps the last 200 done Threads.
 - `stats` counts the Tasks closed in the last `days` days (`tasks`), those never opened in Focus (`unopened`), those the Workspace Bot started (`by_bot`), the Threads done (`threads`), and the user's `message`, `reply`, `plan-approved`, `plan-stopped` and `approved` entries in them (`interventions`). It leaves out Tasks without `opened` and their Threads. Clients do not send it anywhere (ADR 0127).

@@ -496,6 +496,17 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host has no Reader".into())) }
     }
 
+    /// The file `path` that a review of the Task in `dir` named (ADR 0131): from
+    /// `dir`, or from the repo's default branch once the worktree of `branch` is gone.
+    fn output_read(
+        &self,
+        _dir: &Path,
+        _branch: Option<&str>,
+        _path: &str,
+    ) -> impl Future<Output = Result<ReaderContent, TaskError>> + Send {
+        async { Err(TaskError::Invalid("this host has no Reader".into())) }
+    }
+
     /// The listed documents and images under `folder` of `dir`, as one zip
     /// (ADR 0101). Nothing the lists leave out goes in.
     fn reader_folder(

@@ -9,6 +9,7 @@ async fn task(b: &FakeBackend, title: &str) -> TerminalInfo {
         ("muxa.role", "agent"),
         ("muxa.title", title),
         ("muxa.dir", "/work/x"),
+        ("muxa.branch", "fix"),
     ];
     let launch = Launch {
         labels: labels.map(|(k, v)| (k.to_owned(), v.to_owned())).into(),
@@ -93,4 +94,30 @@ async fn the_log_is_bounded_and_an_unsaved_change_is_not_kept() {
     };
     assert!(full.started(&s).is_err());
     assert!(full.list().is_empty());
+}
+
+#[tokio::test]
+async fn the_last_review_of_a_task_names_its_outputs() {
+    let (b, threads) = (FakeBackend::new(), Threads::memory());
+    let (one, two) = (task(&b, "a").await, task(&b, "b").await);
+    start(&threads, &one, None);
+    let id = threads.list()[0].id.clone();
+    let t = one.id.as_str();
+    let files = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+    let review = |f: &[&str]| threads.reviewed(t, &files(f), &[]).unwrap();
+
+    review(&["plan.md", "shot.png"]);
+    assert!(threads.output(&id, t, "plan.md").is_some());
+    review(&["shot.png"]);
+    assert!(threads.output(&id, t, "plan.md").is_none(), "replaced");
+    assert!(threads.output(&id, two.id.as_str(), "shot.png").is_none());
+
+    threads.closed(t, "approved").unwrap();
+    threads.retarget(t, "t99").unwrap();
+    let (dir, branch) = threads.output(&id, "t99", "shot.png").unwrap();
+    assert_eq!(dir, Path::new("/work/x"));
+    assert_eq!(branch.as_deref(), Some("fix"));
+
+    threads.reviewed("t99", &[], &[]).unwrap();
+    assert!(threads.get(&id).unwrap().outputs.is_empty());
 }

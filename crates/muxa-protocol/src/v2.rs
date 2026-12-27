@@ -343,6 +343,9 @@ pub struct ThreadTask {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dir: Option<String>,
+    /// It leads to the repo once the worktree is gone (ADR 0131).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
     /// Approved or closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub closed: bool,
@@ -456,6 +459,22 @@ pub struct ThreadRecord {
     pub thread: Thread,
     #[serde(default)]
     pub log: Vec<ThreadEntry>,
+    /// What each Task's last review named (ADR 0131).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outputs: Vec<TaskOutputs>,
+}
+
+/// The files and pages to look at of one Task.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskOutputs {
+    pub terminal: String,
+    /// Unix seconds.
+    pub at: u64,
+    /// Relative to the Task's working place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<ItemLink>,
 }
 
 /// A place a client asks for (ADR 0068). A repo is absolute, or relative
@@ -593,6 +612,13 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
     },
+    /// A file of a Thread's `outputs` (ADR 0131).
+    ThreadOutput {
+        id: u64,
+        thread: String,
+        terminal: String,
+        path: String,
+    },
     /// Marks a Thread done, or open again.
     ThreadDone {
         id: u64,
@@ -617,6 +643,12 @@ pub enum ClientMsg {
     PlanStop {
         id: u64,
         thread: String,
+    },
+    /// The user's message to a Task's agent (ADR 0131).
+    TaskMessage {
+        id: u64,
+        terminal: String,
+        text: String,
     },
     /// The user's message to the Workspace's Bot (ADR 0124).
     WorkspaceMessage {
@@ -1930,6 +1962,9 @@ pub enum Reply {
     },
     Opened {
         reader: u32,
+        content: ReaderContent,
+    },
+    Output {
         content: ReaderContent,
     },
     Loops {

@@ -353,6 +353,20 @@ impl Host for FakeTasks {
         })
     }
 
+    /// Not a file: where the host was told to look.
+    async fn output_read(
+        &self,
+        dir: &Path,
+        branch: Option<&str>,
+        path: &str,
+    ) -> Result<ReaderContent, TaskError> {
+        Ok(ReaderContent {
+            path: path.to_owned(),
+            text: Some(format!("{} {}", dir.display(), branch.unwrap_or("-"))),
+            ..ReaderContent::default()
+        })
+    }
+
     /// Not a zip: the folder and the terminal's folder it was asked of.
     async fn reader_folder(&self, dir: &Path, folder: &str) -> Result<Vec<u8>, TaskError> {
         Ok(format!("{folder} of {}", dir.display()).into_bytes())
@@ -1619,6 +1633,40 @@ async fn a_task_joins_the_thread_it_names_or_gets_its_own() {
     assert_eq!(one["log"].as_array().unwrap().len(), 2);
 }
 
+/// ADR 0131: only a path that the Task's review named opens, also after Approve.
+#[tokio::test]
+async fn a_threads_outputs_stay_after_its_task_closed() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let started = request(
+        &mut client,
+        json!({"type": "start-task", "id": 1, "workspace": "w", "title": "one",
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": "one"}]}),
+    )
+    .await;
+    let agent = started["terminal"]["id"].as_str().unwrap().to_owned();
+    let files = ["docs/plan.md".to_owned()];
+    THREADS.with(|t| t.reviewed(&agent, &files, &[])).unwrap();
+    THREADS.with(|t| t.closed(&agent, "approved")).unwrap();
+
+    let one = json!({"type": "thread", "id": 2, "thread": "th1"});
+    let outputs = request(&mut client, one).await["outputs"].clone();
+    assert_eq!(outputs[0]["files"], json!(["docs/plan.md"]));
+    let open = |id: u64, path: &str| json!({"type": "thread-output", "id": id, "thread": "th1", "terminal": agent, "path": path});
+    let read = request(&mut client, open(3, "docs/plan.md")).await;
+    let dir = &one_task(&mut client).await["dir"];
+    let told = format!("{} one", dir.as_str().unwrap());
+    assert_eq!(read["content"]["text"], told, "{read}");
+    let other = request(&mut client, open(4, "README.md")).await;
+    assert_eq!(other["code"], "not-found", "{other}");
+}
+
+async fn one_task(client: &mut Client) -> Value {
+    let one = json!({"type": "thread", "id": 91, "thread": "th1"});
+    request(client, one).await["thread"]["tasks"][0].clone()
+}
+
 /// The migration of ADR 0123: Tasks that ran before get a Thread each, once.
 #[tokio::test]
 async fn tasks_from_before_threads_get_one_each() {
@@ -2235,6 +2283,87 @@ async fn a_reply_starts_an_ended_or_paused_agent_again() {
     assert_eq!(launch.argv, ["agent", "--again", "Go on"]);
     let listed = request(&mut client, json!({"type": "paused-tasks", "id": 4})).await;
     assert_eq!(listed["paused"], json!([]));
+}
+
+/// ADR 0131: the user writes to a Task without an item and without its terminal on screen.
+#[tokio::test]
+async fn a_message_to_a_task_is_logged_and_starts_a_stopped_agent_again() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let started = request(
+        &mut client,
+        json!({"type": "start-task", "id": 1, "workspace": "w", "title": "one",
+               "places": [{"kind": "branch", "repo": "/src/app", "branch": "one"}]}),
+    )
+    .await;
+    let first = started["terminal"]["id"].as_str().unwrap().to_owned();
+    let agent = TerminalId::new(first.clone());
+    let item = review_item(&mut client, &agent).await;
+    let say = |id: u64, terminal: &str, text: &str| json!({"type": "task-message", "id": id, "terminal": terminal, "text": text});
+
+    let sent = request(&mut client, say(2, &first, "Add a test")).await;
+    assert_eq!(sent["terminal"]["id"], first.as_str(), "{sent}");
+    assert_eq!(
+        backend.inputs(&agent),
+        [b"Add a test".to_vec(), b"\r".to_vec()]
+    );
+    let inbox = request(&mut client, json!({"type": "inbox", "id": 3})).await;
+    assert_eq!(
+        inbox["inbox"]["done"][0]["id"],
+        item.as_str(),
+        "the open review is answered"
+    );
+
+    backend.set_status(&agent, "blocked");
+    let menu = request(&mut client, say(4, &first, "1")).await;
+    assert_eq!(menu["code"], "conflict", "{menu}");
+    assert_eq!(
+        backend.inputs(&agent).len(),
+        2,
+        "nothing typed into the menu"
+    );
+
+    request(
+        &mut client,
+        json!({"type": "pause-task", "id": 5, "terminal": first}),
+    )
+    .await;
+    let again = request(&mut client, say(6, &first, "Go on")).await;
+    let second = again["terminal"]["id"].as_str().unwrap();
+    assert_ne!(second, first, "{again}");
+    assert_eq!(
+        backend.launches().last().unwrap().argv,
+        ["agent", "--again", "Go on"]
+    );
+
+    let thread = request(
+        &mut client,
+        json!({"type": "thread", "id": 7, "thread": "th1"}),
+    )
+    .await;
+    assert_eq!(thread["thread"]["tasks"][0]["terminal"], second);
+    let replies: Vec<_> = thread["log"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "reply")
+        .map(|e| e["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(replies, ["Add a test", "Go on"]);
+}
+
+#[tokio::test]
+async fn a_message_to_a_task_needs_text_and_a_known_task() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    let empty = json!({"type": "task-message", "id": 1, "terminal": agent.as_str(), "text": " "});
+    assert_eq!(request(&mut client, empty).await["code"], "bad-request");
+    let gone = json!({"type": "task-message", "id": 2, "terminal": "t99", "text": "Go on"});
+    assert_eq!(request(&mut client, gone).await["code"], "not-found");
+    assert!(backend.inputs(&agent).is_empty());
 }
 
 #[tokio::test]

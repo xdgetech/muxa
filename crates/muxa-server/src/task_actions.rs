@@ -277,6 +277,43 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     done(inbox, id)
 }
 
+/// `task-message`: the user's message from the Task's Chat (ADR 0131). It is
+/// a reply without an item, so it answers the Task's open review too.
+pub(crate) async fn message<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    inbox: &Inbox,
+    terminal: &str,
+    text: &str,
+) -> Result<TerminalInfo, Refusal> {
+    let text = checked_comment(text)?;
+    let paused = paused::find(host, terminal).await;
+    let known = match &paused {
+        Some(p) => paused::info_of(p),
+        None => agent_of(backend, terminal).await?,
+    };
+    // Its messages open a turn, which only `workspace-message` does (ADR 0124).
+    if workspace_bot::is_workspace_bot(&known) {
+        return Err((
+            ErrorCode::BadRequest,
+            format!("{terminal} is a Workspace Bot; write to it with workspace-message"),
+        ));
+    }
+    let now_on = reply_to(backend, host, inbox, terminal, &text, "reply").await?;
+    review_answered(inbox, &now_on)?;
+    agent_of(backend, now_on.as_str()).await
+}
+
+/// The Task's open review is answered, as Request changes does.
+pub(crate) fn review_answered(inbox: &Inbox, agent: &TerminalId) -> Result<(), Refusal> {
+    for i in inbox.view().items {
+        if i.kind == ItemKind::Review && i.terminal.as_deref() == Some(agent.as_str()) {
+            done(inbox, &i.id)?;
+        }
+    }
+    Ok(())
+}
+
 /// Gives `comment` to the Task of `terminal`, and logs it in its Thread as
 /// `kind`. The agent's id now: an ended or paused one started again.
 pub(crate) async fn reply_to<B: SessionBackend, H: Host>(

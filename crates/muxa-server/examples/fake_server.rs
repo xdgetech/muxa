@@ -33,9 +33,10 @@ use muxa_protocol::settings::{
     SettingsWorkspace, SubscriptionSpec, WorkerSpec,
 };
 use muxa_protocol::v2::{
-    ChatUpdate, HostCpu, HostDisk, HostInfo, HostMemory, HostReport, HostSwap, LoopChecks,
-    LoopInfo, LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind, ReaderList,
-    UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp,
+    ChatUpdate, DiffScope, HostCpu, HostDisk, HostInfo, HostMemory, HostReport, HostSwap,
+    LoopChecks, LoopInfo, LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind,
+    ReaderList, UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop,
+    WorkspaceMcp,
 };
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
@@ -474,6 +475,26 @@ impl Host for FakeHost {
             entries: vec![entry],
             ..ReaderList::default()
         })
+    }
+
+    async fn output_read(
+        &self,
+        dir: &Path,
+        _branch: Option<&str>,
+        path: &str,
+    ) -> Result<ReaderContent, TaskError> {
+        let kind = if path.ends_with(".png") {
+            ReaderKind::Images
+        } else {
+            ReaderKind::Docs
+        };
+        let open = ReaderOpen {
+            kind,
+            path: path.to_owned(),
+            html: true,
+            scope: DiffScope::Uncommitted,
+        };
+        self.reader_read(dir, &open).await
     }
 
     async fn reader_read(

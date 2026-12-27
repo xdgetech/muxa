@@ -31,6 +31,17 @@ pub enum Cmd {
     StopPlan {
         thread: String,
     },
+    /// ADR 0131: a file of the Thread's outputs.
+    Output {
+        thread: String,
+        terminal: String,
+        path: String,
+    },
+    /// ADR 0131.
+    TaskMessage {
+        terminal: String,
+        text: String,
+    },
     Message {
         workspace: String,
         text: String,
@@ -113,6 +124,15 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                     let text = e["text"].as_str().unwrap_or_default();
                     println!("{}: {text}", e["kind"].as_str().unwrap_or_default());
                 }
+                for o in reply["outputs"].as_array().into_iter().flatten() {
+                    let terminal = o["terminal"].as_str().unwrap_or_default();
+                    for f in o["files"].as_array().into_iter().flatten() {
+                        println!("output: {terminal} {}", f.as_str().unwrap_or_default());
+                    }
+                    for l in o["links"].as_array().into_iter().flatten() {
+                        println!("output: {}", l["url"].as_str().unwrap_or_default());
+                    }
+                }
             }
         }
         Cmd::Done { thread, done } => {
@@ -134,6 +154,24 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             c.request(json!({"type": "plan-stop", "thread": thread}))
                 .await?;
             println!("stopped {thread}");
+        }
+        Cmd::Output {
+            thread,
+            terminal,
+            path,
+        } => {
+            let msg = json!({"type": "thread-output", "thread": thread, "terminal": terminal, "path": path});
+            let content = &c.request(msg).await?["content"];
+            match (content["text"].as_str(), content["data"].as_str()) {
+                (Some(text), _) => print!("{text}"),
+                (None, Some(data)) => println!("{path}: {} bytes in base64", data.len()),
+                (None, None) => println!("{path}: a binary file"),
+            }
+        }
+        Cmd::TaskMessage { terminal, text } => {
+            let msg = json!({"type": "task-message", "terminal": terminal, "text": text});
+            let reply = c.request(msg).await?;
+            println!("sent {}", reply["terminal"]["id"].as_str().unwrap_or("?"));
         }
         Cmd::Message {
             workspace,

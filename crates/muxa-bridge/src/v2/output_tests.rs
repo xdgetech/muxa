@@ -1,0 +1,63 @@
+use std::path::PathBuf;
+
+use super::*;
+use crate::v2::adopt::tests::{git as git_in, repo, temp};
+
+/// A repo at `<temp>/app` with the worktree a Task on `fix/login` gets.
+fn task(name: &str) -> (PathBuf, PathBuf) {
+    let main = temp(name).join("app");
+    std::fs::create_dir_all(&main).unwrap();
+    repo(&main);
+    let tree = git::worktree_path(&main, "fix/login");
+    let at = tree.to_str().unwrap();
+    git_in(&main, &["worktree", "add", "-q", "-b", "fix/login", at]);
+    (main, tree)
+}
+
+fn write(dir: &Path, rel: &str, bytes: &[u8]) {
+    let file = dir.join(rel);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, bytes).unwrap();
+}
+
+async fn text(dir: &Path, path: &str) -> Result<String, String> {
+    let read = read(dir, Some("fix/login"), path).await;
+    read.map(|c| c.text.unwrap()).map_err(|e| e.to_string())
+}
+
+#[tokio::test]
+async fn an_output_opens_from_the_place_then_from_the_default_branch() {
+    let (main, tree) = task("output-merged");
+    write(&tree, "docs/plan.md", b"# Plan\n");
+    write(&tree, "shots/a.png", &[1, 0, 2]);
+    assert_eq!(text(&tree, "./docs/plan.md").await.unwrap(), "# Plan\n");
+    let shot = read(&tree, None, "shots/a.png").await.unwrap();
+    assert_eq!(shot.data.as_deref(), Some("AQAC"));
+
+    git_in(&tree, &["add", "docs"]);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    git_in(&tree, &[&who[..], &["commit", "-q", "-m", "plan"]].concat());
+    git_in(&main, &["merge", "-q", "fix/login"]);
+    let at = tree.to_str().unwrap();
+    git_in(&main, &["worktree", "remove", "--force", at]);
+
+    assert_eq!(text(&tree, "docs/plan.md").await.unwrap(), "# Plan\n");
+    let lost = text(&tree, "shots/a.png").await.unwrap_err();
+    assert!(lost.contains("no longer on the host"), "{lost}");
+}
+
+#[tokio::test]
+async fn only_documents_images_and_files_in_the_repo_open() {
+    let (_, tree) = task("output-kinds");
+    write(&tree, ".env", b"KEY=1");
+    write(&tree, "run.sh", b"make\n");
+    git_in(&tree, &["add", "run.sh"]);
+    assert_eq!(text(&tree, "run.sh").await.unwrap(), "make\n");
+    assert!(text(&tree, ".env").await.is_err(), "not in the repo");
+
+    let outside = temp("output-outside");
+    write(&outside, "notes.md", b"private");
+    std::os::unix::fs::symlink(outside.join("notes.md"), tree.join("link.md")).unwrap();
+    assert!(text(&tree, "link.md").await.is_err());
+    assert!(text(&tree, "../app/README.md").await.is_err());
+}

@@ -460,6 +460,23 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     None => self.no_thread(id, &thread),
                 }
             }
+            ClientMsg::ThreadOutput {
+                id,
+                thread,
+                terminal,
+                path,
+            } => {
+                let threads = self.host.threads();
+                let Some((dir, branch)) = threads.and_then(|t| t.output(&thread, &terminal, &path))
+                else {
+                    let why = format!("{path} is not an output of Thread {thread}");
+                    return self.error(Some(id), ErrorCode::NotFound, why);
+                };
+                match self.host.output_read(&dir, branch.as_deref(), &path).await {
+                    Ok(content) => self.reply(id, Reply::Output { content }),
+                    Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
+                }
+            }
             ClientMsg::Stats { id, days } => {
                 let stats = self.host.threads().map(|t| t.stats(days));
                 let stats = stats.unwrap_or_default();
@@ -492,6 +509,18 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             } => self.plan_reply(id, &thread, |t| t.approve_plan(&thread, revision)),
             ClientMsg::PlanStop { id, thread } => {
                 self.plan_reply(id, &thread, |t| t.stop_plan(&thread));
+            }
+            ClientMsg::TaskMessage { id, terminal, text } => {
+                let sent =
+                    task_actions::message(self.backend, self.host, self.inbox, &terminal, &text)
+                        .await;
+                match sent {
+                    Ok(agent) => {
+                        let terminal = self.wire(agent);
+                        self.reply(id, Reply::Sent { terminal });
+                    }
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
             }
             ClientMsg::WorkspaceMessage {
                 id,

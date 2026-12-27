@@ -1449,6 +1449,15 @@ impl Host for BridgeHost {
         super::reader::read(dir, open).await
     }
 
+    async fn output_read(
+        &self,
+        dir: &std::path::Path,
+        branch: Option<&str>,
+        path: &str,
+    ) -> Result<muxa_protocol::v2::ReaderContent, TaskError> {
+        super::output::read(dir, branch, path).await
+    }
+
     async fn reader_folder(
         &self,
         dir: &std::path::Path,

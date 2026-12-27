@@ -57,6 +57,7 @@ mod tests {
         log: &[(&str, Option<&str>, u64)],
     ) -> ThreadRecord {
         ThreadRecord {
+            outputs: Vec::new(),
             thread: Thread {
                 id: "th1".into(),
                 workspace: None,
@@ -67,6 +68,7 @@ mod tests {
                 tasks: tasks
                     .iter()
                     .map(|&(terminal, opened, by_bot)| ThreadTask {
+                        branch: None,
                         terminal: terminal.into(),
                         title: "Login".into(),
                         dir: None,

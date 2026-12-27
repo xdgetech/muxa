@@ -57,6 +57,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] plan-approve THREAD REVISION
        muxa-cli v2 [--bridge CMD] plan-stop THREAD
        muxa-cli v2 [--bridge CMD] thread-project THREAD [PROJECT]
+       muxa-cli v2 [--bridge CMD] thread-output THREAD TERMINAL PATH
+       muxa-cli v2 [--bridge CMD] task-message TERMINAL TEXT...
        muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD] [--project PROJECT]
        muxa-cli v2 [--bridge CMD] file TEXT...
        muxa-cli v2 [--bridge CMD] filings [--json]
@@ -124,6 +126,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   thread-project moves a Thread to a Project of its Workspace; without PROJECT, to none
   stats          the last 30 days: Tasks finished without Focus, Tasks the Bot started,
                  and how often you stepped in
+  thread-output  prints a file that a review in the Thread named, also after its Task closed
+  task-message   writes to a Task's agent; a paused or ended one starts again with it
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
                  --thread names the Thread it is about, --project where a new one goes
   file           a message without a place: the host finds the Workspace, and asks
@@ -528,6 +532,17 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
         ["plan-stop", t] => Cmd::Threads(threads::Cmd::StopPlan {
             thread: (*t).to_owned(),
         }),
+        ["thread-output", thread, terminal, path] => Cmd::Threads(threads::Cmd::Output {
+            thread: (*thread).to_owned(),
+            terminal: (*terminal).to_owned(),
+            path: (*path).to_owned(),
+        }),
+        ["task-message", t, text @ ..] if !text.is_empty() => {
+            Cmd::Threads(threads::Cmd::TaskMessage {
+                terminal: (*t).to_owned(),
+                text: text.join(" "),
+            })
+        }
         ["message", w, text @ ..] if !text.is_empty() => Cmd::Threads(threads::Cmd::Message {
             workspace: (*w).to_owned(),
             text: text.join(" "),

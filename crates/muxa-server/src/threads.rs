@@ -3,18 +3,20 @@
 //! terminal id, which moves on a restart. The host gives the place to save;
 //! the text never reaches a log.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{ItemKind, Thread, ThreadEntry, ThreadRecord, ThreadTask, WorkStats};
+use muxa_protocol::v2::{
+    ItemKind, ItemLink, TaskOutputs, Thread, ThreadEntry, ThreadRecord, ThreadTask, WorkStats,
+};
 use tokio::sync::watch;
 
 use crate::plans;
 use crate::task_items::is_agent;
-use crate::tasks::{BOT, DIR, Host, TITLE, WORKSPACE};
+use crate::tasks::{BOT, BRANCH, DIR, Host, TITLE, WORKSPACE};
 
 /// Log entries a Thread keeps; the oldest go first.
 const MAX_LOG: usize = 200;
@@ -86,13 +88,19 @@ impl Threads {
             terminal: terminal.to_owned(),
             title: s.title.to_owned(),
             dir: s.terminal.labels.get(DIR).cloned(),
+            branch: s.terminal.labels.get(BRANCH).cloned(),
             closed: false,
             by_bot: s.by_bot,
             opened: s.opened,
         };
         self.change(|list, now| {
-            if find_task(list, terminal).is_some() {
-                return false;
+            if let Some((r, t)) = find_task(list, terminal) {
+                // A Task from before the host kept its branch.
+                let known = &mut list[r].thread.tasks[t].branch;
+                return known.is_none() && task.branch.is_some() && {
+                    *known = task.branch;
+                    true
+                };
             }
             let at = s
                 .thread
@@ -111,6 +119,7 @@ impl Threads {
                         plan: None,
                     },
                     log: Vec::new(),
+                    outputs: Vec::new(),
                 });
                 list.len() - 1
             });
@@ -141,6 +150,11 @@ impl Threads {
             for e in &mut list[r].log {
                 if e.terminal.as_deref() == Some(old) {
                     e.terminal = Some(new.to_owned());
+                }
+            }
+            for o in &mut list[r].outputs {
+                if o.terminal == old {
+                    o.terminal = new.to_owned();
                 }
             }
             true
@@ -199,6 +213,63 @@ impl Threads {
             push(&mut list[r], now, kind, text.as_deref(), Some(terminal));
             true
         })
+    }
+
+    /// What a review of the Task of `terminal` names to look at. It replaces
+    /// what the Task's last one named (ADR 0131).
+    pub fn reviewed(
+        &self,
+        terminal: &str,
+        files: &[String],
+        links: &[ItemLink],
+    ) -> Result<(), String> {
+        self.change(|list, now| {
+            let Some((r, _)) = find_task(list, terminal) else {
+                return false;
+            };
+            let outputs = &mut list[r].outputs;
+            let old = outputs.iter().position(|o| o.terminal == terminal);
+            if old.is_some_and(|i| outputs[i].files == files && outputs[i].links == links) {
+                return false;
+            }
+            let old = old.map(|i| outputs.remove(i));
+            if files.is_empty() && links.is_empty() {
+                return old.is_some();
+            }
+            outputs.push(TaskOutputs {
+                terminal: terminal.to_owned(),
+                at: now,
+                files: files.to_vec(),
+                links: links.to_vec(),
+            });
+            true
+        })
+    }
+
+    /// Where a file of the Thread's outputs is: the Task's folder and branch.
+    /// None for a path no review named.
+    pub fn output(
+        &self,
+        id: &str,
+        terminal: &str,
+        path: &str,
+    ) -> Option<(PathBuf, Option<String>)> {
+        let record = self.get(id)?;
+        let outputs = record
+            .outputs
+            .into_iter()
+            .find(|o| o.terminal == terminal)?;
+        let task = record
+            .thread
+            .tasks
+            .iter()
+            .find(|t| t.terminal == terminal)?;
+        let dir = task.dir.as_ref().map(PathBuf::from)?;
+        outputs
+            .files
+            .iter()
+            .any(|f| f == path)
+            .then_some((dir, task.branch.clone()))
     }
 
     /// The Task is approved or closed. The Thread is done with its last one.
@@ -296,6 +367,7 @@ pub async fn watch<B: SessionBackend, H: Host>(
                     terminal,
                     threads.said(terminal, "review", i.note.as_deref()),
                 );
+                kept(terminal, threads.reviewed(terminal, &i.files, &i.links));
             }
         }
         if revisions.changed().await.is_err() {

@@ -125,7 +125,7 @@ async fn main_of(path: &Path, branch: &str) -> Result<Option<PathBuf>, TaskError
 }
 
 /// `<parent>/<repo>` for a path `<parent>/.worktrees/<repo>-<branch>`.
-fn named_main(path: &Path, branch: &str) -> Option<PathBuf> {
+pub(super) fn named_main(path: &Path, branch: &str) -> Option<PathBuf> {
     let worktrees = path.parent()?;
     if worktrees.file_name()? != ".worktrees" {
         return None;
