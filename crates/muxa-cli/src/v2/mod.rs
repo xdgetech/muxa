@@ -61,7 +61,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] thread-output THREAD TERMINAL PATH
        muxa-cli v2 [--bridge CMD] task-message TERMINAL TEXT...
        muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD] [--project PROJECT]
-       muxa-cli v2 [--bridge CMD] file TEXT...
+                [--image FILE]...
+       muxa-cli v2 [--bridge CMD] file TEXT... [--image FILE]...
        muxa-cli v2 [--bridge CMD] filings [--json]
        muxa-cli v2 [--bridge CMD] filing-send FILING WORKSPACE [PROJECT]
        muxa-cli v2 [--bridge CMD] filing-drop FILING
@@ -134,7 +135,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   thread-output  prints a file that a review in the Thread named, also after its Task closed
   task-message   writes to a Task's agent; a paused or ended one starts again with it
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
-                 --thread names the Thread it is about, --project where a new one goes
+                 --thread names the Thread it is about, --project where a new one goes;
+                 each --image goes with it, also from `file`
   file           a message without a place: the host finds the Workspace, and asks
                  when it is not sure; #name in TEXT names a Workspace or a Project
   filings        the messages without a place, and where each one went
@@ -334,6 +336,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let (mut workspace, mut title, mut goal) = (None, None, None);
     let mut thread: Option<String> = None;
     let mut project: Option<String> = None;
+    let mut images: Vec<String> = Vec::new();
     let mut bot: Option<String> = None;
     let mut chrome: Option<bool> = None;
     let mut places: Vec<PlaceSpec> = Vec::new();
@@ -363,6 +366,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("goal") => goal = Some(p.value()?.string()?),
             Long("thread") => thread = Some(p.value()?.string()?),
             Long("project") => project = Some(p.value()?.string()?),
+            Long("image") => images.push(p.value()?.string()?),
             Long("bot") => bot = Some(p.value()?.string()?),
             Long("folder") => places.push(PlaceSpec::Folder),
             Long("branch") => {
@@ -551,15 +555,21 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
                 text: text.join(" "),
             })
         }
-        ["message", w, text @ ..] if !text.is_empty() => Cmd::Threads(threads::Cmd::Message {
-            workspace: (*w).to_owned(),
-            text: text.join(" "),
-            thread: thread.clone(),
-            project: project.clone(),
-        }),
-        ["file", text @ ..] if !text.is_empty() => Cmd::Threads(threads::Cmd::File {
-            text: text.join(" "),
-        }),
+        ["message", w, text @ ..] if !text.is_empty() || !images.is_empty() => {
+            Cmd::Threads(threads::Cmd::Message {
+                workspace: (*w).to_owned(),
+                text: text.join(" "),
+                thread: thread.clone(),
+                project: project.clone(),
+                images: images.clone(),
+            })
+        }
+        ["file", text @ ..] if !text.is_empty() || !images.is_empty() => {
+            Cmd::Threads(threads::Cmd::File {
+                text: text.join(" "),
+                images: images.clone(),
+            })
+        }
         ["filings"] => Cmd::Threads(threads::Cmd::Filings { json }),
         ["filing-send", f, w, project @ ..] if project.len() < 2 => {
             Cmd::Threads(threads::Cmd::FilingSend {
@@ -1075,6 +1085,12 @@ fn routine_row(r: &Value) -> String {
 /// `id  state  name  dir`, one line per terminal.
 /// The `upload` request for a local file: its name and its bytes in base64.
 fn upload_request(terminal: &str, file: &str) -> Result<Value, String> {
+    let (name, data) = file_data(file)?;
+    Ok(json!({"type": "upload", "terminal": terminal, "name": name, "data": data}))
+}
+
+/// The file's name, and its bytes in base64.
+fn file_data(file: &str) -> Result<(String, String), String> {
     use base64::Engine;
     let path = std::path::Path::new(file);
     let name = path
@@ -1083,7 +1099,7 @@ fn upload_request(terminal: &str, file: &str) -> Result<Value, String> {
         .ok_or_else(|| format!("{file} has no file name"))?;
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {file}: {e}"))?;
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(json!({"type": "upload", "terminal": terminal, "name": name, "data": data}))
+    Ok((name.to_owned(), data))
 }
 
 fn row(t: &Value) -> String {

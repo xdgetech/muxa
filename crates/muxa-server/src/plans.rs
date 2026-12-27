@@ -30,6 +30,8 @@ pub struct NewStep {
     pub goal: String,
     pub place: PlaceSpec,
     pub after: Vec<String>,
+    /// Paths in the Bot's place (ADR 0134).
+    pub images: Vec<String>,
 }
 
 /// What the Bot did with a step.
@@ -178,6 +180,7 @@ pub(crate) fn merged(old: Option<&Plan>, new: Vec<NewStep>) -> Result<Vec<PlanSt
             goal: n.goal,
             place: n.place,
             after: n.after,
+            images: n.images,
             state: StepState::Waiting,
             terminal: None,
             changes: 0,

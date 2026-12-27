@@ -370,15 +370,20 @@ public actor V2Client {
     /// Gives `text` to the Workspace's Bot; its agent, which starts with the first message (ADR 0124).
     /// A new Thread of a message goes into `project`, where the user wrote it (ADR 0128).
     public func workspaceMessage(
-        _ text: String, to workspace: String, thread: String? = nil, project: String? = nil
+        _ text: String, to workspace: String, thread: String? = nil, project: String? = nil, images: [String] = []
     ) async throws -> Terminal {
         try field("terminal", of: await request(
-            .workspaceMessage(workspace: workspace, text: text, thread: thread, project: project)))
+            .workspaceMessage(workspace: workspace, text: text, thread: thread, project: project, images: images)))
+    }
+
+    /// Keeps an image on the host for a message to a Workspace Bot (ADR 0134); its name for the message.
+    public func messageImage(_ data: Data, name: String) async throws -> String {
+        try field("image", of: await request(.messageImage(name: name, data: data)))
     }
 
     /// Gives `text` to the host, which finds the Workspace whose Bot gets it (ADR 0128).
-    public func fileMessage(_ text: String) async throws -> Filing {
-        try field("filing", of: await request(.messageFile(text: text)))
+    public func fileMessage(_ text: String, images: [String] = []) async throws -> Filing {
+        try field("filing", of: await request(.messageFile(text: text, images: images)))
     }
 
     /// The messages without a place, the oldest first. `timeout`: a host before ADR 0128 may never answer.
@@ -395,7 +400,13 @@ public actor V2Client {
 
     /// What each Workspace Bot did last. `timeout`: a host before ADR 0124 never answers.
     public func workspaceBots(timeout: Duration? = nil) async throws -> [WorkspaceBot] {
-        try field("bots", of: await request(.workspaceBots, timeout: timeout))
+        try await workspaceBotList(timeout: timeout).bots
+    }
+
+    /// The same, and whether a message to a Bot takes images; a host before ADR 0134 says nothing.
+    public func workspaceBotList(timeout: Duration? = nil) async throws -> (bots: [WorkspaceBot], takesImages: Bool) {
+        let reply = try await request(.workspaceBots, timeout: timeout)
+        return (try field("bots", of: reply), (try? field("images", of: reply)) ?? false)
     }
 
     // MARK: Paused Tasks

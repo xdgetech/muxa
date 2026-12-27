@@ -33,6 +33,8 @@ data class PlanStep(
     val place: PlanPlace,
     /** The steps that must be accepted first. */
     val after: List<String> = emptyList(),
+    /** Files of the Bot that go to the step's Task (ADR 0134). */
+    val images: List<String> = emptyList(),
     val state: String = "waiting",
     /** The step's Task; a restart changes it. */
     val terminal: String? = null,

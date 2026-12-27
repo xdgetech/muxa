@@ -15,6 +15,7 @@ use muxa_protocol::v2::{BotAction, ErrorCode, PlaceSpec, Plan, PlanStep, StepSta
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
+use crate::message_images::{self, FromBot, with_images};
 use crate::paused;
 use crate::plan_runner;
 use crate::plans::{MAX_CHANGES, NewStep, Verdict};
@@ -24,6 +25,7 @@ use crate::task_actions::{self, Refusal};
 use crate::task_items::{is_agent, turn_ended};
 use crate::tasks::{self, BOT, DIR, Host, TaskSpec, WORKSPACE};
 use crate::threads::{Started, Threads, kept};
+use crate::uploads;
 
 /// Its `muxa.bot` label. No Bot of the user can have it: `@` is not allowed
 /// in their names.
@@ -49,11 +51,14 @@ pub enum Action {
         thread: Option<String>,
         /// The Project of a new Thread (ADR 0126).
         project: Option<String>,
+        /// Paths in the Bot's place (ADR 0134).
+        images: Vec<String>,
     },
     Reply {
         /// The agent's terminal id, as the turn named it.
         task: String,
         text: String,
+        images: Vec<String>,
     },
     /// ADR 0125: steps the user approves together. No thread: a new one.
     Plan {
@@ -226,6 +231,7 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     inbox: &Inbox,
     to: &To<'_>,
     text: &str,
+    images: &[String],
 ) -> Result<TerminalInfo, Refusal> {
     let to = &To {
         project: to.project.filter(|_| to.thread.is_none()),
@@ -238,7 +244,8 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     if !host.workspaces().await.iter().any(|w| w == workspace) {
         return Err(bad(format!("no Workspace named {workspace:?}")));
     }
-    let text = task_actions::checked_comment(text)?;
+    // The paths are known before the Bot has a place: the names stay.
+    let text = with_images(&message_images::checked(text, images)?, images);
     if let Some(id) = thread {
         in_workspace(threads, id, workspace)?;
     }
@@ -259,9 +266,15 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     let before = bots.turns(workspace);
     // Before it is sent: a quick Bot may act before the send returns.
     bots.said(to, &text, busy);
-    let told = turn_notes(&live, threads, to);
-    match deliver(backend, host, inbox, workspace, &text, &told).await {
+    let brings = Brings {
+        told: turn_notes(&live, threads, to),
+        images,
+    };
+    match deliver(backend, host, inbox, workspace, &text, &brings).await {
         Ok(agent) => {
+            if !images.is_empty() {
+                host.forget_images(images).await;
+            }
             if let Some(id) = thread {
                 kept(id, threads.note(id, "message", &text));
                 kept(id, threads.user_spoke(id));
@@ -301,9 +314,12 @@ pub(crate) async fn wake<B: SessionBackend, H: Host>(
         thread: None,
         project: None,
     };
-    let told = turn_notes(&live, threads, &nothing);
+    let brings = Brings {
+        told: turn_notes(&live, threads, &nothing),
+        images: &[],
+    };
     locked(&bots.woken).insert(workspace.to_owned());
-    if let Err(e) = deliver(backend, host, inbox, workspace, WAKE, &told).await {
+    if let Err(e) = deliver(backend, host, inbox, workspace, WAKE, &brings).await {
         locked(&bots.woken).remove(workspace);
         return Err(e);
     }
@@ -324,15 +340,34 @@ pub(crate) async fn start_step<B: SessionBackend, H: Host>(
     };
     check_running(backend, threads, workspace).await?;
     check_place(host, workspace, &step.place).await?;
-    let spec = spec(workspace, &step.title, &step.goal, vec![step.place.clone()]);
+    let images = bots_images(backend, host, workspace, &step.images).await?;
+    let goal = with_images(&step.goal, FromBot::names(images.as_ref()));
+    let spec = spec(workspace, &step.title, &goal, vec![step.place.clone()]);
     let spec = projects::placed(host, spec, Some(thread)).await?;
     let by = By {
         thread: Some(thread),
         by_bot: true,
         step: Some(&step.id),
+        images,
     };
     let (agent, _) = start_new(backend, host, inbox, &spec, &by).await?;
     Ok(agent.id)
+}
+
+/// What the Bot's folder gets before the text goes.
+struct Brings<'a> {
+    told: Value,
+    images: &'a [String],
+}
+
+impl Brings<'_> {
+    async fn put<H: Host>(&self, host: &H, dir: &Path) -> Result<(), Refusal> {
+        let refused = |e: tasks::TaskError| (task_code(&e), e.to_string());
+        if !self.images.is_empty() {
+            host.place_images(dir, self.images).await.map_err(refused)?;
+        }
+        host.workspace_turn(dir, &self.told).await.map_err(refused)
+    }
 }
 
 async fn deliver<B: SessionBackend, H: Host>(
@@ -341,13 +376,10 @@ async fn deliver<B: SessionBackend, H: Host>(
     inbox: &Inbox,
     workspace: &str,
     text: &str,
-    told: &Value,
+    brings: &Brings<'_>,
 ) -> Result<TerminalInfo, Refusal> {
-    let note = async |t: &TerminalInfo| match t.labels.get(DIR) {
-        Some(dir) => host
-            .workspace_turn(Path::new(dir), told)
-            .await
-            .map_err(|e| (task_code(&e), e.to_string())),
+    let put = async |t: &TerminalInfo| match t.labels.get(DIR) {
+        Some(dir) => brings.put(host, Path::new(dir)).await,
         None => Ok(()),
     };
     let own = |t: &TerminalInfo| is_bot_of(t, workspace);
@@ -356,19 +388,19 @@ async fn deliver<B: SessionBackend, H: Host>(
         .await
         .map_err(|e| (code_of(&e), e.to_string()))?;
     if let Some(agent) = all.iter().find(|t| t.live && own(t)) {
-        note(agent).await?;
+        put(agent).await?;
         task_actions::send_reply(backend, agent, text).await?;
         return Ok(agent.clone());
     }
     let paused = host.paused().await;
     if let Some(p) = paused.iter().map(paused::info_of).find(|t| own(t)) {
-        note(&p).await?;
+        put(&p).await?;
         let id = p.id.as_str();
         let (agent, _) = paused::resume(backend, host, inbox, id, Some(text)).await?;
         return Ok(agent);
     }
     if let Some(agent) = all.iter().find(|t| own(t)) {
-        note(agent).await?;
+        put(agent).await?;
         let id = task_actions::restart_agent(backend, host, inbox, agent, Some(text)).await?;
         return found(backend, &id).await;
     }
@@ -380,13 +412,21 @@ async fn deliver<B: SessionBackend, H: Host>(
         .prepare(&spec)
         .await
         .map_err(|e| (task_code(&e), e.to_string()))?;
-    host.workspace_turn(&prepared.dir, told)
-        .await
-        .map_err(|e| (task_code(&e), e.to_string()))?;
+    brings.put(host, &prepared.dir).await?;
     let (agent, _) = tasks::start(backend, host, prepared)
         .await
         .map_err(|e| (start_code(&e), e.to_string()))?;
     Ok(agent)
+}
+
+/// The images an action names, checked. Only files of this Workspace's Bot.
+async fn bots_images<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    workspace: &str,
+    paths: &[String],
+) -> Result<Option<FromBot>, Refusal> {
+    FromBot::new(backend, host, |t| is_bot_of(t, workspace), paths).await
 }
 
 async fn found<B: SessionBackend>(backend: &B, id: &TerminalId) -> Result<TerminalInfo, Refusal> {
@@ -623,6 +663,7 @@ async fn run<B: SessionBackend, H: Host>(
             place,
             thread,
             project,
+            images,
         } => {
             picked(thread.as_deref())?;
             let project = wrote_in(thread.as_deref(), project.as_ref())?;
@@ -630,7 +671,11 @@ async fn run<B: SessionBackend, H: Host>(
                 in_workspace(threads, id, workspace)?;
             }
             let title = checked_title(title)?;
-            let goal = task_actions::checked_comment(goal)?;
+            let images = bots_images(backend, host, workspace, images).await?;
+            let goal = with_images(
+                &task_actions::checked_comment(goal)?,
+                FromBot::names(images.as_ref()),
+            );
             check_place(host, workspace, place).await?;
             check_running(backend, threads, workspace).await?;
             let spec = TaskSpec {
@@ -642,11 +687,16 @@ async fn run<B: SessionBackend, H: Host>(
                 thread: thread.as_deref(),
                 by_bot: true,
                 step: None,
+                images,
             };
             let (agent, _) = start_new(backend, host, inbox, &spec, &by).await?;
             Ok(task(&agent.id))
         }
-        Action::Reply { task: to, text } => {
+        Action::Reply {
+            task: to,
+            text,
+            images,
+        } => {
             let known = threads.list().into_iter().find(|t| {
                 t.workspace.as_deref() == Some(workspace)
                     && t.tasks.iter().any(|t| t.terminal == *to && !t.closed)
@@ -656,7 +706,12 @@ async fn run<B: SessionBackend, H: Host>(
                 return Err((ErrorCode::NotFound, message));
             };
             picked(Some(&thread.id))?;
-            let text = task_actions::checked_comment(text)?;
+            let mut text = task_actions::checked_comment(text)?;
+            if let Some(images) = bots_images(backend, host, workspace, images).await? {
+                let place = uploads::task_dir(backend, host, to).await?;
+                images.copy_to(host, &place).await?;
+                text = with_images(&text, FromBot::names(Some(&images)));
+            }
             let now_on =
                 task_actions::reply_to(backend, host, inbox, to, &text, "bot-reply").await?;
             task_actions::review_answered(inbox, &now_on)?;
@@ -683,6 +738,9 @@ async fn run<B: SessionBackend, H: Host>(
             for s in steps {
                 let about = |(code, why): Refusal| (code, format!("step {}: {why}", s.id));
                 check_place(host, workspace, &s.place)
+                    .await
+                    .map_err(about)?;
+                bots_images(backend, host, workspace, &s.images)
                     .await
                     .map_err(about)?;
                 checked.push(NewStep {
@@ -821,6 +879,8 @@ pub(crate) struct By<'a> {
     pub thread: Option<&'a str>,
     pub by_bot: bool,
     pub step: Option<&'a str>,
+    /// What the Bot gives the Task's agent to look at.
+    pub images: Option<FromBot>,
 }
 
 /// Makes the places, starts the agent and puts the Task into its Thread.
@@ -847,6 +907,9 @@ pub(crate) async fn start_new<B: SessionBackend, H: Host>(
         .prepare(spec)
         .await
         .map_err(|e| (task_code(&e), e.to_string()))?;
+    if let Some(images) = &by.images {
+        images.copy_to(host, &prepared.dir).await?;
+    }
     let (agent, existing) = tasks::start(backend, host, prepared)
         .await
         .map_err(|e| (start_code(&e), e.to_string()))?;

@@ -543,14 +543,18 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
 
     /** Copies a file into the Task's folder and types nothing; null when it did not go, with [requestError] set. */
     suspend fun uploadFile(data: ByteArray, name: String, terminal: String): String? {
-        if (data.size > MAX_UPLOAD) {
-            requestError = "$name is larger than ${MAX_UPLOAD / 1024 / 1024} MB."
-            return null
-        }
+        if (!fitsUpload(data, name)) return null
         val (c, raw) = connections.route(terminal) ?: return null.also { requestError = "Not connected." }
         var path: String? = null
         request(c) { _, client -> path = client.upload(data, name, raw) }
         return path
+    }
+
+    /** False for a file the host would refuse, with [requestError] set. */
+    fun fitsUpload(data: ByteArray, name: String): Boolean {
+        if (data.size <= MAX_UPLOAD) return true
+        requestError = "$name is larger than ${MAX_UPLOAD / 1024 / 1024} MB."
+        return false
     }
 
     /**

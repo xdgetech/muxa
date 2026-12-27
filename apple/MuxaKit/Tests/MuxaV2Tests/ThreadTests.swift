@@ -136,6 +136,23 @@ struct ThreadTests {
         await #expect(throws: V2Error.self) { _ = try await c.sendFiling("gone", to: FilingPlace(workspace: "app")) }
     }
 
+    /// Images go to the Bot, and wait with a message that has no place yet (ADR 0134).
+    @Test(.timeLimit(.minutes(1)))
+    func aBotGetsTheImagesOfAMessage() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        #expect(try await c.workspaceBotList().takesImages)
+        let image = try await c.messageImage(Data([1]), name: "login.png")
+        #expect(image.hasPrefix("login-") && image.hasSuffix(".png"))
+        let bot = try await c.workspaceMessage("It is cut off.", to: "app", images: [image])
+        let (_, chat) = try await c.chatOpen(bot.id)
+        #expect(chat.entries.first?.text == "It is cut off.\n\nImage: .muxa/uploads/\(image)")
+
+        let asks = try await c.fileMessage("Tidy up somewhere", images: [image])
+        #expect(asks.state == "choose" && asks.images == [image])
+        #expect(try await c.sendFiling(asks.id, to: FilingPlace(workspace: "app")).isSent)
+        await #expect(throws: V2Error.self) { _ = try await c.workspaceMessage("x", to: "app", images: ["gone.png"]) }
+    }
+
     /// The Bot's answer to one message, also to the one that started it.
     @Test func theAnswerToAMessageIsTheLastTextBeforeTheNextOne() {
         func e(_ id: String, _ kind: String, _ text: String?) -> ChatEntry { ChatEntry(id: id, kind: kind, text: text) }

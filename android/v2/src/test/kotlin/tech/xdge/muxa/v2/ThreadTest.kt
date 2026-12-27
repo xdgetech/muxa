@@ -120,6 +120,29 @@ class ThreadTest {
         }
     }
 
+    /** Images of a message to a Bot (ADR 0134): the host keeps them until the message goes. */
+    @Test
+    fun aBotGetsTheImagesOfAMessage() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            assertTrue(c.workspaceBotList(5.seconds)!!.second)
+            val image = c.messageImage(byteArrayOf(1), "login.png")
+            assertTrue(image.startsWith("login-") && image.endsWith(".png"))
+            val bot = c.workspaceMessage("It is cut off.", "app", images = listOf(image))
+            assertEquals("It is cut off.\n\nImage: .muxa/uploads/$image", c.chatOpen(bot.id).second.entries.first().text)
+
+            val asks = c.fileMessage("Tidy up somewhere", listOf(image))
+            assertEquals("choose" to listOf(image), asks.state to asks.images)
+            assertTrue(c.sendFiling(asks.id, FilingPlace("app")).isSent)
+            assertTrue(runCatching { c.workspaceMessage("x", "app", images = listOf("gone.png")) }.isFailure)
+            c.close()
+
+            val old = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(botTakesImages = false)), "test")
+            assertFalse(old.workspaceBotList(5.seconds)!!.second)
+            old.close()
+        }
+    }
+
     /** A message without a place (ADR 0128): the host sends it, or the user picks. */
     @Test
     fun aMessageFindsItsPlace() = runBlocking {

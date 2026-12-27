@@ -60,6 +60,22 @@ impl World {
         request(&mut self.client, msg).await
     }
 
+    /// An image from the app; its name for the message.
+    pub async fn image(&mut self, name: &str, bytes: &[u8]) -> String {
+        use base64::Engine;
+        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+        let msg = json!({"type": "message-image", "id": 1, "name": name, "data": data});
+        let reply = request(&mut self.client, msg).await;
+        let name = reply["image"].as_str();
+        name.unwrap_or_else(|| panic!("{reply}")).to_owned()
+    }
+
+    /// The images the host still keeps.
+    pub fn kept_images(&self) -> usize {
+        let dir = self.f.base.join("state/message-images");
+        std::fs::read_dir(dir).map_or(0, |d| d.count())
+    }
+
     fn actions(&self) -> Vec<muxa_protocol::v2::BotAction> {
         let all: Vec<WorkspaceBot> = self.host.workspace_bots().unwrap().list();
         all.into_iter().flat_map(|b| b.actions).collect()

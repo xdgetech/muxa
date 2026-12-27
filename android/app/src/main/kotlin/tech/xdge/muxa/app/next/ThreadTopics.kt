@@ -66,15 +66,15 @@ fun NextModel.asking(topic: ThreadTopic): Terminal? = when (topic) {
 
 fun WorkThread.titleOf(topic: ThreadTopic): String = tasks.firstOrNull { it.terminal == topic.agent }?.title ?: "Workspace Bot"
 
-/** Gives the user's text to whom the topic is about; false when it was not sent, with the error shown. */
-suspend fun NextModel.tell(text: String, topic: ThreadTopic, thread: WorkThread): Boolean = when (topic) {
+/** Gives the user's text to whom the topic is about; false when it was not sent, with the error shown. [images]: what the Bot's host keeps for the message. */
+suspend fun NextModel.tell(text: String, topic: ThreadTopic, thread: WorkThread, images: List<String> = emptyList()): Boolean = when (topic) {
     is ThreadTopic.Item -> {
-        inboxNow(V2Request.InboxRequestChanges(topic.item.id, text))
+        inboxNow(V2Request.InboxRequestChanges(topic.item.id, text, images))
         requestError == null
     }
     is ThreadTopic.Asks -> tellTask(text, topic.terminal.id)
     is ThreadTopic.Task -> tellTask(text, topic.task.terminal)
-    ThreadTopic.Plan, ThreadTopic.Rest -> botPlace(thread)?.let { tellWorkspaceBot(text, it, thread.id) } ?: false
+    ThreadTopic.Plan, ThreadTopic.Rest -> botPlace(thread)?.let { tellWorkspaceBot(text, it, thread.id, images = images) } ?: false
 }
 
 /** A message to a Task's agent, which starts again when it ended or paused. */

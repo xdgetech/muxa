@@ -17,6 +17,7 @@ use muxa_server::{Host, Prepared, RoutineList, TaskError, TaskSpec};
 use super::adopt::{self, AgentLookup};
 use super::chat::Chats;
 use super::mcp;
+use super::message_images;
 use super::paused::PausedStore;
 use super::places;
 use super::runner::Runner;
@@ -106,6 +107,12 @@ impl BridgeHost {
             settings: Some(settings),
             ..self
         }
+    }
+
+    /// Where a message's images wait (ADR 0134).
+    fn images_state(&self) -> Result<PathBuf, TaskError> {
+        let none = || TaskError::Invalid("this host has no state dir for images".into());
+        self.records.state_dir.clone().ok_or_else(none)
     }
 
     fn settings_store(&self) -> Result<Arc<SettingsStore>, TaskError> {
@@ -711,6 +718,14 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|e| TaskError::Failed(e.to_string()))?
         .map_err(TaskError::Failed)
+}
+
+async fn images_call<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, TaskError> + Send + 'static,
+) -> Result<T, TaskError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| TaskError::Failed(e.to_string()))?
 }
 
 /// Runs a settings call off the async threads.
@@ -1434,6 +1449,45 @@ impl Host for BridgeHost {
         super::reader::list(dir, kind, html).await
     }
 
+    fn takes_images(&self) -> bool {
+        self.records.state_dir.is_some()
+    }
+
+    async fn keep_image(&self, name: &str, bytes: Vec<u8>) -> Result<String, TaskError> {
+        let (state, name) = (self.images_state()?, name.to_owned());
+        let filings = self.filings.list().into_iter();
+        let in_use: Vec<String> = filings.flat_map(|f| f.images).collect();
+        images_call(move || message_images::keep(&state, &name, &bytes, &in_use)).await
+    }
+
+    async fn place_images(&self, dir: &Path, images: &[String]) -> Result<(), TaskError> {
+        let (state, dir, images) = (self.images_state()?, dir.to_owned(), images.to_vec());
+        images_call(move || message_images::place(&state, &dir, &images)).await
+    }
+
+    async fn forget_images(&self, images: &[String]) {
+        let Ok(state) = self.images_state() else {
+            return;
+        };
+        let images = images.to_vec();
+        let _ = tokio::task::spawn_blocking(move || message_images::forget(&state, &images)).await;
+    }
+
+    async fn check_images(&self, dir: &Path, images: &[String]) -> Result<(), TaskError> {
+        let (dir, images) = (dir.to_owned(), images.to_vec());
+        images_call(move || message_images::check(&dir, &images)).await
+    }
+
+    async fn copy_images(
+        &self,
+        from: &Path,
+        to: &Path,
+        images: &[String],
+    ) -> Result<(), TaskError> {
+        let (from, to, images) = (from.to_owned(), to.to_owned(), images.to_vec());
+        images_call(move || message_images::copy(&from, &to, &images)).await
+    }
+
     async fn upload(
         &self,
         dir: &std::path::Path,
@@ -1486,6 +1540,9 @@ fn shell_line(line: String) -> Vec<String> {
 #[cfg(test)]
 #[path = "filing_journey_tests.rs"]
 mod filing_journey_tests;
+#[cfg(test)]
+#[path = "image_journey_tests.rs"]
+mod image_journey_tests;
 
 #[cfg(test)]
 #[path = "project_journey_tests.rs"]

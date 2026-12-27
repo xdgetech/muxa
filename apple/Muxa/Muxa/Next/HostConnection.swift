@@ -18,6 +18,8 @@ enum HostRef: Hashable, Sendable {
     static let emptyDemo = 4
     /// The demo host whose agents wait on questions.
     static let askingDemo = 5
+    /// The standard demo as a host before ADR 0134.
+    static let oldDemo = 6
 
     var stable: String {
         switch self {
@@ -61,6 +63,8 @@ final class HostConnection {
     private(set) var threadsChanged = 0
     /// What each Workspace Bot did last (ADR 0124); nil on a host without them.
     var workspaceBots: [WorkspaceBot]?
+    /// A message to a Workspace Bot takes images (ADR 0134).
+    var botTakesImages = false
     /// The messages without a place (ADR 0128), the oldest first; nil on a host that finds none.
     var filings: [Filing]?
     var workspaceList: [Workspace] = []
@@ -295,7 +299,9 @@ final class HostConnection {
         Task {
             self.threads = (try? await c.threads(timeout: Self.pausedLoadTimeout)) ?? []
             self.threadsChanged += 1
-            self.workspaceBots = try? await c.workspaceBots(timeout: Self.pausedLoadTimeout)
+            let bots = try? await c.workspaceBotList(timeout: Self.pausedLoadTimeout)
+            self.workspaceBots = bots?.bots
+            self.botTakesImages = bots?.takesImages ?? false
             self.filings = try? await c.filings(timeout: Self.pausedLoadTimeout)
         }
     }

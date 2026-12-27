@@ -2,9 +2,6 @@ import MuxaV2
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// What a Bot's field says: the Task that would need the image does not exist yet (ADR 0133).
-let botTakesNoImages = "The Bot cannot take an image yet. Open a Task and add it to that Task's Chat."
-
 extension View {
     /// An image pasted while the field is `focused`, or dropped on it, goes into
     /// `images`; text pastes as before. With a `refusal`, the user reads it and

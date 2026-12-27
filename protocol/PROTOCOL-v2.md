@@ -103,9 +103,10 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"plan-approve","thread","revision"}` | `{}`: the Thread's plan starts, or goes on when it asks. `conflict` when it is not the plan with this `revision`, or it does not wait for the user. See Plans |
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
 | `{"type":"task-message","terminal","text"}` | `{"terminal":Terminal}`: the Task's agent, which got the message. See Threads |
-| `{"type":"workspace-message","workspace","text","thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
-| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...]}`: what each Workspace Bot did last |
-| `{"type":"message-file","text"}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
+| `{"type":"workspace-message","workspace","text","images"?,"thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
+| `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image for a message to a Workspace Bot, under this name. See Images for the Bot |
+| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out |
+| `{"type":"message-file","text","images"?}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
 | `{"type":"filings"}` | `{"filings":[Filing...]}`, the oldest first |
 | `{"type":"filing-send","filing","workspace","project"?}` | `{"filing":Filing}`: the user picked the place |
 | `{"type":"filing-drop","filing"}` | `{}`: forgets the message. One that was sent stays sent |
@@ -141,7 +142,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"host-watch"}`, `host-unwatch` | `{}`. `host` notifications start or stop. See Host |
 | `{"type":"host-check"}` | `{"host_check":HostCheck}`: what the host still needs before its first Task. See Host check |
 | `{"type":"inbox-approve","item","worktree"?}` | `{"inbox":Inbox}`. Closes the Task of a Review item; `worktree` is `remove` (the default) or `force`. See Task actions |
-| `{"type":"inbox-request-changes","item","comment"}` | `{"inbox":Inbox}`. Gives the comment to the agent of the Task that made the item, and resolves the item (ADR 0122) |
+| `{"type":"inbox-request-changes","item","comment","images"?}` | `{"inbox":Inbox}`. Gives the comment to the agent of the Task that made the item, and resolves the item (ADR 0122) |
 | `{"type":"inbox-retry","item"}` | `{"inbox":Inbox}`. Runs again what made a Failed item and resolves it |
 | `{"type":"inbox-apply","item"}` | `{"inbox":Inbox}`. Applies the item's `settings_proposal` and marks it Done. See Talking to a Bot |
 | `{"type":"inbox-suggestion","item","accept"}` | `{"inbox":Inbox}`. Accepts or dismisses the item's `suggestion`. See Capture assistant |
@@ -270,21 +271,31 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
 - `project` is the Project the user wrote in (ADR 0128): a new Thread of this message goes into it, and the host refuses another Project. It is ignored with a `thread`. One that does not exist is `bad-request`. A host before ADR 0128 ignores it.
 - Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"workspace","picked_thread","picked_project","projects":[{"name","description","repos","memory"}],"threads":[{"thread","project","title","goal","tasks":[{"task","title","state"}]}]}`, the open Threads of the Workspace. `memory` is the path of the Project's `MEMORY.md`, or `null`.
 - When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, a `proposal` with only `project-add` and `project-update` ops, and up to 5 `actions` (more in Plans):
-  - `{"op":"start-task","title","goal","place":Place,"thread"?,"project"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`.
-  - `{"op":"reply","task","text"}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
+  - `{"op":"start-task","title","goal","place":Place,"thread"?,"project"?,"images"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`.
+  - `{"op":"reply","task","text","images"?}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
 - The host refuses `start-task` and `reply` when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
 - The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is the `op` of the action, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
 - A client sends the user's text with `workspace-message`, not as terminal input: typed text does not count as a message.
+
+### Images for the Bot
+
+ADR 0134. A message to a Workspace Bot can have images, also before the Bot runs or its Workspace is known.
+
+- `message-image` takes `name` and `data` as `upload` does. The host keeps the image and answers with `image`, a unique name such as `login-3f9a2c1b.png`. An image that no message used is removed after 7 days, at the next `message-image`.
+- `images` of `workspace-message`, `message-file`, and `inbox-request-changes` on the item of a plan, are such names, at most 10. `text` may then be empty. One that the host does not have is `bad-request`, and nothing is sent.
+- When the message goes to the Bot, the host copies the images to `.muxa/uploads/` in the Bot's place under the same names, and adds a line `Image: .muxa/uploads/<image>` for each after the text. It then forgets its own copies.
+- `images` of an action or a plan step are paths `.muxa/uploads/<name>` in the Bot's place, at most 10. The host refuses any other path, a symlink, and a file that is not there. It copies the files to the Task's `.muxa/uploads/` and adds the same lines to `goal` or `text`. A step's images are checked with the plan and copied when the step starts.
+- The bytes never reach a log.
 
 ### Messages without a place
 
 ADR 0128. The user writes a message and names no Workspace. The host finds the Workspace Bot that gets it.
 
-- `Filing`: `{"id","at","state","text","place"?,"terminal"?,"choices"?,"error"?}`. `at` is Unix seconds. `place` and each of `choices` are `{"workspace","project"?}`. `state` is `finding` (the host looks), `choose` (the user picks) or `sent`; a client shows another state as text.
-- `message-file` takes `text` as `workspace-message` does. The host sends it at once when it has one Workspace, or when the text has `#name` with the name of one Workspace or Project. Case, spaces and `-` do not count in a name, and the tag leaves the text. A name of several places is `choose` with them. A host without a Workspace is `bad-request`.
-- Else the state is `finding`, and one short run looks for the place: Claude Code in `<state dir>/filing/runs/<id>/`, `muxa.kind` = `filing`, with no Workspace, no connections and no MCP servers. It runs with the command and logins of the Capture assistant, also when that is off. It gets the message and the names of the Workspaces, their repos and their Projects, with the descriptions of the Projects.
+- `Filing`: `{"id","at","state","text","images"?,"place"?,"terminal"?,"choices"?,"error"?}`. `at` is Unix seconds. `place` and each of `choices` are `{"workspace","project"?}`. `state` is `finding` (the host looks), `choose` (the user picks) or `sent`; a client shows another state as text.
+- `message-file` takes `text` as `workspace-message` does. The host sends it at once when it has one Workspace, or when the text has `#name` with the name of one Workspace or Project. Case, spaces and `-` do not count in a name, and the tag leaves the text. A name of several places is `choose` with them. A host without a Workspace is `bad-request`. Images without a text are `choose` when there are several Workspaces.
+- Else the state is `finding`, and one short run looks for the place: Claude Code in `<state dir>/filing/runs/<id>/`, `muxa.kind` = `filing`, with no Workspace, no connections and no MCP servers. It runs with the command and logins of the Capture assistant, also when that is off. It gets the message and the names of the Workspaces, their repos and their Projects, with the descriptions of the Projects. It does not get the images, only how many there are.
 - When the run is sure of one place, the host sends the message there: `sent`, with `place` and `terminal`, the Bot's agent. Else the state is `choose`, with up to 3 `choices`, the likeliest first. No `choices` means any place. A run that fails or takes more than 90 seconds is `choose` with `error`.
-- `filing-send` works in `finding` and `choose`. A Bot that does not take the message is `conflict`, and the message waits in `choose` with that place. A sent message is not sent again: the reply is where it went.
+- `filing-send` works in `finding` and `choose`. A Bot that does not take the message is `conflict`, and the message waits in `choose` with that place. A sent message is not sent again: the reply is where it went. `filing-drop` of a message that was not sent also removes its images.
 - The host keeps the last 20 messages, over a restart too. The oldest sent one goes first. When 20 wait, a new one is `conflict`.
 - A host before ADR 0128 answers `bad-request`. The client then asks for the Workspace and sends `workspace-message`.
 
@@ -293,9 +304,9 @@ ADR 0128. The user writes a message and names no Workspace. The host finds the W
 ADR 0125. The Workspace Bot can give a Thread a plan. The user approves it once, and the host starts its steps.
 
 - `Plan`: `{"state","revision","summary"?,"steps":[Step...],"why"?,"report"?,"wakes","told"?}`. `state` is `proposed` (waits for the approval), `active`, `asking` (the Bot stopped; `why` is its question), `stopped` or `done` (every step is accepted). `revision` changes each time the plan needs the user. `report` is what the Bot says about the finished plan.
-- `Step`: `{"id","title","goal","place":Place,"after"?:[id...],"state","terminal"?,"changes","failures","report"?:{"note","links"?,"files"?},"accepted"?,"reply"?,"told"?}`. `state` is `waiting`, `working`, `review` (the Bot reviews), `failed`, `user` (the user reviews) or `accepted`. `terminal` is the step's Task, `accepted` why the Bot accepted it. A client shows another state as text.
+- `Step`: `{"id","title","goal","place":Place,"after"?:[id...],"images"?:[path...],"state","terminal"?,"changes","failures","report"?:{"note","links"?,"files"?},"accepted"?,"reply"?,"told"?}`. `state` is `waiting`, `working`, `review` (the Bot reviews), `failed`, `user` (the user reviews) or `accepted`. `terminal` is the step's Task, `accepted` why the Bot accepted it. A client shows another state as text.
 - More `actions` of the Bot. They need no message from the user:
-  - `{"op":"plan","title","summary"?,"thread"?,"project"?,"steps":[{"id","title","goal","place","after"?}...]}`: at most 8 steps with the started ones, which stay when a plan is written again. Each branch is new. A step without `base` starts from the branch of the step of its repo in `after`.
+  - `{"op":"plan","title","summary"?,"thread"?,"project"?,"steps":[{"id","title","goal","place","after"?,"images"?}...]}`: at most 8 steps with the started ones, which stay when a plan is written again. Each branch is new. A step without `base` starts from the branch of the step of its repo in `after`.
   - `{"op":"accept","thread","step","text"}` for a step in `review`.
   - `{"op":"change","thread","step","text"}` for a step in `review` or `failed`: `text` goes to its Task. The third one that the user did not ask for makes the step `user`, with a Review item.
   - `{"op":"ask","thread","text"}`: the plan becomes `asking`.
@@ -305,7 +316,7 @@ ADR 0125. The Workspace Bot can give a Thread a plan. The user approves it once,
 - The plan becomes `asking` when a step fails twice, and after 20 wakes without a word from the user. `plan-approve` or a `workspace-message` with this `thread` lets it go on.
 - Inbox items of a plan carry `thread` and no `terminal`: a Decide item for `proposed` and `asking`, and one Review item for `done`. The host marks an item Done when the plan went on.
   - `inbox-approve` on the Review item closes every open Task of the Thread. All are checked first, so nothing is closed when one is refused.
-  - `inbox-request-changes` on either item sends the comment to the Workspace Bot, as `workspace-message` with this `thread`.
+  - `inbox-request-changes` on either item sends the comment to the Workspace Bot, as `workspace-message` with this `thread` and the same `images`. On the item of a Task, `images` is `bad-request`.
 - `inbox-approve` on the Review item of a step with state `user` accepts the step and keeps its Task.
 - `plan-stop`, `thread-done` and closing a step's Task end the plan. Reviews and failures the Bot had not answered go to the Inbox, except those of closed Tasks.
 

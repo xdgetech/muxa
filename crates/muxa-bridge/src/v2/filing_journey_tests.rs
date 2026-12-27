@@ -175,3 +175,37 @@ async fn a_run_without_an_answer_asks_and_a_dropped_message_ends_its_run() {
     filer.scan(&w.backend, &w.host, &w.inbox).await;
     assert!(runs(&w).await.is_empty());
 }
+
+#[tokio::test]
+async fn images_wait_with_the_message_and_go_or_are_dropped_with_it() {
+    let (mut w, filer) = world("file-images", true).await;
+    let image = w.image("receipt.png", b"receipt").await;
+    let msg = json!({"type": "message-file", "id": 1, "text": "File this.", "images": [image]});
+    let filed = request(&mut w.client, msg).await["filing"].clone();
+    assert_eq!(
+        (&filed["state"], &filed["images"]),
+        (&json!("finding"), &json!([image]))
+    );
+    let f = ends(&w, &filer, None).await;
+    assert_eq!((f.state, w.kept_images()), (FilingState::Choose, 1));
+    let send = json!({"type": "filing-send", "id": 2, "filing": filed["id"], "workspace": "home"});
+    let sent = request(&mut w.client, send).await["filing"].clone();
+    assert_eq!(sent["state"], "sent", "{sent}");
+    let bot = w
+        .terminal(&json!({"terminal": {"id": sent["terminal"]}}))
+        .await;
+    let file = dir(&bot).join(".muxa/uploads").join(&image);
+    assert_eq!(std::fs::read(file).unwrap(), b"receipt");
+    let line = format!("File this.\n\nImage: .muxa/uploads/{image}\n");
+    assert!(text(&dir(&bot), "TASK.md").ends_with(&line));
+    assert_eq!(w.kept_images(), 0);
+
+    // Without a text no run could find the place: the user picks, or drops it.
+    let image = w.image("other.png", b"other").await;
+    let msg = json!({"type": "message-file", "id": 3, "text": "", "images": [image]});
+    let filed = request(&mut w.client, msg).await["filing"].clone();
+    assert_eq!(filed["state"], "choose", "{filed}");
+    let drop = json!({"type": "filing-drop", "id": 4, "filing": filed["id"]});
+    request(&mut w.client, drop).await;
+    assert_eq!(w.kept_images(), 0);
+}

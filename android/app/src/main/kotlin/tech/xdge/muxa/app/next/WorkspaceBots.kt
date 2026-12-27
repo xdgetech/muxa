@@ -39,15 +39,30 @@ fun NextModel.openThreads(place: WorkspaceBotPlace): List<WorkThread> {
     return c.threads.filter { !it.done && it.workspace == place.workspace }.map { it.qualified(c) }
 }
 
+/** Why a message to a Bot on [host] takes no image; null when it does. */
+fun NextModel.imageRefusal(host: String?): String? =
+    if (host?.let(connections::connection)?.botTakesImages == true) null
+    else "This host cannot give the Bot an image. Update muxa on the host, or add the image in a Task's Chat."
+
+/** Keeps an image on the host for a message to a Bot; null when it did not go, with the error shown. */
+suspend fun NextModel.keepImage(data: ByteArray, name: String, host: String): String? {
+    if (!fitsUpload(data, name)) return null
+    var kept: String? = null
+    request(connections.connection(host)) { _, client -> kept = client.messageImage(data, name) }
+    return kept
+}
+
 /** Sends the message; false when the host refused it, with the error shown. A new Thread of it goes into [project], where the user wrote it. */
-suspend fun NextModel.tellWorkspaceBot(text: String, place: WorkspaceBotPlace, thread: String?, project: String? = null): Boolean {
+suspend fun NextModel.tellWorkspaceBot(
+    text: String, place: WorkspaceBotPlace, thread: String?, project: String? = null, images: List<String> = emptyList(),
+): Boolean {
     var sent = false
     request(connections.connection(place.host)) { c, client ->
-        val t = client.workspaceMessage(text, place.workspace, thread?.let { connections.route(it)?.second }, project)
+        val t = client.workspaceMessage(text, place.workspace, thread?.let { connections.route(it)?.second }, project, images)
         if (c.terminals.none { it.id == t.id }) c.terminals += t
         sent = true
     }
-    if (sent && thread == null) said = said + (ProjectPlace(place, project) to text)
+    if (sent && thread == null) said = said + (ProjectPlace(place, project) to text.ifEmpty { "Image" })
     return sent
 }
 

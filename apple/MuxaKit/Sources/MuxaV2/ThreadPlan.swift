@@ -35,6 +35,8 @@ public struct PlanStep: Codable, Equatable, Sendable, Identifiable {
     public var place: PlanPlace
     /// The steps that must be accepted first.
     public var after: [String]?
+    /// Files of the Bot that go to the step's Task (ADR 0134).
+    public var images: [String]?
     /// `waiting`, `working`, `review`, `failed`, `user` or `accepted`.
     public var state: String
     /// The step's Task; a restart changes it.

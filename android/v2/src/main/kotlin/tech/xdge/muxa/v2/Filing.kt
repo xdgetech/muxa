@@ -15,6 +15,8 @@ data class Filing(
     /** `finding`, `choose`, `sent`, or one a newer host added. */
     val state: String,
     val text: String,
+    /** The images that go with it (ADR 0134). */
+    val images: List<String> = emptyList(),
     val place: FilingPlace? = null,
     /** The Workspace Bot's agent that got it. */
     val terminal: String? = null,

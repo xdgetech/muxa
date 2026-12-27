@@ -9,7 +9,7 @@ internal class DemoFilings {
         private set
     private var count = 0
 
-    fun add(text: String, at: Long): Filing = Filing("m${++count}", at, "finding", text).also { list += it }
+    fun add(text: String, images: List<String>, at: Long): Filing = Filing("m${++count}", at, "finding", text, images).also { list += it }
 
     fun edit(id: String, change: (Filing) -> Filing): Filing? {
         list = list.map { if (it.id == id) change(it) else it }

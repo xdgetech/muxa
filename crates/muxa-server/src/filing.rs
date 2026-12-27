@@ -10,8 +10,9 @@ use muxa_inbox::Inbox;
 use muxa_protocol::v2::{ErrorCode, Filing, FilingPlace, FilingState, Workspace};
 use tokio::sync::watch;
 
+use crate::message_images;
 use crate::session::task_code;
-use crate::task_actions::{self, Refusal};
+use crate::task_actions::Refusal;
 use crate::tasks::{Host, TaskError};
 use crate::workspace_bot::{self, To};
 
@@ -65,7 +66,7 @@ impl Filings {
         self.changes.subscribe()
     }
 
-    fn add(&self, text: String, state: FilingState) -> Result<Filing, Refusal> {
+    fn add(&self, text: String, images: &[String], state: FilingState) -> Result<Filing, Refusal> {
         let mut added = None;
         self.change(|list| {
             while list.len() >= MAX_KEPT {
@@ -77,6 +78,7 @@ impl Filings {
                 at: now(),
                 state,
                 text,
+                images: images.to_vec(),
                 place: None,
                 terminal: None,
                 choices: Vec::new(),
@@ -130,13 +132,14 @@ pub(crate) async fn file<B: SessionBackend, H: Host>(
     host: &H,
     inbox: &Inbox,
     text: &str,
+    images: &[String],
 ) -> Result<Filing, Refusal> {
     let filings = of(host)?;
-    let text = task_actions::checked_comment(text)?;
+    let text = message_images::checked(text, images)?;
     let all = host.workspace_list().await;
     let all = all.map_err(|e| (task_code(&e), e.to_string()))?;
     let (text, mut named) = tagged(&text, &all);
-    if text.trim().is_empty() {
+    if text.trim().is_empty() && images.is_empty() {
         return Err((
             ErrorCode::BadRequest,
             "the message has only a place; say what to do".into(),
@@ -155,14 +158,16 @@ pub(crate) async fn file<B: SessionBackend, H: Host>(
             ErrorCode::BadRequest,
             "this host has no Workspace yet; add one in Settings".into(),
         )),
-        (0, _) => filings.add(text, FilingState::Finding),
+        // Images alone say nothing about the place.
+        (0, _) if text.is_empty() => filings.add(text, images, FilingState::Choose),
+        (0, _) => filings.add(text, images, FilingState::Finding),
         (1, _) => {
-            let filing = filings.add(text, FilingState::Choose)?;
+            let filing = filings.add(text, images, FilingState::Choose)?;
             Ok(deliver(backend, host, inbox, &filing.id, named.remove(0)).await?)
         }
         _ => {
             named.truncate(MAX_CHOICES);
-            let filing = filings.add(text, FilingState::Choose)?;
+            let filing = filings.add(text, images, FilingState::Choose)?;
             filings.update(&filing.id, |f| f.choices = named)
         }
     }
@@ -183,12 +188,18 @@ pub(crate) async fn send<B: SessionBackend, H: Host>(
     }
 }
 
-pub(crate) fn drop_one<H: Host>(host: &H, id: &str) -> Result<(), Refusal> {
+/// The images of a message that was not sent go too.
+pub(crate) async fn drop_one<H: Host>(host: &H, id: &str) -> Result<(), Refusal> {
+    let mut images = Vec::new();
     of(host)?.change(|list| {
         let at = list.iter().position(|f| f.id == id)?;
-        list.remove(at);
+        images = list.remove(at).images;
         Some(())
-    })
+    })?;
+    if !images.is_empty() {
+        host.forget_images(&images).await;
+    }
+    Ok(())
 }
 
 /// The host's run is over. A message the user sent or dropped meanwhile
@@ -245,7 +256,8 @@ async fn deliver<B: SessionBackend, H: Host>(
         thread: None,
         project: place.project.as_deref(),
     };
-    let sent = workspace_bot::message(backend, host, inbox, &to, &filing.text).await;
+    let sent =
+        workspace_bot::message(backend, host, inbox, &to, &filing.text, &filing.images).await;
     filings.update(id, |f| match sent {
         Ok(agent) => {
             f.state = FilingState::Sent;

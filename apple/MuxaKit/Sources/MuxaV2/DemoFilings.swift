@@ -6,8 +6,9 @@ import Foundation
 struct DemoFilings {
     private(set) var list: [Filing] = []
 
-    mutating func add(_ text: String) -> Filing {
-        let filing = Filing(id: "m\(list.count + 1)", at: Int64(Date.now.timeIntervalSince1970), state: "finding", text: text)
+    mutating func add(_ text: String, images: [String] = []) -> Filing {
+        let filing = Filing(id: "m\(list.count + 1)", at: Int64(Date.now.timeIntervalSince1970), state: "finding", text: text,
+                            images: images.isEmpty ? nil : images)
         list.append(filing)
         return filing
     }

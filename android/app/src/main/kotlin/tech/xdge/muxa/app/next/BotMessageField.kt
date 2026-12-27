@@ -89,9 +89,13 @@ fun BotMessageField(
     }
     // What became of the message shows above the field, where the keyboard leaves no room on a tablet.
     LaunchedEffect(sent) { if (sent && target == MessageTarget.Anywhere) keyboard.clearFocus() }
-    suspend fun deliver(text: String): Boolean = when (target) {
-        MessageTarget.Anywhere -> host != null && model.fileMessage(text, host)
-        is MessageTarget.InProject -> model.tellWorkspaceBot(text, target.place.at, null, target.place.project)
+    val to = if (target is MessageTarget.InProject) target.place.at.host else host?.key
+    val imageRefusal = model.imageRefusal(to)
+    suspend fun deliver(text: String): Boolean = to != null && images.send(text, ImageRecipient.Bot(to), model) { message, kept ->
+        when (target) {
+            MessageTarget.Anywhere -> host != null && model.fileMessage(message, host, kept)
+            is MessageTarget.InProject -> model.tellWorkspaceBot(message, target.place.at, null, target.place.project, kept)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (target == MessageTarget.Anywhere && host != null && hosts.size > 1) HostPick(host, hosts) { model.lastFilingHost = it.key }
@@ -112,19 +116,24 @@ fun BotMessageField(
                     is MessageTarget.InProject -> "Write what you want done in ${model.titleOf(target.place)}"
                 },
                 round = false,
-                send = { text ->
+                send = send@{ text ->
+                    // The host may have changed since the images were picked.
+                    if (images.picked.isNotEmpty() && imageRefusal != null) {
+                        images.error = imageRefusal
+                        return@send
+                    }
                     images.error = null
                     sending = true
                     failed = false
                     sent = false
                     scope.launch {
                         sent = deliver(text)
-                        if (sent) draft = "" else failed = true
+                        if (sent) draft = "" else failed = images.error == null
                         sending = false
                     }
                 },
                 images, Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
-                imageRefusal = BOT_TAKES_NO_IMAGES,
+                imageRefusal = imageRefusal,
             )
         }
         // The list and a Project's page show what became of the message themselves, unless the host has no filings.

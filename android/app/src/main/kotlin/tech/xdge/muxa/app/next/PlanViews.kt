@@ -85,7 +85,7 @@ private fun StepRow(number: Int, s: PlanStep, plan: ThreadPlan) {
         Text("$number.", color = Palette.textTertiary)
         Column(Modifier.weight(1f)) {
             Text(s.title)
-            Text(if (after.isEmpty()) s.placeTitle else "${s.placeTitle} · after $after", fontSize = 12.sp, color = Palette.textTertiary)
+            Text(listOfNotNull(s.placeTitle, imageCount(s.images.size), after.ifEmpty { null }?.let { "after $it" }).joinToString(" · "), fontSize = 12.sp, color = Palette.textTertiary)
         }
         Text(s.stateTitle, fontSize = 12.5.sp, color = s.color)
     }

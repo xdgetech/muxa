@@ -56,7 +56,7 @@ private fun FilingRow(model: NextModel, f: HostFiling, openChat: (ProjectPlace) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(heading(filing.state, filing.place), Modifier.testTag("filing.state"), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text(filing.text, fontSize = 12.5.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(filing.summary, fontSize = 12.5.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val project = f.project
             if (filing.isSent && project != null) LinkButton("Open Chat", { openChat(project) }, Modifier.testTag("work.chat"))

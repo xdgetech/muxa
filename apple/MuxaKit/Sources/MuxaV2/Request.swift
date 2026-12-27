@@ -29,8 +29,9 @@ public enum V2Request: Sendable {
     /// A file of the Thread's `outputs` (ADR 0132).
     case threadOutput(thread: String, terminal: String, path: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
-    case workspaceMessage(workspace: String, text: String, thread: String?, project: String?)
-    case messageFile(text: String)
+    case workspaceMessage(workspace: String, text: String, thread: String?, project: String?, images: [String] = [])
+    case messageImage(name: String, data: Data)
+    case messageFile(text: String, images: [String] = [])
     case filings
     case filingSend(filing: String, place: FilingPlace)
     case filingDrop(filing: String)
@@ -56,7 +57,7 @@ public enum V2Request: Sendable {
     /// Closes the Review item's Task. `worktree` nil means `remove`.
     case inboxApprove(item: String, worktree: WorktreeChoice? = nil)
     /// Types `comment` into the Review item's Task agent and resolves the item.
-    case inboxRequestChanges(item: String, comment: String)
+    case inboxRequestChanges(item: String, comment: String, images: [String] = [])
     /// Runs again what made a Failed item and resolves it.
     case inboxRetry(item: String)
     /// Applies the item's settings proposal with its revision and marks it Done (ADR 0083).
@@ -145,9 +146,12 @@ public enum V2Request: Sendable {
         case let .taskMessage(terminal, text): set("task-message", ["terminal": terminal, "text": text])
         case let .threadOutput(thread, terminal, path):
             set("thread-output", ["thread": thread, "terminal": terminal, "path": path])
-        case let .workspaceMessage(workspace, text, thread, project):
-            set("workspace-message", ["workspace": workspace, "text": text, "thread": thread, "project": project])
-        case let .messageFile(text): set("message-file", ["text": text])
+        case let .workspaceMessage(workspace, text, thread, project, images):
+            set("workspace-message", ["workspace": workspace, "text": text, "thread": thread, "project": project,
+                                      "images": images.isEmpty ? nil : images])
+        case let .messageImage(name, data): set("message-image", ["name": name, "data": data.base64EncodedString()])
+        case let .messageFile(text, images):
+            set("message-file", ["text": text, "images": images.isEmpty ? nil : images])
         case .filings: set("filings", [:])
         case let .filingSend(filing, place):
             set("filing-send", ["filing": filing, "workspace": place.workspace, "project": place.project])
@@ -171,8 +175,8 @@ public enum V2Request: Sendable {
         case let .inboxUnprotect(item): set("inbox-unprotect", ["item": item])
         case let .inboxApprove(item, worktree):
             set("inbox-approve", ["item": item, "worktree": worktree?.rawValue])
-        case let .inboxRequestChanges(item, comment):
-            set("inbox-request-changes", ["item": item, "comment": comment])
+        case let .inboxRequestChanges(item, comment, images):
+            set("inbox-request-changes", ["item": item, "comment": comment, "images": images.isEmpty ? nil : images])
         case let .inboxRetry(item): set("inbox-retry", ["item": item])
         case let .inboxApply(item): set("inbox-apply", ["item": item])
         case let .inboxSuggestion(item, accept): set("inbox-suggestion", ["item": item, "accept": accept])

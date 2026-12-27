@@ -23,7 +23,7 @@ struct FilingRows: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(heading(f)).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.text)
                         .accessibilityIdentifier("filing.state")
-                    Text(f.filing.text).font(.system(size: 12.5)).foregroundStyle(Palette.textSecondary).lineLimit(1)
+                    Text(f.filing.summary).font(.system(size: 12.5)).foregroundStyle(Palette.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 if let project = f.project, f.filing.isSent {

@@ -29,7 +29,7 @@ use crate::tasks::{self, Host, TaskError, TaskSpec};
 use crate::threads::{Threads, kept};
 use crate::uploads;
 use crate::wire::{self, Incoming};
-use crate::{filing, logins, projects, shells, workspace_bot};
+use crate::{filing, logins, message_images, projects, shells, workspace_bot};
 use crate::{inbox, item_actions, migrate, paused, task_actions, task_items, usage};
 
 /// The most scrollback lines one attach may ask for.
@@ -547,14 +547,22 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 text,
                 thread,
                 project,
+                images,
             } => {
                 let to = workspace_bot::To {
                     workspace: &workspace,
                     thread: thread.as_deref(),
                     project: project.as_deref(),
                 };
-                let sent =
-                    workspace_bot::message(self.backend, self.host, self.inbox, &to, &text).await;
+                let sent = workspace_bot::message(
+                    self.backend,
+                    self.host,
+                    self.inbox,
+                    &to,
+                    &text,
+                    &images,
+                )
+                .await;
                 match sent {
                     Ok(agent) => {
                         let terminal = self.wire(agent);
@@ -563,8 +571,14 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Err((code, message)) => self.error(Some(id), code, message),
                 }
             }
-            ClientMsg::MessageFile { id, text } => {
-                let filed = filing::file(self.backend, self.host, self.inbox, &text).await;
+            ClientMsg::MessageImage { id, name, data } => {
+                match message_images::keep(self.host, &name, &data).await {
+                    Ok(image) => self.reply(id, Reply::ImageKept { image }),
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
+            ClientMsg::MessageFile { id, text, images } => {
+                let filed = filing::file(self.backend, self.host, self.inbox, &text, &images).await;
                 self.filing_reply(id, filed);
             }
             ClientMsg::Filings { id } => {
@@ -581,13 +595,21 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 let sent = filing::send(self.backend, self.host, self.inbox, &filing, place).await;
                 self.filing_reply(id, sent);
             }
-            ClientMsg::FilingDrop { id, filing } => match filing::drop_one(self.host, &filing) {
-                Ok(()) => self.reply(id, Reply::Empty {}),
-                Err((code, message)) => self.error(Some(id), code, message),
-            },
+            ClientMsg::FilingDrop { id, filing } => {
+                match filing::drop_one(self.host, &filing).await {
+                    Ok(()) => self.reply(id, Reply::Empty {}),
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
             ClientMsg::WorkspaceBots { id } => {
                 let bots = self.workspace_bots();
-                self.reply(id, Reply::WorkspaceBotList { bots });
+                self.reply(
+                    id,
+                    Reply::WorkspaceBotList {
+                        bots,
+                        images: self.host.takes_images(),
+                    },
+                );
             }
             ClientMsg::Loops { id } => {
                 let loops = self.host.loops().await;
@@ -885,13 +907,19 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 self.reply(id, Reply::PausedList { paused });
             }
             ClientMsg::Opened { id, terminal } => self.open(id, &terminal).await,
-            ClientMsg::InboxRequestChanges { id, item, comment } => {
+            ClientMsg::InboxRequestChanges {
+                id,
+                item,
+                comment,
+                images,
+            } => {
                 let done = task_actions::request_changes(
                     self.backend,
                     self.host,
                     self.inbox,
                     &item,
                     &comment,
+                    &images,
                 )
                 .await;
                 self.inbox_reply(id, done);

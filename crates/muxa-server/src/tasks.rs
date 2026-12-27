@@ -178,6 +178,8 @@ pub struct RoutineList {
     pub off: Vec<muxa_protocol::v2::RoutinesOff>,
 }
 
+const NO_IMAGES: &str = "this host takes no images for the Workspace Bot";
+
 /// What the server asks of the host: Task places and Workspace names.
 pub trait Host: Send + Sync {
     /// Checks the request and makes the places, or finds the existing ones.
@@ -193,6 +195,55 @@ pub trait Host: Send + Sync {
         _bytes: Vec<u8>,
     ) -> impl Future<Output = Result<String, TaskError>> + Send {
         async { Err(TaskError::Invalid("this host takes no uploads".into())) }
+    }
+
+    /// Whether a message to a Workspace Bot takes images (ADR 0134).
+    fn takes_images(&self) -> bool {
+        false
+    }
+
+    /// Keeps an image until its message goes, and returns the name the
+    /// message calls it by: `name` with a part that makes it unique.
+    fn keep_image(
+        &self,
+        _name: &str,
+        _bytes: Vec<u8>,
+    ) -> impl Future<Output = Result<String, TaskError>> + Send {
+        async { Err(TaskError::Invalid(NO_IMAGES.into())) }
+    }
+
+    /// Copies kept images into `dir/.muxa/uploads/` under their names.
+    fn place_images(
+        &self,
+        _dir: &Path,
+        _images: &[String],
+    ) -> impl Future<Output = Result<(), TaskError>> + Send {
+        async { Err(TaskError::Invalid(NO_IMAGES.into())) }
+    }
+
+    /// The message went, or the user dropped it.
+    fn forget_images(&self, _images: &[String]) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
+    /// Refuses a name that is no file in `dir/.muxa/uploads/`.
+    fn check_images(
+        &self,
+        _dir: &Path,
+        _images: &[String],
+    ) -> impl Future<Output = Result<(), TaskError>> + Send {
+        async { Err(TaskError::Invalid(NO_IMAGES.into())) }
+    }
+
+    /// Copies files from one place's uploads folder to another's. The same
+    /// file twice is fine; another file under a taken name is refused.
+    fn copy_images(
+        &self,
+        _from: &Path,
+        _to: &Path,
+        _images: &[String],
+    ) -> impl Future<Output = Result<(), TaskError>> + Send {
+        async { Err(TaskError::Invalid(NO_IMAGES.into())) }
     }
 
     /// The program of a Task's shell (ADR 0079), as argv.

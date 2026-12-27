@@ -74,9 +74,9 @@ extension MacNextTests {
         attach(app, "chat-images-refused")
     }
 
-    /// A review's field takes one too; the Bot's says that it cannot.
+    /// A review's field takes one too.
     @MainActor
-    func testAnImageGoesWithRequestedChangesButNotToTheBot() throws {
+    func testAnImageGoesWithRequestedChanges() throws {
         keepClipboard()
         let app = launch()
         openThreadPage("th1", in: app)
@@ -89,11 +89,85 @@ extension MacNextTests {
         app.buttons["thread.send"].firstMatch.click()
         XCTAssertTrue(waitForGone(app.staticTexts["thread.waits"]))
         XCTAssertTrue(waitForGone(image(0, app)))
-        app.descendants(matching: .any)["work.field"].firstMatch.click()
+    }
+
+    /// A message to the Bot without a place (ADR 0134): the image waits with it, and the Bot's Chat shows both.
+    @MainActor
+    func testAnImageGoesToTheBotOncePlaced() throws {
+        keepClipboard()
+        let app = launch()
+        app.buttons["mode.work"].click()
+        let field = app.descendants(matching: .any)["work.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("Tidy up somewhere")
+        copyImage()
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 5))
+        attach(app, "bot-image")
+        app.buttons["work.send"].firstMatch.click()
+        XCTAssertTrue(waitForGone(image(0, app)))
+        let waits = app.staticTexts.matching(NSPredicate(format: "value == 'Tidy up somewhere · 1 image'")).firstMatch
+        XCTAssertTrue(waits.waitForExistence(timeout: 10))
+        attach(app, "bot-image-waits")
+        app.buttons["filing.choice.app"].firstMatch.click()
+        let open = app.buttons["work.chat"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.click()
+        let sent = said(app, containing: "Tidy up somewhere\n\nImage: .muxa/uploads/image-").firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10))
+        attach(app, "bot-image-sent")
+
+        // The Bot's Chat takes one too, without a text.
+        app.descendants(matching: .any)["chat.field"].firstMatch.click()
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 5))
+        app.buttons["chat.send"].firstMatch.click()
+        XCTAssertTrue(waitForGone(image(0, app)))
+        XCTAssertTrue(said(app, containing: "Image: .muxa/uploads/image-").element(boundBy: 1).waitForExistence(timeout: 10))
+    }
+
+    /// A Thread's field that answers a plan writes to the Bot, with the image.
+    @MainActor
+    func testAnImageGoesWithAChangeToAPlan() throws {
+        keepClipboard()
+        let app = launch()
+        app.buttons["mode.work"].click()
+        let field = app.descendants(matching: .any)["work.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("Plan the passkey login")
+        app.buttons["work.send"].firstMatch.click()
+        openThreadPage("th4", in: app)
+        let answer = app.descendants(matching: .any)["thread.field"].firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        answer.click()
+        answer.typeText("Like this")
+        copyImage()
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 5))
+        attach(app, "plan-image")
+        app.buttons["thread.send"].firstMatch.click()
+        XCTAssertTrue(waitForGone(image(0, app)))
+        let changed = app.staticTexts.matching(NSPredicate(format: "value CONTAINS 'Image: .muxa/uploads/image-'")).firstMatch
+        XCTAssertTrue(changed.waitForExistence(timeout: 10))
+        attach(app, "plan-image-sent")
+    }
+
+    /// A host before ADR 0134 is said to take none, and the text still goes.
+    @MainActor
+    func testAnOldHostSaysThatTheBotTakesNoImage() throws {
+        keepClipboard()
+        let app = launch("-demo-old")
+        app.buttons["mode.work"].click()
+        let field = app.descendants(matching: .any)["work.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        copyImage()
         app.typeKey("v", modifierFlags: .command)
         XCTAssertTrue(app.staticTexts["image.error"].waitForExistence(timeout: 5))
         XCTAssertFalse(image(0, app).exists)
-        attach(app, "bot-image-refused")
+        attach(app, "bot-image-old-host")
     }
 
     /// Focus's Chat is the same field.

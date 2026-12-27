@@ -9,6 +9,16 @@ data class HostFiling(val host: String, val filing: Filing) {
     val project: ProjectPlace? get() = filing.place?.let { ProjectPlace(WorkspaceBotPlace(host, it.workspace), it.project) }
 }
 
+/** The text, and how many images go with it. */
+val Filing.summary: String
+    get() = listOfNotNull(text.ifEmpty { null }, imageCount(images.size)).joinToString(" · ")
+
+fun imageCount(n: Int): String? = when (n) {
+    0 -> null
+    1 -> "1 image"
+    else -> "$n images"
+}
+
 val FilingPlace.title: String get() = project?.let { "$it · $workspace" } ?: workspace
 
 /**
@@ -27,12 +37,12 @@ val NextModel.filingsShown: List<HostFiling>
         .filter { !it.filing.isSent || it.id in filedHere }
 
 /** Gives the message to the host, which finds the Workspace; false when it refused, with the error shown. */
-suspend fun NextModel.fileMessage(text: String, host: HostConnection): Boolean {
+suspend fun NextModel.fileMessage(text: String, host: HostConnection, images: List<String> = emptyList()): Boolean {
     val only = host.workspaceList.firstOrNull()
-    if (host.filings == null && only != null) return tellWorkspaceBot(text, WorkspaceBotPlace(host.key, only.name), null)
+    if (host.filings == null && only != null) return tellWorkspaceBot(text, WorkspaceBotPlace(host.key, only.name), null, images = images)
     var filed = false
     request(host) { c, client ->
-        keep(client.fileMessage(text), c)
+        keep(client.fileMessage(text, images), c)
         filed = true
     }
     return filed

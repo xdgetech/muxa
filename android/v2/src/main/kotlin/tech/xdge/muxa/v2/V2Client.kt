@@ -225,11 +225,15 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         field("content", request(V2Request.ThreadOutput(thread, terminal, path)))
 
     /** Gives [text] to the Workspace's Bot; its agent, which starts with the first message (ADR 0124). */
-    suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null, project: String? = null): Terminal =
-        field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread, project)))
+    suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null, project: String? = null, images: List<String> = emptyList()): Terminal =
+        field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread, project, images)))
+
+    /** Keeps an image on the host for a message to a Workspace Bot (ADR 0134); its name for the message. */
+    suspend fun messageImage(data: ByteArray, name: String): String = field("image", request(V2Request.MessageImage(name, data)))
 
     /** Gives [text] to the host, which finds the Workspace whose Bot gets it (ADR 0128). */
-    suspend fun fileMessage(text: String): Filing = field("filing", request(V2Request.MessageFile(text)))
+    suspend fun fileMessage(text: String, images: List<String> = emptyList()): Filing =
+        field("filing", request(V2Request.MessageFile(text, images)))
 
     /** The messages without a place, the oldest first; null from a host that does not answer [within]. */
     suspend fun filings(within: Duration): List<Filing>? = requestWithin(V2Request.Filings, within)?.let { field("filings", it) }
@@ -242,8 +246,12 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     }
 
     /** What each Workspace Bot did last; null when no reply came [within]: a host before ADR 0124. */
-    suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? =
-        requestWithin(V2Request.WorkspaceBots, within)?.let { field("bots", it) }
+    suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? = workspaceBotList(within)?.first
+
+    /** The same, and whether a message to a Bot takes images; a host before ADR 0134 says nothing. */
+    suspend fun workspaceBotList(within: Duration): Pair<List<WorkspaceBot>, Boolean>? = requestWithin(V2Request.WorkspaceBots, within)?.let {
+        field<List<WorkspaceBot>>("bots", it) to ("images" in it && field<Boolean>("images", it))
+    }
 
     /** Starts the Thread's plan as [revision] shows it, or lets one that asks go on. */
     suspend fun approvePlan(thread: String, revision: Int) {

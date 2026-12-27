@@ -7,8 +7,8 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use muxa_server::TaskError;
+use muxa_server::message_images::FOLDER;
 
-const FOLDER: &str = ".muxa/uploads";
 /// Names tried before giving up, as `name 2.ext` … `name 999.ext`.
 const MAX_TRIES: u32 = 999;
 
@@ -20,6 +20,22 @@ pub async fn write(dir: &Path, name: &str, bytes: Vec<u8>) -> Result<String, Tas
 }
 
 fn write_blocking(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, TaskError> {
+    let real = folder(dir)?;
+    for n in 1..=MAX_TRIES {
+        let file = numbered(name, n);
+        match create(&real.join(&file), bytes) {
+            Ok(()) => return Ok(format!("{FOLDER}/{file}")),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(failed("write the file", &e)),
+        }
+    }
+    Err(TaskError::Busy(format!(
+        "{FOLDER} already has {MAX_TRIES} files called {name}"
+    )))
+}
+
+/// Blocking. The uploads folder of a place, made when it is not there.
+pub(super) fn folder(dir: &Path) -> Result<PathBuf, TaskError> {
     let root = dir
         .canonicalize()
         .map_err(|e| TaskError::Invalid(format!("the Task's working place is gone: {e}")))?;
@@ -34,21 +50,11 @@ fn write_blocking(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, TaskEr
             "{FOLDER} leads out of the Task's working place"
         )));
     }
-    for n in 1..=MAX_TRIES {
-        let file = numbered(name, n);
-        match create(&real.join(&file), bytes) {
-            Ok(()) => return Ok(format!("{FOLDER}/{file}")),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(failed("write the file", &e)),
-        }
-    }
-    Err(TaskError::Busy(format!(
-        "{FOLDER} already has {MAX_TRIES} files called {name}"
-    )))
+    Ok(real)
 }
 
 /// Never replaces a file: a name that is taken gets a number.
-fn create(path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn create(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut f = OpenOptions::new().write(true).create_new(true).open(path)?;
     if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
         let _ = fs::remove_file(path);

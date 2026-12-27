@@ -27,6 +27,19 @@ pub(crate) async fn upload<B: SessionBackend, H: Host>(
     name: &str,
     data: &str,
 ) -> Result<String, Refusal> {
+    let (name, bytes) = decoded(name, data)?;
+    let dir = task_dir(backend, host, terminal).await?;
+    let size = bytes.len();
+    let path = host
+        .upload(&dir, &name, bytes)
+        .await
+        .map_err(|e| (task_code(&e), e.to_string()))?;
+    tracing::info!(terminal, bytes = size, "upload");
+    Ok(path)
+}
+
+/// The checked name and the bytes of a file from a device.
+pub(crate) fn decoded(name: &str, data: &str) -> Result<(String, Vec<u8>), Refusal> {
     let name = checked_name(name)?;
     // Base64 is 4/3 the size: refuse a big one before decoding it.
     if data.len() > MAX_BYTES / 3 * 4 + 4 {
@@ -38,14 +51,7 @@ pub(crate) async fn upload<B: SessionBackend, H: Host>(
     if bytes.len() > MAX_BYTES {
         return Err(too_big());
     }
-    let dir = task_dir(backend, host, terminal).await?;
-    let size = bytes.len();
-    let path = host
-        .upload(&dir, &name, bytes)
-        .await
-        .map_err(|e| (task_code(&e), e.to_string()))?;
-    tracing::info!(terminal, bytes = size, "upload");
-    Ok(path)
+    Ok((name, bytes))
 }
 
 fn too_big() -> Refusal {
@@ -57,7 +63,7 @@ fn too_big() -> Refusal {
 
 /// The working place of a Task's agent or shell. A Routine run's folder is
 /// not one: its output is published, not edited.
-async fn task_dir<B: SessionBackend, H: Host>(
+pub(crate) async fn task_dir<B: SessionBackend, H: Host>(
     backend: &B,
     host: &H,
     terminal: &str,

@@ -215,6 +215,21 @@ struct ServerTests {
         await c.close()
     }
 
+    /// The host keeps an image until the message with its name goes (ADR 0134).
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func anImageGoesToTheBot() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        #expect(try await c.workspaceBotList().takesImages)
+        let image = try await c.messageImage(Data([1]), name: "login.png")
+        let bot = try await c.workspaceMessage("", to: "Personal", images: [image])
+        #expect(bot.isWorkspaceBot)
+        let sent = try await c.fileMessage("Tidy the shop", images: [image])
+        #expect(sent.isSent && sent.images == [image])
+        await #expect(throws: V2Error.self) { _ = try await c.workspaceMessage("x", to: "Personal", images: ["gone.png"]) }
+        await c.close()
+    }
+
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func subscriptionsComeWithTheirLimits() async throws {
         let server = try Server()

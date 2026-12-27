@@ -286,7 +286,7 @@ fun Composer(
         // The text stays until the message went: an upload takes time and can fail. The host sends
         // it, so the text and the paths are one message.
         model.scope.launch {
-            if (images.send(text, terminal.id, model) { model.tellTask(it, terminal.id) }) onDraftChange("")
+            if (images.send(text, ImageRecipient.Task(terminal.id), model) { message, _ -> model.tellTask(message, terminal.id) }) onDraftChange("")
         }
     }
     MessageField(

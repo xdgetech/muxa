@@ -152,12 +152,15 @@ fun ColumnScope.WorkspaceBotTalk(
         )
     }
     MessageField(
-        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, imageRefusal = BOT_TAKES_NO_IMAGES,
+        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, imageRefusal = model.imageRefusal(place.host),
         send = { text ->
             images.error = null
             sending = true
             scope.launch {
-                if (model.tellWorkspaceBot(text, place, thread, project)) draft = ""
+                val went = images.send(text, ImageRecipient.Bot(place.host), model) { message, kept ->
+                    model.tellWorkspaceBot(message, place, thread, project, kept)
+                }
+                if (went) draft = ""
                 sending = false
             }
         },

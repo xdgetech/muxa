@@ -100,11 +100,12 @@ class HostConnections(
      * host just set up, for Get started (ADR 0111); [asking] has agents waiting on questions. Each start
      * begins afresh.
      */
-    fun startDemo(second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false) {
+    fun startDemo(second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false, old: Boolean = false) {
         list.forEach(::remove)
         val first = when {
             empty -> DemoContent.EMPTY_HOST
             asking -> DemoContent.ASKING
+            old -> DemoContent.STANDARD.copy(botTakesImages = false)
             else -> DemoContent.STANDARD
         }
         val demos = listOf(DEMO to first) +

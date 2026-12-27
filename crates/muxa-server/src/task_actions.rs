@@ -209,6 +209,7 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     inbox: &Inbox,
     id: &str,
     comment: &str,
+    images: &[String],
 ) -> Result<(), Refusal> {
     let item = inbox.item(id).map_err(inbox_refused)?;
     // The item of a plan: its Workspace Bot takes the answer (ADR 0125).
@@ -218,7 +219,7 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
             thread: Some(thread),
             project: None,
         };
-        workspace_bot::message(backend, host, inbox, &to, comment).await?;
+        workspace_bot::message(backend, host, inbox, &to, comment, images).await?;
         // The plan may have gone on and resolved it already.
         return match done(inbox, id) {
             Err((ErrorCode::NotFound, _)) => Ok(()),
@@ -231,6 +232,10 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
             format!("{id} was not made by a Task; there is no agent to reply to"),
         ));
     };
+    if !images.is_empty() {
+        let message = "a Task's images go to its place with `upload`";
+        return Err((ErrorCode::BadRequest, message.to_owned()));
+    }
     let comment = checked_comment(comment)?;
     reply_to(backend, host, inbox, terminal, &comment, "reply").await?;
     done(inbox, id)

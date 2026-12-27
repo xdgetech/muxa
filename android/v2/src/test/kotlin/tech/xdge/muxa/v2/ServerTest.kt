@@ -233,6 +233,21 @@ class ServerTest {
         }
     }
 
+    /** An image goes to the Bot, also without a text and before its place is known (ADR 0134). */
+    @Test
+    fun anImageGoesToTheBot() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            assertTrue(c.workspaceBotList(5.seconds)!!.second)
+            val image = c.messageImage(byteArrayOf(1), "login.png")
+            assertTrue(c.workspaceMessage("", "Personal", images = listOf(image)).isWorkspaceBot)
+            val sent = c.fileMessage("Tidy the shop", listOf(image))
+            assertEquals(true to listOf(image), sent.isSent to sent.images)
+            assertTrue(runCatching { c.workspaceMessage("x", "Personal", images = listOf("gone.png")) }.isFailure)
+            c.close()
+        }
+    }
+
     @Test
     fun protectSetsAndClearsTheItemsMarkAndDeleteCategoryKeepsNewItems() = runBlocking {
         withTimeout(10_000) {

@@ -17,6 +17,7 @@ mod filing_store;
 pub(crate) mod git;
 pub(crate) mod mcp;
 pub(crate) mod mcp_codex;
+mod message_images;
 pub mod output;
 mod paused;
 mod place_processes;

@@ -126,8 +126,8 @@ struct WorkspaceBotTalk: View {
 
     private func view(_ bot: MuxaV2.Terminal) -> some View {
         ChatView(terminal: bot, chat: $chat, draft: $draft, images: images, focusesOnOpen: followsChat,
-                 deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project) },
-                 imageRefusal: botTakesNoImages,
+                 deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1) },
+                 botHost: place.host, imageRefusal: imageRefusal,
                  openTerminal: { terminalShown = true })
     }
 
@@ -139,16 +139,18 @@ struct WorkspaceBotTalk: View {
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
+                if imageRefusal == nil { ImageButton(images: images) }
                 TextField("Message the Workspace Bot", text: $draft, axis: .vertical)
                     .lineLimit(2...8)
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .returnSends($draft) { send() }
-                    .pastesImages(into: images, focused: focused, refusal: botTakesNoImages)
+                    .disabled(images.sending)
+                    .pastesImages(into: images, focused: focused, refusal: imageRefusal)
                     .padding(.horizontal, 4)
                     .fieldWell(radius: 12)
                     .accessibilityIdentifier("workspacebot.field")
-                SendButton(disabled: line.isEmpty || sending) { send() }
+                SendButton(disabled: !writing || sending || images.busy) { send() }
                     .accessibilityIdentifier("workspacebot.send")
             }
             ImageStrip(images: images)
@@ -160,17 +162,23 @@ struct WorkspaceBotTalk: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .dropsImages(into: images, refusal: imageRefusal)
     }
 
+    private var imageRefusal: String? { model.imageRefusal(on: place.host) }
+    private var writing: Bool { !line.isEmpty || !images.isEmpty }
     private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func send() {
         let text = line
-        guard !text.isEmpty, !sending else { return }
+        guard writing, !sending, !images.busy else { return }
         sending = true
         Task {
             defer { sending = false }
-            if await model.tellWorkspaceBot(text, in: place, thread: thread, project: project) { draft = "" }
+            let went = await images.send(text, to: .bot(place.host), model: model) {
+                await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1)
+            }
+            if went { draft = "" }
         }
     }
 

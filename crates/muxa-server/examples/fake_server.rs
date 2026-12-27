@@ -11,6 +11,7 @@
 //! [`start_settings`], revision `1`, and `settings-update` applies ops in
 //! memory (`muxa_server::memory_settings`). `host` is a fixed sample with
 //! memory pressure past its limit, the live Tasks first and a simulator.
+//! `message-image` keeps the names of images and drops their bytes.
 //! `welcome` names the host `fake`, with a fixed id (ADR 0109).
 //! `host-check` is a fixed report: Claude Code is not logged in, Codex is
 //! not installed, and `~/Projects` holds 12 repos.
@@ -54,6 +55,7 @@ struct FakeHost {
     threads: Threads,
     workspace_bots: WorkspaceBots,
     filings: muxa_server::filing::Filings,
+    images: std::sync::Mutex<Vec<String>>,
 }
 
 impl Host for FakeHost {
@@ -124,6 +126,28 @@ impl Host for FakeHost {
 
     fn filings(&self) -> Option<&muxa_server::filing::Filings> {
         Some(&self.filings)
+    }
+
+    fn takes_images(&self) -> bool {
+        true
+    }
+
+    /// Keeps the names only.
+    async fn keep_image(&self, name: &str, _bytes: Vec<u8>) -> Result<String, TaskError> {
+        let mut all = self.images.lock().unwrap();
+        let kept = format!("{}-{name}", all.len() + 1);
+        all.push(kept.clone());
+        Ok(kept)
+    }
+
+    async fn place_images(&self, _dir: &Path, images: &[String]) -> Result<(), TaskError> {
+        let all = self.images.lock().unwrap();
+        match images.iter().find(|i| !all.contains(i)) {
+            Some(gone) => Err(TaskError::Invalid(format!(
+                "{gone} is no longer on the host"
+            ))),
+            None => Ok(()),
+        }
     }
 
     async fn paused(&self) -> Vec<Paused> {
@@ -719,6 +743,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         threads: Threads::memory(),
         workspace_bots: WorkspaceBots::default(),
         filings: muxa_server::filing::Filings::memory(),
+        images: Default::default(),
     });
     println!("ready");
     loop {

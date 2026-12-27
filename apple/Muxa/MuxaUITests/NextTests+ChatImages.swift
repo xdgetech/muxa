@@ -54,6 +54,33 @@ extension NextTests {
         XCTAssertTrue(waitForGone(image(0, app)))
     }
 
+    /// A message to the Bot without a place (ADR 0134): the image waits with it until the user picks.
+    @MainActor
+    func testAnImageGoesToTheBotOncePlaced() throws {
+        let app = launch()
+        showWork(app)
+        let field = app.descendants(matching: .any)["work.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Tidy up somewhere")
+        UIPasteboard.general.image = picture()
+        pasteFromMenu(field, app)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 10))
+        keep(app, "bot-image")
+        app.buttons["work.send"].tap()
+        XCTAssertTrue(waitForGone(image(0, app)))
+        XCTAssertTrue(app.staticTexts["Tidy up somewhere · 1 image"].waitForExistence(timeout: 10))
+        keep(app, "bot-image-waits")
+        app.buttons["filing.choice.app"].firstMatch.tap()
+        let open = app.buttons["work.chat"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let sent = app.staticTexts.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND label CONTAINS %@", "Tidy up somewhere\n\nImage: .muxa/uploads/"))
+        XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10))
+        keep(app, "bot-image-sent")
+    }
+
     @MainActor
     private func openThreadChat(_ id: String, in app: XCUIApplication) -> XCUIElement {
         showWork(app)

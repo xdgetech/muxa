@@ -9,6 +9,13 @@ enum ImageSource {
     case data(Data, name: String?)
 }
 
+/// Who gets a message with images. A Task has a place for them. A Workspace Bot
+/// may not run yet, so its host keeps them until the message goes (ADR 0134).
+enum ImageRecipient: Equatable {
+    case task(String)
+    case bot(HostRef)
+}
+
 /// The images that go with the next message of a field (ADR 0133). They stay on
 /// this device until the user sends.
 @MainActor
@@ -31,7 +38,7 @@ final class ComposerImages {
     var busy: Bool { sending || reading }
     var error: String?
     /// What is on the host already: another try after a failure uploads nothing twice.
-    @ObservationIgnored private var uploaded: [UUID: (terminal: String, path: String)] = [:]
+    @ObservationIgnored private var uploaded: [UUID: (recipient: ImageRecipient, name: String)] = [:]
 
     var isEmpty: Bool { picked.isEmpty }
 
@@ -67,33 +74,46 @@ final class ComposerImages {
         error = nil
     }
 
-    /// Uploads the images for `terminal`, then `deliver`s one message with the
-    /// text and their paths. False when anything failed: then nothing was sent,
+    /// Uploads the images, then `deliver`s one message: the text and the names a
+    /// Bot's host asks for. False when anything failed: then nothing was sent,
     /// and the images stay for another try.
-    func send(_ text: String, to terminal: String, model: NextModel, deliver: (String) async -> Bool) async -> Bool {
+    func send(_ text: String, to recipient: ImageRecipient, model: NextModel, deliver: (String, [String]) async -> Bool) async -> Bool {
         guard !busy else { return false }
+        // The field stays as it is: there is nothing to upload.
+        if picked.isEmpty { return await deliver(text, []) }
         sending = true
         error = nil
         defer { sending = false }
-        var paths: [String] = []
+        var sent: [String] = []
         for image in picked {
-            if let known = uploaded[image.id], known.terminal == terminal {
-                paths.append(known.path)
+            if let known = uploaded[image.id], known.recipient == recipient {
+                sent.append(known.name)
                 continue
             }
             model.requestError = nil
-            guard let path = await model.uploadFile(image.data, name: image.name, to: terminal) else {
+            guard let name = await upload(image, to: recipient, model) else {
                 error = "Not sent. \(image.name) could not be uploaded: \(model.requestError ?? "try again")"
                 model.requestError = nil
                 return false
             }
-            uploaded[image.id] = (terminal, path)
-            paths.append(path)
+            uploaded[image.id] = (recipient, name)
+            sent.append(name)
         }
-        guard await deliver(MessageImages.message(text, paths: paths)) else { return false }
+        let went = switch recipient {
+        case .task: await deliver(MessageImages.message(text, paths: sent), [])
+        case .bot: await deliver(text, sent)
+        }
+        guard went else { return false }
         picked = []
         uploaded = [:]
         return true
+    }
+
+    private func upload(_ image: Picked, to recipient: ImageRecipient, _ model: NextModel) async -> String? {
+        switch recipient {
+        case .task(let terminal): await model.uploadFile(image.data, name: image.name, to: terminal)
+        case .bot(let host): await model.keepImage(image.data, name: image.name, on: host)
+        }
     }
 
     private struct Unreadable: Error {

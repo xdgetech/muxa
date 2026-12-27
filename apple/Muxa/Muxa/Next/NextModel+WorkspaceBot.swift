@@ -1,3 +1,4 @@
+import Foundation
 import MuxaV2
 import Observation
 
@@ -53,17 +54,32 @@ extension NextModel {
         return c.threads.filter { !$0.isDone && $0.workspace == place.workspace }.map { qualified($0, c) }
     }
 
+    /// Why a message to a Bot on `host` takes no image; nil when it does.
+    func imageRefusal(on host: HostRef?) -> String? {
+        if host.flatMap({ connections[$0] })?.botTakesImages == true { return nil }
+        return "This host cannot give the Bot an image. Update muxa on the host, or add the image in a Task's Chat."
+    }
+
+    /// Keeps an image on the host for a message to a Bot; nil when it did not go, with `requestError` set.
+    func keepImage(_ data: Data, name: String, on host: HostRef) async -> String? {
+        guard fitsUpload(data, name: name) else { return nil }
+        var kept: String?
+        await run(host) { _, client in kept = try await client.messageImage(data, name: name) }
+        return kept
+    }
+
     /// Sends the message; false when the host refused it, with `requestError` set.
     /// A new Thread of it goes into `project`, where the user wrote it.
-    func tellWorkspaceBot(_ text: String, in place: WorkspaceBotPlace, thread: String?, project: String? = nil) async -> Bool {
+    func tellWorkspaceBot(_ text: String, in place: WorkspaceBotPlace, thread: String?, project: String? = nil,
+                          images: [String] = []) async -> Bool {
         var sent = false
         await run(place.host) { c, client in
             let raw = thread.flatMap { self.resolve($0)?.1 }
-            let t = try await client.workspaceMessage(text, to: place.workspace, thread: raw, project: project)
+            let t = try await client.workspaceMessage(text, to: place.workspace, thread: raw, project: project, images: images)
             if !c.terminals.contains(where: { $0.id == t.id }) { c.terminals.append(t) }
             sent = true
         }
-        if sent, thread == nil { said[ProjectPlace(at: place, project: project)] = text }
+        if sent, thread == nil { said[ProjectPlace(at: place, project: project)] = text.isEmpty ? "Image" : text }
         return sent
     }
 }

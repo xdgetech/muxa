@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::client::State;
-use super::open;
+use super::{Conn, file_data, open};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Cmd {
@@ -51,10 +51,12 @@ pub enum Cmd {
         text: String,
         thread: Option<String>,
         project: Option<String>,
+        images: Vec<String>,
     },
     /// ADR 0128.
     File {
         text: String,
+        images: Vec<String>,
     },
     Filings {
         json: bool,
@@ -95,6 +97,23 @@ fn filing(f: &Value) -> String {
     let text = |key: &str| f[key].as_str().unwrap_or_default().to_owned();
     let row = [text("id"), text("state"), places.join(", "), text("error")];
     row.join("  ").trim_end().to_owned()
+}
+
+/// Gives the host each image (ADR 0134) and names them in `msg`.
+async fn keep_images(c: &mut Conn, files: &[String], msg: &mut Value) -> Result<(), String> {
+    if files.is_empty() {
+        return Ok(());
+    }
+    let mut kept = Vec::new();
+    for file in files {
+        let (name, data) = file_data(file)?;
+        let reply = c
+            .request(json!({"type": "message-image", "name": name, "data": data}))
+            .await?;
+        kept.push(reply["image"].clone());
+    }
+    msg["images"] = kept.into();
+    Ok(())
 }
 
 /// The period `stats` prints.
@@ -188,9 +207,11 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             text,
             thread,
             project,
+            images,
         } => {
             let mut msg =
                 json!({"type": "workspace-message", "workspace": workspace, "text": text});
+            keep_images(&mut c, &images, &mut msg).await?;
             if let Some(t) = thread {
                 msg["thread"] = json!(t);
             }
@@ -200,10 +221,10 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             let reply = c.request(msg).await?;
             println!("sent {}", reply["terminal"]["id"].as_str().unwrap_or("?"));
         }
-        Cmd::File { text } => {
-            let reply = c
-                .request(json!({"type": "message-file", "text": text}))
-                .await?;
+        Cmd::File { text, images } => {
+            let mut msg = json!({"type": "message-file", "text": text});
+            keep_images(&mut c, &images, &mut msg).await?;
+            let reply = c.request(msg).await?;
             println!("{}", filing(&reply["filing"]));
         }
         Cmd::Filings { json } => {

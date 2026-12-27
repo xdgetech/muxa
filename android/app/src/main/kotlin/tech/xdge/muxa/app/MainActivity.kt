@@ -37,14 +37,15 @@ class MainActivity : ComponentActivity() {
         windowId = app.windows.claim(savedInstanceState?.getString(KEY_WINDOW) ?: intent.getStringExtra(EXTRA_WINDOW))
         model = app.windows.model(windowId)
         // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
-        // hosts, `demo_twice` for one host reached two ways, `demo-empty` for a host just set up, or
-        // `demo-asking` for agents waiting on questions.
+        // hosts, `demo_twice` for one host reached two ways, `demo-empty` for a host just set up,
+        // `demo-asking` for agents waiting on questions, or `demo-old` for a host before images for the Bot.
         val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
         val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
         val empty = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)
         val asking = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_ASKING, false)
-        if (demo2 || twice || empty || asking || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
-            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking)
+        val old = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_OLD, false)
+        if (demo2 || twice || empty || asking || old || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking, old = old)
         } else {
             // The app's start or a new window: every host with its flag (ADR 0109).
             app.connections.connectAll()
@@ -114,5 +115,8 @@ class MainActivity : ComponentActivity() {
 
         /** The demo with agents waiting on questions. */
         const val EXTRA_DEMO_ASKING = "demo-asking"
+
+        /** The demo as a host before images for the Bot (ADR 0134). */
+        const val EXTRA_DEMO_OLD = "demo-old"
     }
 }

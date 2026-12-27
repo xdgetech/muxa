@@ -28,7 +28,7 @@ struct ThreadChat: View {
             Divider()
             if let agent {
                 ChatView(terminal: agent, chat: $chat, draft: $draft, images: images,
-                         deliver: { await model.tellTask($0, agent.id) },
+                         deliver: { text, _ in await model.tellTask(text, agent.id) },
                          openTerminal: {
                              close()
                              nav.taskView = .terminal

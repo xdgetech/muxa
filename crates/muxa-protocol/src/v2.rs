@@ -290,6 +290,9 @@ pub struct PlanStep {
     /// The steps that must be accepted first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<String>,
+    /// Files in the Bot's place that go to the step's Task (ADR 0134).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
     pub state: StepState,
     /// The step's Task; a restart of its agent changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -408,6 +411,9 @@ pub struct Filing {
     pub at: u64,
     pub state: FilingState,
     pub text: String,
+    /// The images that go with it (ADR 0134).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<String>,
     /// Where it went, once `sent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<FilingPlace>,
@@ -666,12 +672,24 @@ pub enum ClientMsg {
         /// message goes into it. A `thread` wins.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         project: Option<String>,
+        /// Names from `message-image`, in order (ADR 0134).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<String>,
+    },
+    /// Keeps an image on the host for a `workspace-message` or a
+    /// `message-file` (ADR 0134). `data` is base64.
+    MessageImage {
+        id: u64,
+        name: String,
+        data: String,
     },
     /// The user's message without a place: the host finds the Workspace
     /// whose Bot gets it (ADR 0128).
     MessageFile {
         id: u64,
         text: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        images: Vec<String>,
     },
     /// The messages without a place, the oldest first.
     Filings {
@@ -966,6 +984,10 @@ pub enum ClientMsg {
         id: u64,
         item: String,
         comment: String,
+        /// Names from `message-image`, for the item of a plan: its Bot takes
+        /// the answer (ADR 0134).
+        #[serde(default)]
+        images: Vec<String>,
     },
     /// Runs again what made a Failed item, and resolves it.
     InboxRetry {
@@ -2027,6 +2049,14 @@ pub enum Reply {
     ThreadOne(ThreadRecord),
     WorkspaceBotList {
         bots: Vec<WorkspaceBot>,
+        /// Messages to a Bot take images (ADR 0134). A host before it sends
+        /// nothing.
+        #[serde(default)]
+        images: bool,
+    },
+    /// The name of a kept image, for the message.
+    ImageKept {
+        image: String,
     },
     FilingList {
         filings: Vec<Filing>,

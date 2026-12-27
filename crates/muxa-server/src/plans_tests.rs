@@ -7,6 +7,7 @@ use crate::threads::Started;
 
 fn step(id: &str, branch: &str, after: &[&str]) -> NewStep {
     NewStep {
+        images: Vec::new(),
         id: id.into(),
         title: id.to_uppercase(),
         goal: "Do it".into(),

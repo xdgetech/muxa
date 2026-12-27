@@ -6,7 +6,8 @@ use super::*;
 fn actions_are_the_two_known_ones() {
     let ok = checked(vec![
         json!({"op": "start-task", "title": "Fix", "goal": "g",
-               "place": {"kind": "branch", "repo": "app", "branch": "fix/x"}}),
+               "place": {"kind": "branch", "repo": "app", "branch": "fix/x"},
+               "images": [".muxa/uploads/a.png"]}),
         json!({"op": "reply", "task": "t1", "text": "Add a test"}),
     ])
     .unwrap();
@@ -27,7 +28,14 @@ fn actions_are_the_two_known_ones() {
 #[test]
 fn the_brief_names_the_repos_and_the_memory() {
     let text = brief("w", &["app".into(), "site".into()], "Prefers small PRs.");
-    for part in ["app, site", "Prefers small PRs.", "start-task", TURN, CHECK] {
+    for part in [
+        "app, site",
+        "Prefers small PRs.",
+        "start-task",
+        "Image: .muxa/uploads/",
+        TURN,
+        CHECK,
+    ] {
         assert!(text.contains(part), "{part}");
     }
     assert!(brief("w", &[], " ").contains("(nothing yet)"));

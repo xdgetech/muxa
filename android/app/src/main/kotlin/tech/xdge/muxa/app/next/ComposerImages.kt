@@ -25,6 +25,17 @@ import tech.xdge.muxa.v2.MessageImages
 /** An image that goes with the next message. */
 class PickedImage(val name: String, val data: ByteArray, val thumbnail: ImageBitmap?)
 
+/**
+ * Who gets a message with images. A Task has a place for them. A Workspace Bot may not run yet, so
+ * its host keeps them until the message goes (ADR 0134).
+ */
+sealed interface ImageRecipient {
+    data class Task(val terminal: String) : ImageRecipient
+
+    /** [host] is a connection's key. */
+    data class Bot(val host: String) : ImageRecipient
+}
+
 /** The images that go with the next message of a field (ADR 0133). They stay on this device until the user sends. */
 class ComposerImages {
     private val list = mutableStateListOf<PickedImage>()
@@ -43,7 +54,7 @@ class ComposerImages {
     var error by mutableStateOf<String?>(null)
 
     /** What is on the host already: another try after a failure uploads nothing twice. */
-    private val uploaded = mutableMapOf<PickedImage, Pair<String, String>>()
+    private val uploaded = mutableMapOf<PickedImage, Pair<ImageRecipient, String>>()
 
     suspend fun add(uris: List<Uri>, resolver: ContentResolver) {
         if (sending) return
@@ -67,28 +78,37 @@ class ComposerImages {
     }
 
     /**
-     * Uploads the images for [terminal], then [deliver]s one message with the text and their paths.
+     * Uploads the images, then [deliver]s one message: the text and the names a Bot's host asks for.
      * False when anything failed: then nothing was sent, and the images stay for another try.
      */
-    suspend fun send(text: String, terminal: String, model: NextModel, deliver: suspend (String) -> Boolean): Boolean {
+    suspend fun send(text: String, to: ImageRecipient, model: NextModel, deliver: suspend (String, List<String>) -> Boolean): Boolean {
         if (busy) return false
+        // The field stays as it is: there is nothing to upload.
+        if (list.isEmpty()) return deliver(text, emptyList())
         sending = true
         error = null
         try {
             val sent = list.toList()
-            val paths = sent.map { image ->
-                uploaded[image]?.takeIf { it.first == terminal }?.second ?: run {
-                    val path = model.uploadFile(image.data, image.name, terminal)
-                    if (path == null) {
+            val names = sent.map { image ->
+                uploaded[image]?.takeIf { it.first == to }?.second ?: run {
+                    val name = when (to) {
+                        is ImageRecipient.Task -> model.uploadFile(image.data, image.name, to.terminal)
+                        is ImageRecipient.Bot -> model.keepImage(image.data, image.name, to.host)
+                    }
+                    if (name == null) {
                         error = "Not sent. ${image.name} could not be uploaded: ${model.requestError ?: "try again"}"
                         model.requestError = null
                         return false
                     }
-                    uploaded[image] = terminal to path
-                    path
+                    uploaded[image] = to to name
+                    name
                 }
             }
-            if (!deliver(MessageImages.message(text, paths))) return false
+            val went = when (to) {
+                is ImageRecipient.Task -> deliver(MessageImages.message(text, names), emptyList())
+                is ImageRecipient.Bot -> deliver(text, names)
+            }
+            if (!went) return false
             list -= sent.toSet()
             uploaded.clear()
             return true

@@ -1,5 +1,6 @@
 package tech.xdge.muxa.v2
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -52,10 +53,13 @@ sealed interface V2Request {
     data class ThreadOutput(val thread: String, val terminal: String, val path: String) : V2Request
 
     /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. A new Thread goes into [project], where the user wrote it. */
-    data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null, val project: String? = null) : V2Request
+    data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null, val project: String? = null, val images: List<String> = emptyList()) : V2Request
+
+    /** Keeps an image on the host for a message to a Workspace Bot (ADR 0134). */
+    class MessageImage(val name: String, val data: ByteArray) : V2Request
 
     /** A message whose place the host finds (ADR 0128). */
-    data class MessageFile(val text: String) : V2Request
+    data class MessageFile(val text: String, val images: List<String> = emptyList()) : V2Request
     data object Filings : V2Request
     data class FilingSend(val filing: String, val place: FilingPlace) : V2Request
     data class FilingDrop(val filing: String) : V2Request
@@ -114,7 +118,7 @@ sealed interface V2Request {
     data class InboxApprove(val item: String, val worktree: WorktreeChoice? = null) : V2Request
 
     /** Types [comment] to the Task's agent and resolves the Review item. */
-    data class InboxRequestChanges(val item: String, val comment: String) : V2Request
+    data class InboxRequestChanges(val item: String, val comment: String, val images: List<String> = emptyList()) : V2Request
 
     /** Runs a Failed item's Routine or Task again. */
     data class InboxRetry(val item: String) : V2Request
@@ -175,6 +179,7 @@ sealed interface V2Request {
         put("id", id)
         fun type(t: String) = put("type", t)
         fun opt(k: String, v: String?) { if (v != null) put(k, v) }
+        fun images(names: List<String>) { if (names.isNotEmpty()) put("images", Json.encodeToJsonElement(names)) }
         when (val r = this@V2Request) {
             Terminals -> type("terminals")
             is Attach -> { type("attach"); put("terminal", r.terminal); put("cols", r.cols); put("rows", r.rows); put("history", r.history) }
@@ -225,8 +230,9 @@ sealed interface V2Request {
             is Thread -> { type("thread"); put("thread", r.thread) }
             is TaskMessage -> { type("task-message"); put("terminal", r.terminal); put("text", r.text) }
             is ThreadOutput -> { type("thread-output"); put("thread", r.thread); put("terminal", r.terminal); put("path", r.path) }
-            is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread); opt("project", r.project) }
-            is MessageFile -> { type("message-file"); put("text", r.text) }
+            is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread); opt("project", r.project); images(r.images) }
+            is MessageImage -> { type("message-image"); put("name", r.name); put("data", java.util.Base64.getEncoder().encodeToString(r.data)) }
+            is MessageFile -> { type("message-file"); put("text", r.text); images(r.images) }
             Filings -> type("filings")
             is FilingSend -> { type("filing-send"); put("filing", r.filing); put("workspace", r.place.workspace); opt("project", r.place.project) }
             is FilingDrop -> { type("filing-drop"); put("filing", r.filing) }
@@ -237,7 +243,7 @@ sealed interface V2Request {
             is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done); opt("worktree", r.worktree?.wire) }
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }
-            is InboxRequestChanges -> { type("inbox-request-changes"); put("item", r.item); put("comment", r.comment) }
+            is InboxRequestChanges -> { type("inbox-request-changes"); put("item", r.item); put("comment", r.comment); images(r.images) }
             is InboxRetry -> { type("inbox-retry"); put("item", r.item) }
             is InboxApply -> { type("inbox-apply"); put("item", r.item) }
             is InboxSuggestion -> { type("inbox-suggestion"); put("item", r.item); put("accept", r.accept) }

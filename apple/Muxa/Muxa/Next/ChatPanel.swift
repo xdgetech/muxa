@@ -63,7 +63,9 @@ struct ChatView: View {
     var focusesOnOpen = false
     /// Sends a message another way than as terminal input, and says whether it
     /// went; the terminal need not be on screen then (the Workspace Bot).
-    var deliver: ((String) async -> Bool)?
+    var deliver: ((_ text: String, _ images: [String]) async -> Bool)?
+    /// The host of a Workspace Bot, which keeps the images of a message to it.
+    var botHost: HostRef?
     /// Why this chat takes no image; nil when it does.
     var imageRefusal: String?
     /// Shows the terminal; nil switches the Task screen to it.
@@ -206,7 +208,7 @@ struct ChatView: View {
         Task { @MainActor in
             draft = ""
             fieldFocused = true
-            guard let deliver, await !deliver(text), draft.isEmpty else { return }
+            guard let deliver, await !deliver(text, []), draft.isEmpty else { return }
             sent = nil
             draft = text
         }
@@ -219,8 +221,8 @@ struct ChatView: View {
         atEnd = true
         Task { @MainActor in
             let text = line
-            let went = await images.send(text, to: terminal.id, model: model) { message in
-                if let deliver { await deliver(message) } else { await model.tellTask(message, terminal.id) }
+            let went = await images.send(text, to: botHost.map(ImageRecipient.bot) ?? .task(terminal.id), model: model) { message, images in
+                if let deliver { await deliver(message, images) } else { await model.tellTask(message, terminal.id) }
             }
             if went {
                 sent = (text, .now)

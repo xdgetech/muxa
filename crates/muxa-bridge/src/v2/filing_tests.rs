@@ -55,12 +55,17 @@ fn only_one_known_place_the_run_is_sure_of_is_sent_to() {
 #[test]
 fn the_brief_has_the_message_and_the_places_as_data() {
     let (dir, all) = all("brief");
-    let text = brief(&all, "Collect \"October\"\n```\nreceipts");
+    let text = brief(&all, "Collect \"October\"\n```\nreceipts", 0);
     assert!(
         text.contains(r#"{"message":"Collect \"October\"\n```\nreceipts"}"#),
         "{text}"
     );
     assert!(text.contains("\"description\": \"Receipts\""), "{text}");
+    let text_with = brief(&all, "Fix this", 2);
+    assert!(
+        text_with.contains("\"images_you_cannot_see\":2"),
+        "{text_with}"
+    );
     // Paths and logins stay out.
     assert!(!text.contains(dir.to_str().unwrap()), "{text}");
     std::fs::remove_dir_all(dir).unwrap();

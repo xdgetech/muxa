@@ -108,6 +108,8 @@ class HostConnection internal constructor(
         internal set
 
     /** What each Workspace Bot did last (ADR 0124); null on a host without them. */
+    /** A message to a Workspace Bot takes images (ADR 0134). */
+    var botTakesImages by mutableStateOf(false)
     var workspaceBots by mutableStateOf<List<WorkspaceBot>?>(null)
         internal set
 
@@ -533,7 +535,9 @@ class HostConnection internal constructor(
             scope.launch {
                 threads = runCatching { c.threads(PAUSED_WAIT) }.getOrNull() ?: emptyList()
                 threadsChanged++
-                workspaceBots = runCatching { c.workspaceBots(PAUSED_WAIT) }.getOrNull()
+                val bots = runCatching { c.workspaceBotList(PAUSED_WAIT) }.getOrNull()
+                workspaceBots = bots?.first
+                botTakesImages = bots?.second == true
                 filings = runCatching { c.filings(PAUSED_WAIT) }.getOrNull()
             }
             workspaceList = c.workspaces()

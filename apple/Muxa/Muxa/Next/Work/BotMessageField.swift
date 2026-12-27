@@ -22,6 +22,7 @@ struct BotMessageField: View {
     @State private var sent = false
     @State private var error: String?
     @State private var images = ComposerImages()
+    @State private var pick: ImagePick?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -34,11 +35,12 @@ struct BotMessageField: View {
                         .textFieldStyle(.plain)
                         .focused($focused)
                         .returnSends($text) { send() }
-                        .pastesImages(into: images, focused: focused, refusal: botTakesNoImages)
+                        .disabled(images.sending)
+                        .pastesImages(into: images, focused: focused, refusal: imageRefusal)
                         .padding(.horizontal, 4)
                         .fieldWell(radius: 12)
                         .accessibilityIdentifier("\(part).field")
-                    SendButton(disabled: line.isEmpty || sending, action: send).accessibilityIdentifier("\(part).send")
+                    SendButton(disabled: !writing || sending || images.busy, action: send).accessibilityIdentifier("\(part).send")
                 }
                 ImageStrip(images: images)
                 if target == .anywhere, model.writableHosts.count > 1 { hosts }
@@ -49,6 +51,8 @@ struct BotMessageField: View {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("\(part).error")
                 }
             }
+            .picksImages(into: images, $pick)
+            .dropsImages(into: images, refusal: imageRefusal)
             .onChange(of: nav.writeRequest, initial: true) { _, _ in if target == .anywhere, nav.takeWriteRequest() { focused = true } }
         } else {
             Button("New Task", systemImage: "plus", action: newTask)
@@ -60,6 +64,10 @@ struct BotMessageField: View {
 
     private var menu: some View {
         Menu {
+            if imageRefusal == nil {
+                ImageMenuItems(images: images, pick: $pick)
+                Divider()
+            }
             if target != .anywhere {
                 Button("Open the Bot's Chat", systemImage: "bubble.left.and.text.bubble.right", action: openChat)
                     .accessibilityIdentifier("\(part).openchat")
@@ -125,6 +133,8 @@ struct BotMessageField: View {
         }
     }
     private var newTaskID: String { target == .anywhere ? "home.newtask" : "\(part).newtask" }
+    private var writing: Bool { !line.isEmpty || !images.isEmpty }
+    private var imageRefusal: String? { model.imageRefusal(on: place?.host ?? host) }
     private var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func newTask() {
@@ -142,7 +152,9 @@ struct BotMessageField: View {
 
     private func send() {
         let message = line
-        guard !message.isEmpty, !sending else { return }
+        guard writing, !sending, !images.busy else { return }
+        // The host may have changed since the images were picked.
+        if !images.isEmpty, let imageRefusal { return images.error = imageRefusal }
         sending = true
         error = nil
         images.error = nil
@@ -153,18 +165,19 @@ struct BotMessageField: View {
                 text = ""
                 // Where it went shows above the field, where the keyboard leaves little room.
                 if target == .anywhere { focused = false }
-            } else {
+            } else if images.error == nil {
                 error = model.requestError ?? "The message was not sent."
             }
         }
     }
 
     private func deliver(_ message: String) async -> Bool {
-        switch target {
-        case .anywhere:
-            guard let host else { return false }
-            return await model.fileMessage(message, on: host)
-        case .project(let p): return await model.tellWorkspaceBot(message, in: p.at, thread: nil, project: p.project)
+        guard let to = place?.host ?? host else { return false }
+        return await images.send(message, to: .bot(to), model: model) { text, kept in
+            switch target {
+            case .anywhere: await model.fileMessage(text, images: kept, on: to)
+            case .project(let p): await model.tellWorkspaceBot(text, in: p.at, thread: nil, project: p.project, images: kept)
+            }
         }
     }
 }

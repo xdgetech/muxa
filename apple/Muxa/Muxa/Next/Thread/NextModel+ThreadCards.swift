@@ -62,15 +62,16 @@ extension NextModel {
     }
 
     /// Gives the user's text to whom the card is about; false when it was not sent, with `requestError` set.
-    func tell(_ text: String, about card: ThreadTopic, in thread: WorkThread) async -> Bool {
+    /// `images`: what the Bot's host keeps for the message; for a Task the paths are in the text.
+    func tell(_ text: String, images: [String] = [], about card: ThreadTopic, in thread: WorkThread) async -> Bool {
         switch card {
         case .item(let item):
-            return await act(.inboxRequestChanges(item: item.id, comment: text))
+            return await act(.inboxRequestChanges(item: item.id, comment: text, images: images))
         case .agent(let t): return await tellTask(text, t.id)
         case .task(let t): return await tellTask(text, t.terminal)
         case .plan, .rest:
             guard let place = botPlace(of: thread) else { return false }
-            return await tellWorkspaceBot(text, in: place, thread: thread.id)
+            return await tellWorkspaceBot(text, in: place, thread: thread.id, images: images)
         }
     }
 

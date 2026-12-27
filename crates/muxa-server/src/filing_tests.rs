@@ -51,13 +51,13 @@ fn a_tag_names_a_workspace_or_a_project() {
 #[test]
 fn the_oldest_sent_message_makes_room() {
     let f = Filings::memory();
-    let first = f.add("a".into(), FilingState::Sent).unwrap();
+    let first = f.add("a".into(), &[], FilingState::Sent).unwrap();
     for _ in 1..MAX_KEPT {
-        f.add("b".into(), FilingState::Choose).unwrap();
+        f.add("b".into(), &[], FilingState::Choose).unwrap();
     }
-    f.add("c".into(), FilingState::Finding).unwrap();
+    f.add("c".into(), &[], FilingState::Finding).unwrap();
     assert_eq!(f.get(&first.id), None);
-    let (code, _) = f.add("d".into(), FilingState::Finding).unwrap_err();
+    let (code, _) = f.add("d".into(), &[], FilingState::Finding).unwrap_err();
     assert_eq!(code, ErrorCode::Conflict);
     let ids: std::collections::BTreeSet<_> = f.list().into_iter().map(|f| f.id).collect();
     assert_eq!(ids.len(), MAX_KEPT);

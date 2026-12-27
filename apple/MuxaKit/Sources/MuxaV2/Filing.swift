@@ -19,6 +19,8 @@ public struct Filing: Codable, Equatable, Sendable, Identifiable {
     /// `finding`, `choose`, `sent`, or one a newer host added.
     public var state: String
     public var text: String
+    /// The images that go with it (ADR 0134).
+    public var images: [String]?
     public var place: FilingPlace?
     /// The Workspace Bot's agent that got it.
     public var terminal: String?
@@ -31,19 +33,20 @@ public struct Filing: Codable, Equatable, Sendable, Identifiable {
     /// The host still looks; the user can pick meanwhile.
     public var isFinding: Bool { state == "finding" }
 
-    public init(id: String, at: Int64, state: String, text: String, place: FilingPlace? = nil,
+    public init(id: String, at: Int64, state: String, text: String, images: [String]? = nil, place: FilingPlace? = nil,
                 terminal: String? = nil, choices: [FilingPlace] = [], error: String? = nil) {
         self.id = id
         self.at = at
         self.state = state
         self.text = text
+        self.images = images
         self.place = place
         self.terminal = terminal
         self.choices = choices
         self.error = error
     }
 
-    enum CodingKeys: String, CodingKey { case id, at, state, text, place, terminal, choices, error }
+    enum CodingKeys: String, CodingKey { case id, at, state, text, images, place, terminal, choices, error }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -51,6 +54,7 @@ public struct Filing: Codable, Equatable, Sendable, Identifiable {
         at = try c.decode(Int64.self, forKey: .at)
         state = try c.decode(String.self, forKey: .state)
         text = try c.decode(String.self, forKey: .text)
+        images = try c.decodeIfPresent([String].self, forKey: .images)
         place = try c.decodeIfPresent(FilingPlace.self, forKey: .place)
         terminal = try c.decodeIfPresent(String.self, forKey: .terminal)
         choices = try c.decodeIfPresent([FilingPlace].self, forKey: .choices) ?? []

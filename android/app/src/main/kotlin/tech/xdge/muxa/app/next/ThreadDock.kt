@@ -63,7 +63,8 @@ fun ThreadDock(
     val agent = model.asking(topic)
     val writing = draft.text.isNotBlank() || draft.images.picked.isNotEmpty()
     // Without an agent it is the Bot's.
-    val imageRefusal = BOT_TAKES_NO_IMAGES.takeIf { topic.agent == null }
+    val host = model.botPlace(thread)?.host
+    val imageRefusal = if (topic.agent == null) model.imageRefusal(host) else null
     // Text asks for changes in a review, so it hides Approve.
     val changes = topic is ThreadTopic.Item && topic.item.kind == ItemKind.REVIEW
     val canWrite = when (topic) {
@@ -83,8 +84,8 @@ fun ThreadDock(
         draft.sending = true
         model.scope.launch {
             try {
-                val agentID = topic.agent
-                val sent = if (agentID != null) draft.images.send(text, agentID, model) { model.tell(it, topic, thread) } else model.tell(text, topic, thread)
+                val to = topic.agent?.let(ImageRecipient::Task) ?: host?.let(ImageRecipient::Bot)
+                val sent = to != null && draft.images.send(text, to, model) { message, kept -> model.tell(message, topic, thread, kept) }
                 if (sent) {
                     draft.text = ""
                     leave()

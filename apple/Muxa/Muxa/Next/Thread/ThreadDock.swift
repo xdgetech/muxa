@@ -93,7 +93,7 @@ struct ThreadDock: View {
     }
 
     /// A card without an agent is the Bot's.
-    private var imageRefusal: String? { model.agentID(of: card) == nil ? botTakesNoImages : nil }
+    private var imageRefusal: String? { model.agentID(of: card) == nil ? model.imageRefusal(on: model.hostRef(of: thread.id)) : nil }
 
     @ViewBuilder private var sendButton: some View {
         if changes {
@@ -177,8 +177,9 @@ struct ThreadDock: View {
         sending = true
         Task {
             defer { sending = false }
-            let went = if let agent = model.agentID(of: card), !images.isEmpty {
-                await images.send(text, to: agent, model: model) { await model.tell($0, about: card, in: thread) }
+            let recipient = model.agentID(of: card).map(ImageRecipient.task) ?? model.hostRef(of: thread.id).map(ImageRecipient.bot)
+            let went = if let recipient, !images.isEmpty {
+                await images.send(text, to: recipient, model: model) { await model.tell($0, images: $1, about: card, in: thread) }
             } else {
                 await model.tell(text, about: card, in: thread)
             }

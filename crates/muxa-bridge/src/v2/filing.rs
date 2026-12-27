@@ -236,7 +236,7 @@ fn launch(config: &crate::config::Config, fallback: &str, f: &Filing) -> Result<
     let dir = runs_dir(config).ok_or("no state dir")?.join(&f.id);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let command = assistant::agent(&all, fallback)?;
-    let text = brief(&all, &f.text);
+    let text = brief(&all, &f.text, f.images.len());
     let (command, login) = assistant::isolated(config, &all, command, &files, &dir, &text)?;
     let mut labels = Labels::from([
         ("muxa.kind".to_owned(), KIND.to_owned()),
@@ -259,7 +259,7 @@ fn launch(config: &crate::config::Config, fallback: &str, f: &Filing) -> Result<
 }
 
 /// Pure. The run's `.muxa/TASK.md`.
-fn brief(all: &Workspaces, message: &str) -> String {
+fn brief(all: &Workspaces, message: &str, images: usize) -> String {
     let places: Vec<serde_json::Value> = all
         .all()
         .iter()
@@ -275,7 +275,11 @@ fn brief(all: &Workspaces, message: &str) -> String {
         })
         .collect();
     let (message, places) = (
-        serde_json::json!({ "message": message }),
+        match images {
+            0 => serde_json::json!({ "message": message }),
+            // Only the Bot reads them.
+            n => serde_json::json!({ "message": message, "images_you_cannot_see": n }),
+        },
         serde_json::Value::from(places),
     );
     format!(

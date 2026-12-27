@@ -83,7 +83,7 @@ private fun Talk(model: NextModel, agent: Terminal, open: (Terminal) -> Unit, mo
         draft.sending = true
         model.scope.launch {
             try {
-                if (draft.images.send(text, agent.id, model) { model.tellTask(it, agent.id) }) draft.text = ""
+                if (draft.images.send(text, ImageRecipient.Task(agent.id), model) { message, _ -> model.tellTask(message, agent.id) }) draft.text = ""
             } finally {
                 draft.sending = false
             }

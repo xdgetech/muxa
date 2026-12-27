@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-27). Changes ADR 0081 §3 for Chat: the path goes in the message, not into the agent's input.
+Proposed (2026-12-27). Changes ADR 0081 §3 for Chat: the path goes in the message, not into the agent's input. ADR 0134 replaces §7.
 
 ## Context
 
@@ -18,12 +18,11 @@ Proposed (2026-12-27). Changes ADR 0081 §3 for Chat: the path goes in the messa
 4. **With both text and an image on the clipboard, the text pastes.** Office apps put a picture of the text beside it. Two exceptions, where the image is what the user copied: a copied image file (its name is the text), and a text that is only a web address (a browser's Copy Image).
 5. **A name has no spaces**, and an image without a name gets `image-<date>T<time>.<ext>`. macOS puts U+202F in a screenshot's name.
 6. **`upload` also takes a paused Task**, which the message then starts again.
-7. **A field that writes to the Workspace Bot takes no image, and says so.** There is no place for it: the Task that needs the image may not exist yet, and a path in the Bot's place means nothing in the Task's.
+7. **A field that writes to the Workspace Bot takes images too** (ADR 0134). At first it refused them, because the Task that needs the image may not exist yet.
 
 ## Consequences
 
 - An image that went up before a failed message stays in `.muxa/uploads/` until the Task's folder goes.
-- An image can go to the Bot once the host keeps it with the Thread and copies it into each Task's place when the Bot starts or tells one. This is not decided.
 - Alternatives not taken:
   - A new request with the text and the images in one frame: ten images would pass the 16 MiB frame, and `upload` already has the rules.
   - Ask which one to paste when the clipboard has both: a question on each paste from a spreadsheet.

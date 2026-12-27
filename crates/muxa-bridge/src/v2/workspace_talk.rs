@@ -47,10 +47,14 @@ enum RawAction {
         thread: Option<String>,
         #[serde(default)]
         project: Option<String>,
+        #[serde(default)]
+        images: Vec<String>,
     },
     Reply {
         task: String,
         text: String,
+        #[serde(default)]
+        images: Vec<String>,
     },
     Plan {
         title: String,
@@ -91,6 +95,8 @@ struct RawStep {
     place: PlaceSpec,
     #[serde(default)]
     after: Vec<String>,
+    #[serde(default)]
+    images: Vec<String>,
 }
 
 impl From<RawStep> for NewStep {
@@ -101,6 +107,7 @@ impl From<RawStep> for NewStep {
             goal: s.goal,
             place: s.place,
             after: s.after,
+            images: s.images,
         }
     }
 }
@@ -122,14 +129,16 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     place,
                     thread,
                     project,
+                    images,
                 } => Action::StartTask {
                     title,
                     goal,
                     place,
                     thread,
                     project,
+                    images,
                 },
-                RawAction::Reply { task, text } => Action::Reply { task, text },
+                RawAction::Reply { task, text, images } => Action::Reply { task, text, images },
                 RawAction::Plan {
                     title,
                     summary,
@@ -488,7 +497,7 @@ Write `.muxa/{OUTPUT}`, say in one or two sentences what you asked for, then end
   "actions": [
     {{"op": "start-task", "title": "Fix the login error", "goal": "What to do, what the user said, and how to know it is done. Markdown.",
       "place": {{"kind": "branch", "repo": "app", "branch": "fix/login-error"}}, "thread": "th-…"}},
-    {{"op": "reply", "task": "<task id>", "text": "What the Task's agent must do next"}}
+    {{"op": "reply", "task": "<task id>", "text": "What the Task's agent must do next", "images": [".muxa/uploads/login-3f9a2c1b.png"]}}
   ],
   "memory": "your whole memory, replaced (at most 16 KiB)",
   "items": []
@@ -503,6 +512,8 @@ Every key is optional.
 - `place` is `branch` with a new branch name (`base` is optional), or `{{"kind": "read", "repo": "…"}}` or `{{"kind": "all-read"}}` for a question that changes no file.
 - One small request is one Task: use `start-task`. For larger work, or work with parts that must wait for each other, write a plan (below).
 - The Task's agent sees only `title` and `goal`, not this talk. Write everything it needs there.
+- A line `Image: .muxa/uploads/…` in the user's message is an image the user added. Open the file and look at it before you act.
+- The Task's agent cannot see your files. Give the images it needs with `"images": [".muxa/uploads/…"]`, in `start-task`, `reply` or a step of a `plan`, at most 10. muxa copies them to the Task and adds their paths to your text. Leave out the ones the Task does not need. Only files in your `.muxa/uploads/` can go.
 - When you are not sure what the user wants, ask, and write no file. A question you can answer from `.muxa/turn.json` needs no Task.
 - muxa refuses `start-task` and `reply` when the user sent no message since your last ones, and `start-task` when 3 Tasks you started still work.
 - You cannot approve, close or remove a Task, or mark a Thread done. The user does that in the Inbox.

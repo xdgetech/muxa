@@ -77,9 +77,9 @@ class NextTest {
         scenario?.close()
     }
 
-    private fun launch() {
+    private fun launch(demo: String = MainActivity.EXTRA_DEMO) {
         val context = ApplicationProvider.getApplicationContext<MuxaApplication>()
-        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_DEMO, true))
+        scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(demo, true))
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d1"), TIMEOUT)
     }
 
@@ -1202,21 +1202,68 @@ class NextTest {
         compose.onNodeWithTag("chat.field").assertTextEquals("Look at this")
     }
 
-    /** The Bot's field says that it takes no image; a review's field takes one. */
+    /** A review's field takes an image. */
     @Test
-    fun anImageGoesWithRequestedChangesButNotToTheBot() {
+    fun anImageGoesWithRequestedChanges() {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
-        openProject()
-        paste(imageClip("bot.png", 40), "project")
-        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("The Bot cannot take an image yet", substring = true), TIMEOUT)
-        compose.onNodeWithTag("image.0").assertDoesNotExist()
         openThread("th1")
         paste(imageClip("review.png", 40), "thread")
         compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
         compose.onNodeWithTag("thread.send").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
         compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+    }
+
+    /** The image waits on the host until the user picked the place, then the Bot has it (ADR 0134). */
+    @Test
+    fun anImageGoesToTheBotOncePlaced() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.field"), TIMEOUT)
+        compose.onNodeWithTag("work.field").performTextInput("Tidy this up somewhere")
+        paste(imageClip("shelf.png", 40), "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("work.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Where does this belong?"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasText("Tidy this up somewhere · 1 image"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("filing.places").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.place.app"), TIMEOUT)
+        compose.onNodeWithTag("filing.place.app").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to app"), TIMEOUT)
+        openProject()
+        compose.onNodeWithTag("project.more").performClick()
+        compose.onNodeWithTag("project.openchat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText("Image: .muxa/uploads/shelf-", substring = true), TIMEOUT)
+    }
+
+    /** A Thread's field that answers a plan writes to the Bot, with the image. */
+    @Test
+    fun anImageGoesWithAChangeToAPlan() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        write("Plan the passkey login", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to app"), TIMEOUT)
+        openThread("th5")
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.main") and hasText("Approve Plan"), TIMEOUT)
+        compose.onNodeWithTag("thread.field").performTextInput("Like this")
+        paste(imageClip("sketch.png", 40), "thread")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("thread.send").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasText("Image: .muxa/uploads/sketch-", substring = true), TIMEOUT)
+    }
+
+    /** A host before ADR 0134 would lose the image, so the field says so and adds nothing. */
+    @Test
+    fun anOldHostSaysThatTheBotTakesNoImage() {
+        launch(MainActivity.EXTRA_DEMO_OLD)
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject()
+        paste(imageClip("bot.png", 40), "project")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("This host cannot give the Bot an image", substring = true), TIMEOUT)
+        compose.onNodeWithTag("image.0").assertDoesNotExist()
     }
 
     /** Images stay with the draft over a look at the terminal. */

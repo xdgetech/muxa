@@ -10,6 +10,7 @@ mod inbox;
 mod item_actions;
 pub mod logins;
 pub mod memory_settings;
+pub mod message_images;
 mod migrate;
 mod on_purpose;
 mod opened;

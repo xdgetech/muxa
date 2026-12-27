@@ -54,6 +54,8 @@ public struct DemoContent: Sendable {
     public var hostCheck: HostCheck = DemoHost.check
     /// What `welcome` says about the host (ADR 0109).
     public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
+    /// False: a host before images for the Bot (ADR 0134).
+    public var botTakesImages = true
     /// Each Bot's count for today; the server dates them.
     public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
@@ -95,6 +97,8 @@ actor DemoServer {
     private var inbox: Inbox
     /// Uploads by folder and file name, so a second one with the same name gets a number.
     private var uploads: Set<String> = []
+    /// The names of the images kept for a message to a Bot.
+    private var keptImages: Set<String> = []
     private var nextItem = 100
     private var channels: [UInt32: String] = [:]
     private var offsets: [UInt32: UInt64] = [:]
@@ -312,6 +316,8 @@ actor DemoServer {
             messageTask(id, m["terminal"] as? String ?? "", m["text"] as? String ?? "")
         case "workspace-message":
             messageWorkspaceBot(id, m)
+        case "message-image":
+            keepImage(id, m)
         case "message-file":
             fileMessage(id, m)
         case "filings":
@@ -320,13 +326,13 @@ actor DemoServer {
             let filing = m["filing"] as? String ?? ""
             guard let known = filings.list.first(where: { $0.id == filing }) else { return noFiling(id) }
             guard !known.isSent else { return reply(id, ["filing": json(known)]) }
-            messageWorkspaceBot(id, m.merging(["text": known.text]) { $1 }, filing: filing)
+            messageWorkspaceBot(id, m.merging(["text": known.text, "images": known.images ?? []]) { $1 }, filing: filing)
         case "filing-drop":
             filings.drop(m["filing"] as? String ?? "")
             reply(id, [:])
             sendFilings()
         case "workspace-bots":
-            reply(id, ["bots": json(workspaceBot.bots)])
+            reply(id, ["bots": json(workspaceBot.bots), "images": content.botTakesImages])
         case "threads":
             reply(id, ["threads": json(threads.list)])
         case "thread":
@@ -363,7 +369,7 @@ actor DemoServer {
             // Any item of a Task takes a reply (ADR 0122).
             guard let found = openItem(id, item) else { return }
             if let thread = found.thread {
-                messageWorkspaceBot(id, ["workspace": found.workspace ?? "", "text": m["comment"] ?? "", "thread": thread], answersItem: true)
+                messageWorkspaceBot(id, ["workspace": found.workspace ?? "", "text": m["comment"] ?? "", "thread": thread, "images": m["images"] ?? []], answersItem: true)
                 return
             }
             guard let terminal = found.terminal, let at = content.terminals.firstIndex(where: { $0.id == terminal }) else {
@@ -722,14 +728,33 @@ actor DemoServer {
     }
 
     /// Keeps an upload's name, as the host would write it (ADR 0081); nothing is saved.
-    private func upload(_ id: UInt64, _ m: [String: Any]) {
-        func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
-        guard let t = (content.terminals + paused.map(\.terminal)).first(where: { $0.id == m["terminal"] as? String }),
-              t.labels["muxa.kind"] == "task" else { return refuse("files go to a Task") }
+    /// Keeps the name of an image for a message to a Bot (ADR 0134).
+    private func keepImage(_ id: UInt64, _ m: [String: Any]) {
+        guard let name = checkedFile(id, m) else { return }
+        let file = name as NSString
+        let kept = "\(file.deletingPathExtension)-\(String(format: "%08x", keptImages.count + 1)).\(file.pathExtension)"
+        keptImages.insert(kept)
+        reply(id, ["image": kept])
+    }
+
+    /// The name of a file the host would take; nil after a refusal.
+    private func checkedFile(_ id: UInt64, _ m: [String: Any]) -> String? {
+        func refuse(_ message: String) -> String? {
+            send(["type": "error", "id": id, "code": "bad-request", "message": message])
+            return nil
+        }
         let name = (m["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/") else { return refuse("send the file name only") }
         guard let data = Data(base64Encoded: m["data"] as? String ?? "") else { return refuse("data is not base64") }
         guard data.count <= V2Client.maxUpload else { return refuse("a file is at most 10 MB") }
+        return name
+    }
+
+    private func upload(_ id: UInt64, _ m: [String: Any]) {
+        func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
+        guard let t = (content.terminals + paused.map(\.terminal)).first(where: { $0.id == m["terminal"] as? String }),
+              t.labels["muxa.kind"] == "task" else { return refuse("files go to a Task") }
+        guard let name = checkedFile(id, m) else { return }
         let dir = t.taskDir ?? ""
         var file = name
         var n = 1
@@ -1244,12 +1269,13 @@ actor DemoServer {
     /// The host looks for the place; the demo finds it at once (ADR 0128).
     private func fileMessage(_ id: UInt64, _ m: [String: Any]) {
         let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else {
+        let images = m["images"] as? [String] ?? []
+        guard !text.isEmpty || !images.isEmpty else {
             return send(["type": "error", "id": id, "code": "bad-request", "message": "the message is empty"])
         }
-        let filing = filings.add(text)
+        let filing = filings.add(text, images: images)
         if let place = DemoFilings.place(of: text, in: allWorkspaces) {
-            return messageWorkspaceBot(id, ["workspace": place.workspace, "project": place.project as Any, "text": text], filing: filing.id)
+            return messageWorkspaceBot(id, ["workspace": place.workspace, "project": place.project as Any, "text": text, "images": images], filing: filing.id)
         }
         let asks = filings.edit(filing.id) {
             $0.state = "choose"
@@ -1269,7 +1295,10 @@ actor DemoServer {
 
     private func messageWorkspaceBot(_ id: UInt64, _ m: [String: Any], answersItem: Bool = false, filing: String? = nil) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
-        let text = (m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let images = m["images"] as? [String] ?? []
+        guard images.allSatisfy(keptImages.contains) else { return refuse("an image is no longer on the host; add it again") }
+        let text = MessageImages.message((m["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                                         paths: images.map { ".muxa/uploads/\($0)" })
         guard !text.isEmpty else { return refuse("the message is empty") }
         guard let workspace = allWorkspaces.first(where: { $0.name == m["workspace"] as? String }) else {
             return refuse("no such Workspace")

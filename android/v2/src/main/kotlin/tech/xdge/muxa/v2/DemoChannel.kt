@@ -79,6 +79,8 @@ data class DemoContent(
     val hostCheck: HostCheck = DemoHost.check,
     /** What `welcome` names as the host (ADR 0109); null sends none, as an older host does. */
     val host: HostInfo? = null,
+    /** False: a host before images for the Bot (ADR 0134). */
+    val botTakesImages: Boolean = true,
 ) {
     companion object {
         /**
@@ -157,6 +159,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val screens = content.screens.toMutableMap()
     private val routines = content.routines.toMutableList()
     private val fixedWorkspaces = content.workspaces
+    private val botTakesImages = content.botTakesImages
     private var hostCheck = content.hostCheck
     private val files = content.files
     private var nextReader = 1
@@ -179,6 +182,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
     private val uploads = mutableSetOf<String>()
+    private val keptImages = mutableSetOf<String>()
     private var nextItem = 100
     private val channels = mutableMapOf<Int, String>()
     private val offsets = mutableMapOf<Int, Long>()
@@ -347,21 +351,22 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "plan-approve" -> approvePlan(id, m)
             "plan-stop" -> stopPlan(id, m.str("thread"))
             "task-message" -> messageTask(id, m.str("terminal").orEmpty(), m.str("text").orEmpty())
-            "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"), m.str("project"))
-            "message-file" -> fileMessage(id, m.str("text"))
+            "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"), m.str("project"), m.images())
+            "message-image" -> keepImage(id, m)
+            "message-file" -> fileMessage(id, m.str("text"), m.images())
             "filings" -> reply(id, "filings" to enc(filings.list))
             "filing-send" -> {
                 val known = filings.list.firstOrNull { it.id == m.str("filing") }
                     ?: return send(error(id, "not-found", "no such message"))
                 if (known.isSent) return reply(id, "filing" to enc(known))
-                messageWorkspaceBot(id, m.str("workspace"), known.text, null, m.str("project"), filing = known.id)
+                messageWorkspaceBot(id, m.str("workspace"), known.text, null, m.str("project"), known.images, filing = known.id)
             }
             "filing-drop" -> {
                 filings.drop(m.str("filing"))
                 reply(id)
                 sendFilings()
             }
-            "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
+            "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots), "images" to JsonPrimitive(botTakesImages))
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log), "outputs" to enc(it.outputs)) } ?: noThread(id)
             "thread-output" -> threadOutput(id, m)
@@ -378,7 +383,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "paused-tasks" -> reply(id, "paused" to enc(paused.toList()))
             "opened" -> opened(id, m.str("terminal") ?: "")
             "upload" -> upload(id, m)
-            "inbox-request-changes" -> requestChanges(id, item, m.str("comment") ?: "")
+            "inbox-request-changes" -> requestChanges(id, item, m.str("comment") ?: "", m.images())
             "inbox-retry" -> retry(id, item)
             "inbox-apply" -> applyProposal(id, item)
             "inbox-suggestion" -> suggestion(id, item, (m["accept"] as? JsonPrimitive)?.booleanOrNull == true)
@@ -632,12 +637,12 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     /** [answersItem]: the reply is the Inbox, once the Bot changed it. */
     /** The host looks for the place; the demo finds it at once (ADR 0128). */
-    private fun fileMessage(id: Long, message: String?) {
+    private fun fileMessage(id: Long, message: String?, images: List<String>) {
         val text = message?.trim().orEmpty()
-        if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
-        val filing = filings.add(text, now())
+        if (text.isEmpty() && images.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
+        val filing = filings.add(text, images, now())
         val place = DemoFilings.place(text, workspaces)
-        if (place != null) return messageWorkspaceBot(id, place.workspace, text, null, place.project, filing = filing.id)
+        if (place != null) return messageWorkspaceBot(id, place.workspace, text, null, place.project, images, filing = filing.id)
         val asks = filings.edit(filing.id) { f -> f.copy(state = "choose", choices = workspaces.take(3).map { FilingPlace(it.name) }) }
         reply(id, "filing" to enc(asks))
         sendFilings()
@@ -649,9 +654,10 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     private fun messageWorkspaceBot(
         id: Long, to: String?, message: String?, picked: String?, writtenIn: String? = null,
-        answersItem: Boolean = false, filing: String? = null,
+        images: List<String> = emptyList(), answersItem: Boolean = false, filing: String? = null,
     ) {
-        val text = message?.trim().orEmpty()
+        if (!keptImages.containsAll(images)) return send(error(id, "bad-request", "an image is no longer on the host; add it again"))
+        val text = MessageImages.message(message?.trim().orEmpty(), images.map { ".muxa/uploads/$it" })
         if (text.isEmpty()) return send(error(id, "bad-request", "the message is empty"))
         val workspace = workspaces.firstOrNull { it.name == to }
             ?: return send(error(id, "bad-request", "no such Workspace"))
@@ -829,14 +835,34 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     }
 
     /** Keeps an upload's name, as the host would write it (ADR 0081); nothing is saved. */
+    /** Keeps the name of an image for a message to a Bot (ADR 0134). */
+    private fun keepImage(id: Long, m: JsonObject) {
+        val name = checkedFile(id, m) ?: return
+        val kept = "${name.substringBeforeLast('.')}-${"%08x".format(keptImages.size + 1)}.${name.substringAfterLast('.')}"
+        keptImages += kept
+        reply(id, "image" to JsonPrimitive(kept))
+    }
+
+    private fun JsonObject.images(): List<String> = (this["images"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+
+    /** The name of a file the host would take; null after a refusal. */
+    private fun checkedFile(id: Long, m: JsonObject): String? {
+        val name = m.str("name")?.trim().orEmpty()
+        val data = runCatching { java.util.Base64.getDecoder().decode(m.str("data").orEmpty()) }.getOrNull()
+        val why = when {
+            name.isEmpty() || name.startsWith(".") || '/' in name -> "send the file name only"
+            data == null -> "data is not base64"
+            data.size > MAX_UPLOAD -> "a file is at most 10 MB"
+            else -> return name
+        }
+        send(error(id, "bad-request", why))
+        return null
+    }
+
     private fun upload(id: Long, m: JsonObject) {
         val t = (terminals + paused.map { it.terminal }).firstOrNull { it.id == m.str("terminal") && it.labels["muxa.kind"] == "task" }
             ?: return send(error(id, "bad-request", "files go to a Task"))
-        val name = m.str("name")?.trim().orEmpty()
-        if (name.isEmpty() || name.startsWith(".") || '/' in name) return send(error(id, "bad-request", "send the file name only"))
-        val data = runCatching { java.util.Base64.getDecoder().decode(m.str("data").orEmpty()) }.getOrNull()
-            ?: return send(error(id, "bad-request", "data is not base64"))
-        if (data.size > MAX_UPLOAD) return send(error(id, "bad-request", "a file is at most 10 MB"))
+        val name = checkedFile(id, m) ?: return
         val dir = t.taskDir.orEmpty()
         val stem = name.substringBeforeLast('.', name)
         val ext = name.substringAfterLast('.', "")
@@ -1066,9 +1092,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         .first { id -> terminals.none { it.id == id } && paused.none { it.terminal.id == id } }
 
     /** Gives the user's reply to the Task's agent; an ended one runs again first (ADR 0122). */
-    private fun requestChanges(id: Long, item: String, comment: String) {
+    private fun requestChanges(id: Long, item: String, comment: String, images: List<String>) {
         val found = openItem(id, item) ?: return
-        if (found.thread != null) return messageWorkspaceBot(id, found.workspace, comment, found.thread, answersItem = true)
+        if (found.thread != null) return messageWorkspaceBot(id, found.workspace, comment, found.thread, images = images, answersItem = true)
         val at = terminals.indexOfFirst { it.id == found.terminal }
         if (at < 0) return send(error(id, "bad-request", "$item has no Task to reply to"))
         if (comment.isBlank()) return send(error(id, "bad-request", "the comment is empty"))

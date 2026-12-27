@@ -27,13 +27,13 @@ extension NextModel {
     }
 
     /// Gives the message to the host, which finds the Workspace; false when it refused.
-    func fileMessage(_ text: String, on host: HostRef) async -> Bool {
+    func fileMessage(_ text: String, images: [String] = [], on host: HostRef) async -> Bool {
         if let c = connections[host], c.filings == nil, let only = c.workspaceList.first {
-            return await tellWorkspaceBot(text, in: WorkspaceBotPlace(host: host, workspace: only.name), thread: nil)
+            return await tellWorkspaceBot(text, in: WorkspaceBotPlace(host: host, workspace: only.name), thread: nil, images: images)
         }
         var filed = false
         await run(host) { c, client in
-            self.keep(try await client.fileMessage(text), on: c)
+            self.keep(try await client.fileMessage(text, images: images), on: c)
             filed = true
         }
         return filed
@@ -78,4 +78,13 @@ extension HostFiling {
 
 extension FilingPlace {
     var title: String { project.map { "\($0) · \(workspace)" } ?? workspace }
+}
+
+extension Filing {
+    /// The text, and how many images go with it.
+    var summary: String {
+        let images = images?.count ?? 0
+        let count = images == 0 ? [] : [images == 1 ? "1 image" : "\(images) images"]
+        return ([text].filter { !$0.isEmpty } + count).joined(separator: " · ")
+    }
 }

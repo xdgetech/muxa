@@ -72,7 +72,7 @@ extension NextModel {
         case .inboxApply(let i): (i, { .inboxApply(item: $0) })
         case let .inboxSuggestion(i, accept): (i, { .inboxSuggestion(item: $0, accept: accept) })
         case let .inboxApprove(i, worktree): (i, { .inboxApprove(item: $0, worktree: worktree) })
-        case let .inboxRequestChanges(i, comment): (i, { .inboxRequestChanges(item: $0, comment: comment) })
+        case let .inboxRequestChanges(i, comment, images): (i, { .inboxRequestChanges(item: $0, comment: comment, images: images) })
         default: nil
         }
     }
@@ -207,13 +207,17 @@ extension NextModel {
 
     /// Copies a file into the Task's folder and types nothing; nil when it did not go, with `requestError` set.
     func uploadFile(_ data: Data, name: String, to terminal: String) async -> String? {
-        guard data.count <= V2Client.maxUpload else {
-            requestError = "\(name) is larger than \(V2Client.maxUpload / 1024 / 1024) MB."
-            return nil
-        }
+        guard fitsUpload(data, name: name) else { return nil }
         var path: String?
         await run(on: terminal) { _, client, raw in path = try await client.upload(data, name: name, to: raw) }
         return path
+    }
+
+    /// False for a file the host would refuse, with `requestError` set.
+    func fitsUpload(_ data: Data, name: String) -> Bool {
+        if data.count <= V2Client.maxUpload { return true }
+        requestError = "\(name) is larger than \(V2Client.maxUpload / 1024 / 1024) MB."
+        return false
     }
 
     /// A path a shell and an agent both read as one word.
