@@ -7,34 +7,40 @@ import SwiftUI
 struct ThreadHistory: View {
     let log: [ThreadEntry]
     let thread: WorkThread
-    @State private var showsAll = false
+    /// The oldest entry the user opened, after the first one.
+    @State private var opened: Int?
 
     var body: some View {
-        let hidden = showsAll ? nil : HistoryFold.hidden(of: log.count)
-        // Up to 200 entries.
-        LazyVStack(alignment: .leading, spacing: 10) {
+        let folds = HistoryFold.hidden(of: log.count) ?? 0..<0
+        let hidden = folds.lowerBound..<min(opened ?? folds.upperBound, folds.upperBound)
+        // Never lazy: a lazy stack makes a row again when it comes back, at its
+        // full height until it folds. The page then changes while it scrolls, and
+        // SwiftUI can update it without end (ADR 0135).
+        VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(log.enumerated()), id: \.offset) { n, entry in
-                if let hidden, hidden.contains(n) {
-                    if n == hidden.lowerBound { showAll(hidden.count) }
-                } else {
+                if !hidden.contains(n) {
                     ThreadLogRow(entry: entry, thread: thread)
+                } else if n == hidden.lowerBound {
+                    showMore(hidden)
                 }
             }
         }
     }
 
-    private func showAll(_ count: Int) -> some View {
-        Button { showsAll = true } label: {
+    private func showMore(_ hidden: Range<Int>) -> some View {
+        let next = HistoryFold.next(of: hidden)
+        let title = next.count == hidden.count ? "Show \(next.count) more" : "Show \(next.count) of \(hidden.count) more"
+        return Button { opened = next.lowerBound } label: {
             HStack(spacing: 10) {
                 line
-                Text("Show \(count) more").font(.system(size: 13)).foregroundStyle(Palette.accent).fixedSize()
+                Text(title).font(.system(size: 13)).foregroundStyle(Palette.accent).fixedSize()
                 line
             }
             .frame(maxWidth: .infinity, minHeight: minTouch)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Show \(count) more")
+        .accessibilityLabel(title)
         .accessibilityIdentifier("thread.log.showall")
     }
 

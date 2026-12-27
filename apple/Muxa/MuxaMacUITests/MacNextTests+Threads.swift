@@ -115,6 +115,38 @@ extension MacNextTests {
         XCTAssertTrue(said.contains { $0.contains("network.\nUse a 60 s margin.\nKeep") }, "its lines stay: \(said)")
     }
 
+    /// The page keeps its height while it scrolls, folded and with entries open.
+    @MainActor
+    func testALongHistoryKeepsItsHeightWhileItScrolls() throws {
+        let app = launch("-demo-history")
+        openThread("th1", in: app)
+        let page = app.scrollViews.containing(.any, identifier: "thread.title").firstMatch
+        let title = app.staticTexts["thread.title"]
+        let rows = app.descendants(matching: .any).matching(identifier: "thread.log.review")
+        let all = app.buttons["thread.log.showall"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        func height() -> CGFloat { rows.element(boundBy: rows.count - 1).frame.maxY - title.frame.minY }
+        func sweep(_ state: String) {
+            let before = height()
+            for step in [-250.0, -900, 400, -4000, 250, 900, 4000] {
+                for _ in 0..<2 { page.scroll(byDeltaX: 0, deltaY: step) }
+                XCTAssertEqual(height(), before, accuracy: 2, "\(state), after \(step)")
+            }
+        }
+        sweep("folded")
+        XCTAssertEqual(all.label, "Show 20 of 23 more")
+        click(all, on: page)
+        XCTAssertTrue(app.buttons["Show 3 more"].waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 13)
+        page.scroll(byDeltaX: 0, deltaY: 4000)
+        click(app.buttons["thread.log.more"].firstMatch, on: page)
+        let less = app.buttons["Show Less"]
+        XCTAssertTrue(less.waitForExistence(timeout: 5))
+        page.scroll(byDeltaX: 0, deltaY: 4000)
+        sweep("open")
+        XCTAssertTrue(less.exists, "it stays open")
+    }
+
     /// A long History shows how it began and its newest entries; the rest opens on the spot.
     @MainActor
     func testALongHistoryFolds() throws {
@@ -138,13 +170,11 @@ extension MacNextTests {
         attachScreenshot(app, "history-folded")
         let more = app.buttons["thread.log.more"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5))
-        more.click()
+        page.scroll(byDeltaX: 0, deltaY: 2000)
+        click(more, on: page)
         XCTAssertTrue(app.buttons["Show Less"].firstMatch.waitForExistence(timeout: 5))
         page.scroll(byDeltaX: 0, deltaY: 2000)
-        for _ in 0..<10 where !all.isHittable { page.scroll(byDeltaX: 0, deltaY: -60) }
-        all.click()
-        // The rows are made when they come on screen.
-        page.scroll(byDeltaX: 0, deltaY: -300)
+        click(all, on: page)
         XCTAssertTrue(hidden.waitForExistence(timeout: 5))
         XCTAssertFalse(all.exists)
         attachScreenshot(app, "history-open")
@@ -187,6 +217,14 @@ extension MacNextTests {
         choice.click()
         XCTAssertTrue(waitForGone(item))
         XCTAssertTrue(app.descendants(matching: .any)["thread.wait.d8"].exists)
+    }
+
+    /// `isHittable` is true for a button below the page's edge too.
+    @MainActor
+    private func click(_ button: XCUIElement, on page: XCUIElement) {
+        let seen = page.frame.insetBy(dx: 0, dy: 30)
+        for _ in 0..<60 where !seen.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)) { page.scroll(byDeltaX: 0, deltaY: -100) }
+        button.click()
     }
 
     @MainActor

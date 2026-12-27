@@ -120,11 +120,13 @@ final class NextModel {
     /// The demo hosts the launch arguments ask for, nil for none: `-demo`,
     /// `-demo2` adds Studio, `-demo-twice` reaches Demo's host a second way,
     /// `-demo-empty` is a host just set up, for Get started (ADR 0111),
-    /// `-demo-asking` has agents waiting on questions, and `-demo-old` is a
-    /// host before images for the Bot (ADR 0134).
+    /// `-demo-asking` has agents waiting on questions, `-demo-old` is a host
+    /// before images for the Bot (ADR 0134), and `-demo-history` has a Thread
+    /// of long reports.
     static func demoHosts(_ args: [String]) -> [Int]? {
         if args.contains("-demo-empty") { return [HostRef.emptyDemo] }
         if args.contains("-demo-asking") { return [HostRef.askingDemo] }
+        if args.contains("-demo-history") { return [HostRef.historyDemo] }
         if args.contains("-demo-old") { return [HostRef.oldDemo] }
         if args.contains("-demo-twice") { return [1, 3] }
         if args.contains("-demo2") { return [1, 2] }
@@ -227,6 +229,7 @@ final class NextModel {
             case 2: return DemoChannel(content: .second)
             case HostRef.emptyDemo: return DemoChannel(content: .emptyHost)
             case HostRef.askingDemo: return DemoChannel(content: .asking)
+            case HostRef.historyDemo: return DemoChannel(content: .longHistory)
             case HostRef.oldDemo:
                 var content = DemoContent.standard
                 content.botTakes = .nothing

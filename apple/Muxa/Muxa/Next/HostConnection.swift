@@ -20,6 +20,8 @@ enum HostRef: Hashable, Sendable {
     static let askingDemo = 5
     /// The standard demo as a host before ADR 0134.
     static let oldDemo = 6
+    /// The demo host with a Thread of long reports.
+    static let historyDemo = 7
 
     var stable: String {
         switch self {

@@ -160,7 +160,6 @@ extension NextTests {
         shot.lifetime = .keepAlways
         add(shot)
         all.tap()
-        // The rows are made when they come on screen.
         scrollTo(hidden, in: app)
         XCTAssertTrue(hidden.waitForExistence(timeout: 5))
         XCTAssertFalse(all.exists)
