@@ -328,9 +328,7 @@ actor DemoServer {
             guard let r = threads.record(m["thread"] as? String ?? "") else { return noThread(id) }
             reply(id, ["thread": json(r.thread), "log": json(r.log)])
         case "thread-done":
-            guard threads.setDone(m["thread"] as? String ?? "", m["done"] as? Bool == true) else { return noThread(id) }
-            reply(id, [:])
-            sendThreads()
+            finishThread(id, m)
         case "thread-project":
             let thread = m["thread"] as? String ?? "", project = m["project"] as? String
             guard let found = threads.record(thread)?.thread else { return noThread(id) }
@@ -760,6 +758,44 @@ actor DemoServer {
         sendThreads()
     }
 
+    /// Closes the Thread's open Tasks, then marks it done, by the host's rules
+    /// (ADR 0131); or opens it again.
+    private func finishThread(_ id: UInt64, _ m: [String: Any]) {
+        let thread = m["thread"] as? String ?? "", done = m["done"] as? Bool == true
+        guard let found = threads.record(thread)?.thread else { return noThread(id) }
+        if done {
+            let open = found.tasks.filter { !$0.isClosed }
+            let risks = open.compactMap { t in risk(t.terminal).map { "\"\(t.title)\": \($0)" } }
+            if m["worktree"] as? String != WorktreeChoice.force.rawValue, !risks.isEmpty {
+                return send(["type": "error", "id": id, "code": "would-lose-work", "message": risks.joined(separator: "\n")])
+            }
+            if found.plan?.isOpen == true { threads.editPlan(thread) { $0.state = "stopped" } }
+            let ids = Set(open.map(\.terminal))
+            if paused.contains(where: { ids.contains($0.id) }) {
+                paused.removeAll { ids.contains($0.id) }
+                sendPaused()
+            }
+            for t in ids {
+                closeWithShells(t)
+                threads.close(t, "closed")
+            }
+            endItems { $0.thread == thread || $0.terminal.map(ids.contains) == true }
+        }
+        _ = threads.setDone(thread, done)
+        reply(id, [:])
+        sendThreads()
+    }
+
+    /// What closing the Task would stop or lose.
+    private func risk(_ terminal: String) -> String? {
+        let agent = content.terminals.first { $0.id == terminal && $0.live }
+        let works = agent.map { !["done", "idle"].contains($0.status?.state) } ?? false
+        let waits = ["blocked", "waiting"].contains(agent?.status?.state)
+        let loses = inbox.items.lazy.filter { $0.terminal == terminal }.compactMap { self.content.losesWork[$0.id] }.first
+        let found = [works ? (waits ? "its agent waits for your answer" : "its agent still works") : nil, loses].compactMap { $0 }
+        return found.isEmpty ? nil : found.joined(separator: "; ")
+    }
+
     /// Keeps the Task's agent as it was, stops its loop, then ends the agent and
     /// its shells (ADR 0104). Its places and items stay.
     private func pauseTask(_ id: UInt64, _ terminal: String) {
@@ -1109,10 +1145,12 @@ actor DemoServer {
         if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
     }
 
-    private func endPlanItems(_ thread: String) {
-        let old = inbox.items.filter { $0.thread == thread }
+    private func endPlanItems(_ thread: String) { endItems { $0.thread == thread } }
+
+    private func endItems(where ends: (InboxItem) -> Bool) {
+        let old = inbox.items.filter(ends)
         guard !old.isEmpty else { return }
-        inbox.items.removeAll { $0.thread == thread }
+        inbox.items.removeAll(where: ends)
         inbox.done.insert(contentsOf: old, at: 0)
         inbox.revision += 1
         if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }

@@ -53,7 +53,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] paused [--json]
        muxa-cli v2 [--bridge CMD] threads [--json]
        muxa-cli v2 [--bridge CMD] thread THREAD [--json]
-       muxa-cli v2 [--bridge CMD] thread-done|thread-reopen THREAD
+       muxa-cli v2 [--bridge CMD] thread-done THREAD [--force]
+       muxa-cli v2 [--bridge CMD] thread-reopen THREAD
        muxa-cli v2 [--bridge CMD] plan-approve THREAD REVISION
        muxa-cli v2 [--bridge CMD] plan-stop THREAD
        muxa-cli v2 [--bridge CMD] thread-project THREAD [PROJECT]
@@ -119,6 +120,10 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   paused         the paused Tasks: id, title and working place
   threads        the pieces of work, each with its Tasks; start-task --thread adds one
   thread         what was asked, reviewed and answered in one Thread, and its plan
+  thread-done    closes every open Task of a Thread as close-task does, ends its plan
+                 and marks it done; --force also when an agent still works or a
+                 worktree holds work
+  thread-reopen  opens a Thread again; removed worktrees do not come back
   plan-approve   starts the plan of a Thread, or lets a plan that asks go on
   plan-stop      ends the plan of a Thread; its running Tasks stay
   thread-project moves a Thread to a Project of its Workspace; without PROJECT, to none
@@ -509,9 +514,12 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             thread: (*t).to_owned(),
             json,
         }),
-        [which @ ("thread-done" | "thread-reopen"), t] => Cmd::Threads(threads::Cmd::Done {
+        ["thread-done", t] => Cmd::Threads(threads::Cmd::Done {
             thread: (*t).to_owned(),
-            done: *which == "thread-done",
+            force,
+        }),
+        ["thread-reopen", t] => Cmd::Threads(threads::Cmd::Reopen {
+            thread: (*t).to_owned(),
         }),
         ["thread-project", t, project @ ..] if project.len() < 2 => {
             Cmd::Threads(threads::Cmd::Move {
@@ -1344,6 +1352,22 @@ mod tests {
             matches!(parse(args(&["pause-task"])), Ok(None)),
             "the usage shows"
         );
+    }
+
+    #[test]
+    fn thread_done_takes_force() {
+        let cmd = |words: &[&str]| parse(args(words)).unwrap().map(|(_, c)| c);
+        for (words, force) in [
+            (&["thread-done", "th1"][..], false),
+            (&["thread-done", "th1", "--force"], true),
+        ] {
+            let thread = "th1".to_owned();
+            let done = threads::Cmd::Done { thread, force };
+            assert_eq!(cmd(words), Some(Cmd::Threads(done)));
+        }
+        let thread = "th1".to_owned();
+        let reopen = threads::Cmd::Reopen { thread };
+        assert_eq!(cmd(&["thread-reopen", "th1"]), Some(Cmd::Threads(reopen)));
     }
 
     #[test]

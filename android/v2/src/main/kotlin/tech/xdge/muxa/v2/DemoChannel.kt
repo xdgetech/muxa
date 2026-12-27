@@ -360,12 +360,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
-            "thread-done" -> if (threads.setDone(m.str("thread"), (m["done"] as? JsonPrimitive)?.booleanOrNull == true)) {
-                reply(id)
-                sendThreads()
-            } else {
-                noThread(id)
-            }
+            "thread-done" -> finishThread(id, m)
             "thread-project" -> {
                 val found = threads.record(m.str("thread"))?.thread ?: return noThread(id)
                 val project = m.str("project")
@@ -563,8 +558,10 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         sendInbox()
     }
 
-    private fun endPlanItems(thread: String) {
-        val (old, rest) = inbox.items.partition { it.thread == thread }
+    private fun endPlanItems(thread: String) = endItems { it.thread == thread }
+
+    private fun endItems(ends: (InboxItem) -> Boolean) {
+        val (old, rest) = inbox.items.partition(ends)
         if (old.isEmpty()) return
         inbox = inbox.copy(revision = inbox.revision + 1, items = rest, done = old + inbox.done)
         sendInbox()
@@ -850,6 +847,40 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val ids = open.map { it.id }.toSet()
         change(id) { i -> i.copy(items = i.items.filter { it.id !in ids }, done = open + i.done) }
         sendThreads()
+    }
+
+    /** Closes the Thread's open Tasks, then marks it done, by the host's rules (ADR 0131); or opens it again. */
+    private fun finishThread(id: Long, m: JsonObject) {
+        val thread = threads.record(m.str("thread"))?.thread ?: return noThread(id)
+        val done = (m["done"] as? JsonPrimitive)?.booleanOrNull == true
+        if (done) {
+            val open = thread.tasks.filter { !it.closed }
+            val risks = open.mapNotNull { t -> risk(t.terminal)?.let { "\"${t.title}\": $it" } }
+            if (m.str("worktree") != "force" && risks.isNotEmpty()) return send(error(id, "would-lose-work", risks.joinToString("\n")))
+            if (thread.plan?.isOpen == true) threads.editPlan(thread.id) { it.copy(state = "stopped") }
+            val ids = open.map { it.terminal }.toSet()
+            if (paused.removeAll { it.terminal.id in ids }) sendPaused()
+            for (t in ids) {
+                removeWithShells(t)
+                threads.close(t, "closed")
+            }
+            endItems { it.thread == thread.id || it.terminal in ids }
+        }
+        threads.setDone(thread.id, done)
+        reply(id)
+        sendThreads()
+    }
+
+    /** What closing the Task would stop or lose. */
+    private fun risk(terminal: String): String? {
+        val agent = terminals.firstOrNull { it.id == terminal && it.live }
+        val works = when (agent?.status?.state) {
+            "done", "idle" -> null
+            "blocked", "waiting" -> "its agent waits for your answer"
+            else -> agent?.let { "its agent still works" }
+        }
+        val loses = inbox.items.filter { it.terminal == terminal }.firstNotNullOfOrNull { losesWork[it.id] }
+        return listOfNotNull(works, loses).joinToString("; ").ifEmpty { null }
     }
 
     /** Keeps a Task's agent as a record, then stops its loop and removes it with its shells (ADR 0104). */
@@ -1446,7 +1477,7 @@ private fun standardContent(): DemoContent {
                 prompt = ChatPrompt("t:1", "permission", options = listOf(ChatOption("Allow", "y"), ChatOption("Deny", "n", cancel = true))),
             ),
         ),
-        losesWork = mapOf("d8" to "branch docs-audit in /demo/app-docs-audit has uncommitted changes. Approve with force to remove them anyway"),
+        losesWork = mapOf("d8" to "branch docs-audit in /demo/app-docs-audit has uncommitted changes"),
         settings = DEMO_SETTINGS,
         // pr-watch's runs added d10 and d11 today, as the host counts them (ADR 0086).
         botCounts = listOf(BotCount("app", "pr-watch", done = 4, deleted = 1, day = LocalDate.now().toString(), added = 2)),

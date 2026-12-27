@@ -593,11 +593,15 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
     },
-    /// Marks a Thread done, or open again.
+    /// Closes the Thread's open Tasks and marks it done (ADR 0131), or opens
+    /// it again.
     ThreadDone {
         id: u64,
         thread: String,
         done: bool,
+        /// Absent: `remove`, which also asks about agents that still work.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktree: Option<WorktreeMode>,
     },
     /// Moves the Thread to a Project of its Workspace, or to none (ADR 0126).
     ThreadProject {
@@ -1803,7 +1807,8 @@ pub enum ErrorCode {
     Closed,
     /// The thing is busy: a Routine already runs.
     Conflict,
-    /// Closing a Task would lose uncommitted or unmerged work; nothing changed.
+    /// Closing would lose uncommitted or unmerged work, or stop an agent of a
+    /// Thread that still works; nothing changed.
     WouldLoseWork,
     /// The host locked its settings (`--settings-read-only`).
     ReadOnly,

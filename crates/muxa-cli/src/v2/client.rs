@@ -338,6 +338,9 @@ fn parse(payload: &[u8]) -> Result<Value, String> {
 
 fn message(msg: &Value) -> String {
     match (msg["code"].as_str(), msg["message"].as_str()) {
+        (Some(code @ "would-lose-work"), Some(m)) => {
+            format!("{m}\nNothing changed; --force closes anyway ({code})")
+        }
         (Some(code), Some(m)) => format!("{m} ({code})"),
         _ => msg.to_string(),
     }

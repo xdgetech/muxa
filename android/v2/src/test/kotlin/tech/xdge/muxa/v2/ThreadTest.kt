@@ -30,6 +30,29 @@ class ThreadTest {
         }
     }
 
+    /** Done closes the Tasks (ADR 0131), and asks before it stops an agent. */
+    @Test
+    fun aDoneThreadClosesItsTasksAfterItAsks() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            val (one, _) = c.startTask("app", "One")
+            val mine = c.threads(5.seconds)!!.first()
+            val refused = runCatching { c.setThread(mine.id, done = true) }.exceptionOrNull() as V2Error.Refused
+            assertEquals("would-lose-work", refused.code)
+            assertTrue(refused.message!!.startsWith("\"One\": its agent still works"))
+            assertTrue(c.terminals().any { it.id == one.id })
+            assertFalse(c.thread(mine.id).thread.done)
+            c.setThread(mine.id, done = true, force = true)
+            assertTrue(c.terminals().none { it.id == one.id })
+            val record = c.thread(mine.id)
+            assertTrue(record.thread.done && record.thread.tasks.all { it.closed })
+            assertEquals(listOf("task", "closed"), record.log.map { it.kind })
+            c.setThread(mine.id, done = false)
+            assertTrue(c.terminals().none { it.id == one.id })
+            c.close()
+        }
+    }
+
     /** A Project (ADR 0126) comes from the request or the repo, and a Thread can move. */
     @Test
     fun aThreadBelongsToAProject() = runBlocking {

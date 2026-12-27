@@ -40,10 +40,7 @@ pub async fn check(places: &[Place], mode: WorktreeMode) -> Result<(), TaskError
     if losses.is_empty() {
         return Ok(());
     }
-    Err(TaskError::WouldLoseWork(format!(
-        "{}. Approve with force to remove them anyway",
-        losses.join("; ")
-    )))
+    Err(TaskError::WouldLoseWork(losses.join("; ")))
 }
 
 /// Removes each branch worktree and its branch. With `remove` the caller

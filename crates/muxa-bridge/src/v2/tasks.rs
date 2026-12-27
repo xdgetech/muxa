@@ -1496,6 +1496,10 @@ mod workspace_journey_tests;
 #[path = "plan_journey_tests.rs"]
 mod plan_journey_tests;
 
+#[cfg(test)]
+#[path = "thread_done_journey_tests.rs"]
+mod thread_done_journey_tests;
+
 /// A Task's shell: the user's login shell. A daemon that launchd started may
 /// have no `SHELL`, so it falls back to the system's default shell.
 fn login_shell(env: Option<&str>) -> Vec<String> {

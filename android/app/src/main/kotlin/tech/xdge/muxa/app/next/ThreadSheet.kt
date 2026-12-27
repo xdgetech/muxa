@@ -37,7 +37,6 @@ import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.LocalPhoneLayout
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
-import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.ThreadEntry
@@ -112,10 +111,7 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
         if (!asks) {
             PrimaryButton("New Task", { newTask(TaskSeed(workspace = thread.workspace, host = host, thread = thread)) }, Modifier.testTag("thread.newtask"))
         }
-        SecondaryButton(
-            if (thread.done) "Open Again" else "Mark Done",
-            { model.setThread(thread.id, !thread.done) }, Modifier.testTag("thread.done"),
-        )
+        ThreadDoneButton(model, thread)
     }
     model.requestError?.let { Text(it, fontSize = 13.sp, color = Theme.failure) }
     thread.plan?.let { PlanBox(model, thread, it) }

@@ -244,3 +244,30 @@ async fn a_stopped_plan_starts_and_takes_nothing() {
     t.stop_plan(&id).unwrap();
     assert!(t.list()[0].done, "a refused plan leaves no open Thread");
 }
+
+#[tokio::test]
+async fn a_done_thread_ends_its_plan_and_a_waiting_step_never_starts() {
+    let (t, id, terminal) = running().await;
+    t.user_accepts(&terminal).unwrap();
+    assert!(t.step_waits(&id, "b"));
+    t.end_plan(&id).unwrap();
+    assert!(!t.step_waits(&id, "b"));
+    assert!(ready(&plan(&t)).is_none());
+    assert_eq!(plan(&t).state, PlanState::Stopped);
+    assert!(!t.mark_done(&id).unwrap(), "a Task is open");
+    t.closed(&terminal, "closed").unwrap();
+    assert!(t.mark_done(&id).unwrap());
+    t.reopen(&id).unwrap();
+    assert!(ready(&plan(&t)).is_none(), "Open Again starts no step");
+    assert_eq!(t.approve_plan(&id, plan(&t).revision), Err(Denied::Changed));
+}
+
+#[tokio::test]
+async fn a_start_in_a_thread_waits_for_its_close() {
+    let (t, id, _) = running().await;
+    let held = t.hold(&id).await;
+    let wait = std::time::Duration::from_millis(20);
+    assert!(tokio::time::timeout(wait, t.hold(&id)).await.is_err());
+    drop(held);
+    assert!(tokio::time::timeout(wait, t.hold(&id)).await.is_ok());
+}

@@ -19,7 +19,7 @@ public enum V2Request: Sendable {
     /// Every Thread without its log, the newest first (ADR 0123).
     case threads
     case thread(String)
-    case threadDone(thread: String, done: Bool)
+    case threadDone(thread: String, done: Bool, worktree: WorktreeChoice? = nil)
     /// To another Project of its Workspace, or to none (ADR 0126).
     case threadProject(thread: String, project: String?)
     /// Approves the plan the user saw, or lets one that asks go on (ADR 0125).
@@ -134,7 +134,8 @@ public enum V2Request: Sendable {
                                "project": project])
         case .threads: set("threads", [:])
         case let .thread(id): set("thread", ["thread": id])
-        case let .threadDone(thread, done): set("thread-done", ["thread": thread, "done": done])
+        case let .threadDone(thread, done, worktree):
+            set("thread-done", ["thread": thread, "done": done, "worktree": worktree?.rawValue])
         case let .threadProject(thread, project): set("thread-project", ["thread": thread, "project": project])
         case let .planApprove(thread, revision): set("plan-approve", ["thread": thread, "revision": revision])
         case let .planStop(thread): set("plan-stop", ["thread": thread])

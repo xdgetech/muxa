@@ -19,6 +19,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use crate::attachment::{Attachment, Checked, Cmd, Link};
+use crate::close_thread;
 use crate::on_purpose::EndedOnPurpose;
 use crate::opened::Opened;
 use crate::plans::Denied;
@@ -465,12 +466,30 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 let stats = stats.unwrap_or_default();
                 self.reply(id, Reply::Stats { stats });
             }
-            ClientMsg::ThreadDone { id, thread, done } => {
-                match self.host.threads().map(|t| t.set_done(&thread, done)) {
+            ClientMsg::ThreadDone {
+                id,
+                thread,
+                done: true,
+                worktree,
+            } => {
+                let done = close_thread::finish(
+                    self.backend,
+                    self.host,
+                    self.on_purpose,
+                    self.inbox,
+                    &thread,
+                    worktree.unwrap_or_default(),
+                )
+                .await;
+                match done {
+                    Ok(()) => self.reply(id, Reply::Empty {}),
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
+            ClientMsg::ThreadDone { id, thread, .. } => {
+                match self.host.threads().map(|t| t.reopen(&thread)) {
                     Some(Ok(true)) => self.reply(id, Reply::Empty {}),
-                    Some(Err(e)) => {
-                        self.error(Some(id), task_code(&TaskError::Failed(String::new())), e)
-                    }
+                    Some(Err(e)) => self.error(Some(id), ErrorCode::Backend, e),
                     Some(Ok(false)) | None => self.no_thread(id, &thread),
                 }
             }

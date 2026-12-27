@@ -65,11 +65,7 @@ struct ThreadPage: View {
                     .buttonStyle(FilledButtonStyle())
                     .accessibilityIdentifier("thread.newtask")
                 }
-                Button(thread.isDone ? "Open Again" : "Mark Done") {
-                    Task { await model.setThread(id, done: !thread.isDone) }
-                }
-                .buttonStyle(QuietButtonStyle())
-                .accessibilityIdentifier("thread.done")
+                ThreadDoneButton(thread: thread)
             }
             if let error = model.requestError {
                 Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure)

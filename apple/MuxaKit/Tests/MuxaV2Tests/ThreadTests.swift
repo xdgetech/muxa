@@ -25,6 +25,30 @@ struct ThreadTests {
         }
     }
 
+    /// Done closes the Tasks (ADR 0131), and asks before it stops an agent.
+    @Test(.timeLimit(.minutes(1)))
+    func aDoneThreadClosesItsTasksAfterItAsks() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        let (one, _) = try await c.startTask(workspace: "app", title: "One")
+        let mine = try #require(try await c.threads().first)
+        do {
+            try await c.setThread(mine.id, done: true)
+            Issue.record("a working agent stopped without a question")
+        } catch V2Error.refused(let code, let message) {
+            #expect(code == "would-lose-work")
+            #expect(message == "\"One\": its agent still works")
+        }
+        #expect(try await c.terminals().contains { $0.id == one.id })
+        #expect(try await c.thread(mine.id).thread.isDone == false)
+        try await c.setThread(mine.id, done: true, force: true)
+        #expect(try await c.terminals().contains { $0.id == one.id } == false)
+        let record = try await c.thread(mine.id)
+        #expect(record.thread.isDone && record.thread.tasks.allSatisfy(\.isClosed))
+        #expect(record.log.map(\.kind) == ["task", "closed"])
+        try await c.setThread(mine.id, done: false)
+        #expect(try await c.terminals().contains { $0.id == one.id } == false)
+    }
+
     /// A Project (ADR 0126) comes from the request or the repo, and a Thread can move.
     @Test(.timeLimit(.minutes(1)))
     func aThreadBelongsToAProject() async throws {

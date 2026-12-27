@@ -251,9 +251,12 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
         request(V2Request.PlanStop(thread))
     }
 
-    /** Marks the Thread done, or open again. */
-    suspend fun setThread(id: String, done: Boolean) {
-        request(V2Request.ThreadDone(id, done))
+    /**
+     * Closes the Thread's Tasks and marks it done (ADR 0131), or opens it again.
+     * Without [force], refused with `would-lose-work` while a Task works or holds work.
+     */
+    suspend fun setThread(id: String, done: Boolean, force: Boolean = false) {
+        request(V2Request.ThreadDone(id, done, if (force) WorktreeChoice.FORCE else null))
     }
 
     /** Moves the Thread to [project] of its Workspace, or to none (ADR 0126). */

@@ -841,6 +841,18 @@ pub(crate) async fn start_new<B: SessionBackend, H: Host>(
     spec: &TaskSpec,
     by: &By<'_>,
 ) -> Result<(TerminalInfo, bool), Refusal> {
+    // `thread-done` waits for this start, and this start for `thread-done`.
+    let _held = match (host.threads(), by.thread) {
+        (Some(threads), Some(thread)) => {
+            let held = threads.hold(thread).await;
+            if by.step.is_some_and(|s| !threads.step_waits(thread, s)) {
+                let message = "the plan ended before this step started";
+                return Err((ErrorCode::Conflict, message.into()));
+            }
+            Some(held)
+        }
+        _ => None,
+    };
     let prepared = host
         .prepare(spec)
         .await

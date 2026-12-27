@@ -962,7 +962,14 @@ class NextTest {
         compose.onNodeWithTag("task.title").performTextReplacement("Write the login tests")
         compose.onNodeWithTag("task.start").performClick()
         compose.waitUntilAtLeastOneExists(hasThreadTaskTag and hasText("Write the login tests"), TIMEOUT)
+        // The new agent still works, so Done asks; Cancel changes nothing.
         compose.onNodeWithTag("thread.done").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.done.loss") and hasText("still works", substring = true), TIMEOUT)
+        compose.onNodeWithTag("thread.done.cancel").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Open", substring = true), TIMEOUT)
+        compose.onNodeWithTag("thread.done").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.done.force"), TIMEOUT)
+        compose.onNodeWithTag("thread.done.force").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
     }
 
