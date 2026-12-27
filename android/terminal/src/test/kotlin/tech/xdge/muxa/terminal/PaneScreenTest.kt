@@ -1,6 +1,7 @@
 package tech.xdge.muxa.terminal
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +59,19 @@ class PaneScreenTest {
         screen.feed("\u001b[?1000;1006h\u001b[?1000l".toByteArray())
         assertTrue(screen.awaitIdle())
         assertEquals(0, screen.wheel(up = true, count = 1, col = 0, row = 0).size)
+        screen.close()
+    }
+
+    /** herdr-core's first paint turns the mode off, then on when the program set it. */
+    @Test
+    fun aProgramAsksForMarkedPastes() {
+        val screen = PaneScreen()
+        screen.reset(80, 24, "\u001b[?2004l\u001b[?2004hcodex".toByteArray())
+        assertTrue(screen.awaitIdle())
+        assertTrue(screen.bracketsPaste)
+        screen.feed("\u001b[?2004l".toByteArray())
+        assertTrue(screen.awaitIdle())
+        assertFalse(screen.bracketsPaste)
         screen.close()
     }
 }

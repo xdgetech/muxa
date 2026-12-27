@@ -10,7 +10,7 @@ A message from Chat to Codex sometimes stayed in its composer with a new line at
 
 1. Every Codex that muxa starts gets `-c tui.disable_paste_burst=true`. Return then always sends. It wins over the user's own `config.toml`.
 2. A message to a terminal whose program reports `codex` (OSC 7501) goes as a bracketed paste, one line too. Return follows as a write of its own. Other agents get what they got before.
-3. The iPad, iPhone and Android panes send pasted text with LF for CR and CRLF. With the guess off, a CR would send the text before it.
+3. The iPad, iPhone and Android panes paste as the Mac's SwiftTerm does: marked when the program asked for it (mode 2004, which Codex sets), else with Return for each new line. A control character becomes a space. Before, they sent the text unmarked, and only Codex's guess kept its lines together.
 
 ## Alternatives
 

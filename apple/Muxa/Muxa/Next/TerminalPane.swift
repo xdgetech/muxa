@@ -144,7 +144,9 @@ struct TerminalPane: UIViewRepresentable {
             view.onGrid = { [weak self] grid in self?.gridChanged(grid) }
             view.onWheel = { [weak self] bytes in self?.send(bytes) }
             view.input.onOutput = { [weak self] output in self?.send(output) }
-            view.input.onPaste = { [weak self] text in self?.send(KeyBytes.paste(text)) }
+            view.input.onPaste = { [weak self, weak view] text in
+                self?.send(KeyBytes.paste(text, bracketed: view?.screen.bracketsPaste == true))
+            }
         }
 
         func unbind() {

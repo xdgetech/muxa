@@ -40,8 +40,13 @@ struct KeyBytesTests {
         #expect(KeyBytes.message("Fix it.", app: "claude-code").text == "Fix it.")
     }
 
-    @Test func aPasteHasNoReturn() {
-        #expect(KeyBytes.paste("a\r\nb\rc\nd") == b("a\nb\nc\nd"))
+    @Test func aPasteIsMarkedWhenTheProgramAskedForIt() {
+        #expect(KeyBytes.paste("a\r\n\tb\rc\n直", bracketed: true) == b("\u{1b}[200~a\n\tb\nc\n直\u{1b}[201~"))
+        #expect(KeyBytes.paste("a\r\n\tb\nc", bracketed: false) == b("a\r\tb\rc"))
+    }
+
+    @Test func aPasteCannotEndItsMark() {
+        #expect(KeyBytes.paste("a\u{1b}[201~\u{3}b", bracketed: true) == b("\u{1b}[200~a [201~ b\u{1b}[201~"))
     }
 
     @Test func controlAndMetaCharacters() {

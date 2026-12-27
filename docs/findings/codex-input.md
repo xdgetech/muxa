@@ -14,6 +14,8 @@ Chat, Request changes and the terminal pane type into Codex. These facts set how
 | `/status` and `!echo` run when they come as a bracketed paste. | *probe* |
 | `-c tui.disable_paste_burst=true` turns the guess off. Every case above was then sent, 5 of 5. | *probe* |
 | With it, a raw paste keeps LF as a new line, but CR sends the text before it. Without it, CR was a new line. | *probe* |
+| An unmarked paste of 3 lines with tabs sent its first line alone 8 of 8 times with the guess off, and 6 of 8 with it on. | *probe* |
+| herdr-core's first paint sets mode 2004 again for a viewer that attaches later, and leaves it off when the program turned it off (herdr-core 0.1.21). | Seen on a throwaway core |
 | The key is in the source of 0.165.0, 0.174.0 and 0.180.0. 0.150.0 has only `disable_paste_burst` at the top level. | Source |
 | Codex reports `app=codex` with every OSC 7501 state, `idle` at start included. | *probe* |
 
@@ -21,5 +23,5 @@ Chat, Request changes and the terminal pane type into Codex. These facts set how
 
 - Every Codex that muxa starts gets `-c tui.disable_paste_burst=true` (`launch::keep_return`). It covers direct typing, and the apps already installed.
 - A message to a terminal that reports `codex` goes as a bracketed paste, one line too (`KeyBytes.message`, `typing::message_writes`). It covers a Codex that muxa did not start, or started before this.
-- The iPad, iPhone and Android panes send a paste with LF for CR and CRLF (`KeyBytes.paste`).
+- The iPad, iPhone and Android panes mark a paste when the program set mode 2004 (`KeyBytes.paste`), as SwiftTerm does on the Mac.
 - A Codex the user started by hand still guesses while they type into its pane. The user can set `disable_paste_burst = true` under `[tui]` in `~/.codex/config.toml`.

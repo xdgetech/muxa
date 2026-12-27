@@ -72,6 +72,9 @@ class PaneScreen(
     /** The program asked for mouse reports, so a drag goes to it as [wheel] presses. */
     val reportsMouse: Boolean get() = engine?.reportsMouse == true
 
+    /** The program asked for marked pastes (mode 2004). */
+    val bracketsPaste: Boolean get() = engine?.bracketsPaste == true
+
     /** Waits until every fed byte is parsed. False on timeout. */
     fun awaitIdle(timeoutMillis: Long = 5_000): Boolean = engine?.awaitIdle(timeoutMillis) ?: true
 
@@ -124,6 +127,8 @@ class PaneScreen(
         fun resize(size: TermSize) = terminal.resize(size, RequestOrigin.User)
 
         fun feed(data: ByteArray) = input.feed(data)
+
+        val bracketsPaste: Boolean get() = display.bracketsPaste
 
         val reportsMouse: Boolean
             get() = display.reportMode.let { it != MouseMode.MOUSE_REPORTING_NONE && it != MouseMode.MOUSE_REPORTING_FOCUS }
@@ -269,6 +274,9 @@ class PaneScreen(
 
         @Volatile
         var reportFormat = MouseFormat.MOUSE_FORMAT_XTERM
+
+        @Volatile
+        var bracketsPaste = false
         private var title = ""
 
         override fun setCursor(x: Int, y: Int) {}
@@ -289,6 +297,9 @@ class PaneScreen(
         }
         override fun setMouseFormat(mouseFormat: MouseFormat) {
             reportFormat = mouseFormat
+        }
+        override fun setBracketedPasteMode(bracketedPasteModeEnabled: Boolean) {
+            bracketsPaste = bracketedPasteModeEnabled
         }
         override fun ambiguousCharsAreDoubleWidth() = false
     }

@@ -25,7 +25,14 @@ class KeyBytesTest {
     }
 
     @Test
-    fun aPasteHasNoReturn() = assertArrayEquals("a\nb\nc\nd".toByteArray(), KeyBytes.paste("a\r\nb\rc\nd"))
+    fun aPasteIsMarkedWhenTheProgramAskedForIt() {
+        assertEquals("\u001b[200~a\n\tb\nc\n直\u001b[201~", String(KeyBytes.paste("a\r\n\tb\rc\n直", bracketed = true)))
+        assertEquals("a\r\tb\rc", String(KeyBytes.paste("a\r\n\tb\nc", bracketed = false)))
+    }
+
+    @Test
+    fun aPasteCannotEndItsMark() =
+        assertEquals("\u001b[200~a [201~ b\u001b[201~", String(KeyBytes.paste("a\u001b[201~\u0003b", bracketed = true)))
 
     @Test
     fun namedKeysAreXtermSequences() {

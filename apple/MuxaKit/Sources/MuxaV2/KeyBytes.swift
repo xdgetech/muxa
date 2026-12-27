@@ -16,10 +16,21 @@ public enum KeyBytes {
         return ("\u{1b}[200~" + text + "\u{1b}[201~", "\r")
     }
 
-    /// Pasted text as a pane sends it. A CR would be the Return key, which
-    /// sends the first line alone.
-    public static func paste(_ text: String) -> [UInt8] {
-        Array(text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").utf8)
+    /// Pasted text as a pane sends it, as the Mac's SwiftTerm does: marked when
+    /// the program asked for it (`bracketed`, mode 2004), else with Return for
+    /// each new line. A control character becomes a space, so the text cannot
+    /// press a key or end the mark.
+    public static func paste(_ text: String, bracketed: Bool) -> [UInt8] {
+        let lines = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+        let bytes = lines.utf8.map { byte -> UInt8 in
+            switch byte {
+            case 0x0a: bracketed ? byte : 0x0d
+            case 0x09: byte
+            case 0..<0x20, 0x7f: 0x20
+            default: byte
+            }
+        }
+        return bracketed ? Array("\u{1b}[200~".utf8) + bytes + Array("\u{1b}[201~".utf8) : bytes
     }
 
     /// The wait between a message and its Return; the server waits as long.

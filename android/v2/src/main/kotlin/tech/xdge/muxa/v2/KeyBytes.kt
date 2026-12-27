@@ -22,8 +22,23 @@ object KeyBytes {
     fun message(text: String, app: String? = null): Pair<String, String> =
         if (app == Terminal.CODEX || '\n' in text) "\u001b[200~$text\u001b[201~" to "\r" else text to "\r"
 
-    /** Pasted text as a pane sends it. A CR would be the Return key, which sends the first line alone. */
-    fun paste(text: String): ByteArray = text.replace("\r\n", "\n").replace('\r', '\n').toByteArray()
+    /**
+     * Pasted text as a pane sends it, as the Mac's SwiftTerm does: marked when the program asked
+     * for it ([bracketed], mode 2004), else with Return for each new line. A control character
+     * becomes a space, so the text cannot press a key or end the mark.
+     */
+    fun paste(text: String, bracketed: Boolean): ByteArray {
+        val lines = text.replace("\r\n", "\n").replace('\r', '\n')
+        val clean = lines.map { c ->
+            when {
+                c == '\n' -> if (bracketed) c else '\r'
+                c == '\t' -> c
+                c < ' ' || c == '\u007f' -> ' '
+                else -> c
+            }
+        }.joinToString("")
+        return (if (bracketed) "\u001b[200~$clean\u001b[201~" else clean).toByteArray()
+    }
 
     /** The bytes for one key name; null for a name no terminal sends. */
     fun bytes(name: String): ByteArray? {
