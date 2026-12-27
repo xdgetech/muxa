@@ -32,6 +32,7 @@ fn record(log: &[(&str, &str)]) -> ThreadRecord {
             id: "th1".into(),
             workspace: Some("w".into()),
             project: None,
+            agent: None,
             title: "Login".into(),
             created: 1,
             done: false,

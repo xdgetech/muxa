@@ -3,6 +3,7 @@
 //! relays an SSH client's stdin and stdout to it.
 
 mod adopt;
+mod agent_choice;
 pub mod assistant;
 mod assistant_brief;
 mod bot_run;

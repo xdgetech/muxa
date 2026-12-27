@@ -5,6 +5,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration.Companion.seconds
 
 /** The demo server's Library (ADR 0112) and its Codex fallback (ADR 0113, ADR 0114). */
 class DemoLibraryTest {
@@ -98,6 +99,37 @@ class DemoLibraryTest {
         }
     }
 
+    /** ADR 0135: the Task's agent, else its Thread's, else the Workspace's. */
+    @Test
+    fun aTaskStartsOnThePickedAgentAndItsThreadKeepsIt() = runBlocking {
+        withTimeout(10_000) {
+            val c = open(DemoContent.STANDARD)
+            val (one, _) = c.startTask("Personal", "One", agent = Terminal.CODEX)
+            assertEquals(Terminal.CODEX to null, one.agent to one.fallbackUntil)
+            val thread = c.threads(5.seconds)!!.first()
+            assertEquals(Terminal.CODEX, thread.agent)
+            val (two, _) = c.startTask("Personal", "Two", thread = thread.id)
+            assertEquals(Terminal.CODEX, two.agent)
+            val (three, _) = c.startTask("Personal", "Three", agent = Terminal.CLAUDE_CODE, thread = thread.id)
+            assertEquals(Terminal.CLAUDE_CODE, three.agent)
+            assertEquals("bad-request", refusal { c.startTask("Personal", "Four", chrome = true, agent = Terminal.CODEX) }.code)
+            c.close()
+        }
+    }
+
+    @Test
+    fun aWorkspaceSaysWhyAnAgentCannotBePicked() = runBlocking {
+        withTimeout(10_000) {
+            val c = open(DemoContent.SECOND)
+            val app = c.workspaces().first()
+            assertEquals(WorkspaceAgent(Terminal.CLAUDE_CODE), app.agents.first())
+            val why = app.agents.last().why.orEmpty()
+            assertTrue(why.contains("Codex is not installed"))
+            assertTrue(refusal { c.startTask("app", "Bad", agent = Terminal.CODEX) }.message.orEmpty().contains(why))
+            c.close()
+        }
+    }
+
     /** Personal's Claude logins are full and chatgpt has room: a new Task starts on Codex unless the user keeps it on Claude. */
     @Test
     fun aNewTaskFallsBackToCodexWhileClaudeIsFull() = runBlocking {
@@ -116,7 +148,7 @@ class DemoLibraryTest {
             assertEquals(Terminal.CLAUDE_CODE to null, claude.agent to claude.fallbackUntil)
             val (chrome, _) = c.startTask("Personal", "Trip in Chrome", chrome = true)
             assertEquals(Terminal.CLAUDE_CODE, chrome.agent)
-            assertEquals("bad-request", refusal { c.startTask("Personal", "Trip", agent = "codex") }.code)
+            assertEquals("bad-request", refusal { c.startTask("Personal", "Trip", agent = "aider") }.code)
             // app has no fallback.
             val (app, _) = c.startTask("app", "Fix")
             assertEquals(Terminal.CLAUDE_CODE, app.agent)

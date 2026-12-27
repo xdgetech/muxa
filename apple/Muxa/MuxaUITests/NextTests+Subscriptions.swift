@@ -73,6 +73,30 @@ extension NextTests {
         XCTAssertEqual(line.label, "Runs on claude-app · no data yet")
     }
 
+    /// ADR 0135: the picked agent starts the Task, and its Thread keeps it.
+    @MainActor
+    func testATaskStartsOnThePickedAgentAndItsThreadKeepsIt() throws {
+        let app = launch()
+        openNewTask(app)
+        let title = app.textFields["task.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        title.typeText("Write the session tests")
+        XCTAssertTrue(app.switches["task.chrome"].exists)
+        let agent = app.buttons["task.agent"].firstMatch
+        XCTAssertTrue(agent.waitForExistence(timeout: 5))
+        XCTAssertTrue(agent.label.contains("Default (Claude Code)") || (agent.value as? String)?.contains("Default (Claude Code)") == true,
+                      agent.debugDescription)
+        agent.tap()
+        keep(app, "start-task-agents")
+        app.buttons["Codex"].firstMatch.tap()
+        XCTAssertTrue(waitForGone(app.switches["task.chrome"]), "Claude in Chrome is for Claude Code only")
+        keep(app, "start-task-codex")
+        app.buttons["task.start"].tap()
+        openStarted(app)
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 10))
+    }
+
     /// Settings, then a row of its list, scrolled into view first.
     func openSettingsRow(_ app: XCUIApplication, _ id: String) {
         showSettings(app)

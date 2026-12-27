@@ -62,6 +62,7 @@ mod tests {
                 id: "th1".into(),
                 workspace: None,
                 project: None,
+                agent: None,
                 title: "Login".into(),
                 created: 1,
                 done: true,

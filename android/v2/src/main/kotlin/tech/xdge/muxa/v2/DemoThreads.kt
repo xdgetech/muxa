@@ -23,12 +23,12 @@ internal class DemoThreads(
 
     fun record(id: String?): ThreadRecord? = records.firstOrNull { it.thread.id == id }
 
-    fun start(t: Terminal, thread: String?, goal: String?, byBot: Boolean = false, project: String? = null) {
+    fun start(t: Terminal, thread: String?, goal: String?, byBot: Boolean = false, project: String? = null, agent: String? = null) {
         if (indexOf(t.id) >= 0) return
         val title = t.taskTitle ?: t.name ?: "Task"
         var at = records.indexOfFirst { it.thread.id == thread }
         if (at < 0) {
-            records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now(), project = project), emptyList())
+            records += ThreadRecord(WorkThread("th${records.size + 1}", t.labels["muxa.workspace"], title, now(), project = project, agent = agent), emptyList())
             at = records.lastIndex
         }
         edit(at) { it.copy(done = false, tasks = it.tasks + ThreadTask(t.id, title, t.taskDir, byBot = byBot)) }
@@ -77,15 +77,15 @@ internal class DemoThreads(
     }
 
     /** A plan of two steps, as the demo's Bot splits any work. */
-    fun propose(title: String, workspace: String, repo: String, goal: String, project: String?): String {
+    fun propose(title: String, workspace: String, repo: String, goal: String, project: String?, agent: String? = null): String {
         val id = "th${records.size + 1}"
         fun place(branch: String) = PlanPlace("branch", repo, branch)
         val steps = listOf(
-            PlanStep("change", "Make the change", goal, place("bot/change")),
-            PlanStep("tests", "Add the tests", "Cover the change:\n\n- the **happy path**\n- an expired session", place("bot/tests"), after = listOf("change")),
+            PlanStep("change", "Make the change", goal, place("bot/change"), agent = agent),
+            PlanStep("tests", "Add the tests", "Cover the change:\n\n- the **happy path**\n- an expired session", place("bot/tests"), after = listOf("change"), agent = agent),
         )
         val plan = ThreadPlan("proposed", 1, "The change first, then its tests.", steps)
-        records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan, project = project), emptyList())
+        records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan, project = project, agent = agent), emptyList())
         return id
     }
 

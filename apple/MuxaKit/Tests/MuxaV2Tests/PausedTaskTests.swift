@@ -131,10 +131,12 @@ struct PausedTaskTests {
     @Test(.timeLimit(.minutes(1)))
     func theDemoRestartsATaskWithClaudeInChromeAndKeepsItsItems() async throws {
         let c = try await open()
-        let (on, _) = try await c.restartTask("t1", chrome: true)
-        #expect(on.chrome && on.id != "t1" && on.branch == "fix-login")
-        #expect(try await !c.terminals().contains { $0.id == "t1" })
-        #expect(try await c.inbox().items.first { $0.id == "d1" }?.terminal == on.id, "the Review item follows")
+        // t1 runs Codex, which has no Claude in Chrome.
+        await #expect(throws: V2Error.self) { try await c.restartTask("t1", chrome: true) }
+        let (on, _) = try await c.restartTask("t2", chrome: true)
+        #expect(on.chrome && on.id != "t2" && on.branch == "docs-audit")
+        #expect(try await !c.terminals().contains { $0.id == "t2" })
+        #expect(try await c.inbox().items.first { $0.id == "d8" }?.terminal == on.id, "the Review item follows")
         let (off, _) = try await c.restartTask(on.id, chrome: false)
         #expect(!off.chrome)
         let (paused, _) = try await c.restartTask("t10", chrome: true)

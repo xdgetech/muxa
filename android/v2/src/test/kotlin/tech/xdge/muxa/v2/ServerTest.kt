@@ -313,6 +313,21 @@ class ServerTest {
         }
     }
 
+    /** ADR 0135, on the wire: the pick and the Thread that keeps it. */
+    @Test
+    fun aThreadKeepsTheAgentItBeganWith() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            val (one, _) = c.startTask("Personal", "One", agent = Terminal.CODEX)
+            assertEquals(Terminal.CODEX, one.agent)
+            val thread = c.threads(5.seconds)!!.first()
+            assertEquals(Terminal.CODEX, thread.agent)
+            val (two, _) = c.startTask("Personal", "Two", thread = thread.id)
+            assertEquals(Terminal.CODEX, two.agent)
+            c.close()
+        }
+    }
+
     @Test
     fun workspacesListTheHostsWorkspace() = runBlocking {
         withTimeout(10_000) {
@@ -326,6 +341,7 @@ class ServerTest {
                 mcp = listOf(WorkspaceMcp("docs", isDefault = true)),
                 branches = mapOf("app" to "main"),
                 projects = listOf(ProjectSpec("Shop", "The web shop", listOf("app"))),
+                agents = listOf(WorkspaceAgent(Terminal.CLAUDE_CODE), WorkspaceAgent(Terminal.CODEX)),
             )
             assertEquals(listOf(expected), c.workspaces())
             // Every Task agent uses every connection and server of its Workspace (ADR 0075).

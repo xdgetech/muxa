@@ -71,6 +71,9 @@ enum class AgentKind(val id: String, val title: String, val command: String, val
             val program = command?.trim()?.split(" ")?.firstOrNull()?.substringAfterLast('/') ?: return null
             return entries.firstOrNull { it.command == program }
         }
+
+        /** The kind the wire names [id]; null for one a newer host added. */
+        fun ofId(id: String?): AgentKind? = entries.firstOrNull { it.id == id }
     }
 }
 

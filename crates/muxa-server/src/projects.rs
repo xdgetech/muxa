@@ -1,6 +1,6 @@
 //! Which Project a Thread and its Tasks belong to (ADR 0126). A Task follows
 //! its Thread; a new Thread gets the Project the request names, else the one
-//! of its first repo.
+//! of its first repo. A Task also gets its Thread's agent (ADR 0135).
 
 use std::path::Path;
 
@@ -14,8 +14,9 @@ use crate::tasks::{Host, TaskError, TaskSpec};
 /// Bytes of a Thread's past a new Task gets.
 const MAX_BACKGROUND: usize = 6 * 1024;
 
-/// `spec` with its Project and, in a Thread that has a past, that past. A
-/// talk with a Bot has no Thread and stays as it is.
+/// `spec` with its Project, its Thread's agent when it names none and, in a
+/// Thread that has a past, that past. A talk with a Bot has no Thread and
+/// stays as it is.
 pub(crate) async fn placed<H: Host>(
     host: &H,
     mut spec: TaskSpec,
@@ -29,6 +30,7 @@ pub(crate) async fn placed<H: Host>(
         Some(record) => {
             spec.background = background(&record);
             spec.project = record.thread.project;
+            spec.agent = spec.agent.or(record.thread.agent);
         }
         None => {
             let named = spec.project.as_deref();

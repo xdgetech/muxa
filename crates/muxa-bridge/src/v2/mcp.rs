@@ -33,11 +33,14 @@ pub fn chosen(ws: &Workspace) -> Vec<McpServer> {
     ws.mcp.iter().filter(|s| s.enabled).cloned().collect()
 }
 
-/// Claude Code and Codex take muxa's MCP servers (ADR 0114 §3); any other
-/// agent cannot. `program` is the agent's.
+/// Claude Code takes muxa's MCP servers, and Codex the ones its options can
+/// carry (ADR 0114 §3); any other agent takes none. `program` is the agent's.
 pub fn supported(program: Option<&str>, servers: &[McpServer]) -> Result<(), String> {
-    if servers.is_empty() || matches!(program, Some("claude" | "codex")) {
+    if servers.is_empty() || program == Some("claude") {
         return Ok(());
+    }
+    if program == Some("codex") {
+        return super::mcp_codex::options(servers, &[], &[], &Default::default()).map(drop);
     }
     let names: Vec<&str> = servers.iter().map(|s| s.name.as_str()).collect();
     Err(format!(

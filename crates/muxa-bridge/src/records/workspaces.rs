@@ -650,13 +650,9 @@ fn check_fallback(
         .iter()
         .any(|n| all.iter().any(|s| &s.name == n && s.agent == target));
     if !has_target {
-        let name = if target == super::workers::WorkerAgent::Codex {
-            "Codex"
-        } else {
-            "Claude Code"
-        };
         return Err(format!(
-            "agent fallback needs a {name} subscription in its subscriptions"
+            "agent fallback needs a {} subscription in its subscriptions",
+            target.title()
         ));
     }
     if let Some(s) = mcp

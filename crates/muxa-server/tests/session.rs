@@ -160,6 +160,7 @@ impl Host for FakeTasks {
             }],
             branches: [("app".into(), "main".into())].into(),
             projects: Vec::new(),
+            agents: Vec::new(),
         }])
     }
 
@@ -1652,6 +1653,7 @@ async fn thread_of(backend: &FakeBackend, dirs: &[&str]) -> Vec<TerminalId> {
             by_bot: false,
             step: None,
             project: None,
+            agent: None,
             opened: Some(false),
         };
         THREADS.with(|t| t.started(&started)).unwrap();

@@ -68,12 +68,23 @@ pub struct TaskSpec {
     /// Claude in Chrome (ADR 0107). `None`: off, or an adopted place's paused
     /// choice.
     pub chrome: Option<bool>,
-    /// Keep the Workspace’s primary agent for this start.
-    pub agent_override: Option<String>,
+    /// `claude-code` or `codex`: the user's pick for the Task, else its
+    /// Thread's (ADR 0135). `None`: the Workspace's, with its fallback.
+    pub agent: Option<String>,
     /// The Project of its Thread: the agent gets that memory (ADR 0126).
     pub project: Option<String>,
     /// What was said in its Thread before, for the agent to read.
     pub background: Option<String>,
+}
+
+/// Pure. The agents a request may name. The message goes to the client.
+pub(crate) fn known_agent(agent: Option<&str>) -> Result<(), String> {
+    match agent {
+        None | Some("claude-code" | "codex") => Ok(()),
+        Some(other) => Err(format!(
+            "agent {other:?}: expected \"claude-code\" or \"codex\""
+        )),
+    }
 }
 
 impl TaskSpec {

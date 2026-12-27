@@ -157,7 +157,14 @@ fn the_written_config_never_holds_a_secret() {
 #[test]
 fn claude_code_and_codex_take_servers_other_agents_do_not() {
     let w = ws(Path::new("/w"));
-    assert!(supported(Some("codex"), &chosen(&w)).is_ok());
+    // `slack` is an SSE server, which Codex cannot reach (ADR 0114 §3).
+    let (http, all) = (&chosen(&w)[..2], chosen(&w));
+    assert!(supported(Some("codex"), http).is_ok());
+    assert!(
+        supported(Some("codex"), &all)
+            .unwrap_err()
+            .contains("slack")
+    );
     assert!(supported(Some("claude"), &chosen(&w)).is_ok());
     assert!(supported(Some("aider"), &[]).is_ok());
     let e = supported(Some("aider"), &chosen(&w)).unwrap_err();

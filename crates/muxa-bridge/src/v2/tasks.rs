@@ -15,6 +15,7 @@ use muxa_server::workspace_bot::{WORKSPACE_BOT, WorkspaceBots};
 use muxa_server::{Host, Prepared, RoutineList, TaskError, TaskSpec};
 
 use super::adopt::{self, AgentLookup};
+use super::agent_choice;
 use super::chat::Chats;
 use super::mcp;
 use super::message_images;
@@ -26,7 +27,7 @@ use crate::library::deliver::{self, Delivery};
 use crate::records::Workspace;
 use crate::records::mcp::McpServer;
 use crate::records::subscriptions::{self, Login};
-use crate::records::workers::LaunchCommand;
+use crate::records::workers::{LaunchCommand, WorkerAgent};
 use crate::routines::runs::{StartError, When};
 use crate::settings::{SettingsError, SettingsStore};
 
@@ -56,6 +57,8 @@ pub struct BridgeHost {
     inbox: Option<Arc<Inbox>>,
     /// The herdr-core program the host check probes.
     hc: String,
+    /// The `PATH` agents start with.
+    path: Option<std::ffi::OsString>,
 }
 
 impl BridgeHost {
@@ -76,6 +79,15 @@ impl BridgeHost {
             records,
             inbox: None,
             hc: "hc".to_owned(),
+            path: std::env::var_os("PATH"),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_path(self, path: &Path) -> Self {
+        BridgeHost {
+            path: Some(path.as_os_str().to_owned()),
+            ..self
         }
     }
 
@@ -316,6 +328,33 @@ impl BridgeHost {
         .await
     }
 
+    /// The command of the agent the user picked for a Task, when it is not
+    /// `own`, the Workspace's (ADR 0135). A pick that cannot start is refused.
+    async fn picked_command(
+        &self,
+        ws: &Workspace,
+        own: &LaunchCommand,
+        kind: WorkerAgent,
+    ) -> Result<Option<String>, TaskError> {
+        if subscriptions::agent_of(own) == Some(kind) {
+            return Ok(None);
+        }
+        let (records, ws) = (Arc::clone(&self.records), ws.clone());
+        let path = self.path.clone();
+        let command = agent_choice::command(&ws, kind);
+        let why = blocking(move || {
+            let all = records.load_workspaces()?;
+            let host = agent_choice::OnHost {
+                subscriptions: all.subscriptions(),
+                path: path.as_deref(),
+                home: records.home.as_deref(),
+            };
+            Ok(agent_choice::why_not(&ws, kind, &host))
+        })
+        .await?;
+        why.map_or(Ok(Some(command)), |why| Err(TaskError::Invalid(why)))
+    }
+
     fn agent_command(&self, ws: &Workspace) -> String {
         ws.agent
             .as_ref()
@@ -450,9 +489,10 @@ impl BridgeHost {
 /// A Task's agent starts working on its own with one of these as its first
 /// message (ADR 0098). A talk gets none: it waits for the user.
 const START_PROMPT: &str = "Read .muxa/TASK.md and do the Task.";
-const AGENT_CODEX: &str = "codex";
 const CHROME_ONLY_CLAUDE: &str =
-    "Claude in Chrome is for Claude Code only; turn it off for this Workspace's agent";
+    "Claude in Chrome is for Claude Code only; turn it off, or start the Task on Claude Code";
+const TALK_AGENT: &str =
+    "a talk with a Bot runs on its Workspace's agent; start it without another agent";
 
 const PLAN_PROMPT: &str = "Read .muxa/TASK.md and plan the Task.";
 const CONTINUE_PROMPT: &str = "Read .muxa/TASK.md and continue the Task.";
@@ -648,13 +688,7 @@ fn prepared(
 /// Pure. `claude-code` or `codex` by the line's program, for the Task's label.
 fn agent_name(line: &str) -> Option<String> {
     let agent = subscriptions::agent_of(&LaunchCommand::Shell(line.to_owned()))?;
-    Some(
-        match agent {
-            crate::records::workers::WorkerAgent::ClaudeCode => "claude-code",
-            crate::records::workers::WorkerAgent::Codex => AGENT_CODEX,
-        }
-        .to_owned(),
-    )
+    Some(agent.id().to_owned())
 }
 
 /// The env the Library needs beside the agent's flags.
@@ -780,9 +814,18 @@ impl Host for BridgeHost {
         if let Some(path) = &adopted_path {
             adopt::refuse_if_busy(Arc::clone(&self.agents_in), path).await?;
         }
+        let picked = match spec.agent.as_deref() {
+            Some(id) => Some(
+                WorkerAgent::of_id(id)
+                    .ok_or_else(|| TaskError::Invalid(format!("unknown agent {id:?}")))?,
+            ),
+            None => None,
+        };
         let chrome = match (spec.chrome, &adopted_path) {
             (Some(chosen), _) => chosen,
-            (None, Some(path)) => paused_chrome(&self.paused.list(), path),
+            (None, Some(path)) => {
+                picked != Some(WorkerAgent::Codex) && paused_chrome(&self.paused.list(), path)
+            }
             (None, None) => false,
         };
         if !spec.connections.is_empty() || !spec.mcp.is_empty() {
@@ -797,23 +840,25 @@ impl Host for BridgeHost {
         // §4), and so does a talk whose Bot relies on claude.ai (ADR 0114).
         let bot_stays =
             spec.bot.is_some() && crate::records::bot_codex::stays_on_claude(&ws).is_some();
-        if spec.agent_override.as_deref() == Some(AGENT_CODEX) {
-            let primary = LaunchCommand::Shell(self.agent_command(&ws));
-            let primary = if spec.bot.is_some() {
-                super::runner::bot_primary(&ws, primary)
-            } else {
-                primary
-            };
-            if !crate::launch::is_codex(&primary) {
-                return Err(TaskError::Invalid("the primary agent is not Codex".into()));
+        let own = LaunchCommand::Shell(self.agent_command(&ws));
+        let picked_command = match picked {
+            None => None,
+            Some(kind) if spec.bot.is_some() => {
+                let own = super::runner::bot_primary(&ws, own);
+                if subscriptions::agent_of(&own) != Some(kind) {
+                    return Err(TaskError::Invalid(TALK_AGENT.into()));
+                }
+                None
             }
-        }
-        let fallback = if bot_stays || chrome || spec.agent_override.is_some() || adopts {
+            Some(kind) => self.picked_command(&ws, &own, kind).await?,
+        };
+        // A pick stays, also when its logins are full (ADR 0135).
+        let fallback = if bot_stays || chrome || picked.is_some() || adopts {
             None
         } else {
             self.fallback(&ws, spec.bot.as_deref()).await?
         };
-        let over = fallback.as_ref().map(|over| over.command.clone());
+        let over = picked_command.or_else(|| fallback.as_ref().map(|over| over.command.clone()));
         let launch = LaunchCommand::Shell(over.clone().unwrap_or_else(|| self.agent_command(&ws)));
         if spec.bot.is_none() && !crate::launch::is_claude_code(&launch) {
             mcp::supported(crate::launch::program(&launch), &servers)
@@ -940,29 +985,16 @@ impl Host for BridgeHost {
         let is_talk = ended.labels.contains_key(BOT);
         let chrome = ended.labels.get(CHROME).map(String::as_str) == Some(CHROME_ON);
         // A Task keeps the agent it started on (ADR 0113 §3).
-        use crate::records::workers::WorkerAgent;
         let own = LaunchCommand::Shell(self.agent_command(&ws));
         let own = if is_talk {
             super::runner::bot_primary(&ws, own)
         } else {
             own
         };
-        let kept = match ended.labels.get(AGENT).map(String::as_str) {
-            Some("claude-code") => Some(WorkerAgent::ClaudeCode),
-            Some(AGENT_CODEX) => Some(WorkerAgent::Codex),
-            _ => None,
-        };
+        let kept = ended.labels.get(AGENT).and_then(|a| WorkerAgent::of_id(a));
         let over = kept
             .filter(|kind| subscriptions::agent_of(&own) != Some(*kind))
-            .map(|kind| {
-                if super::runner::fallback_target(&ws) == Some(kind) {
-                    ws.fallback
-                        .clone()
-                        .unwrap_or_else(|| kind.program().to_owned())
-                } else {
-                    kind.program().to_owned()
-                }
-            });
+            .map(|kind| agent_choice::command(&ws, kind));
         let (made, mut line) = self
             .agent_line(&ws, made, Some(mcp::chosen(&ws)), is_talk, chrome, over)
             .await?;
@@ -1159,8 +1191,14 @@ impl Host for BridgeHost {
 
     async fn workspace_list(&self) -> Result<Vec<muxa_protocol::v2::Workspace>, TaskError> {
         let (records, command) = (Arc::clone(&self.records), self.command.clone());
+        let path = self.path.clone();
         blocking(move || {
             let all = records.load_workspaces()?;
+            let host = agent_choice::OnHost {
+                subscriptions: all.subscriptions(),
+                path: path.as_deref(),
+                home: records.home.as_deref(),
+            };
             let usage = match &records.state_dir {
                 Some(dir) => crate::usage::read(dir).unwrap_or_else(|e| {
                     tracing::warn!(error = %e, "cannot read when connections were used");
@@ -1177,7 +1215,11 @@ impl Host for BridgeHost {
                         .iter()
                         .filter(|r| r.workspace == w.name)
                         .collect();
-                    super::workspaces::to_v2(w, &command, &routines, &usage.of(&w.name))
+                    let own = super::runner::workspace_command(w, &command);
+                    muxa_protocol::v2::Workspace {
+                        agents: agent_choice::list(w, &own, &host),
+                        ..super::workspaces::to_v2(w, &command, &routines, &usage.of(&w.name))
+                    }
                 })
                 .collect())
         })
@@ -1538,6 +1580,9 @@ fn shell_line(line: String) -> Vec<String> {
 }
 
 #[cfg(test)]
+#[path = "agent_journey_tests.rs"]
+mod agent_journey_tests;
+#[cfg(test)]
 #[path = "filing_journey_tests.rs"]
 mod filing_journey_tests;
 #[cfg(test)]
@@ -1602,7 +1647,7 @@ mod tests {
             plan: false,
             bot: None,
             chrome: None,
-            agent_override: None,
+            agent: None,
             project: None,
             background: None,
         };
@@ -1646,7 +1691,7 @@ mod tests {
             plan: false,
             bot: None,
             chrome: None,
-            agent_override: None,
+            agent: None,
             project: None,
             background: None,
         }
@@ -1928,7 +1973,7 @@ mod tests {
         let chrome = TaskSpec {
             plan: true,
             chrome: Some(true),
-            agent_override: None,
+            agent: None,
             project: None,
             background: None,
             ..spec(&[])
@@ -1968,7 +2013,7 @@ mod tests {
         let host = BridgeHost::new("claude".into(), Arc::new(config));
         let chrome = TaskSpec {
             chrome: Some(true),
-            agent_override: None,
+            agent: None,
             project: None,
             background: None,
             ..spec(&[])
@@ -2140,7 +2185,7 @@ mod tests {
         );
 
         let anyway = TaskSpec {
-            agent_override: Some("claude-code".into()),
+            agent: Some("claude-code".into()),
             project: None,
             background: None,
             ..task("Anyway")
@@ -2283,7 +2328,7 @@ mod tests {
         assert!(switched_talk.argv[2].contains("--append-system-prompt"));
         assert_eq!(
             host.prepare(&TaskSpec {
-                agent_override: Some("codex".into()),
+                agent: Some("codex".into()),
                 project: None,
                 background: None,
                 ..anyway

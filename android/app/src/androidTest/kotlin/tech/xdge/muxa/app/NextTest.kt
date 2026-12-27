@@ -823,6 +823,23 @@ class NextTest {
         compose.onNodeWithTag("task.subscription").performScrollTo().assert(hasText("Runs on claude-app · no data yet"))
     }
 
+    /** ADR 0135. */
+    @Test
+    fun aTaskStartsOnThePickedAgent() {
+        launch()
+        openNewTask()
+        compose.waitUntilAtLeastOneExists(hasTestTag("task.agent"), TIMEOUT)
+        compose.onNodeWithTag("task.agent").performScrollTo().assert(hasText("Agent: Default (Claude Code)"))
+        compose.onNodeWithTag("task.chrome").assertExists()
+        compose.onNodeWithTag("task.agent").performClick()
+        compose.onNodeWithTag("task.agent.pick.codex").performClick()
+        compose.onNodeWithTag("task.agent").assert(hasText("Agent: Codex"))
+        compose.onNodeWithTag("task.chrome").assertDoesNotExist()
+        compose.onNodeWithTag("task.title").performTextInput("Add rate limits")
+        compose.onNodeWithTag("task.start").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("started.open"), TIMEOUT)
+    }
+
     @Test
     fun aTaskStartsFromTheSheetWithALoop() {
         launch()

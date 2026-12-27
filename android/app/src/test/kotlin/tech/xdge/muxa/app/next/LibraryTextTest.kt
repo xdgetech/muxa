@@ -75,11 +75,11 @@ class LibraryTextTest {
         val claude = Workspace("w", "/w", emptyList(), agent = "claude")
         val choices = TaskChoices(title = "t").inWorkspace(claude)
         assertNull(choices.draft().agent)
-        assertEquals(Terminal.CLAUDE_CODE, choices.copy(primaryOverride = Terminal.CLAUDE_CODE).draft().agent)
+        assertEquals(Terminal.CLAUDE_CODE, choices.copy(agent = AgentKind.CLAUDE).draft().agent)
         // Another Workspace starts over.
-        assertNull(choices.copy(primaryOverride = Terminal.CLAUDE_CODE).inWorkspace(claude).primaryOverride)
+        assertNull(choices.copy(agent = AgentKind.CLAUDE).inWorkspace(claude).agent)
         val codex = TaskChoices(title = "t").inWorkspace(Workspace("c", "/c", emptyList(), agent = "codex"))
-        assertEquals(Terminal.CODEX, codex.copy(primaryOverride = Terminal.CODEX).draft().agent)
+        assertEquals(Terminal.CODEX, codex.copy(agent = AgentKind.CODEX).draft().agent)
     }
 
     @Test

@@ -43,9 +43,9 @@ struct StartTaskSheet: View {
                 if model.showsMarks { hostSection }
                 if let ws = current {
                     task(ws)
-                    TaskAgentSection(draft: $draft, workspace: ws)
+                    TaskAgentSection(draft: $draft, workspace: ws, thread: joined(ws))
                     TaskPlacesSection(draft: $draft, workspace: ws)
-                    TaskToolsSection(draft: $draft, workspace: ws)
+                    TaskToolsSection(draft: $draft, workspace: ws, thread: joined(ws))
                 } else if workspaces?.isEmpty == true {
                     Text("The host has no Workspaces. Add one in Get started on the Inbox, or in Settings.")
                         .foregroundStyle(Palette.textSecondary)
@@ -154,9 +154,8 @@ struct StartTaskSheet: View {
         defer { starting = false }
         do {
             error = nil
-            var request = draft.request(in: ws)
+            var request = draft.request(in: ws, thread: joined(ws))
             request.host = host
-            request.thread = joined(ws)?.id
             if request.thread == nil { request.project = draft.project }
             onClose(try await model.startTask(request))
         } catch {

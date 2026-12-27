@@ -49,6 +49,8 @@ enum RawAction {
         project: Option<String>,
         #[serde(default)]
         images: Vec<String>,
+        #[serde(default)]
+        agent: Option<String>,
     },
     Reply {
         task: String,
@@ -64,6 +66,8 @@ enum RawAction {
         thread: Option<String>,
         #[serde(default)]
         project: Option<String>,
+        #[serde(default)]
+        agent: Option<String>,
         steps: Vec<RawStep>,
     },
     Accept {
@@ -97,6 +101,8 @@ struct RawStep {
     after: Vec<String>,
     #[serde(default)]
     images: Vec<String>,
+    #[serde(default)]
+    agent: Option<String>,
 }
 
 impl From<RawStep> for NewStep {
@@ -108,6 +114,7 @@ impl From<RawStep> for NewStep {
             place: s.place,
             after: s.after,
             images: s.images,
+            agent: s.agent,
         }
     }
 }
@@ -130,6 +137,7 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     thread,
                     project,
                     images,
+                    agent,
                 } => Action::StartTask {
                     title,
                     goal,
@@ -137,6 +145,7 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     thread,
                     project,
                     images,
+                    agent,
                 },
                 RawAction::Reply { task, text, images } => Action::Reply { task, text, images },
                 RawAction::Plan {
@@ -144,12 +153,14 @@ fn checked(actions: Vec<serde_json::Value>) -> Result<Vec<Action>, String> {
                     summary,
                     thread,
                     project,
+                    agent,
                     steps,
                 } => Action::Plan {
                     title,
                     summary,
                     thread,
                     project,
+                    agent,
                     steps: steps.into_iter().map(NewStep::from).collect(),
                 },
                 RawAction::Accept { thread, step, text } => Action::Accept { thread, step, text },
@@ -509,6 +520,7 @@ Every key is optional.
 - When the message is about work that has an open Task, use `reply`. It goes on with that Task, also when its agent is paused or ended.
 - Otherwise use `start-task`. Give `thread` when the work belongs to an open Thread. Leave it out for new work: a new Thread starts.
 - A new Thread gets the Project of its repo. Give `"project": "<name>"` when the work has no repo, or belongs to another Project. A Task gets the memory of its own Project only.
+- A Task starts on its Thread's agent, else on the Workspace's. When the user names an agent, such as "with Codex" or "Codexで", give `"agent": "codex"` or `"agent": "claude-code"` in `start-task`. A new Thread keeps it for its next Tasks. Give no `agent` when the user names none. In `.muxa/turn.json`, `threads[].agent` is what the user picked for a Thread, and `agents` lists the agents with `why` one cannot start. Never use another agent than the one the user named: tell the user why it cannot start.
 - `place` is `branch` with a new branch name (`base` is optional), or `{{"kind": "read", "repo": "…"}}` or `{{"kind": "all-read"}}` for a question that changes no file.
 - One small request is one Task: use `start-task`. For larger work, or work with parts that must wait for each other, write a plan (below).
 - The Task's agent sees only `title` and `goal`, not this talk. Write everything it needs there.
@@ -532,6 +544,7 @@ Every key is optional.
 
 - The user approves the whole plan in the Inbox. Then muxa starts each step when the steps in its `after` are accepted, at most 3 at a time. You start nothing yourself.
 - At most 8 steps. Steps without `after` run at the same time, so they must not change the same files. A step starts from the branch of the step it waits for, in the same repo. When it waits for several, name one as `base`.
+- When the user names an agent for the whole work, give `agent` beside `title`: every step and a new Thread get it. Give it in a step for that step only.
 - Say in each `goal` that the agent must commit its work: the next step sees only commits.
 - To change a plan, write `plan` again with its `thread` and the steps that have not started. The started ones stay. The user approves it again.
 

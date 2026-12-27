@@ -5,7 +5,7 @@
 mod folders;
 mod roots;
 mod system;
-mod tools;
+pub mod tools;
 
 use std::ffi::OsString;
 use std::path::PathBuf;

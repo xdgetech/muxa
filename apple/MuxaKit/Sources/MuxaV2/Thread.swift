@@ -14,16 +14,19 @@ public struct WorkThread: Codable, Equatable, Sendable, Identifiable {
     public var tasks: [ThreadTask]
     /// The steps the Workspace Bot proposed (ADR 0125).
     public var plan: ThreadPlan?
+    /// The agent the user picked when it began: its next Tasks start on it (ADR 0135).
+    public var agent: String?
 
     public var isDone: Bool { done == true }
 
-    public init(id: String, workspace: String?, title: String, created: Int64, done: Bool? = nil, tasks: [ThreadTask] = []) {
+    public init(id: String, workspace: String?, title: String, created: Int64, done: Bool? = nil, tasks: [ThreadTask] = [], agent: String? = nil) {
         self.id = id
         self.workspace = workspace
         self.title = title
         self.created = created
         self.done = done
         self.tasks = tasks
+        self.agent = agent
     }
 }
 

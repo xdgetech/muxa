@@ -1,6 +1,7 @@
 package tech.xdge.muxa.app.next
 
 import tech.xdge.muxa.v2.AgentFallback
+import tech.xdge.muxa.v2.AgentKind
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +82,8 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
     var settings by remember { mutableStateOf<Settings?>(null) }
     val scope = rememberCoroutineScope()
     val phone = LocalPhoneLayout.current
+    // The seed's Thread, while the form still points at its host and Workspace.
+    fun joinedIn(workspace: String) = seed.thread?.takeIf { it.workspace == workspace && (seed.host == null || seed.host == host) }
     LaunchedEffect(host) {
         model.requestError = null
         workspaces = null
@@ -89,7 +92,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
         val keep = choices.workspace.ifEmpty { seed.workspace }
         (list.firstOrNull { it.name == keep } ?: list.firstOrNull())?.let { w ->
             val project = seed.project?.takeIf { p -> w.name == seed.workspace && w.projects.any { it.name == p } }
-            choices = choices.inWorkspace(w).copy(project = project)
+            choices = choices.inWorkspace(w, joinedIn(w.name)).copy(project = project)
         }
         // Only for the "Runs on" line: without them the sheet still starts Tasks.
         settings = runCatching { model.settingsHostOf(host).settings() }.getOrNull()
@@ -97,8 +100,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
     }
     val ws = workspaces?.firstOrNull { it.name == choices.workspace }
 
-    // The seed's Thread, while the form still points at its host and Workspace.
-    val joined = seed.thread?.takeIf { it.workspace == choices.workspace && (seed.host == null || seed.host == host) }
+    val joined = joinedIn(choices.workspace)
 
     fun start() {
         if (!choices.canStart || starting) return
@@ -139,7 +141,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                     }
                     else -> Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (hosts.size > 1) HostPicker(hosts, host) { host = it }
-                        WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it) }
+                        WorkspacePicker(list, choices.workspace) { choices = choices.inWorkspace(it, joinedIn(it.name)) }
                         joined?.let { Text("Thread: ${it.title}", Modifier.testTag("task.thread"), color = Palette.textSecondary) }
                         if (ws != null && joined == null && ws.projects.isNotEmpty()) {
                             val none = ws.projectOf(choices.repo)?.let { "${it.name} (from the repo)" } ?: "No Project"
@@ -154,13 +156,14 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                             label = { Text("Goal") }, minLines = 2,
                         )
                         if (ws != null) {
-                            val logins = settings?.loginsFor(ws.name, ws.agent).orEmpty()
+                            val command = (choices.agent ?: choices.usual)?.command ?: ws.agent
+                            val logins = settings?.loginsFor(ws.name, command).orEmpty()
                             val usage = model.planUsageOf(host)
                             val now = System.currentTimeMillis() / 1000
-                            // Preview the host’s fallback choice.
-                            val fallback = settings?.taskFallback(ws.name, usage, choices.chrome, now)
-                            val runsOn = if (fallback != null && choices.primaryOverride == null) fallbackLine(fallback, usage, now) { clock(it * 1000) }
-                            else settings?.runsOn(ws.name, ws.agent, usage)
+                            // Preview the host’s fallback choice; a Thread's agent stays (ADR 0135).
+                            val fallback = settings?.takeIf { joined?.agent == null }?.taskFallback(ws.name, usage, choices.chrome, now)
+                            val runsOn = if (fallback != null && choices.agent == null) fallbackLine(fallback, usage, now) { clock(it * 1000) }
+                            else settings?.runsOn(ws.name, command, usage)
                             // Use for next Tasks (ADR 0103 §4): the Workspace's order changes on the host.
                             val use: (String) -> Unit = { name ->
                                 settings?.let { s ->
@@ -173,6 +176,9 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                                     }
                                 }
                             }
+                            val usual = AgentKind.ofId(joined?.agent)?.let { "The Thread’s (${it.title})" }
+                                ?: "Default (${(fallback?.target ?: ws.primary)?.title ?: ws.agent ?: AgentKind.CLAUDE.title})"
+                            AgentPicker(ws, choices.agent, usual) { choices = choices.copy(agent = it) }
                             TaskOptions(ws, runsOn, logins.drop(1), use, fallback, choices) { choices = it }
                         }
                     }
@@ -226,6 +232,25 @@ private fun WorkspacePicker(list: List<Workspace>, picked: String, pick: (Worksp
     }
 }
 
+/** The Task's agent (ADR 0135), and why one cannot be picked. An older host lists none and takes no pick. */
+@Composable
+private fun AgentPicker(ws: Workspace, picked: AgentKind?, usual: String, pick: (AgentKind?) -> Unit) {
+    if (ws.agents.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SecondaryButton("Agent: ${picked?.title ?: usual}", { open = true }, Modifier.fillMaxWidth().testTag("task.agent"))
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text(usual) }, { open = false; pick(null) }, Modifier.testTag("task.agent.default"))
+            for (kind in ws.agents.filter { it.why == null }.mapNotNull { it.kind }) {
+                DropdownMenuItem({ Text(kind.title) }, { open = false; pick(kind) }, Modifier.testTag("task.agent.pick.${kind.id}"))
+            }
+        }
+    }
+    for (a in ws.agents) {
+        a.why?.let { Text(it, Modifier.testTag("task.agent.why.${a.agent}"), color = Palette.textSecondary, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 /** The parts that depend on the Workspace. */
 @Composable
 private fun TaskOptions(
@@ -243,8 +268,10 @@ private fun TaskOptions(
     runsOn?.let {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(it, Modifier.weight(1f).testTag("task.subscription"), color = Palette.textSecondary, style = MaterialTheme.typography.bodyMedium)
-            if (others.isNotEmpty() || fallback != null) {
-                ChangeLogin(others, use, fallback, choices.primaryOverride != null) { change(choices.copy(primaryOverride = it)) }
+            // Only the user who kept the primary agent is offered the way back.
+            val offered = fallback?.takeIf { choices.agent == null || choices.agent == it.primary }
+            if (others.isNotEmpty() || offered != null) {
+                ChangeLogin(others, use, offered, choices.agent != null) { change(choices.copy(agent = it)) }
             }
         }
     }
@@ -329,7 +356,7 @@ private const val SHEET_HEIGHT = 720
  * Another workspace login or an agent override for this Task.
  */
 @Composable
-private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: AgentFallback?, stayOnPrimary: Boolean, stay: (String?) -> Unit) {
+private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: AgentFallback?, stayOnPrimary: Boolean, stay: (AgentKind?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         LinkButton("Change", { open = true }, Modifier.testTag("task.subscription.change"))
@@ -339,7 +366,7 @@ private fun ChangeLogin(others: List<String>, use: (String) -> Unit, fallback: A
                 val title = if (stayOnPrimary) "Start on ${choice.shortName}" else "Start on ${choice.shortName} anyway"
                 DropdownMenuItem({ Text(title) }, {
                     open = false
-                    stay(fallback.primary.id.takeUnless { stayOnPrimary })
+                    stay(fallback.primary.takeUnless { stayOnPrimary })
                 }, Modifier.testTag("task.agent.${choice.command}"))
             }
             // While falling back, primary agent logins have no room.

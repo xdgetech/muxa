@@ -96,6 +96,7 @@ mod tests {
             }],
             branches: Default::default(),
             projects: Vec::new(),
+            agents: Vec::new(),
         }
     }
 

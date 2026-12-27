@@ -76,6 +76,8 @@ pub fn to_v2(
                 repos: p.repos.clone(),
             })
             .collect(),
+        // They depend on the host's programs and logins: the caller adds them.
+        agents: Vec::new(),
     }
 }
 

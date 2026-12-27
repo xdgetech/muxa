@@ -718,7 +718,22 @@ actor DemoServer {
         return (content.taskWorkspaces + added).map { w in
             var w = w
             w.projects = content.settings.workspaces.first { $0.name == w.name }?.projects ?? []
+            w.agents = agents(of: w)
             return w
+        }
+    }
+
+    /// The agents a Task can name, by the host's rule (ADR 0135).
+    private func agents(of ws: Workspace) -> [WorkspaceAgent] {
+        let s = content.settings
+        let names = s.workspaces.first { $0.name == ws.name }?.subscriptions ?? []
+        return AgentKind.allCases.map { kind in
+            func login(_ spec: SubscriptionSpec) -> Bool { spec.agent == kind.id && (names.isEmpty || names.contains(spec.name)) }
+            if ws.primary == kind || s.subscriptions.contains(where: login) { return WorkspaceAgent(agent: kind.id) }
+            let why = names.isEmpty
+                ? "\(kind.name) is not installed on this host. Install it, or start on \(kind.other.name)."
+                : "Workspace \"\(ws.name)\" has no \(kind.name) login. Add a \(kind.name) subscription to it in Settings, or start on \(kind.other.name)."
+            return WorkspaceAgent(agent: kind.id, why: why)
         }
     }
 
@@ -930,8 +945,8 @@ actor DemoServer {
         guard let old = live ?? record?.terminal else {
             return send(["type": "error", "id": id, "code": "not-found", "message": "no Task \(terminal)"])
         }
-        if chrome, let refusal = chromeRefusal(workspace: old.labels["muxa.workspace"], bot: old.bot) {
-            return send(["type": "error", "id": id, "code": "bad-request", "message": refusal])
+        if chrome, !takesChrome(old) {
+            return send(["type": "error", "id": id, "code": "bad-request", "message": Self.chromeRefusal])
         }
         var t = old
         t.id = newTerminalID()
@@ -950,11 +965,13 @@ actor DemoServer {
         endPause(old.id, movingTo: t.id)
     }
 
+    private static let chromeRefusal = "Claude in Chrome is for Claude Code only; turn it off, or start the Task on Claude Code"
+
     /// Only Claude Code takes Claude in Chrome; a talk is always Claude Code.
-    private func chromeRefusal(workspace: String?, bot: String?) -> String? {
-        guard bot == nil else { return nil }
-        let takes = content.taskWorkspaces.first { $0.name == workspace }?.takesChrome == true
-        return takes ? nil : "Claude in Chrome is for Claude Code only; turn it off for this Workspace's agent"
+    private func takesChrome(_ t: Terminal) -> Bool {
+        if t.bot != nil { return true }
+        if let agent = t.agentProgram { return agent == AgentKind.claude.id }
+        return content.taskWorkspaces.first { $0.name == t.labels["muxa.workspace"] }?.takesChrome == true
     }
 
     /// An agent runs the paused Task again: the record goes, and its open items
@@ -1136,8 +1153,10 @@ actor DemoServer {
         if let loopSpec, let refusal = loopRefusal(loopSpec, workspace) { return refuse(refusal) }
         let bot = m["bot"] as? String
         if let bot, !BotSpec.isValidName(bot) { return refuse("a Bot's name is 1 to 64 lowercase letters, digits, - or _") }
-        let asked = m["agent"] as? String
-        if let asked, AgentKind(rawValue: asked) == nil { return refuse("agent must be claude-code or codex") }
+        let named = m["agent"] as? String
+        if let named, AgentKind(rawValue: named) == nil { return refuse("agent must be claude-code or codex") }
+        // The Task's own, else its Thread's (ADR 0135).
+        let asked = named ?? thread.flatMap { threads.record($0)?.thread.agent }
         let places = m["places"] as? [[String: Any]] ?? []
         let checkout = places.first { $0["kind"] as? String == "checkout" }?["repo"] as? String
         let existing = (places.first { $0["kind"] as? String == "existing" }?["path"] as? String)
@@ -1171,7 +1190,8 @@ actor DemoServer {
         let chrome = m["chrome"] as? Bool
             ?? (existing != nil && paused.contains { $0.terminal.taskDir == dir && $0.terminal.chrome })
         if chrome {
-            if let refusal = chromeRefusal(workspace: workspace.name, bot: bot) { return refuse(refusal) }
+            let claude = asked.map { $0 == AgentKind.claude.id } ?? workspace.takesChrome
+            guard bot != nil || claude else { return refuse(Self.chromeRefusal) }
             labels[Terminal.chromeLabel] = "on"
         }
         let settingsWorkspace = content.settings.workspaces.first { $0.name == workspace.name }
@@ -1179,7 +1199,11 @@ actor DemoServer {
         let primary = AgentKind.of(command: command) ?? .claude
         let botUsesPrimary = settingsWorkspace?.claudeConnectors != true
         var program = bot == nil || botUsesPrimary ? primary.id : AgentKind.claude.id
-        if asked == AgentKind.codex.id, program != AgentKind.codex.id { return refuse("the primary agent is not Codex") }
+        if let asked, asked != program {
+            if bot != nil { return refuse("a talk with a Bot runs on its Workspace's agent; start it without another agent") }
+            if let why = agents(of: workspace).first(where: { $0.agent == asked })?.why { return refuse(why) }
+            program = asked
+        }
         if !chrome, existing == nil, checkout == nil, asked == nil,
            let pick = fallback(workspace.name, bot: bot), pick.primary.id == program
         {
@@ -1208,7 +1232,8 @@ actor DemoServer {
         if let record = paused.first(where: { $0.terminal.taskDir == dir }) { endPause(record.id, movingTo: t.id) }
         if bot == nil {
             let read = places.first { $0["kind"] as? String == "read" }?["repo"] as? String
-            threads.start(t, in: thread, goal: m["goal"] as? String, project: project ?? workspace.project(of: repo ?? read)?.name)
+            threads.start(t, in: thread, goal: m["goal"] as? String, project: project ?? workspace.project(of: repo ?? read)?.name,
+                          agent: named)
             sendThreads()
         }
     }
@@ -1246,10 +1271,12 @@ actor DemoServer {
         guard plan.isProposed, plan.revision == m["revision"] as? Int, let step = plan.steps.first else {
             return send(["type": "error", "id": id, "code": "conflict", "message": "the plan changed meanwhile; read it again"])
         }
+        // The step's agent, else its Thread's (ADR 0135).
+        let kind = (step.agent ?? found.agent).flatMap(AgentKind.init(rawValue:)) ?? .claude
         let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": "/demo/\(nextTerminal)", "muxa.workspace": found.workspace ?? "",
                       "muxa.title": step.title, "muxa.repo": step.place.repo ?? "", "muxa.branch": step.place.branch ?? "",
-                      Terminal.agentLabel: AgentKind.claude.id]
-        let t = Terminal(id: newTerminalID(), name: step.title, live: true, status: TerminalStatus(state: "working", app: "claude"),
+                      Terminal.agentLabel: kind.id]
+        let t = Terminal(id: newTerminalID(), name: step.title, live: true, status: TerminalStatus(state: "working", app: kind.command),
                          labels: labels, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
         content.terminals.append(t)
         content.screens[t.id] = "Starting the agent for \(step.title)…\r\n"
@@ -1305,11 +1332,14 @@ actor DemoServer {
         }
         let picked = m["thread"] as? String
         if let picked, threads.record(picked) == nil { return noThread(id) }
+        // The demo's Bot reads the agent from the user's words (ADR 0135).
+        let codex = text.lowercased().contains("codex") ? AgentKind.codex.id : nil
         func agent(_ title: String, _ dir: String, _ more: [String: String]) -> Terminal {
             let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": dir, "muxa.workspace": workspace.name,
-                          "muxa.title": title, Terminal.agentLabel: AgentKind.claude.id]
-            let t = Terminal(id: newTerminalID(), name: title, live: true, status: TerminalStatus(state: "working", app: "claude"),
-                             labels: labels.merging(more) { $1 }, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
+                          "muxa.title": title, Terminal.agentLabel: AgentKind.claude.id].merging(more) { $1 }
+            let app = AgentKind(rawValue: labels[Terminal.agentLabel] ?? "")?.command
+            let t = Terminal(id: newTerminalID(), name: title, live: true, status: TerminalStatus(state: "working", app: app),
+                             labels: labels, cols: 80, rows: 24, stateSinceMs: TaskOrder.nowMs())
             content.terminals.append(t)
             content.screens[t.id] = "Starting the agent for \(title)…\r\n"
             return t
@@ -1342,7 +1372,7 @@ actor DemoServer {
         } else if picked == nil, text.lowercased().contains("plan") {
             let title = DemoWorkspaceBot.title(text)
             let thread = threads.propose(title, workspace: workspace.name, repo: workspace.repos.first ?? "app", goal: text,
-                                         project: project)
+                                         project: project, agent: codex)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(at: now, kind: "plan", title: title, thread: thread))
@@ -1356,8 +1386,10 @@ actor DemoServer {
         } else {
             let title = DemoWorkspaceBot.title(text)
             let repo = workspace.repos.first ?? "app"
-            let t = agent(title, "/demo/\(repo)-\(nextTerminal)", ["muxa.repo": repo, "muxa.branch": "bot/\(nextTerminal)"])
-            threads.start(t, in: picked, goal: text, byBot: true, project: project)
+            let on = codex ?? picked.flatMap { threads.record($0)?.thread.agent } ?? AgentKind.claude.id
+            let t = agent(title, "/demo/\(repo)-\(nextTerminal)",
+                          ["muxa.repo": repo, "muxa.branch": "bot/\(nextTerminal)", Terminal.agentLabel: on])
+            threads.start(t, in: picked, goal: text, byBot: true, project: project, agent: codex)
             let thread = threads.thread(of: t.id)
             if picked == nil, let thread { threads.note(thread, "message", text) }
             workspaceBot.acted(workspace.name, WorkspaceBotAction(

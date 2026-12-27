@@ -32,6 +32,16 @@ pub struct NewStep {
     pub after: Vec<String>,
     /// Paths in the Bot's place (ADR 0134).
     pub images: Vec<String>,
+    /// ADR 0135; none: the Thread's.
+    pub agent: Option<String>,
+}
+
+/// The Thread a plan makes when it names none.
+pub(crate) struct NewThread<'a> {
+    pub workspace: &'a str,
+    pub project: Option<&'a str>,
+    pub agent: Option<&'a str>,
+    pub title: &'a str,
 }
 
 /// What the Bot did with a step.
@@ -181,6 +191,7 @@ pub(crate) fn merged(old: Option<&Plan>, new: Vec<NewStep>) -> Result<Vec<PlanSt
             place: n.place,
             after: n.after,
             images: n.images,
+            agent: n.agent,
             state: StepState::Waiting,
             terminal: None,
             changes: 0,
@@ -276,8 +287,7 @@ impl Threads {
     pub(crate) fn propose(
         &self,
         thread: Option<&str>,
-        (workspace, project): (&str, Option<&str>),
-        title: &str,
+        new: &NewThread<'_>,
         summary: Option<String>,
         steps: Vec<NewStep>,
     ) -> Result<String, String> {
@@ -296,9 +306,10 @@ impl Threads {
                         outputs: Vec::new(),
                         thread: Thread {
                             id: next_id(list),
-                            workspace: Some(workspace.to_owned()),
-                            project: project.map(str::to_owned),
-                            title: title.to_owned(),
+                            workspace: Some(new.workspace.to_owned()),
+                            project: new.project.map(str::to_owned),
+                            agent: new.agent.map(str::to_owned),
+                            title: new.title.to_owned(),
                             created: now,
                             done: false,
                             tasks: Vec::new(),
@@ -331,7 +342,7 @@ impl Threads {
                 wakes: old.map_or(0, |p| p.wakes),
                 told: None,
             });
-            let text = r.thread.plan.as_ref().map(outline);
+            let text = outline(&r.thread);
             push(r, now, "plan", text.as_deref(), None);
             made = Ok(r.thread.id.clone());
             true
@@ -762,8 +773,9 @@ fn open_step<'a>(
     Some((r, step_mut(thread, terminal)?))
 }
 
-/// Pure. The steps as Markdown, for the Inbox and the log.
-pub(crate) fn outline(plan: &Plan) -> String {
+/// Pure. The plan's steps as Markdown, for the Inbox and the log.
+pub(crate) fn outline(thread: &Thread) -> Option<String> {
+    let plan = thread.plan.as_ref()?;
     let mut text = plan.summary.clone().unwrap_or_default();
     if !text.is_empty() {
         text.push_str("\n\n");
@@ -784,9 +796,24 @@ pub(crate) fn outline(plan: &Plan) -> String {
             [] => String::new(),
             all => format!("; after {}", all.join(", ")),
         };
-        text.push_str(&format!("{}. **{}** ({place}{after})\n", i + 1, s.title));
+        // The user approves the agent with the step.
+        let on = match s
+            .agent
+            .as_ref()
+            .or(thread.agent.as_ref())
+            .map(String::as_str)
+        {
+            Some("codex") => ", on Codex",
+            Some(_) => ", on Claude Code",
+            None => "",
+        };
+        text.push_str(&format!(
+            "{}. **{}** ({place}{on}{after})\n",
+            i + 1,
+            s.title
+        ));
     }
-    text
+    Some(text)
 }
 
 #[cfg(test)]

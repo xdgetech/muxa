@@ -33,7 +33,8 @@ pub fn program(command: &LaunchCommand) -> Option<&str> {
     }
 }
 
-fn shell_program(line: &str) -> Option<&str> {
+/// The program of a shell line as written, with its path if it has one.
+pub fn shell_program(line: &str) -> Option<&str> {
     line.split_whitespace()
         .find(|w| !w.contains('=') && *w != "env" && *w != "exec")
 }

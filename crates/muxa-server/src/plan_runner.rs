@@ -204,7 +204,7 @@ fn show(inbox: &Inbox, t: &Thread, plan: &Plan) {
         PlanState::Proposed => (
             ItemKind::Decide,
             format!("Approve the plan: {}", t.title),
-            plans::outline(plan),
+            plans::outline(t).unwrap_or_default(),
         ),
         PlanState::Asking => (
             ItemKind::Decide,

@@ -169,6 +169,21 @@ struct ServerTests {
         await c.close()
     }
 
+    /// ADR 0135, on the wire: the pick, the Thread that keeps it, and a value the server refuses.
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func aThreadKeepsTheAgentItBeganWith() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        let (one, _) = try await c.startTask(workspace: "Personal", title: "One", agent: "codex")
+        #expect(one.agentProgram == "codex")
+        let thread = try #require(try await c.threads().first)
+        #expect(thread.agent == "codex")
+        let (two, _) = try await c.startTask(workspace: "Personal", title: "Two", thread: thread.id)
+        #expect(two.agentProgram == "codex")
+        await #expect(throws: V2Error.self) { try await c.startTask(workspace: "Personal", title: "Bad", agent: "aider") }
+        await c.close()
+    }
+
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func workspacesListTheHostsWorkspaces() async throws {
         let server = try Server()
@@ -180,7 +195,8 @@ struct ServerTests {
                       connections: [WorkspaceConnection(name: "github", isDefault: true,
                                                         usedBy: UsedBy(routines: ["digest"]), lastUsed: 1_700_000_000)],
                       mcp: [WorkspaceMcp(name: "docs", isDefault: true)],
-                      branches: ["app": "main"], projects: [shop]),
+                      branches: ["app": "main"], projects: [shop],
+                      agents: [WorkspaceAgent(agent: "claude-code"), WorkspaceAgent(agent: "codex")]),
         ])
         // Every Task agent uses every connection and server of its Workspace (ADR 0075).
         let (agent, _) = try await c.startTask(workspace: "Personal", title: "uses")

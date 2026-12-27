@@ -27,8 +27,7 @@ struct TaskRequest: Equatable {
     var bot: String? = nil
     /// Claude Code runs with Claude in Chrome (ADR 0107).
     var chrome = false
-    /// `claude-code`: start on Claude even where the Workspace would fall back
-    /// to Codex (ADR 0113). Nil lets the host pick.
+    /// `claude-code` or `codex` (ADR 0135). Nil lets the host pick.
     var agent: String? = nil
     /// The Thread it joins, by its qualified id; nil makes a new one (ADR 0123).
     var thread: String? = nil
@@ -57,8 +56,8 @@ struct TaskDraft {
     var branch = ""
     var plan = false
     var chrome = false
-    /// Keep the primary agent for this start when fallback is available (ADR 0115).
-    var stayOnPrimary = false
+    /// Nil: the Thread's, else the Workspace's with its fallback (ADR 0135).
+    var agent: AgentKind?
     var loop = false
     var check = ""
     var attempts = 3
@@ -76,7 +75,7 @@ struct TaskDraft {
         mode = .branch
         branch = ""
         chrome = false
-        stayOnPrimary = false
+        agent = nil
         loop = false
         if case .list(let checks)? = ws.loop?.checks { check = checks.first ?? "" } else { check = "" }
     }
@@ -89,7 +88,12 @@ struct TaskDraft {
         return nil
     }
 
-    func request(in ws: Workspace) -> TaskRequest {
+    /// What the Task starts on before any fallback; nil for a program muxa does not know.
+    func kind(in ws: Workspace, thread: WorkThread?) -> AgentKind? {
+        agent ?? thread?.agent.flatMap(AgentKind.init(rawValue:)) ?? ws.primary
+    }
+
+    func request(in ws: Workspace, thread: WorkThread? = nil) -> TaskRequest {
         let places: [PlaceSpec]
         switch (repo, mode) {
         case (nil, _): places = [.allRead]
@@ -102,7 +106,7 @@ struct TaskDraft {
             plan: plan,
             loop: loop && ws.loop != nil
                 ? LoopSpec(check: trimmed(check).isEmpty ? nil : trimmed(check), maxAttempts: UInt32(attempts)) : nil,
-            chrome: chrome && ws.takesChrome, agent: stayOnPrimary ? (AgentKind.of(command: ws.agent) ?? .claude).id : nil)
+            chrome: chrome && kind(in: ws, thread: thread) == .claude, agent: agent?.id, thread: thread?.id)
     }
 
     private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -189,11 +189,12 @@ extension NextModel {
         return started
     }
 
-    /// A live Task whose agent is Claude Code: a talk, a Workspace whose agent
-    /// is `claude`, or an agent that says it is Claude Code.
+    /// A live Task whose agent is Claude Code: a talk, an agent that says so,
+    /// the one the host started (ADR 0135), else the Workspace's.
     func takesChrome(_ t: Terminal) -> Bool {
         guard t.isTaskAgent, t.live else { return false }
         if t.bot != nil || t.status?.app == "claude-code" { return true }
+        if let agent = t.agentProgram { return agent == AgentKind.claude.id }
         return workspaceList(hostRef(of: t.id)).first { $0.name == t.labels["muxa.workspace"] }?.takesChrome == true
     }
 

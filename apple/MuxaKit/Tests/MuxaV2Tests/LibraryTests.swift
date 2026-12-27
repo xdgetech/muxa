@@ -207,8 +207,46 @@ struct LibraryTests {
         let (chrome, _) = try await c.startTask(workspace: "Personal", title: "In Chrome", chrome: true)
         #expect(chrome.agentProgram == "claude-code")
         await #expect(throws: V2Error.self) {
-            _ = try await c.startTask(workspace: "Personal", title: "Bad", agent: "codex")
+            _ = try await c.startTask(workspace: "Personal", title: "Bad", agent: "aider")
         }
+    }
+
+    /// ADR 0135: the Task's agent, else its Thread's, else the Workspace's.
+    @Test(.timeLimit(.minutes(1)))
+    func theDemoStartsATaskOnThePickedAgentAndItsThreadKeepsIt() async throws {
+        let c = try await V2Client.open(DemoChannel(content: .standard), name: "test")
+        let (one, _) = try await c.startTask(workspace: "Personal", title: "One", agent: "codex")
+        #expect(one.agentProgram == "codex" && one.fallbackUntil == nil)
+        let thread = try #require(try await c.threads().first)
+        #expect(thread.agent == "codex")
+        let (two, _) = try await c.startTask(workspace: "Personal", title: "Two", thread: thread.id)
+        #expect(two.agentProgram == "codex")
+        let (three, _) = try await c.startTask(workspace: "Personal", title: "Three", agent: "claude-code", thread: thread.id)
+        #expect(three.agentProgram == "claude-code")
+        await #expect(throws: V2Error.self) {
+            _ = try await c.startTask(workspace: "Personal", title: "Chrome", chrome: true, agent: "codex")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func theDemoSaysWhyAnAgentCannotBePicked() async throws {
+        let c = try await V2Client.open(DemoChannel(content: .second), name: "test")
+        let app = try #require(try await c.workspaces().first)
+        #expect(app.agents.first == WorkspaceAgent(agent: "claude-code"))
+        let why = try #require(app.agents.last?.why)
+        #expect(why.contains("Codex is not installed"))
+        await #expect(throws: V2Error.refused(code: "bad-request", message: why)) {
+            _ = try await c.startTask(workspace: "app", title: "Bad", agent: "codex")
+        }
+    }
+
+    @Test
+    func aWorkspaceOfAnOlderHostListsNoAgents() throws {
+        let old = Data(#"{"name":"w","root":"/w","repos":[],"connections":[]}"#.utf8)
+        #expect(try JSONDecoder().decode(Workspace.self, from: old).agents.isEmpty)
+        let new = Data(#"{"name":"w","root":"/w","repos":[],"connections":[],"agents":[{"agent":"next","why":"x"}]}"#.utf8)
+        let agents = try JSONDecoder().decode(Workspace.self, from: new).agents
+        #expect(agents == [WorkspaceAgent(agent: "next", why: "x")] && agents[0].kind == nil)
     }
 
     // MARK: The real server

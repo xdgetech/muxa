@@ -33,6 +33,21 @@ impl WorkerAgent {
         }
     }
 
+    /// The agent whose [`WorkerAgent::id`] is `id`.
+    pub fn of_id(id: &str) -> Option<Self> {
+        [Self::ClaudeCode, Self::Codex]
+            .into_iter()
+            .find(|a| a.id() == id)
+    }
+
+    /// As people call it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
+
     pub fn other(self) -> Self {
         match self {
             Self::ClaudeCode => Self::Codex,

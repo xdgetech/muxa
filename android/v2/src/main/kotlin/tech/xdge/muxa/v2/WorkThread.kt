@@ -17,6 +17,8 @@ data class WorkThread(
     val plan: ThreadPlan? = null,
     /** The Workspace's Project it belongs to (ADR 0126). */
     val project: String? = null,
+    /** The agent the user picked when it began: its next Tasks start on it (ADR 0135). */
+    val agent: String? = null,
 )
 
 /** [terminal] is the Task's agent, which a restart changes; [closed] is approved or closed. */

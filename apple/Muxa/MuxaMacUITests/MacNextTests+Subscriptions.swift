@@ -55,4 +55,28 @@ extension MacNextTests {
         task.click()
         XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 10), "fix-login's Task is open")
     }
+
+    /// ADR 0135: the picked agent starts the Task.
+    @MainActor
+    func testATaskStartsOnThePickedAgent() throws {
+        let app = launch()
+        app.descendants(matching: .any)["item.d4"].click()
+        let make = app.buttons["detail.maketask"]
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        make.click()
+        let agent = app.popUpButtons["task.agent"]
+        XCTAssertTrue(agent.waitForExistence(timeout: 10))
+        XCTAssertEqual(agent.value as? String, "Default (Claude Code)")
+        keep(app, "mac-start-task")
+        agent.click()
+        app.menuItems["Codex"].firstMatch.click()
+        XCTAssertTrue(waitFor(agent, valueContaining: "Codex"))
+        XCTAssertFalse(app.switches["task.chrome"].exists || app.checkBoxes["task.chrome"].exists)
+        keep(app, "mac-start-task-codex")
+        app.buttons["task.start"].click()
+        XCTAssertTrue(app.buttons["started.open"].waitForExistence(timeout: 10))
+        app.buttons["started.open"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].waitForExistence(timeout: 10))
+        keep(app, "mac-codex-task")
+    }
 }

@@ -1,17 +1,34 @@
 import MuxaV2
 import SwiftUI
 
-/// Plan mode, Claude in Chrome for Claude Code, and the Task Loop when the
-/// Workspace allows one.
+/// The agent, plan mode, Claude in Chrome for Claude Code, and the Task Loop
+/// when the Workspace allows one.
 struct TaskAgentSection: View {
+    @Environment(NextModel.self) private var model
     @Binding var draft: TaskDraft
     let workspace: Workspace
+    /// The Thread the Task joins.
+    var thread: WorkThread?
 
     var body: some View {
         Section {
+            // An older host lists no agents and takes no pick (ADR 0135).
+            if !workspace.agents.isEmpty {
+                Picker("Agent", selection: $draft.agent) {
+                    Text(defaultTitle).tag(AgentKind?.none)
+                    ForEach(workspace.agents.filter { $0.why == nil }.compactMap(\.kind)) { Text($0.name).tag(Optional($0)) }
+                }
+                .accessibilityIdentifier("task.agent")
+                ForEach(workspace.agents.filter { $0.why != nil }, id: \.agent) { a in
+                    Text(a.why ?? "")
+                        .font(.footnote)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityIdentifier("task.agent.why.\(a.agent)")
+                }
+            }
             Toggle("Plan mode", isOn: $draft.plan)
                 .accessibilityIdentifier("task.plan")
-            if workspace.takesChrome {
+            if draft.kind(in: workspace, thread: thread) == .claude {
                 Toggle("Claude in Chrome", isOn: $draft.chrome)
                     .accessibilityIdentifier("task.chrome")
             }
@@ -27,6 +44,14 @@ struct TaskAgentSection: View {
                 Text("After each finished turn the host runs the check in the Task's folder.")
             }
         }
+    }
+
+    /// Names what the host picks when the user picks nothing.
+    private var defaultTitle: String {
+        if let kept = thread?.agent.flatMap(AgentKind.init(rawValue:)) { return "The Thread’s (\(kept.name))" }
+        let fallback = TaskToolsSection.fallback(for: workspace, settings: model.settings, draft: draft, thread: thread, ignoringChoice: true)
+        let name = (fallback?.target ?? workspace.primary)?.name ?? workspace.agent ?? AgentKind.claude.name
+        return "Default (\(name))"
     }
 
     @ViewBuilder
@@ -94,11 +119,15 @@ struct TaskToolsSection: View {
     @Environment(NextModel.self) private var model
     @Binding var draft: TaskDraft
     let workspace: Workspace
+    /// The Thread the Task joins.
+    var thread: WorkThread?
+
+    private var kind: AgentKind { draft.kind(in: workspace, thread: thread) ?? .claude }
 
     var body: some View {
-        let fallback = Self.fallback(for: workspace, settings: model.settings, draft: draft)
+        let fallback = Self.fallback(for: workspace, settings: model.settings, draft: draft, thread: thread)
         let login = fallback.map { Self.line($0, usage: model.settings.limits($0.login)) }
-            ?? Self.login(for: workspace, settings: model.settings)
+            ?? Self.login(for: workspace, kind: kind, settings: model.settings)
         if Self.line(for: workspace) != nil || login != nil {
             Section {
                 if let line = Self.line(for: workspace) {
@@ -128,16 +157,18 @@ struct TaskToolsSection: View {
     /// Task would fall back to Codex, Claude can still be picked (ADR 0113).
     @ViewBuilder
     private func change(_ fallback: AgentFallback.Pick?) -> some View {
-        let names = Self.names(for: workspace, settings: model.settings)
-        let availableFallback = Self.fallback(for: workspace, settings: model.settings, draft: draft, ignoringChoice: true)
+        let names = Self.names(for: workspace, kind: kind, settings: model.settings)
+        let available = Self.fallback(for: workspace, settings: model.settings, draft: draft, thread: thread, ignoringChoice: true)
+        // Only the user who kept the primary agent is offered the way back.
+        let availableFallback = available.flatMap { fallback != nil || draft.agent == $0.primary ? $0 : nil }
         if availableFallback != nil || names.count > 1, let all = model.settings.workspace(workspace.name)?.subscriptions {
             Menu("Change") {
                 if let fallback {
-                    Button("Start on \(Self.name(fallback.primary)) anyway") { draft.stayOnPrimary = true }
+                    Button("Start on \(Self.name(fallback.primary)) anyway") { draft.agent = fallback.primary }
                         .accessibilityIdentifier("task.subscription.\(fallback.primary.command)")
                 } else {
                     if let availableFallback {
-                        Button("Start on \(Self.name(availableFallback.target))") { draft.stayOnPrimary = false }
+                        Button("Start on \(Self.name(availableFallback.target))") { draft.agent = nil }
                             .accessibilityIdentifier("task.subscription.\(availableFallback.target.command)")
                     }
                     ForEach(names.dropFirst(), id: \.self) { name in
@@ -155,10 +186,11 @@ struct TaskToolsSection: View {
         }
     }
 
-    /// The fallback login the host would pick for a new Task.
-    static func fallback(for ws: Workspace, settings: SettingsModel, draft: TaskDraft,
+    /// The fallback login the host would pick for a new Task; none where the
+    /// user or the Thread picked the agent (ADR 0135).
+    static func fallback(for ws: Workspace, settings: SettingsModel, draft: TaskDraft, thread: WorkThread? = nil,
                          ignoringChoice: Bool = false) -> AgentFallback.Pick? {
-        guard !draft.chrome, ignoringChoice || !draft.stayOnPrimary,
+        guard !draft.chrome, thread?.agent == nil, ignoringChoice || draft.agent == nil,
               let s = settings.settings, let sw = settings.workspace(ws.name) else { return nil }
         let pick = AgentFallback.pick(for: sw, in: s, usage: settings.planUsage)
         return pick?.primary == (AgentKind.of(command: sw.agent.command ?? ws.agent) ?? .claude) ? pick : nil
@@ -174,18 +206,17 @@ struct TaskToolsSection: View {
 
     static func name(_ agent: AgentKind) -> String { agent == .claude ? "Claude" : "Codex" }
 
-    /// The Workspace's subscriptions of its agent's kind, in order.
-    static func names(for ws: Workspace, settings: SettingsModel) -> [String] {
+    /// The Workspace's subscriptions of `kind`, in order.
+    static func names(for ws: Workspace, kind: AgentKind, settings: SettingsModel) -> [String] {
         let names = settings.workspace(ws.name)?.subscriptions ?? []
-        let kind = ws.agent?.hasSuffix("codex") == true ? "codex" : "claude-code"
         let subs = settings.settings?.subscriptions ?? []
-        return names.filter { n in subs.contains { $0.name == n && $0.agent == kind } }
+        return names.filter { n in subs.contains { $0.name == n && $0.agent == kind.id } }
     }
 
     /// "Runs on claude-work · 82% of 5 h" (ADR 0103 §7): the first of the
-    /// Workspace's subscriptions for its agent, as the host picks it.
-    static func login(for ws: Workspace, settings: SettingsModel) -> String? {
-        guard let name = names(for: ws, settings: settings).first else { return nil }
+    /// Workspace's subscriptions for the Task's agent, as the host picks it.
+    static func login(for ws: Workspace, kind: AgentKind, settings: SettingsModel) -> String? {
+        guard let name = names(for: ws, kind: kind, settings: settings).first else { return nil }
         return "Runs on \(name) · \(PlanWindow.line(settings.limits(name)))"
     }
 

@@ -29,7 +29,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
                 [--thread THREAD] [--project PROJECT]
                 [--branch REPO:BRANCH [--base REF]]... [--read REPO]... [--all-read]
                 [--existing PATH | --checkout REPO]
-                [--plan] [--chrome]
+                [--agent claude-code|codex] [--plan] [--chrome]
                 [--loop [--check CMD]] [--json]
        muxa-cli v2 [--bridge CMD] watch [--seconds N]
        muxa-cli v2 [--bridge CMD] capture TEXT... [--json]
@@ -242,6 +242,8 @@ enum Cmd {
         /// The Thread it joins (ADR 0123).
         thread: Option<String>,
         project: Option<String>,
+        /// ADR 0135; `None`: the Thread's, else the Workspace's.
+        agent: Option<String>,
         json: bool,
     },
     Restart {
@@ -336,6 +338,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let (mut workspace, mut title, mut goal) = (None, None, None);
     let mut thread: Option<String> = None;
     let mut project: Option<String> = None;
+    let mut agent: Option<String> = None;
     let mut images: Vec<String> = Vec::new();
     let mut bot: Option<String> = None;
     let mut chrome: Option<bool> = None;
@@ -366,6 +369,13 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("goal") => goal = Some(p.value()?.string()?),
             Long("thread") => thread = Some(p.value()?.string()?),
             Long("project") => project = Some(p.value()?.string()?),
+            Long("agent") => {
+                let value = p.value()?.string()?;
+                if !["claude-code", "codex"].contains(&value.as_str()) {
+                    return Err("--agent wants claude-code or codex".into());
+                }
+                agent = Some(value);
+            }
             Long("image") => images.push(p.value()?.string()?),
             Long("bot") => bot = Some(p.value()?.string()?),
             Long("folder") => places.push(PlaceSpec::Folder),
@@ -481,6 +491,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             chrome,
             thread,
             project,
+            agent,
             json,
         },
         ["loops"] => Cmd::Loops { json },
@@ -734,6 +745,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             chrome,
             thread,
             project,
+            agent,
             json,
         } => {
             let (mut c, _child) = open(bridge, State::default()).await?;
@@ -750,6 +762,9 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             }
             if let Some(p) = project {
                 msg["project"] = json!(p);
+            }
+            if let Some(a) = agent {
+                msg["agent"] = json!(a);
             }
             if let Some(l) = task_loop {
                 msg["loop"] = json!(l);
@@ -1552,6 +1567,8 @@ mod tests {
             "--mcp",
             "docs",
             "--plan",
+            "--agent",
+            "codex",
         ]))
         .unwrap()
         .unwrap();
@@ -1578,10 +1595,21 @@ mod tests {
                 chrome: None,
                 thread: None,
                 project: None,
+                agent: Some("codex".into()),
                 json: false
             }
         );
         assert!(parse(args(&["start-task", "--workspace", "w"])).is_err());
+        let unknown = [
+            "start-task",
+            "--workspace",
+            "w",
+            "--title",
+            "t",
+            "--agent",
+            "aider",
+        ];
+        assert!(parse(args(&unknown)).is_err());
         let (_, looped) = parse(args(&[
             "start-task",
             "--workspace",

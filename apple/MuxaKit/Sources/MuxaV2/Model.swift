@@ -202,6 +202,8 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
     public var branches: [String: String]
     /// ADR 0126.
     public var projects: [ProjectSpec]
+    /// The agents a Task can name (ADR 0135); empty from an older host.
+    public var agents: [WorkspaceAgent]
 
     public var id: String { name }
     /// The Project a new Thread of `repo` gets when the user picks none.
@@ -209,12 +211,14 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
         guard let repo else { return nil }
         return projects.first { $0.repos.contains(repo) }
     }
+    /// The agent of a Task that names none; nil for another program.
+    public var primary: AgentKind? { AgentKind.of(command: agent) }
     /// Its agent is Claude Code, the only one with Claude in Chrome (ADR 0107).
-    public var takesChrome: Bool { agent == "claude" }
+    public var takesChrome: Bool { primary == .claude }
 
     public init(name: String, root: String, repos: [String] = [], agent: String? = nil, loop: WorkspaceLoop? = nil,
                 connections: [WorkspaceConnection] = [], mcp: [WorkspaceMcp] = [], branches: [String: String] = [:],
-                projects: [ProjectSpec] = []) {
+                projects: [ProjectSpec] = [], agents: [WorkspaceAgent] = []) {
         self.name = name
         self.root = root
         self.repos = repos
@@ -224,10 +228,11 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
         self.mcp = mcp
         self.branches = branches
         self.projects = projects
+        self.agents = agents
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, root, repos, agent, loop, connections, mcp, branches, projects
+        case name, root, repos, agent, loop, connections, mcp, branches, projects, agents
     }
 
     public init(from decoder: any Decoder) throws {
@@ -242,6 +247,22 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
         mcp = try c.decodeIfPresent([WorkspaceMcp].self, forKey: .mcp) ?? []
         branches = try c.decodeIfPresent([String: String].self, forKey: .branches) ?? [:]
         projects = try c.decodeIfPresent([ProjectSpec].self, forKey: .projects) ?? []
+        agents = try c.decodeIfPresent([WorkspaceAgent].self, forKey: .agents) ?? []
+    }
+}
+
+/// An agent a Task can name (ADR 0135).
+public struct WorkspaceAgent: Codable, Equatable, Sendable {
+    /// `claude-code`, `codex`, or one a newer host added.
+    public var agent: String
+    /// Why no Task can start on it, and what to do.
+    public var why: String?
+
+    public var kind: AgentKind? { AgentKind(rawValue: agent) }
+
+    public init(agent: String, why: String? = nil) {
+        self.agent = agent
+        self.why = why
     }
 }
 

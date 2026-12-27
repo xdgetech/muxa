@@ -175,6 +175,7 @@ impl Host for WorkTasks {
             }],
             branches: Default::default(),
             projects: Vec::new(),
+            agents: Vec::new(),
         }])
     }
 

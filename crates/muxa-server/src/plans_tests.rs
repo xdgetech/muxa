@@ -8,6 +8,7 @@ use crate::threads::Started;
 fn step(id: &str, branch: &str, after: &[&str]) -> NewStep {
     NewStep {
         images: Vec::new(),
+        agent: None,
         id: id.into(),
         title: id.to_uppercase(),
         goal: "Do it".into(),
@@ -17,6 +18,15 @@ fn step(id: &str, branch: &str, after: &[&str]) -> NewStep {
             base: None,
         },
         after: after.iter().map(|s| (*s).to_owned()).collect(),
+    }
+}
+
+fn new_thread(title: &str) -> NewThread<'_> {
+    NewThread {
+        workspace: "w",
+        project: None,
+        agent: None,
+        title,
     }
 }
 
@@ -33,7 +43,7 @@ fn state(t: &Threads, id: &str) -> StepState {
 async fn running() -> (Threads, String, String) {
     let t = Threads::memory();
     let steps = vec![step("a", "one", &[]), step("b", "two", &["a"])];
-    let id = t.propose(None, ("w", None), "Login", None, steps).unwrap();
+    let id = t.propose(None, &new_thread("Login"), None, steps).unwrap();
     t.approve_plan(&id, 1).unwrap();
     let agent = FakeBackend::new().run(&Launch::default()).await.unwrap();
     t.started(&Started {
@@ -44,6 +54,7 @@ async fn running() -> (Threads, String, String) {
         by_bot: true,
         step: Some("a"),
         project: None,
+        agent: None,
         opened: Some(false),
     })
     .unwrap();
@@ -105,8 +116,7 @@ fn nothing_starts_before_the_approval_of_what_the_user_saw() {
     let id = t
         .propose(
             None,
-            ("w", None),
-            "Login",
+            &new_thread("Login"),
             None,
             vec![step("a", "one", &[])],
         )
@@ -114,8 +124,7 @@ fn nothing_starts_before_the_approval_of_what_the_user_saw() {
     assert!(ready(&plan(&t)).is_none());
     let again = t.propose(
         Some(&id),
-        ("w", None),
-        "x",
+        &new_thread("x"),
         None,
         vec![step("b", "two", &[])],
     );
@@ -160,6 +169,7 @@ async fn an_accepted_step_lets_the_next_one_start_and_the_last_one_ends_the_plan
         by_bot: true,
         step: Some("b"),
         project: None,
+        agent: None,
         opened: Some(false),
     })
     .unwrap();
@@ -236,8 +246,7 @@ async fn a_stopped_plan_starts_and_takes_nothing() {
     let id = t
         .propose(
             None,
-            ("w", None),
-            "Login",
+            &new_thread("Login"),
             None,
             vec![step("a", "one", &[])],
         )
@@ -271,4 +280,21 @@ async fn a_start_in_a_thread_waits_for_its_close() {
     assert!(tokio::time::timeout(wait, t.hold(&id)).await.is_err());
     drop(held);
     assert!(tokio::time::timeout(wait, t.hold(&id)).await.is_ok());
+}
+
+#[test]
+fn a_plan_shows_the_agent_of_each_step_and_its_thread_keeps_one() {
+    let t = Threads::memory();
+    let new = NewThread {
+        agent: Some("codex"),
+        ..new_thread("Login")
+    };
+    let mut steps = vec![step("a", "one", &[]), step("b", "two", &[])];
+    steps[1].agent = Some("claude-code".into());
+    t.propose(None, &new, None, steps).unwrap();
+    let thread = t.list().remove(0);
+    assert_eq!(thread.agent.as_deref(), Some("codex"));
+    let text = outline(&thread).unwrap();
+    assert!(text.contains("**A** (app, branch one, on Codex)"), "{text}");
+    assert!(text.contains("branch two, on Claude Code"), "{text}");
 }

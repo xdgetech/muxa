@@ -11,19 +11,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{BotAction, ErrorCode, PlaceSpec, Plan, PlanStep, StepState, WorkspaceBot};
+use muxa_protocol::v2::{
+    BotAction, ErrorCode, PlaceSpec, Plan, PlanStep, StepState, Workspace, WorkspaceBot,
+};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
 use crate::message_images::{self, FromBot, with_images};
 use crate::paused;
 use crate::plan_runner;
-use crate::plans::{MAX_CHANGES, NewStep, Verdict};
+use crate::plans::{MAX_CHANGES, NewStep, NewThread, Verdict};
 use crate::projects;
 use crate::session::{code_of, start_code, task_code};
 use crate::task_actions::{self, Refusal};
 use crate::task_items::{is_agent, turn_ended};
-use crate::tasks::{self, BOT, DIR, Host, TaskSpec, WORKSPACE};
+use crate::tasks::{self, AGENT, BOT, DIR, Host, TaskSpec, WORKSPACE};
 use crate::threads::{Started, Threads, kept};
 use crate::uploads;
 
@@ -53,6 +55,8 @@ pub enum Action {
         project: Option<String>,
         /// Paths in the Bot's place (ADR 0134).
         images: Vec<String>,
+        /// ADR 0135; none: the Thread's, else the Workspace's.
+        agent: Option<String>,
     },
     Reply {
         /// The agent's terminal id, as the turn named it.
@@ -66,6 +70,8 @@ pub enum Action {
         summary: Option<String>,
         thread: Option<String>,
         project: Option<String>,
+        /// Of the steps that name none, and of a new Thread.
+        agent: Option<String>,
         steps: Vec<NewStep>,
     },
     Accept {
@@ -101,6 +107,12 @@ struct Ran {
 /// What the Bot reads when a step of a plan needs it. The turn file says
 /// the rest.
 const WAKE: &str = "muxa: a step of your plan needs you. Read .muxa/turn.json, then act.";
+
+/// In every turn file: a Bot whose talk began before ADR 0135 has a brief
+/// that does not say it.
+const AGENT_RULE: &str = "start-task, plan and each step of a plan take \"agent\": \
+     \"claude-code\" or \"codex\". Give it only when the user names an agent. Without it a Task \
+     starts on its Thread's agent, else on the Workspace's.";
 
 /// What the user said that the Bot has not acted on.
 #[derive(Debug, Clone)]
@@ -267,7 +279,7 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     // Before it is sent: a quick Bot may act before the send returns.
     bots.said(to, &text, busy);
     let brings = Brings {
-        told: turn_notes(&live, threads, to),
+        told: turn_notes(&live, threads, to, &listed(host, workspace).await),
         images,
     };
     match deliver(backend, host, inbox, workspace, &text, &brings).await {
@@ -315,7 +327,7 @@ pub(crate) async fn wake<B: SessionBackend, H: Host>(
         project: None,
     };
     let brings = Brings {
-        told: turn_notes(&live, threads, &nothing),
+        told: turn_notes(&live, threads, &nothing, &listed(host, workspace).await),
         images: &[],
     };
     locked(&bots.woken).insert(workspace.to_owned());
@@ -342,7 +354,10 @@ pub(crate) async fn start_step<B: SessionBackend, H: Host>(
     check_place(host, workspace, &step.place).await?;
     let images = bots_images(backend, host, workspace, &step.images).await?;
     let goal = with_images(&step.goal, FromBot::names(images.as_ref()));
-    let spec = spec(workspace, &step.title, &goal, vec![step.place.clone()]);
+    let spec = TaskSpec {
+        agent: step.agent.clone(),
+        ..spec(workspace, &step.title, &goal, vec![step.place.clone()])
+    };
     let spec = projects::placed(host, spec, Some(thread)).await?;
     let by = By {
         thread: Some(thread),
@@ -447,7 +462,7 @@ fn spec(workspace: &str, title: &str, goal: &str, places: Vec<PlaceSpec>) -> Tas
         plan: false,
         bot: None,
         chrome: None,
-        agent_override: None,
+        agent: None,
         project: None,
         background: None,
     }
@@ -455,7 +470,12 @@ fn spec(workspace: &str, title: &str, goal: &str, places: Vec<PlaceSpec>) -> Tas
 
 /// What the Bot reads before it answers: the Workspace's open Threads with
 /// their open Tasks, and the Thread the user picked.
-fn turn_notes(live: &[TerminalInfo], threads: &Threads, to: &To<'_>) -> Value {
+fn turn_notes(
+    live: &[TerminalInfo],
+    threads: &Threads,
+    to: &To<'_>,
+    listed: &Option<Workspace>,
+) -> Value {
     let (workspace, picked) = (to.workspace, to.thread);
     let state = |id: &str| {
         let t = live.iter().find(|t| t.id.as_str() == id)?;
@@ -479,11 +499,16 @@ fn turn_notes(live: &[TerminalInfo], threads: &Threads, to: &To<'_>) -> Value {
                 .filter(|t| !t.closed)
                 .map(|t| {
                     let state = state(&t.terminal).unwrap_or_else(|| "paused".to_owned());
-                    json!({"task": t.terminal, "title": t.title, "state": state})
+                    let agent = live
+                        .iter()
+                        .find(|l| l.id.as_str() == t.terminal)
+                        .and_then(|l| l.labels.get(AGENT));
+                    json!({"task": t.terminal, "title": t.title, "state": state, "agent": agent})
                 })
                 .collect();
             let mut told = json!({
-                "thread": t.id, "project": t.project, "title": t.title, "goal": goal, "tasks": tasks,
+                "thread": t.id, "project": t.project, "agent": t.agent, "title": t.title, "goal": goal,
+                "tasks": tasks,
             });
             if let Some(plan) = &t.plan {
                 told["plan"] = plan_notes(live, plan);
@@ -493,8 +518,15 @@ fn turn_notes(live: &[TerminalInfo], threads: &Threads, to: &To<'_>) -> Value {
         .collect();
     json!({
         "workspace": workspace, "picked_thread": picked, "picked_project": to.project,
+        "agents": listed.as_ref().map(|w| &w.agents), "agent_rule": AGENT_RULE,
         "threads": open,
     })
+}
+
+/// The Workspace as the clients see it; none when the host cannot list it.
+async fn listed<H: Host>(host: &H, workspace: &str) -> Option<Workspace> {
+    let all = host.workspace_list().await.ok()?;
+    all.into_iter().find(|w| w.name == workspace)
 }
 
 /// The plan as the Bot needs it. `work` is where a step's changes are; the
@@ -507,7 +539,7 @@ fn plan_notes(live: &[TerminalInfo], plan: &Plan) -> Value {
             let left = MAX_CHANGES.saturating_sub(s.changes);
             let mut told = json!({
                 "step": s.id, "title": s.title, "state": s.state, "after": s.after,
-                "task": s.terminal, "changes_left": left,
+                "task": s.terminal, "agent": s.agent, "changes_left": left,
             });
             if matches!(
                 s.state,
@@ -664,7 +696,9 @@ async fn run<B: SessionBackend, H: Host>(
             thread,
             project,
             images,
+            agent,
         } => {
+            tasks::known_agent(agent.as_deref()).map_err(bad)?;
             picked(thread.as_deref())?;
             let project = wrote_in(thread.as_deref(), project.as_ref())?;
             if let Some(id) = thread {
@@ -680,6 +714,7 @@ async fn run<B: SessionBackend, H: Host>(
             check_running(backend, threads, workspace).await?;
             let spec = TaskSpec {
                 project,
+                agent: agent.clone(),
                 ..spec(workspace, title, &goal, vec![place.clone()])
             };
             let spec = projects::placed(host, spec, thread.as_deref()).await?;
@@ -722,6 +757,7 @@ async fn run<B: SessionBackend, H: Host>(
             summary,
             thread,
             project,
+            agent,
             steps,
         } => {
             picked(thread.as_deref())?;
@@ -734,18 +770,25 @@ async fn run<B: SessionBackend, H: Host>(
                 Some(s) => Some(task_actions::checked_comment(s)?),
                 None => None,
             };
+            let of_thread = thread
+                .as_deref()
+                .and_then(|id| threads.get(id)?.thread.agent);
+            let ws = listed(host, workspace).await;
             let mut checked = Vec::new();
             for s in steps {
+                let step_agent = s.agent.as_ref().or(agent.as_ref());
                 let about = |(code, why): Refusal| (code, format!("step {}: {why}", s.id));
                 check_place(host, workspace, &s.place)
                     .await
                     .map_err(about)?;
+                check_agent(ws.as_ref(), step_agent.or(of_thread.as_ref())).map_err(about)?;
                 bots_images(backend, host, workspace, &s.images)
                     .await
                     .map_err(about)?;
                 checked.push(NewStep {
                     title: checked_title(&s.title).map_err(about)?.to_owned(),
                     goal: task_actions::checked_comment(&s.goal).map_err(about)?,
+                    agent: step_agent.cloned(),
                     ..s.clone()
                 });
             }
@@ -753,9 +796,14 @@ async fn run<B: SessionBackend, H: Host>(
             let places: Vec<PlaceSpec> = first.into_iter().collect();
             let project =
                 projects::of_new_thread(host, workspace, project.as_deref(), &places).await?;
-            let at = (workspace, project.as_deref());
+            let new = NewThread {
+                workspace,
+                project: project.as_deref(),
+                agent: agent.as_deref(),
+                title,
+            };
             let id = threads
-                .propose(thread.as_deref(), at, title, summary, checked)
+                .propose(thread.as_deref(), &new, summary, checked)
                 .map_err(bad)?;
             Ok(Ran {
                 thread: Some(id),
@@ -816,6 +864,17 @@ fn checked_title(title: &str) -> Result<&str, Refusal> {
         return Err(bad(format!("title is 1 to {MAX_TITLE} characters")));
     }
     Ok(title)
+}
+
+/// A plan is refused before the user approves a step that could not start.
+/// `start-task` needs no such check: the host refuses it before any place.
+fn check_agent(ws: Option<&Workspace>, agent: Option<&String>) -> Result<(), Refusal> {
+    tasks::known_agent(agent.map(String::as_str)).map_err(bad)?;
+    let known = ws.into_iter().flat_map(|w| &w.agents);
+    let why = known
+        .filter(|a| Some(&a.agent) == agent)
+        .find_map(|a| a.why.clone());
+    why.map_or(Ok(()), |why| Err(bad(why)))
 }
 
 /// The Bot works on a new branch of a repo of the Workspace, or reads.
@@ -933,6 +992,7 @@ pub(crate) fn join<H: Host>(host: &H, spec: &TaskSpec, terminal: &TerminalInfo, 
         by_bot: by.by_bot,
         step: by.step,
         project: spec.project.as_deref(),
+        agent: spec.agent.as_deref(),
         opened: Some(false),
     };
     kept(terminal.id.as_str(), threads.started(&started));

@@ -43,6 +43,8 @@ pub struct Started<'a> {
     pub step: Option<&'a str>,
     /// The Project of a new Thread (ADR 0126).
     pub project: Option<&'a str>,
+    /// The agent of a new Thread's Tasks (ADR 0135).
+    pub agent: Option<&'a str>,
     /// `None`: a Task from before, which the stats leave out (ADR 0127).
     pub opened: Option<bool>,
 }
@@ -116,6 +118,7 @@ impl Threads {
                         id,
                         workspace: s.terminal.labels.get(WORKSPACE).cloned(),
                         project: s.project.map(str::to_owned),
+                        agent: s.agent.map(str::to_owned),
                         title: s.title.to_owned(),
                         created: now,
                         done: false,
@@ -418,6 +421,7 @@ pub(crate) fn adopt(threads: &Threads, t: &TerminalInfo) {
         by_bot: false,
         step: None,
         project: None,
+        agent: None,
         opened: None,
     };
     kept(t.id.as_str(), threads.started(&started));

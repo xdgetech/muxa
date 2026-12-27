@@ -1,5 +1,6 @@
 package tech.xdge.muxa.app.next
 
+import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.LoopSpec
@@ -38,7 +39,7 @@ data class TaskDraft(
     val bot: String? = null,
     /** Claude Code with Claude in Chrome (ADR 0107); only for a Claude Code Workspace or a Bot. */
     val chrome: Boolean = false,
-    /** Keep the Task on its primary agent when the Workspace would fall back. */
+    /** `claude-code` or `codex` (ADR 0135); null lets the host pick. */
     val agent: String? = null,
     /** The Thread it joins, by its qualified id; null makes a new one (ADR 0123). */
     val thread: String? = null,
@@ -89,9 +90,9 @@ fun toolsLine(ws: Workspace): String? {
 /** The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome. */
 private const val CLAUDE_PROGRAM = "claude"
 
-/** A Task's agent is Claude Code: a talk with a Bot always is, else its Workspace's agent (by [agents], name to program) says. */
+/** A Task's agent is Claude Code: a talk with a Bot always is, else the agent the host started (ADR 0135), else its Workspace's (by [agents], name to program). */
 fun Terminal.runsClaudeCode(agents: Map<String, String?>): Boolean =
-    bot != null || agents[labels["muxa.workspace"]] == CLAUDE_PROGRAM
+    bot != null || agent?.let { it == Terminal.CLAUDE_CODE } ?: (agents[labels["muxa.workspace"]] == CLAUDE_PROGRAM)
 
 /** What the user picked in the Start Task sheet: one repo or none (ADR 0077). */
 data class TaskChoices(
@@ -104,23 +105,27 @@ data class TaskChoices(
     val readOnly: Boolean = false,
     val branch: String = "",
     val plan: Boolean = false,
-    /** The Workspace runs Claude Code, so Claude in Chrome is offered. */
-    val offersChrome: Boolean = false,
+    /** What a Task that names no agent starts on before any fallback: the Thread's, else the Workspace's. */
+    val usual: AgentKind? = null,
+    /** Null: the Thread's, else the Workspace's with its fallback (ADR 0135). */
+    val agent: AgentKind? = null,
     val chrome: Boolean = false,
-    val primaryOverride: String? = null,
     val loop: Boolean = false,
     val check: String = "",
     val maxAttempts: Int = DEFAULT_ATTEMPTS,
     /** Null: the one of [repo]. */
     val project: String? = null,
 ) {
+    /** Claude in Chrome is for Claude Code only. */
+    val offersChrome: Boolean get() = (agent ?: usual) == AgentKind.CLAUDE
+
     val canStart: Boolean
         get() = workspace.isNotEmpty() && title.isNotBlank() && (repo == null || readOnly || branch.isNotBlank())
 
-    /** A new Workspace keeps the title and the goal; its repo, Claude in Chrome and loop start over. */
-    fun inWorkspace(ws: Workspace): TaskChoices = copy(
+    /** A new Workspace keeps the title and the goal; its repo, agent, Claude in Chrome and loop start over. */
+    fun inWorkspace(ws: Workspace, thread: WorkThread? = null): TaskChoices = copy(
         workspace = ws.name, repo = null, readOnly = false, branch = "",
-        offersChrome = ws.agent == CLAUDE_PROGRAM, chrome = false, primaryOverride = null,
+        usual = AgentKind.ofId(thread?.agent) ?: ws.primary, agent = null, chrome = false,
         loop = false, project = null,
         check = (ws.loop?.checks as? LoopChecks.List)?.commands?.firstOrNull().orEmpty(),
     )
@@ -138,7 +143,7 @@ data class TaskChoices(
             places = places,
             plan = plan,
             chrome = chrome && offersChrome,
-            agent = primaryOverride,
+            agent = agent?.id,
             project = project,
             loop = if (loop) LoopSpec(check = check.trim().ifEmpty { null }, maxAttempts = maxAttempts) else null,
         )

@@ -320,7 +320,9 @@ fn plan(p: &Value) -> Vec<String> {
     );
     let steps = steps.iter().map(|s| {
         let (id, state, title) = (text(&s["id"]), text(&s["state"]), text(&s["title"]));
-        format!("  {id}\t{state}\t{title}")
+        // The user approves the agent with the step.
+        let on = s["agent"].as_str().map(|a| format!("\ton {a}"));
+        format!("  {id}\t{state}\t{title}{}", on.unwrap_or_default())
     });
     std::iter::once(head.trim_end().to_owned())
         .chain(steps)
@@ -330,16 +332,26 @@ fn plan(p: &Value) -> Vec<String> {
 fn row(t: &Value) -> String {
     let tasks = t["tasks"].as_array().map_or(0, Vec::len);
     let state = if t["done"] == true { "done" } else { "open" };
+    let on = t["agent"].as_str().map(|a| format!("\ton {a}"));
     format!(
-        "{}\t{state}\t{tasks}\t{}",
+        "{}\t{state}\t{tasks}\t{}{}",
         t["id"].as_str().unwrap_or("?"),
-        t["title"].as_str().unwrap_or_default()
+        t["title"].as_str().unwrap_or_default(),
+        on.unwrap_or_default()
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_thread_shows_the_agent_the_user_picked() {
+        let mut t = json!({"id": "th1", "title": "Login", "tasks": []});
+        assert_eq!(row(&t), "th1\topen\t0\tLogin");
+        t["agent"] = json!("codex");
+        assert_eq!(row(&t), "th1\topen\t0\tLogin\ton codex");
+    }
 
     #[test]
     fn stats_are_shares() {

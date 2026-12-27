@@ -423,17 +423,9 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 thread,
                 project,
             } => {
-                match agent.as_deref() {
-                    None | Some("claude-code" | "codex") => {}
-                    Some(other) => {
-                        self.error(
-                            Some(id),
-                            ErrorCode::BadRequest,
-                            format!("agent {other:?}: expected \"claude-code\" or \"codex\""),
-                        );
-                        return;
-                    }
-                };
+                if let Err(why) = tasks::known_agent(agent.as_deref()) {
+                    return self.error(Some(id), ErrorCode::BadRequest, why);
+                }
                 let spec = TaskSpec {
                     workspace,
                     title,
@@ -444,7 +436,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     plan,
                     bot,
                     chrome,
-                    agent_override: agent,
+                    agent,
                     project,
                     background: None,
                 };

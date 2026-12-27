@@ -9,7 +9,8 @@
 //! with no worktree check. Pause keeps paused Tasks in memory, and Resume
 //! runs `agent` again in the paused folder. `settings` starts as the fixed view of
 //! [`start_settings`], revision `1`, and `settings-update` applies ops in
-//! memory (`muxa_server::memory_settings`). `host` is a fixed sample with
+//! memory (`muxa_server::memory_settings`). A Task gets the agent it asks for
+//! as its `muxa.agent` label, and none by default. `host` is a fixed sample with
 //! memory pressure past its limit, the live Tasks first and a simulator.
 //! `message-image` keeps the names of images and drops their bytes.
 //! `welcome` names the host `fake`, with a fixed id (ADR 0109).
@@ -36,8 +37,8 @@ use muxa_protocol::settings::{
 use muxa_protocol::v2::{
     ChatUpdate, DiffScope, HostCpu, HostDisk, HostInfo, HostMemory, HostReport, HostSwap,
     LoopChecks, LoopInfo, LoopSpec, Paused, Pressure, ReaderContent, ReaderEntry, ReaderKind,
-    ReaderList, UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceConnection, WorkspaceLoop,
-    WorkspaceMcp,
+    ReaderList, UsageGroup, UsageKind, UsedBy, Workspace, WorkspaceAgent, WorkspaceConnection,
+    WorkspaceLoop, WorkspaceMcp,
 };
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
@@ -92,7 +93,7 @@ impl Host for FakeHost {
             bot: spec.bot.clone(),
             subscription: None,
             chrome: spec.chrome.unwrap_or(false),
-            agent: None,
+            agent: spec.agent.clone(),
             fallback: None,
         })
     }
@@ -352,6 +353,12 @@ impl Host for FakeHost {
                 last_used: None,
             }],
             branches: [("app".into(), "main".into())].into(),
+            agents: ["claude-code", "codex"]
+                .map(|agent| WorkspaceAgent {
+                    agent: agent.into(),
+                    why: None,
+                })
+                .into(),
             projects: vec![ProjectSpec {
                 name: "Shop".into(),
                 description: Some("The web shop".into()),

@@ -229,6 +229,10 @@ pub struct Thread {
     /// The Workspace's Project it belongs to (ADR 0126).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
+    /// `claude-code` or `codex`, when the user picked one for it: what its
+    /// Tasks start on (ADR 0135).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     pub title: String,
     /// Unix seconds.
     pub created: u64,
@@ -293,6 +297,9 @@ pub struct PlanStep {
     /// Files in the Bot's place that go to the step's Task (ADR 0134).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
+    /// `claude-code` or `codex`; absent: the Thread's (ADR 0135).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     pub state: StepState,
     /// The step's Task; a restart of its agent changes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -597,8 +604,9 @@ pub enum ClientMsg {
         /// an adopted place, the choice of its paused record.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chrome: Option<bool>,
-        /// `claude-code`: start on Claude even when the Workspace would fall
-        /// back to Codex (ADR 0113). Absent: the host picks.
+        /// `claude-code` or `codex`: the agent of this Task, and of its
+        /// Thread when that is new (ADR 0135). Absent: the Thread's, else
+        /// the Workspace's with its fallback.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
         /// The Thread the Task belongs to (ADR 0123). Absent: a new one.
@@ -1292,6 +1300,20 @@ pub struct Workspace {
     /// ADR 0126.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<ProjectSpec>,
+    /// The agents a Task may ask for (ADR 0135). Empty from an older host,
+    /// which only takes the Workspace's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agents: Vec<WorkspaceAgent>,
+}
+
+/// An agent a Task of the Workspace may start on, or why it cannot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkspaceAgent {
+    /// `claude-code` or `codex`.
+    pub agent: String,
+    /// What to do before a Task can start on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// An MCP server's name only; its command, URL and variables stay on the host.
@@ -2386,8 +2408,16 @@ mod tests {
             }],
             branches: Default::default(),
             projects: Vec::new(),
+            agents: vec![WorkspaceAgent {
+                agent: "codex".into(),
+                why: Some("no login".into()),
+            }],
         };
         let wire = serde_json::to_value(&ws).unwrap();
+        assert_eq!(
+            wire["agents"],
+            json!([{"agent": "codex", "why": "no login"}])
+        );
         assert_eq!(
             wire["mcp"],
             json!([{"name": "docs", "default": false,

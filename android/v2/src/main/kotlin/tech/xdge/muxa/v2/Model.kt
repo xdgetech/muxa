@@ -196,9 +196,20 @@ data class Workspace(
     val branches: Map<String, String> = emptyMap(),
     /** ADR 0126. */
     val projects: List<ProjectSpec> = emptyList(),
+    /** The agents a Task can name (ADR 0135); empty from an older host. */
+    val agents: List<WorkspaceAgent> = emptyList(),
 ) {
+    /** The agent of a Task that names none; null for another program. */
+    val primary: AgentKind? get() = AgentKind.of(agent)
+
     /** The Project a new Thread of [repo] gets when the user picks none. */
     fun projectOf(repo: String?): ProjectSpec? = repo?.let { r -> projects.firstOrNull { r in it.repos } }
+}
+
+/** An agent a Task can name (ADR 0135); [why] says why no Task can start on it, and what to do. */
+@Serializable
+data class WorkspaceAgent(val agent: String, val why: String? = null) {
+    val kind: AgentKind? get() = AgentKind.ofId(agent)
 }
 
 @Serializable

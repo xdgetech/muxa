@@ -10,8 +10,8 @@ public enum V2Request: Sendable {
     /// Workspace's connections and MCP servers (ADR 0075). `bot` makes it a talk
     /// with that Bot of the Workspace, or one to set up (ADR 0083). `chrome`
     /// runs Claude Code with Claude in Chrome; nil leaves it to the server (ADR 0107).
-    /// `agent` `claude-code` starts on Claude even where the Workspace would fall
-    /// back to Codex; nil lets the host pick (ADR 0113).
+    /// `agent` is `claude-code` or `codex` (ADR 0135); nil lets the host pick: the
+    /// Thread's, else the Workspace's with its fallback.
     case startTask(
         workspace: String, title: String, goal: String? = nil, places: [PlaceSpec] = [], connections: [String] = [],
         mcp: [String] = [], plan: Bool = false, loop: LoopSpec? = nil, bot: String? = nil, chrome: Bool? = nil,

@@ -309,7 +309,7 @@ extension MacNextTests {
     }
 
     @MainActor
-    private func keep(_ app: XCUIApplication, _ name: String) {
+    func keep(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

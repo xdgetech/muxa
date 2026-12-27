@@ -209,7 +209,21 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             .filter { w -> fixedWorkspaces.none { it.name == w.name } }
             .map { Workspace(it.name, it.root, it.repos, agent = it.agent.command?.trim()?.split(" ")?.first() ?: CLAUDE) })
             // The Projects are the ones Settings shows.
-            .map { w -> w.copy(projects = settings.current.workspaces.firstOrNull { it.name == w.name }?.projects.orEmpty()) }
+            .map { w -> w.copy(projects = settings.current.workspaces.firstOrNull { it.name == w.name }?.projects.orEmpty(), agents = agentsOf(w)) }
+
+    /** The agents a Task can name, by the host's rule (ADR 0135). */
+    private fun agentsOf(ws: Workspace): List<WorkspaceAgent> {
+        val names = settings.current.workspaces.firstOrNull { it.name == ws.name }?.subscriptions.orEmpty()
+        return AgentKind.entries.map { kind ->
+            val login = settings.current.subscriptions.any { it.agent == kind.id && (names.isEmpty() || it.name in names) }
+            val why = if (names.isEmpty()) {
+                "${kind.title} is not installed on this host. Install it, or start on ${kind.other.title}."
+            } else {
+                "Workspace \"${ws.name}\" has no ${kind.title} login. Add a ${kind.title} subscription to it in Settings, or start on ${kind.other.title}."
+            }
+            WorkspaceAgent(kind.id, why.takeUnless { login || ws.primary == kind })
+        }
+    }
 
     /** Settings' Workspaces whose Routines are turned off, as the daemon reports them. */
     private fun routinesOff(): List<RoutinesOff> = settings.current.workspaces
@@ -512,10 +526,15 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val bot = m.str("bot")
         if (bot != null && !BOT_NAME.matches(bot)) return send(error(id, "bad-request", "a Bot's name is lowercase letters, digits, - and _"))
         val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
-        if (chrome && bot == null && workspace?.agent != CLAUDE) return send(error(id, "bad-request", "Claude in Chrome is for Claude Code only"))
+        val named = m.str("agent")
+        if (named != null && AgentKind.ofId(named) == null) return send(error(id, "bad-request", "agent must be claude-code or codex"))
+        // The Task's own, else its Thread's (ADR 0135).
+        val asked = named ?: threads.record(thread)?.thread?.agent
+        val claude = asked?.let { it == Terminal.CLAUDE_CODE } ?: (workspace?.primary == AgentKind.CLAUDE)
+        if (chrome && bot == null && !claude) return send(error(id, "bad-request", CHROME_REFUSAL))
         // Every agent gets all the Workspace's connections and the servers that
         // are on (ADR 0075, 0117); `connections` and `mcp` in the request are ignored.
-        val named = workspace?.connections.orEmpty().map { it.name }
+        val connections = workspace?.connections.orEmpty().map { it.name }
         val off = mcpOff(wsName)
         val servers = workspace?.mcp.orEmpty().map { it.name }.filter { it !in off }
         val specs = places.mapNotNull { it as? JsonObject }
@@ -527,10 +546,12 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val adopted = specs.firstOrNull { it.str("kind") == "existing" }?.str("path")
             ?: checkout?.let { "${workspace?.root ?: "/demo"}/$it" }
         val dir = adopted ?: if (branch != null) "${repo ?: "/demo"}-$branch" else "/demo/tasks/$title"
-        val asked = m.str("agent")
-        if (asked != null && asked !in listOf(Terminal.CLAUDE_CODE, Terminal.CODEX)) return send(error(id, "bad-request", "agent must be claude-code or codex"))
-        val agent = agentOf(workspace, wsName, bot, skipFallback = chrome || adopted != null || asked != null)
-        if (asked == Terminal.CODEX && agent.first != Terminal.CODEX) return send(error(id, "bad-request", "the primary agent is not Codex"))
+        val own = agentOf(workspace, wsName, bot, skipFallback = chrome || adopted != null || asked != null)
+        if (asked != null && asked != own.first) {
+            if (bot != null) return send(error(id, "bad-request", "a talk with a Bot runs on its Workspace's agent; start it without another agent"))
+            workspace?.agents?.firstOrNull { it.agent == asked }?.why?.let { return send(error(id, "bad-request", it)) }
+        }
+        val agent = (asked ?: own.first) to own.second
         // As the server: another Workspace's Task in the place is refused, not handed over.
         terminals.firstOrNull { it.live && it.isTaskAgent && it.taskDir == dir }?.let {
             val other = it.labels["muxa.workspace"]
@@ -546,7 +567,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             if (branch != null) put("muxa.branch", branch)
             if (repo != null) put("muxa.repo", repo)
             if (checkout != null) put("muxa.checkout", checkout)
-            if (named.isNotEmpty()) put("muxa.connections", enc(named).toString())
+            if (connections.isNotEmpty()) put("muxa.connections", enc(connections).toString())
             if (servers.isNotEmpty()) put("muxa.mcp", enc(servers).toString())
             if (bot != null) put("muxa.bot", bot)
             if (chrome) put("muxa.chrome", "on")
@@ -565,7 +586,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         paused.firstOrNull { it.terminal.taskDir == dir }?.let { unpause(it.terminal.id, t.id) }
         if (bot == null) {
             val read = specs.firstOrNull { it.str("kind") == "read" }?.str("repo")
-            threads.start(t, thread, m.str("goal"), project = project ?: workspace?.projectOf(repo ?: read)?.name)
+            threads.start(t, thread, m.str("goal"), project = project ?: workspace?.projectOf(repo ?: read)?.name, agent = named)
             sendThreads()
         }
         loop?.let { armLoop(t.id, json.decodeFromJsonElement<LoopSpec>(it), null) }
@@ -604,13 +625,15 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             return send(error(id, "conflict", "the plan changed meanwhile; read it again"))
         }
         val step = plan.steps.first()
+        // The step's agent, else its Thread's (ADR 0135).
+        val kind = AgentKind.ofId(step.agent ?: thread.agent) ?: AgentKind.CLAUDE
         val labels = mapOf(
             "muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to "/demo/plan-${terminals.size}",
-            "muxa.workspace" to thread.workspace.orEmpty(), "muxa.title" to step.title, "muxa.agent" to Terminal.CLAUDE_CODE,
+            "muxa.workspace" to thread.workspace.orEmpty(), "muxa.title" to step.title, "muxa.agent" to kind.id,
             "muxa.repo" to step.place.repo.orEmpty(), "muxa.branch" to step.place.branch.orEmpty(),
         )
         val t = Terminal(
-            newTerminalId(), step.title, live = true, status = TerminalStatus("working", CLAUDE),
+            newTerminalId(), step.title, live = true, status = TerminalStatus("working", kind.command),
             labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
         )
         terminals += t
@@ -662,14 +685,16 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val workspace = workspaces.firstOrNull { it.name == to }
             ?: return send(error(id, "bad-request", "no such Workspace"))
         if (picked != null && threads.record(picked) == null) return noThread(id)
+        // The demo's Bot reads the agent from the user's words (ADR 0135).
+        val codex = Terminal.CODEX.takeIf { text.contains("codex", ignoreCase = true) }
         fun agent(title: String, dir: String, more: Map<String, String>): Terminal {
             val labels = mapOf(
                 "muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to dir, "muxa.workspace" to workspace.name,
                 "muxa.title" to title, "muxa.agent" to Terminal.CLAUDE_CODE,
-            )
+            ) + more
             val t = Terminal(
-                newTerminalId(), title, live = true, status = TerminalStatus("working", CLAUDE),
-                labels = labels + more, cols = 80, rows = 24, stateSinceMs = nowMs(),
+                newTerminalId(), title, live = true, status = TerminalStatus("working", AgentKind.ofId(labels["muxa.agent"])?.command),
+                labels = labels, cols = 80, rows = 24, stateSinceMs = nowMs(),
             )
             terminals += t
             screens[t.id] = "Starting the agent for $title…\r\n"
@@ -697,7 +722,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "I changed the plan. Approve it in the Inbox."
         } else if (picked == null && text.contains("plan", ignoreCase = true)) {
             val title = DemoWorkspaceBot.title(text)
-            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text, project)
+            val thread = threads.propose(title, workspace.name, workspace.repos.firstOrNull() ?: "app", text, project, codex)
             threads.note(thread, "message", text)
             showPlan(thread)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "plan", title, thread))
@@ -711,8 +736,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             val title = DemoWorkspaceBot.title(text)
             val repo = workspace.repos.firstOrNull() ?: "app"
             val n = terminals.size
-            val t = agent(title, "/demo/$repo-$n", mapOf("muxa.repo" to repo, "muxa.branch" to "bot/$n"))
-            threads.start(t, picked, text, byBot = true, project = project)
+            val on = codex ?: threads.record(picked)?.thread?.agent ?: Terminal.CLAUDE_CODE
+            val t = agent(title, "/demo/$repo-$n", mapOf("muxa.repo" to repo, "muxa.branch" to "bot/$n", "muxa.agent" to on))
+            threads.start(t, picked, text, byBot = true, project = project, agent = codex)
             val thread = threads.threadOf(t.id)
             if (picked == null && thread != null) threads.note(thread, "message", text)
             workspaceBot.acted(workspace.name, WorkspaceBotAction(now(), "start-task", title, thread, t.id))
@@ -970,8 +996,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val agent = record?.terminal ?: terminals.firstOrNull { it.id == terminal && it.live }
             ?: return send(error(id, "not-found", "no Task $terminal"))
         if (!agent.isTaskAgent) return send(error(id, "bad-request", "only a Task's agent restarts"))
-        val claude = agent.bot != null || workspaces.firstOrNull { it.name == agent.labels["muxa.workspace"] }?.agent == CLAUDE
-        if (chrome && !claude) return send(error(id, "bad-request", "Claude in Chrome is for Claude Code only"))
+        val program = agent.agent ?: workspaces.firstOrNull { it.name == agent.labels["muxa.workspace"] }?.primary?.id
+        if (chrome && agent.bot == null && program != Terminal.CLAUDE_CODE) return send(error(id, "bad-request", CHROME_REFUSAL))
         val kept = record ?: park(agent)
         val labels = if (chrome) kept.terminal.labels + ("muxa.chrome" to "on") else kept.terminal.labels - "muxa.chrome"
         relaunch(id, kept, labels)
@@ -1791,3 +1817,4 @@ private const val MAX_SHELLS = 3
 
 // The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome.
 private const val CLAUDE = "claude"
+private const val CHROME_REFUSAL = "Claude in Chrome is for Claude Code only; turn it off, or start the Task on Claude Code"

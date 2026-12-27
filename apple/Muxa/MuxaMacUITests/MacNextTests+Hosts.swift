@@ -47,6 +47,27 @@ extension MacNextTests {
         XCTAssertEqual(app.popUpButtons["task.host"].value as? String, "Studio")
     }
 
+    /// Studio has no Codex: the sheet says why it cannot be picked (ADR 0135).
+    @MainActor
+    func testStartTaskSaysWhyAnAgentCannotBePicked() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo2"]
+        app.launch()
+        app.descendants(matching: .any)["item.d4"].firstMatch.click()
+        app.buttons["detail.maketask"].click()
+        let host = app.popUpButtons["task.host"]
+        XCTAssertTrue(host.waitForExistence(timeout: 10))
+        host.click()
+        app.menuItems["Studio"].firstMatch.click()
+        let why = app.staticTexts["task.agent.why.codex"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10))
+        keep(app, "mac-start-task-why")
+        app.popUpButtons["task.agent"].click()
+        XCTAssertTrue(app.menuItems["Claude Code"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.menuItems["Codex"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     /// Bots lists every host's Bots by (Workspace, host), with no Host picker
     /// (ADR 0109, addendum 2); Studio's pr-watch opens on Studio's settings.
     @MainActor

@@ -37,6 +37,8 @@ public struct PlanStep: Codable, Equatable, Sendable, Identifiable {
     public var after: [String]?
     /// Files of the Bot that go to the step's Task (ADR 0134).
     public var images: [String]?
+    /// The agent it starts on; nil: the Thread's, else the Workspace's (ADR 0135).
+    public var agent: String?
     /// `waiting`, `working`, `review`, `failed`, `user` or `accepted`.
     public var state: String
     /// The step's Task; a restart changes it.
@@ -45,12 +47,13 @@ public struct PlanStep: Codable, Equatable, Sendable, Identifiable {
     /// Why the Bot accepted it.
     public var accepted: String?
 
-    public init(id: String, title: String, goal: String, place: PlanPlace, after: [String]? = nil, state: String = "waiting") {
+    public init(id: String, title: String, goal: String, place: PlanPlace, after: [String]? = nil, agent: String? = nil, state: String = "waiting") {
         self.id = id
         self.title = title
         self.goal = goal
         self.place = place
         self.after = after
+        self.agent = agent
         self.state = state
     }
 }

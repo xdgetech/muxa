@@ -62,6 +62,8 @@ impl Fixture {
         BridgeHost::new("claude".into(), Arc::new(config))
             .with_claude_dirs(vec![self.claude.clone()])
             .with_agent_lookup(lookup)
+            // Empty until a test puts a program there.
+            .with_path(&self.base.join("bin"))
     }
 
     /// A conversation Claude Code kept for `dir`.
@@ -83,7 +85,7 @@ impl Drop for Fixture {
     }
 }
 
-fn existing(path: &Path) -> TaskSpec {
+pub(super) fn existing(path: &Path) -> TaskSpec {
     TaskSpec {
         workspace: "w".into(),
         title: "Fix login".into(),
@@ -96,7 +98,7 @@ fn existing(path: &Path) -> TaskSpec {
         plan: false,
         bot: None,
         chrome: None,
-        agent_override: None,
+        agent: None,
         project: None,
         background: None,
     }

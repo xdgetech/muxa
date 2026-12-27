@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.ItemLink
@@ -15,6 +16,7 @@ import tech.xdge.muxa.v2.LoopChecks
 import tech.xdge.muxa.v2.LoopSpec
 import tech.xdge.muxa.v2.PlaceSpec
 import tech.xdge.muxa.v2.Terminal
+import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.Workspace
 import tech.xdge.muxa.v2.WorkspaceConnection
 import tech.xdge.muxa.v2.WorkspaceLoop
@@ -82,12 +84,27 @@ class TaskChoicesTest {
     }
 
     @Test
+    fun thePickedAgentElseTheThreadsDecidesClaudeInChrome() {
+        val claude = app.copy(agent = "claude")
+        val on = TaskChoices(title = "t").inWorkspace(claude).copy(chrome = true)
+        assertNull("the host picks", on.draft().agent)
+        val codex = on.copy(agent = AgentKind.CODEX)
+        assertEquals("codex" to false, codex.draft().agent to codex.draft().chrome)
+        val joined = TaskChoices(title = "t").inWorkspace(claude, WorkThread("th1", "app", "Login", 0, agent = "codex"))
+        assertFalse(joined.offersChrome)
+        assertNull("the Thread's agent is the host's to apply", joined.draft().agent)
+        assertTrue(joined.copy(agent = AgentKind.CLAUDE).offersChrome)
+        assertNull("another Workspace starts over", codex.inWorkspace(claude).agent)
+    }
+
+    @Test
     fun aBotTalkOrAClaudeCodeWorkspaceRunsClaudeCode() {
         val agents = mapOf("app" to "claude", "tools" to "codex")
         fun agent(vararg labels: Pair<String, String>) = Terminal("t1", live = true, labels = mapOf(*labels), cols = 80, rows = 24)
         assertTrue(agent("muxa.workspace" to "app").runsClaudeCode(agents))
         assertFalse(agent("muxa.workspace" to "tools").runsClaudeCode(agents))
         assertTrue(agent("muxa.workspace" to "tools", "muxa.bot" to "pr-watch").runsClaudeCode(agents))
+        assertFalse("its own agent decides", agent("muxa.workspace" to "app", "muxa.agent" to "codex").runsClaudeCode(agents))
         assertFalse("an unknown Workspace offers nothing", agent("muxa.workspace" to "gone").runsClaudeCode(agents))
     }
 

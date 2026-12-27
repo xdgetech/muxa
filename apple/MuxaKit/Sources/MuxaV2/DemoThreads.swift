@@ -17,13 +17,15 @@ struct DemoThreads {
 
     func record(_ id: String) -> ThreadRecord? { records.first { $0.thread.id == id } }
 
-    mutating func start(_ t: Terminal, in thread: String?, goal: String?, byBot: Bool = false, project: String? = nil) {
+    mutating func start(_ t: Terminal, in thread: String?, goal: String?, byBot: Bool = false, project: String? = nil,
+                        agent: String? = nil) {
         guard find(t.id) == nil else { return }
         let title = t.taskTitle ?? t.name ?? "Task"
         var at = records.firstIndex { $0.thread.id == thread }
         if at == nil {
             var new = WorkThread(id: "th\(records.count + 1)", workspace: t.labels["muxa.workspace"], title: title, created: now)
             new.project = project
+            new.agent = agent
             records.append(ThreadRecord(thread: new, log: []))
             at = records.count - 1
         }
@@ -73,15 +75,18 @@ struct DemoThreads {
     }
 
     /// A plan of two steps, as the demo's Bot splits any work.
-    mutating func propose(_ title: String, workspace: String, repo: String, goal: String, project: String?) -> String {
+    mutating func propose(_ title: String, workspace: String, repo: String, goal: String, project: String?,
+                          agent: String? = nil) -> String {
         let id = "th\(records.count + 1)"
         func place(_ branch: String) -> PlanPlace { PlanPlace(kind: "branch", repo: repo, branch: branch) }
         let steps = [
-            PlanStep(id: "change", title: "Make the change", goal: goal, place: place("bot/change")),
-            PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change:\n\n- the **happy path**\n- an expired session", place: place("bot/tests"), after: ["change"]),
+            PlanStep(id: "change", title: "Make the change", goal: goal, place: place("bot/change"), agent: agent),
+            PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change:\n\n- the **happy path**\n- an expired session", place: place("bot/tests"), after: ["change"],
+                     agent: agent),
         ]
         var new = WorkThread(id: id, workspace: workspace, title: title, created: now)
         new.project = project
+        new.agent = agent
         new.plan = ThreadPlan(state: "proposed", revision: 1, summary: "The change first, then its tests.", steps: steps)
         records.append(ThreadRecord(thread: new, log: []))
         return id
