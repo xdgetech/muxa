@@ -4,11 +4,12 @@ import Foundation
 struct DemoThreads {
     private(set) var records: [ThreadRecord] = []
 
-    init(terminals: [Terminal], paused: [Paused], said: [String: [ThreadEntry]]) {
+    init(terminals: [Terminal], paused: [Paused], said: [String: [ThreadEntry]], reviews: [InboxItem]) {
         for t in terminals + paused.map(\.terminal) where t.isTaskAgent && t.bot == nil {
             start(t, in: nil, goal: nil)
             for e in said[t.id] ?? [] { self.said(t.id, e.kind, e.text) }
         }
+        for r in reviews where r.kind == .review { reviewed(r) }
     }
 
     /// The newest first.
@@ -39,11 +40,24 @@ struct DemoThreads {
         } else {
             records[r].thread.tasks[t].terminal = new
         }
+        for i in (records[r].outputs ?? []).indices where records[r].outputs?[i].terminal == old {
+            records[r].outputs?[i].terminal = new
+        }
     }
 
     mutating func said(_ terminal: String, _ kind: String, _ text: String?) {
         guard let (r, _) = find(terminal) else { return }
         log(r, kind, text, terminal)
+    }
+
+    /// What a review names replaces what the Task's last one named (ADR 0131).
+    mutating func reviewed(_ item: InboxItem) {
+        guard let terminal = item.terminal, let (r, _) = find(terminal) else { return }
+        var outputs = (records[r].outputs ?? []).filter { $0.terminal != terminal }
+        if item.files?.isEmpty == false || item.links?.isEmpty == false {
+            outputs.append(TaskOutputs(terminal: terminal, at: now, files: item.files, links: item.links))
+        }
+        records[r].outputs = outputs
     }
 
     mutating func close(_ terminal: String, _ kind: String) {

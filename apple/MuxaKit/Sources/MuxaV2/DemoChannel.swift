@@ -116,7 +116,7 @@ actor DemoServer {
         self.content = content
         self.out = out
         paused = content.paused
-        threads = DemoThreads(terminals: content.terminals, paused: content.paused, said: content.said)
+        threads = DemoThreads(terminals: content.terminals, paused: content.paused, said: content.said, reviews: content.inbox)
         inbox = Inbox(revision: 1, items: content.inbox, done: [])
         // pr-watch has used two of its three items today, as a host counts them.
         let today = Date.now.formatted(.iso8601.year().month().day())
@@ -269,6 +269,7 @@ actor DemoServer {
                 note: m["note"] as? String, workspace: nil, due: nil,
                 created: Int64(Date().timeIntervalSince1970), source: "task", terminal: t?.id)
             nextItem += 1
+            threads.reviewed(review)
             change(id) { $0.items.insert(review, at: 0) }
         case "inbox-approve":
             guard let review = reviewItem(id, item), let terminal = review.terminal else { return }
@@ -307,6 +308,8 @@ actor DemoServer {
             endPlanItems(thread)
             reply(id, [:])
             sendThreads()
+        case "task-message":
+            messageTask(id, m["terminal"] as? String ?? "", m["text"] as? String ?? "")
         case "workspace-message":
             messageWorkspaceBot(id, m)
         case "message-file":
@@ -328,7 +331,17 @@ actor DemoServer {
             reply(id, ["threads": json(threads.list)])
         case "thread":
             guard let r = threads.record(m["thread"] as? String ?? "") else { return noThread(id) }
-            reply(id, ["thread": json(r.thread), "log": json(r.log)])
+            reply(id, ["thread": json(r.thread), "log": json(r.log), "outputs": json(r.outputs ?? [])])
+        case "thread-output":
+            let path = m["path"] as? String ?? ""
+            let outputs = threads.record(m["thread"] as? String ?? "")?.outputs ?? []
+            guard outputs.contains(where: { $0.terminal == m["terminal"] as? String && $0.files?.contains(path) == true }) else {
+                return send(["type": "error", "id": id, "code": "not-found", "message": "\(path) is not an output of the Thread"])
+            }
+            guard let file = (content.files[.docs, default: []] + content.files[.images, default: []]).first(where: { $0.entry.path == path }) else {
+                return send(["type": "error", "id": id, "code": "bad-request", "message": "\(path) is no longer on the host"])
+            }
+            reply(id, ["content": json(file.content)])
         case "thread-done":
             guard threads.setDone(m["thread"] as? String ?? "", m["done"] as? Bool == true) else { return noThread(id) }
             reply(id, [:])
@@ -408,7 +421,7 @@ actor DemoServer {
             reply(id, [:])
         case "reader-list":
             guard let kind = readerKind(id, m) else { return }
-            reply(id, ["list": json(ReaderList(root: "app", entries: content.files[kind, default: []].map(\.entry)))])
+            reply(id, ["list": json(ReaderList(root: "app", entries: listed(kind, html: m["html"] as? Bool == true)))])
         case "reader-open":
             guard let kind = readerKind(id, m) else { return }
             let path = m["path"] as? String
@@ -797,6 +810,10 @@ actor DemoServer {
         guard let record = paused.first(where: { $0.id == terminal }) else {
             return send(["type": "error", "id": id, "code": "not-found", "message": "\(terminal) is not a paused Task"])
         }
+        reply(id, ["terminal": json(resume(record)), "existing": false])
+    }
+
+    private func resume(_ record: Paused) -> Terminal {
         var t = record.terminal
         t.id = newTerminalID()
         t.live = true
@@ -805,9 +822,43 @@ actor DemoServer {
         content.terminals.append(t)
         content.screens[t.id] = "Resuming \(t.taskTitle ?? t.name ?? "the Task")…\r\n"
         if let spec = record.loop { setLoop(newLoop(t.id, spec.json, previous: loops[record.id])) }
-        reply(id, ["terminal": json(t), "existing": false])
+        content.chats[t.id] = content.chats[record.id]
         if watching { send(["type": "changed", "terminal": json(t)]) }
         endPause(record.id, movingTo: t.id)
+        return t
+    }
+
+    /// The user's message to a Task (ADR 0131); a paused one runs again with it.
+    private func messageTask(_ id: UInt64, _ terminal: String, _ message: String) {
+        func refuse(_ code: String, _ why: String) { send(["type": "error", "id": id, "code": code, "message": why]) }
+        let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return refuse("bad-request", "the comment is empty; say what to change") }
+        let agent: Terminal
+        if let record = paused.first(where: { $0.id == terminal }) {
+            agent = resume(record)
+        } else if let at = content.terminals.firstIndex(where: { $0.id == terminal && $0.isTaskAgent && !$0.isWorkspaceBot }) {
+            if ["blocked", "waiting"].contains(content.terminals[at].status?.state ?? "") {
+                return refuse("conflict", "the agent waits on a choice; answer it in the Task's Chat first")
+            }
+            if !content.terminals[at].live { wake(at) }
+            agent = content.terminals[at]
+        } else {
+            return refuse("not-found", "no Task \(terminal)")
+        }
+        type(agent.id, Array((text + "\r\n").utf8))
+        threads.said(agent.id, "reply", text)
+        let n = content.chats[agent.id]?.entries.count ?? 0
+        say(agent.id, [ChatEntry(id: "m\(n)", kind: "user", text: text),
+                       ChatEntry(id: "m\(n + 1)", kind: "assistant", text: "I'm on it.")])
+        reply(id, ["terminal": json(agent)])
+        let reviews = inbox.items.filter { $0.kind == .review && $0.terminal == agent.id }
+        if !reviews.isEmpty {
+            inbox.items.removeAll { reviews.contains($0) }
+            inbox.done.insert(contentsOf: reviews, at: 0)
+            inbox.revision += 1
+            if watching { send(["type": "inbox", "inbox": inbox.wireObject]) }
+        }
+        sendThreads()
     }
 
     /// Runs a live or paused Task's agent again with Claude in Chrome on or
@@ -974,6 +1025,11 @@ actor DemoServer {
         let top = folder.isEmpty ? "app" : ReaderFolder.name(of: folder)
         let zip = DemoZip.stored(members.map { DemoZip.Member(path: top + "/" + $0.path, data: $0.data) })
         reply(id, ["zip": zip.base64EncodedString()])
+    }
+
+    /// HTML documents only for a client that asks, as the host lists them.
+    private func listed(_ kind: ReaderKind, html: Bool) -> [ReaderEntry] {
+        content.files[kind, default: []].map(\.entry).filter { html || OutputKind(path: $0.path) != .html }
     }
 
     private func readerKind(_ id: UInt64, _ m: [String: Any]) -> ReaderKind? {

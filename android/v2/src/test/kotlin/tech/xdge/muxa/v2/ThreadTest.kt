@@ -143,4 +143,46 @@ class ThreadTest {
         assertEquals(null, more.answerTo("Not there yet"))
         assertEquals("Done.", (more + ChatEntry("6", "assistant", "Done.")).answerTo("Add a test"))
     }
+
+    /** The outputs of a review open from its Thread, also after Approve (ADR 0131). */
+    @Test
+    fun aThreadsOutputsOpenAfterItsTaskClosed() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            val record = c.thread("th1")
+            val outputs = record.newestOutputs.first()
+            assertEquals("t1" to "PR 42", outputs.terminal to outputs.links.first().title)
+            assertEquals("review", record.lastWord()?.kind)
+            assertEquals(null, record.lastWord("t9"))
+            c.inbox(V2Request.InboxApprove("d1"))
+            assertEquals(3, outputs.files.size)
+            outputs.files.forEach { path ->
+                val file = c.threadOutput("th1", "t1", path)
+                assertTrue(if (OutputKind.of(path) == OutputKind.IMAGE) file.bytes != null else file.text != null)
+            }
+            assertTrue(runCatching { c.threadOutput("th1", "t1", ".muxa/TASK.md") }.isFailure)
+            assertTrue(c.thread("th2").newestOutputs.isEmpty())
+            c.close()
+        }
+    }
+
+    /** A message to a Task (ADR 0131) starts a paused agent again, and stays in the log. */
+    @Test
+    fun aMessageToATaskIsLoggedAndEndsItsPause() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(), "test")
+            val (task, _) = c.startTask("app", "One", goal = "Fix it")
+            val id = c.threads(5.seconds)!!.first().id
+            assertEquals(task.id, c.taskMessage("Add a test", task.id).id)
+            assertEquals("Add a test", c.chatOpen(task.id).second.entries.first().text)
+            c.pauseTask(task.id)
+            val again = c.taskMessage("Go on", task.id)
+            assertTrue(again.id != task.id && again.live)
+            val record = c.thread(id)
+            assertEquals(listOf(again.id), record.thread.tasks.map { it.terminal })
+            assertEquals(listOf("Add a test", "Go on"), record.log.filter { it.kind == "reply" }.map { it.text })
+            assertTrue(runCatching { c.taskMessage("Hello", "t99") }.isFailure)
+            c.close()
+        }
+    }
 }

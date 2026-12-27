@@ -330,7 +330,13 @@ public actor V2Client {
 
     public func thread(_ id: String) async throws -> ThreadRecord {
         let reply = try await request(.thread(id))
-        return ThreadRecord(thread: try field("thread", of: reply), log: try field("log", of: reply))
+        return ThreadRecord(thread: try field("thread", of: reply), log: try field("log", of: reply),
+                            outputs: try optionalField("outputs", of: reply))
+    }
+
+    /// A file that a review in the Thread named, also after its Task closed (ADR 0131).
+    public func threadOutput(_ thread: String, terminal: String, path: String) async throws -> ReaderContent {
+        try field("content", of: await request(.threadOutput(thread: thread, terminal: terminal, path: path)))
     }
 
     /// Starts the Thread's plan as `revision` shows it, or lets one that asks go on.
@@ -351,6 +357,11 @@ public actor V2Client {
     /// Moves the Thread to `project` of its Workspace, or to none (ADR 0126).
     public func moveThread(_ id: String, to project: String?) async throws {
         _ = try await request(.threadProject(thread: id, project: project))
+    }
+
+    /// Gives `text` to the Task's agent; the agent now, which is a new one after a pause or an end (ADR 0131).
+    public func taskMessage(_ text: String, to terminal: String) async throws -> Terminal {
+        try field("terminal", of: await request(.taskMessage(terminal: terminal, text: text)))
     }
 
     // MARK: Workspace Bot

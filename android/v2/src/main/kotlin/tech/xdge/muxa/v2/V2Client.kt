@@ -217,8 +217,12 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
 
     suspend fun thread(id: String): ThreadRecord {
         val reply = request(V2Request.Thread(id))
-        return ThreadRecord(field("thread", reply), field("log", reply))
+        return ThreadRecord(field("thread", reply), field("log", reply), if ("outputs" in reply) field("outputs", reply) else emptyList())
     }
+
+    /** A file that a review in the Thread named, also after its Task closed (ADR 0131). */
+    suspend fun threadOutput(thread: String, terminal: String, path: String): ReaderContent =
+        field("content", request(V2Request.ThreadOutput(thread, terminal, path)))
 
     /** Gives [text] to the Workspace's Bot; its agent, which starts with the first message (ADR 0124). */
     suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null, project: String? = null): Terminal =
@@ -250,6 +254,10 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     suspend fun stopPlan(thread: String) {
         request(V2Request.PlanStop(thread))
     }
+
+    /** Gives [text] to the Task's agent; the agent now, which is a new one after a pause or an end (ADR 0131). */
+    suspend fun taskMessage(text: String, terminal: String): Terminal =
+        field("terminal", request(V2Request.TaskMessage(terminal, text)))
 
     /** Marks the Thread done, or open again. */
     suspend fun setThread(id: String, done: Boolean) {

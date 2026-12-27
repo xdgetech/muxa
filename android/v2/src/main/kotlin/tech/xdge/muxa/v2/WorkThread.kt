@@ -35,4 +35,39 @@ data class ThreadTask(
 data class ThreadEntry(val at: Long, val kind: String, val text: String? = null, val terminal: String? = null)
 
 /** A Thread with its log, the oldest entry first. */
-data class ThreadRecord(val thread: WorkThread, val log: List<ThreadEntry>)
+data class ThreadRecord(
+    val thread: WorkThread,
+    val log: List<ThreadEntry>,
+    /** What each Task's last review named; empty from a host before ADR 0131. */
+    val outputs: List<TaskOutputs> = emptyList(),
+) {
+    /** The outputs, the newest review first. */
+    val newestOutputs: List<TaskOutputs> get() = outputs.reversed().sortedByDescending { it.at }
+
+    /**
+     * The last words of the work for the user: a report, a question, a failure or an
+     * answer. [terminal] picks those of one Task.
+     */
+    fun lastWord(terminal: String? = null): ThreadEntry? = log.lastOrNull {
+        it.kind in setOf("review", "bot-reply", "failed", "asked") && !it.text.isNullOrEmpty() &&
+            (terminal == null || it.terminal == terminal)
+    }
+}
+
+/** The files and links that the last review of the Task [terminal] named (ADR 0131). [at] is Unix seconds; [files] are relative to its working place. */
+@Serializable
+data class TaskOutputs(val terminal: String, val at: Long, val files: List<String> = emptyList(), val links: List<ItemLink> = emptyList())
+
+/** How an output opens. */
+enum class OutputKind {
+    IMAGE, HTML, MARKDOWN, TEXT;
+
+    companion object {
+        fun of(path: String): OutputKind = when (path.substringAfterLast('/').substringAfterLast('.').lowercase()) {
+            "png", "jpg", "jpeg", "gif", "webp" -> IMAGE
+            "html", "htm" -> HTML
+            "md", "markdown" -> MARKDOWN
+            else -> TEXT
+        }
+    }
+}

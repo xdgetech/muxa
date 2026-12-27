@@ -174,7 +174,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val tokenUsage = content.tokenUsage
     private var inbox = Inbox(1, content.inbox, emptyList(), content.botCounts)
     private val paused = content.paused.toMutableList()
-    private val threads = DemoThreads(content.terminals, content.paused, content.said, ::now)
+    private val threads = DemoThreads(content.terminals, content.paused, content.said, content.inbox, ::now)
     private val host = content.host
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
@@ -328,6 +328,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                     newId(), ItemKind.REVIEW, "Review ${t?.branch ?: "the Task"}", note = m.str("note"),
                     created = now(), source = "task",
                 )
+                threads.reviewed(review)
                 change(id) { it.copy(items = listOf(review) + it.items) }
             }
             "inbox-approve" -> approve(id, item, force = m.str("worktree") == "force")
@@ -345,6 +346,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "restart-task" -> restartTask(id, m.str("terminal") ?: "", (m["chrome"] as? JsonPrimitive)?.booleanOrNull)
             "plan-approve" -> approvePlan(id, m)
             "plan-stop" -> stopPlan(id, m.str("thread"))
+            "task-message" -> messageTask(id, m.str("terminal").orEmpty(), m.str("text").orEmpty())
             "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"), m.str("project"))
             "message-file" -> fileMessage(id, m.str("text"))
             "filings" -> reply(id, "filings" to enc(filings.list))
@@ -361,7 +363,8 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             }
             "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots))
             "threads" -> reply(id, "threads" to enc(threads.list))
-            "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log)) } ?: noThread(id)
+            "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log), "outputs" to enc(it.outputs)) } ?: noThread(id)
+            "thread-output" -> threadOutput(id, m)
             "thread-done" -> if (threads.setDone(m.str("thread"), (m["done"] as? JsonPrimitive)?.booleanOrNull == true)) {
                 reply(id)
                 sendThreads()
@@ -400,7 +403,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "run-routine" -> if (startRoutine(id, routines.indexOfFirst { it.name == m.str("name") })) reply(id)
             "reader-list" -> {
                 val kind = readerKind(id, m) ?: return
-                reply(id, "list" to enc(ReaderList(root = "app", entries = files[kind].orEmpty().map { it.entry })))
+                reply(id, "list" to enc(ReaderList(root = "app", entries = listed(kind, html = (m["html"] as? JsonPrimitive)?.booleanOrNull == true))))
             }
             "reader-open" -> {
                 val kind = readerKind(id, m) ?: return
@@ -461,6 +464,21 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     }
 
     /** The kind of a Reader request on a terminal with a folder, or null after an error. */
+    /** HTML documents only for a client that asks, as the host lists them. */
+    private fun listed(kind: ReaderKind, html: Boolean): List<ReaderEntry> =
+        files[kind].orEmpty().map { it.entry }.filter { html || OutputKind.of(it.path) != OutputKind.HTML }
+
+    private fun threadOutput(id: Long, m: JsonObject) {
+        val path = m.str("path").orEmpty()
+        val outputs = threads.record(m.str("thread"))?.outputs.orEmpty()
+        if (outputs.none { it.terminal == m.str("terminal") && path in it.files }) {
+            return send(error(id, "not-found", "$path is not an output of the Thread"))
+        }
+        val file = (files[ReaderKind.DOCS].orEmpty() + files[ReaderKind.IMAGES].orEmpty()).firstOrNull { it.entry.path == path }
+            ?: return send(error(id, "bad-request", "$path is no longer on the host"))
+        reply(id, "content" to enc(file.content))
+    }
+
     private fun readerKind(id: Long, m: JsonObject): ReaderKind? {
         if (terminals.firstOrNull { it.id == m.str("terminal") }?.taskDir == null) {
             send(error(id, "bad-request", "this terminal has no folder: only a Task's agent or a Routine run has a Reader"))
@@ -902,8 +920,41 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         relaunch(id, kept, labels)
     }
 
-    /** Runs the paused Task's agent again with [labels]; its loop is armed again and its items move to it. */
     private fun relaunch(id: Long, record: Paused, labels: Map<String, String>) {
+        reply(id, "terminal" to enc(runAgain(record, labels)), "existing" to JsonPrimitive(false))
+    }
+
+    /** The user's message to a Task (ADR 0131); a paused one runs again with it. */
+    private fun messageTask(id: Long, terminal: String, message: String) {
+        val text = message.trim()
+        if (text.isEmpty()) return send(error(id, "bad-request", "the comment is empty; say what to change"))
+        val record = paused.firstOrNull { it.terminal.id == terminal }
+        val agent = if (record != null) {
+            runAgain(record, record.terminal.labels)
+        } else {
+            val at = terminals.indexOfFirst { it.id == terminal && it.isTaskAgent && !it.isWorkspaceBot }
+            if (at < 0) return send(error(id, "not-found", "no Task $terminal"))
+            if (terminals[at].status?.state in setOf("blocked", "waiting")) {
+                return send(error(id, "conflict", "the agent waits on a choice; answer it in the Task's Chat first"))
+            }
+            if (!terminals[at].live) wake(at)
+            terminals[at]
+        }
+        show(agent.id, "$text\r\n".toByteArray(Charsets.UTF_8))
+        threads.said(agent.id, "reply", text)
+        val n = chats[agent.id]?.entries.orEmpty().size
+        say(agent.id, listOf(ChatEntry("m$n", "user", text), ChatEntry("m${n + 1}", "assistant", "I'm on it.")))
+        reply(id, "terminal" to enc(agent))
+        val (reviews, rest) = inbox.items.partition { it.kind == ItemKind.REVIEW && it.terminal == agent.id }
+        if (reviews.isNotEmpty()) {
+            inbox = inbox.copy(revision = inbox.revision + 1, items = rest, done = reviews + inbox.done)
+            sendInbox()
+        }
+        sendThreads()
+    }
+
+    /** Runs the paused Task's agent again with [labels]; its loop is armed again and its items move to it. */
+    private fun runAgain(record: Paused, labels: Map<String, String>): Terminal {
         val old = record.terminal
         val t = old.copy(
             id = newTerminalId(), live = true, status = TerminalStatus("working", labels["muxa.agent"] ?: Terminal.CLAUDE_CODE), labels = labels,
@@ -911,10 +962,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         )
         terminals += t
         screens[t.id] = "Resuming the agent for ${old.taskTitle ?: old.name.orEmpty()}…\r\n"
-        reply(id, "terminal" to enc(t), "existing" to JsonPrimitive(false))
+        chats[old.id]?.let { chats[t.id] = it }
         if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(t)) })
         record.loop?.let { armLoop(t.id, it, loops[old.id]) }
         unpause(old.id, t.id)
+        return t
     }
 
     /** Records when the user opened a Task, live or paused, and tells the watcher (ADR 0106). */
@@ -1323,7 +1375,10 @@ private fun standardContent(): DemoContent {
         ),
         inbox = listOf(
             item("d1", ItemKind.REVIEW, "Review fix-login", note = "Draft PR #42: refresh the session before it expires.", source = "task", terminal = "t1")
-                .copy(files = listOf("PLAN.md", "screenshots/login.png")),
+                .copy(
+                    files = listOf("PLAN.md", "screenshots/login.png", "design/login.html"),
+                    links = listOf(ItemLink("https://github.com/example/app/pull/42", "PR 42")),
+                ),
             item("d2", ItemKind.REPLY, "Reply to Anna about the launch date", workspace = "Personal", due = "2026-11-27", source = "capture"),
             item(
                 "d3", ItemKind.DECIDE, "Upgrade the database to Postgres 17?",
@@ -1411,6 +1466,7 @@ private fun standardContent(): DemoContent {
                     ReaderEntry("output/qa/report.md", ignored = true),
                     ReaderContent("output/qa/report.md", text = DEMO_QA_REPORT),
                 ),
+                DemoFile(ReaderEntry("design/login.html"), ReaderContent("design/login.html", text = DEMO_LOGIN_DESIGN)),
             ),
             ReaderKind.CHANGES to listOf(
                 DemoFile(
@@ -1419,7 +1475,7 @@ private fun standardContent(): DemoContent {
                 ),
             ),
             ReaderKind.IMAGES to listOf(
-                DemoFile(ReaderEntry("screenshots/login.png", size = 70), ReaderContent("screenshots/login.png", data = DEMO_PIXEL)),
+                DemoFile(ReaderEntry("screenshots/login.png", size = 178), ReaderContent("screenshots/login.png", data = DEMO_LOGIN_SHOT)),
             ),
         ),
         chats = mapOf(
@@ -1564,7 +1620,11 @@ private val DEMO_DIFF = """
 """.trimIndent()
 
 /** A 1×1 PNG. */
-private const val DEMO_PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+/** A login screen, 120 x 200. */
+private const val DEMO_LOGIN_SHOT =
+    "iVBORw0KGgoAAAANSUhEUgAAAHgAAADIAgMAAABewM00AAAADFBMVEX////o7PJAbtyMlqVyrGceAAAAYUlEQVR42u3WKw7AIBBFUUxNDVur6f6qZ3XsABxJG4KD+fQee93kiUn3VCKby8B+0pHJZHKMDFdyfSmGMkw5xu/z5SH3jSlkr1djqYpLVcks9U9OGXrC5M/DujWHOyqAdRrz3PyDeYNMhAAAAABJRU5ErkJggg=="
+private const val DEMO_LOGIN_DESIGN =
+    "<!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><button>Continue</button>"
 
 /** The limits the demo's agents last reported (ADR 0103): one near its 5-hour limit, one never used yet. */
 private fun demoUsage(now: Long): List<SubscriptionUsage> {

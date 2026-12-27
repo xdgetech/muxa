@@ -33,6 +33,11 @@ extension DemoContent {
             i.files = paths
             return i
         }
+        func linked(_ item: InboxItem, _ link: ItemLink) -> InboxItem {
+            var i = item
+            i.links = [link]
+            return i
+        }
         func bot(_ id: String, _ kind: ItemKind, _ title: String, note: String? = nil, due: String? = nil,
                  links: [ItemLink], proposal: ItemProposal? = nil) -> InboxItem {
             var i = item(id, kind, title, note: note, due: due, source: "routine",
@@ -113,8 +118,9 @@ extension DemoContent {
                 "t9": "› Which of our dependencies have open CVEs?\r\n\r\n● Checking the lockfile against the advisories…\r\n",
             ],
             inbox: [
-                files(item("d1", .review, "Review fix-login", note: "Draft PR #42: refresh the session before it expires.", source: "task",
-                           terminal: "t1"), ["PLAN.md", "screenshots/login.png"]),
+                linked(files(item("d1", .review, "Review fix-login", note: "Draft PR #42: refresh the session before it expires.", source: "task",
+                           terminal: "t1"), ["PLAN.md", "screenshots/login.png", "design/login.html"]),
+                       ItemLink(url: "https://github.com/example/app/pull/42", title: "PR 42")),
                 item("d2", .reply, "Reply to Anna about the launch date", workspace: "Personal", due: "2026-11-27", source: "capture"),
                 item("d3", .decide, "Upgrade the database to Postgres 17?",
                      note: "Two extensions need a new version first:\n\n- `pgvector` 0.8\n- `postgis` 3.5\n\n"
@@ -183,14 +189,16 @@ extension DemoContent {
                              content: ReaderContent(path: ".muxa/TASK.md", text: "# fix-login\n\nRefresh the session before it expires.\n")),
                     DemoFile(entry: ReaderEntry(path: "output/qa/report.md", ignored: true),
                              content: ReaderContent(path: "output/qa/report.md", text: qaReport)),
+                    DemoFile(entry: ReaderEntry(path: "design/login.html"),
+                             content: ReaderContent(path: "design/login.html", text: loginDesign)),
                 ],
                 .changes: [
                     DemoFile(entry: ReaderEntry(path: "src/auth/session.ts", status: "modified", added: 2, removed: 1),
                              content: ReaderContent(path: "src/auth/session.ts", text: diff)),
                 ],
                 .images: [
-                    DemoFile(entry: ReaderEntry(path: "screenshots/login.png", size: 70),
-                             content: ReaderContent(path: "screenshots/login.png", data: pixel)),
+                    DemoFile(entry: ReaderEntry(path: "screenshots/login.png", size: 178),
+                             content: ReaderContent(path: "screenshots/login.png", data: loginShot)),
                     DemoFile(entry: ReaderEntry(path: "screenshots/session.png", size: 70),
                              content: ReaderContent(path: "screenshots/session.png", data: pixel)),
                 ],
@@ -450,5 +458,10 @@ extension DemoContent {
         """
 
     /// A 1×1 PNG.
+    /// A login screen, 120 x 200.
+    private static let loginShot = "iVBORw0KGgoAAAANSUhEUgAAAHgAAADIAgMAAABewM00AAAADFBMVEX////o7PJAbtyMlqVyrGceAAAAYUlEQVR42u3WKw7AIBBFUUxNDVur6f6qZ3XsABxJG4KD+fQee93kiUn3VCKby8B+0pHJZHKMDFdyfSmGMkw5xu/z5SH3jSlkr1djqYpLVcks9U9OGXrC5M/DujWHOyqAdRrz3PyDeYNMhAAAAABJRU5ErkJggg=="
+    private static let loginDesign = """
+        <!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><button>Continue</button>
+        """
     private static let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 }

@@ -493,7 +493,7 @@ struct DemoTests {
                 #expect(refused == code)
             }
         }
-        #expect(try await c.inbox(.inbox).items.first { $0.id == "d1" }?.files == ["PLAN.md", "screenshots/login.png"])
+        #expect(try await c.inbox(.inbox).items.first { $0.id == "d1" }?.files == ["PLAN.md", "screenshots/login.png", "design/login.html"])
     }
 
     /// ADR 0121: an answer ends the wait; its item goes without being Done.

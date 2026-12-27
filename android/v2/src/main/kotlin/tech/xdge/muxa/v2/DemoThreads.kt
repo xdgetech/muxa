@@ -5,6 +5,7 @@ internal class DemoThreads(
     terminals: List<Terminal>,
     paused: List<Paused>,
     said: Map<String, List<ThreadEntry>>,
+    reviews: List<InboxItem>,
     private val now: () -> Long,
 ) {
     private val records = mutableListOf<ThreadRecord>()
@@ -14,6 +15,7 @@ internal class DemoThreads(
             start(t, null, null)
             said[t.id].orEmpty().forEach { said(t.id, it.kind, it.text) }
         }
+        reviews.filter { it.kind == ItemKind.REVIEW }.forEach(::reviewed)
     }
 
     /** The newest first. */
@@ -40,11 +42,23 @@ internal class DemoThreads(
             val known = r.tasks.any { it.terminal == new }
             r.copy(tasks = if (known) r.tasks.filter { it.terminal != old } else r.tasks.map { if (it.terminal == old) it.copy(terminal = new) else it })
         }
+        records[at] = records[at].let { r -> r.copy(outputs = r.outputs.map { if (it.terminal == old) it.copy(terminal = new) else it }) }
     }
 
     fun said(terminal: String, kind: String, text: String?) {
         val at = indexOf(terminal)
         if (at >= 0) log(at, kind, text, terminal)
+    }
+
+    /** What a review names replaces what the Task's last one named (ADR 0131). */
+    fun reviewed(item: InboxItem) {
+        val terminal = item.terminal ?: return
+        val at = indexOf(terminal)
+        if (at < 0) return
+        val files = item.files.orEmpty()
+        val links = item.links.orEmpty()
+        val new = TaskOutputs(terminal, now(), files, links).takeIf { files.isNotEmpty() || links.isNotEmpty() }
+        records[at] = records[at].let { r -> r.copy(outputs = r.outputs.filter { it.terminal != terminal } + listOfNotNull(new)) }
     }
 
     fun close(terminal: String, kind: String) {

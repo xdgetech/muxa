@@ -54,4 +54,53 @@ public struct ThreadEntry: Codable, Equatable, Sendable {
 public struct ThreadRecord: Codable, Equatable, Sendable {
     public var thread: WorkThread
     public var log: [ThreadEntry]
+    /// What each Task's last review named; nil from a host before ADR 0131.
+    public var outputs: [TaskOutputs]?
+}
+
+/// The files and links that the last review of a Task named (ADR 0131).
+public struct TaskOutputs: Codable, Equatable, Sendable {
+    public var terminal: String
+    /// Unix seconds.
+    public var at: Int64
+    /// Relative to the Task's working place.
+    public var files: [String]?
+    public var links: [ItemLink]?
+
+    public init(terminal: String, at: Int64, files: [String]? = nil, links: [ItemLink]? = nil) {
+        self.terminal = terminal
+        self.at = at
+        self.files = files
+        self.links = links
+    }
+}
+
+/// How an output opens.
+public enum OutputKind: Sendable {
+    case image, html, markdown, text
+
+    public init(path: String) {
+        switch path.split(separator: "/").last?.split(separator: ".").last?.lowercased() {
+        case "png", "jpg", "jpeg", "gif", "webp": self = .image
+        case "html", "htm": self = .html
+        case "md", "markdown": self = .markdown
+        default: self = .text
+        }
+    }
+}
+
+extension ThreadRecord {
+    /// The last words of the work for the user: a report, a question, a failure or an
+    /// answer. `terminal` picks those of one Task.
+    public func lastWord(of terminal: String? = nil) -> ThreadEntry? {
+        log.last { e in
+            ["review", "bot-reply", "failed", "asked"].contains(e.kind) && e.text?.isEmpty == false
+                && (terminal == nil || e.terminal == terminal)
+        }
+    }
+
+    /// The outputs, the newest review first.
+    public var newestOutputs: [TaskOutputs] {
+        (outputs ?? []).enumerated().sorted { ($0.element.at, $0.offset) > ($1.element.at, $1.offset) }.map(\.element)
+    }
 }

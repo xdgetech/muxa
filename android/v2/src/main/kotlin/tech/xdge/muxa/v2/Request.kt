@@ -46,6 +46,10 @@ sealed interface V2Request {
     /** Approves the plan the user saw, or lets one that asks go on (ADR 0125). */
     data class PlanApprove(val thread: String, val revision: Int) : V2Request
     data class PlanStop(val thread: String) : V2Request
+    data class TaskMessage(val terminal: String, val text: String) : V2Request
+
+    /** A file of the Thread's `outputs` (ADR 0131). */
+    data class ThreadOutput(val thread: String, val terminal: String, val path: String) : V2Request
 
     /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. A new Thread goes into [project], where the user wrote it. */
     data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null, val project: String? = null) : V2Request
@@ -219,6 +223,8 @@ sealed interface V2Request {
             PausedTasks -> type("paused-tasks")
             Threads -> type("threads")
             is Thread -> { type("thread"); put("thread", r.thread) }
+            is TaskMessage -> { type("task-message"); put("terminal", r.terminal); put("text", r.text) }
+            is ThreadOutput -> { type("thread-output"); put("thread", r.thread); put("terminal", r.terminal); put("path", r.path) }
             is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread); opt("project", r.project) }
             is MessageFile -> { type("message-file"); put("text", r.text) }
             Filings -> type("filings")

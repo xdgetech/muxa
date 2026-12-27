@@ -122,4 +122,38 @@ struct ThreadTests {
         #expect(ChatEntry.answer(to: "Not there yet", in: more) == nil)
         #expect(ChatEntry.answer(to: "Add a test", in: more + [e("6", "assistant", "Done.")]) == "Done.")
     }
+
+    /// The outputs of a review open from its Thread, also after Approve (ADR 0131).
+    @Test(.timeLimit(.minutes(1)))
+    func aThreadsOutputsOpenAfterItsTaskClosed() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        let record = try await c.thread("th1")
+        let outputs = try #require(record.newestOutputs.first)
+        #expect(outputs.terminal == "t1" && outputs.links?.first?.title == "PR 42")
+        #expect(record.lastWord()?.kind == "review" && record.lastWord(of: "t9") == nil)
+        _ = try await c.inbox(.inboxApprove(item: "d1", worktree: nil))
+        for path in try #require(outputs.files) {
+            let file = try await c.threadOutput("th1", terminal: "t1", path: path)
+            #expect(OutputKind(path: path) == .image ? file.bytes != nil : file.text != nil)
+        }
+        await #expect(throws: V2Error.self) { _ = try await c.threadOutput("th1", terminal: "t1", path: ".muxa/TASK.md") }
+        #expect(try await c.thread("th2").newestOutputs.isEmpty)
+    }
+
+    /// A message to a Task (ADR 0131) starts a paused agent again, and stays in the log.
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageToATaskIsLoggedAndEndsItsPause() async throws {
+        let c = try await V2Client.open(DemoChannel(), name: "test")
+        let (task, _) = try await c.startTask(workspace: "app", title: "One", goal: "Fix it")
+        let id = try #require(try await c.threads().first?.id)
+        #expect(try await c.taskMessage("Add a test", to: task.id).id == task.id)
+        #expect(try await c.chatOpen(task.id).1.entries.first?.text == "Add a test")
+        _ = try await c.pauseTask(task.id)
+        let again = try await c.taskMessage("Go on", to: task.id)
+        #expect(again.id != task.id && again.live)
+        let record = try await c.thread(id)
+        #expect(record.thread.tasks.map(\.terminal) == [again.id])
+        #expect(record.log.filter { $0.kind == "reply" }.map(\.text) == ["Add a test", "Go on"])
+        await #expect(throws: V2Error.self) { _ = try await c.taskMessage("Hello", to: "t99") }
+    }
 }

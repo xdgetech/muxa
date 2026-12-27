@@ -25,6 +25,9 @@ public enum V2Request: Sendable {
     /// Approves the plan the user saw, or lets one that asks go on (ADR 0125).
     case planApprove(thread: String, revision: Int)
     case planStop(thread: String)
+    case taskMessage(terminal: String, text: String)
+    /// A file of the Thread's `outputs` (ADR 0131).
+    case threadOutput(thread: String, terminal: String, path: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
     case workspaceMessage(workspace: String, text: String, thread: String?, project: String?)
     case messageFile(text: String)
@@ -138,6 +141,9 @@ public enum V2Request: Sendable {
         case let .threadProject(thread, project): set("thread-project", ["thread": thread, "project": project])
         case let .planApprove(thread, revision): set("plan-approve", ["thread": thread, "revision": revision])
         case let .planStop(thread): set("plan-stop", ["thread": thread])
+        case let .taskMessage(terminal, text): set("task-message", ["terminal": terminal, "text": text])
+        case let .threadOutput(thread, terminal, path):
+            set("thread-output", ["thread": thread, "terminal": terminal, "path": path])
         case let .workspaceMessage(workspace, text, thread, project):
             set("workspace-message", ["workspace": workspace, "text": text, "thread": thread, "project": project])
         case let .messageFile(text): set("message-file", ["text": text])
