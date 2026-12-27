@@ -71,10 +71,7 @@ struct ThreadPage: View {
             }
             if let log = record?.log, !log.isEmpty {
                 section("History") {
-                    // Up to 200 long entries.
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(log.enumerated()), id: \.offset) { ThreadLogRow(entry: $0.element, thread: thread) }
-                    }
+                    ThreadHistory(log: log, thread: thread).id(id)
                 }
             }
         }
@@ -257,27 +254,5 @@ private struct ThreadTaskRow: View {
         .accessibilityValue(state == .paused ? "paused" : "")
         .accessibilityIdentifier("thread.task.\(task.terminal)")
         .contextMenu { if let agent, agent.isTaskAgent { PauseMenuItems(terminal: agent, showsThread: false) } }
-    }
-}
-
-private struct ThreadLogRow: View {
-    let entry: ThreadEntry
-    let thread: WorkThread
-
-    var body: some View {
-        let title = thread.tasks.count > 1 ? thread.tasks.first { $0.terminal == entry.terminal }?.title : nil
-        let when = Date(timeIntervalSince1970: TimeInterval(entry.at)).formatted(.relative(presentation: .named))
-        VStack(alignment: .leading, spacing: 2) {
-            Text([entry.heading, title, when].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 12))
-                .foregroundStyle(Palette.textTertiary)
-            if let text = entry.text, !text.isEmpty {
-                MarkdownText(text: text, size: 14, lineBreaks: true)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // A container, so the text's links stay in reach.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("thread.log.\(entry.kind)")
     }
 }

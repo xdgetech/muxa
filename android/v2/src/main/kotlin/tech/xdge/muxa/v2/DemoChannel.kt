@@ -1588,6 +1588,18 @@ private fun standardContent(): DemoContent {
                     """.trimIndent(),
                 ),
             ),
+            // Long, so that a Thread's History folds.
+            "t9" to listOf(
+                ThreadEntry(0, "reply", "Use the errors the API already returns."),
+                ThreadEntry(0, "review", "The error codes are listed in `docs/errors.md`."),
+                ThreadEntry(0, "reply", "Add the rate limit."),
+                ThreadEntry(0, "review", "The rate limit is `429` with `Retry-After`."),
+                ThreadEntry(0, "reply", "Is every endpoint in the list?"),
+                ThreadEntry(0, "review", "All 14 endpoints are there."),
+                ThreadEntry(0, "reply", "Good. Write the review request."),
+                ThreadEntry(0, "review", "## Review request\n\nEach point needs an answer from the API team.\n\n1. Are the error codes final?\n2. Is `429` sent before or after the login check?\n3. Does `Retry-After` count seconds?\n4. Can a page hold more than 100 rows?\n5. Does the cursor end after a day?\n6. Are dates always in UTC?\n7. Is an empty list `200` or `204`?\n8. Can a client send its own request id?\n9. Which fields can be null?\n10. Is the old path still answered?\n11. Who approves a new field?\n12. When does the beta end?"),
+                ThreadEntry(0, "reply", "Wait for the API review."),
+            ),
         ),
         paused = listOf(
             Paused(

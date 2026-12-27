@@ -144,6 +144,32 @@ extension NextTests {
         XCTAssertTrue(said.contains { $0.contains("network.\nUse a 60 s margin.\nKeep") }, "its lines stay: \(said)")
     }
 
+    /// A long History shows how it began and its newest entries; the rest opens on the spot.
+    @MainActor
+    func testALongHistoryFolds() throws {
+        let app = launch()
+        showWork(app)
+        openThread("th3", in: app)
+        let all = app.buttons["thread.log.showall"]
+        scrollTo(all, in: app)
+        XCTAssertEqual(all.label, "Show 4 more")
+        let hidden = app.staticTexts["Add the rate limit."].firstMatch
+        XCTAssertFalse(hidden.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "history-folded"
+        shot.lifetime = .keepAlways
+        add(shot)
+        all.tap()
+        // The rows are made when they come on screen.
+        scrollTo(hidden, in: app)
+        XCTAssertTrue(hidden.waitForExistence(timeout: 5))
+        XCTAssertFalse(all.exists)
+        let more = app.buttons["thread.log.more"].firstMatch
+        scrollTo(more, in: app)
+        more.tap()
+        XCTAssertTrue(app.buttons["Show Less"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// A Blocked item is answered in its Thread with the agent's own choices; what else waits stays.
     @MainActor
     func testAQuestionIsAnsweredInItsThread() throws {

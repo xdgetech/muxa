@@ -1365,6 +1365,24 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasThreadTaskTag, TIMEOUT)
     }
 
+    /** A long History shows how it began and its newest entries; the rest opens on the spot. */
+    @Test
+    fun aLongHistoryFolds() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th4")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.log.showall"), TIMEOUT)
+        compose.onNodeWithText("Show 4 more").assertExists()
+        compose.onNodeWithText("Add the rate limit.").assertDoesNotExist()
+        compose.onNodeWithText("Wait for the API review.").assertExists()
+        compose.onNodeWithTag("thread.log.showall").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Add the rate limit."), TIMEOUT)
+        compose.onNodeWithTag("thread.log.showall").assertDoesNotExist()
+        // One long entry.
+        compose.onNodeWithTag("thread.log.more").performScrollTo().assert(hasText("Show More")).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.log.more") and hasText("Show Less"), TIMEOUT)
+    }
+
     /** What was said shows as Markdown, and a line break the user typed stays. */
     @Test
     fun aThreadsHistoryShowsMarkdown() {

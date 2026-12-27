@@ -1,6 +1,5 @@
 package tech.xdge.muxa.app.next
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,12 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -33,7 +30,6 @@ import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.v2.Terminal
-import tech.xdge.muxa.v2.ThreadEntry
 import tech.xdge.muxa.v2.ThreadRecord
 import tech.xdge.muxa.v2.ThreadTask
 import tech.xdge.muxa.v2.WorkThread
@@ -74,7 +70,7 @@ fun ThreadPage(model: NextModel, id: String, modifier: Modifier, newTask: (TaskS
                 ThreadOutputs(model, thread, picked, record) { files, first -> output = files to first }
                 thread.plan?.takeIf { it.answer == null || thread.done }?.let { PlanBox(model, thread, it) }
                 if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
-                History(id, thread, record?.log.orEmpty())
+                ThreadHistory(id, thread, record?.log.orEmpty())
             }
             ThreadDock(model, thread, picked, topics.size > 1, draft, wide, newTask, open)
         }
@@ -162,42 +158,3 @@ private fun ThreadTaskRow(model: NextModel, task: ThreadTask, open: (Terminal) -
     }
     if (agent == null) row(Modifier) else TaskMenu(model, agent, groups, { open(agent) }, showsThread = false, row)
 }
-
-@Composable
-private fun History(id: String, thread: WorkThread, log: List<ThreadEntry>) {
-    // A few entries a frame: 200 long ones at once would stop the page for seconds.
-    var drawn by remember(id) { mutableIntStateOf(0) }
-    LaunchedEffect(id, log.size) { while (drawn < log.size) withFrameNanos { drawn += LOG_ENTRIES_A_FRAME } }
-    if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log.take(drawn)) LogEntry(e, thread) }
-}
-
-@Composable
-private fun LogEntry(e: ThreadEntry, thread: WorkThread) {
-    val title = if (thread.tasks.size > 1) thread.tasks.firstOrNull { it.terminal == e.terminal }?.title else null
-    val time = DateUtils.getRelativeTimeSpanString(e.at * 1000).toString()
-    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).testTag("thread.log.${e.kind}")) {
-        Text(listOfNotNull(e.heading, title, time).joinToString(" · "), fontSize = 12.sp, color = Palette.textTertiary)
-        e.text?.takeIf { it.isNotEmpty() }?.let { MarkdownText(it, fontSize = 14.sp, lineBreaks = true) }
-    }
-}
-
-private const val LOG_ENTRIES_A_FRAME = 3
-
-/** The entry's kind in words; a kind a newer host added stays as it is. */
-private val ThreadEntry.heading: String
-    get() = when (kind) {
-        "task" -> "Task started"
-        "review" -> "Review asked"
-        "reply" -> "You replied"
-        "message" -> "You wrote to the Bot"
-        "bot-reply" -> "The Bot replied"
-        "plan" -> "The Bot proposed a plan"
-        "plan-approved" -> "You approved the plan"
-        "plan-stopped" -> "You stopped the plan"
-        "accepted" -> "Step accepted"
-        "failed" -> "Step failed"
-        "asked" -> "The Bot asked you"
-        "approved" -> "Approved"
-        "closed" -> "Closed"
-        else -> kind
-    }

@@ -266,6 +266,18 @@ extension DemoContent {
                 See [PR 42](https://github.com/example/app/pull/42).
                 """),
         ]
+        // Long, so that a Thread's History folds.
+        content.said["t10"] = [
+            ThreadEntry(at: 0, kind: "reply", text: "Use the errors the API already returns."),
+            ThreadEntry(at: 0, kind: "review", text: "The error codes are listed in `docs/errors.md`."),
+            ThreadEntry(at: 0, kind: "reply", text: "Add the rate limit."),
+            ThreadEntry(at: 0, kind: "review", text: "The rate limit is `429` with `Retry-After`."),
+            ThreadEntry(at: 0, kind: "reply", text: "Is every endpoint in the list?"),
+            ThreadEntry(at: 0, kind: "review", text: "All 14 endpoints are there."),
+            ThreadEntry(at: 0, kind: "reply", text: "Good. Write the review request."),
+            ThreadEntry(at: 0, kind: "review", text: "## Review request\n\nEach point needs an answer from the API team.\n\n1. Are the error codes final?\n2. Is `429` sent before or after the login check?\n3. Does `Retry-After` count seconds?\n4. Can a page hold more than 100 rows?\n5. Does the cursor end after a day?\n6. Are dates always in UTC?\n7. Is an empty list `200` or `204`?\n8. Can a client send its own request id?\n9. Which fields can be null?\n10. Is the old path still answered?\n11. Who approves a new field?\n12. When does the beta end?"),
+            ThreadEntry(at: 0, kind: "reply", text: "Wait for the API review."),
+        ]
         content.history["t1"] = "• Planning the session refresh\r\n• Reading src/auth/token.ts\r\n"
         return content
     }()
