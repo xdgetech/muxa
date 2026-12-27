@@ -65,7 +65,9 @@ struct ChatView: View {
     var openTerminal: (() -> Void)?
     @FocusState private var fieldFocused: Bool
     /// The text just sent: an input method that commits it again after the clear is undone.
-    @State private var sent: String?
+    /// It does so at once; the same text later is the user's.
+    @State private var sent: (text: String, at: Date)?
+    private static let commitWindow: TimeInterval = 0.3
     @State private var selecting: SelectableNote?
     /// The last entry is on screen. A reader of older entries keeps their place
     /// when the conversation grows.
@@ -144,7 +146,8 @@ struct ChatView: View {
                 .accessibilityLabel("Message the agent")
                 .onChange(of: draft) { _, typed in
                     guard let sent else { return }
-                    if typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent { draft = "" } else if !typed.isEmpty { self.sent = nil }
+                    let again = typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text
+                    if again, Date.now.timeIntervalSince(sent.at) < Self.commitWindow { draft = "" } else if !typed.isEmpty { self.sent = nil }
                 }
                 .padding(.horizontal, 4)
                 .fieldWell(radius: 12)
@@ -173,7 +176,7 @@ struct ChatView: View {
         // after a clear. Leaving the field makes it commit now; the clear then
         // comes on the next turn, after the commit, and the field takes focus again.
         fieldFocused = false
-        sent = text
+        sent = (text, .now)
         draft = ""
         atEnd = true
         if deliver == nil { Task { await model.sendMessage(text, to: terminal) } }

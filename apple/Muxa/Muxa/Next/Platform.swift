@@ -36,7 +36,7 @@ extension View {
         #endif
     }
 
-    /// A vertical `TextField`: Return sends, and on the Mac Shift+Return adds a line.
+    /// A vertical `TextField`: Return sends, and a keyboard's Shift+Return adds a line.
     /// The Mac's field editor treats both keys as submit, so Shift+Return
     /// inserts the line itself. iOS takes Return in a vertical field as a new
     /// line and never submits, so one typed new line sends there; a pasted
@@ -50,8 +50,13 @@ extension View {
             return .handled
         }
         #else
-        submitOnReturn(send).onChange(of: text.wrappedValue) { old, new in
-            switch ChatReturn.typed(old: old, new: new, imeOwnsReturn: IMEWatch.shared.ownsReturn) {
+        submitOnReturn(send).onKeyPress(.return, phases: [.down, .repeat]) { press in
+            IMEWatch.shared.returnPressed(shift: press.modifiers.contains(.shift))
+            return .ignored
+        }
+        .onChange(of: text.wrappedValue) { old, new in
+            let ime = IMEWatch.shared
+            switch ChatReturn.typed(old: old, new: new, imeOwnsReturn: ime.ownsReturn, shift: ime.shiftReturn) {
             case .send(let typed):
                 // `send` trims and clears; one write fewer leaves UIKit no older text to apply.
                 send()

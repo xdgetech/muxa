@@ -130,7 +130,10 @@ extension NextTests {
         let field = app.textFields["bot.home.talk"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("What waits for me today?\n")
+        field.typeText("What waits")
+        field.typeKey(.return, modifierFlags: .shift)
+        XCTAssertEqual(field.value as? String, "What waits\n", "Shift+Return adds a line")
+        field.typeText("for me today?\n")
         XCTAssertTrue(app.descendants(matching: .any)["bot.conversation"].waitForExistence(timeout: 10))
     }
 

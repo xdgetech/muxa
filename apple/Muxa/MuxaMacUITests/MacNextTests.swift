@@ -501,6 +501,11 @@ final class MacNextTests: XCTestCase {
         field.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(waitForEmpty(field), "Return sends")
         XCTAssertFalse(send.isEnabled)
+        toggle.click()
+        XCTAssertTrue(waitFor(pane, valueContaining: "Third line"))
+        toggle.click()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
         // With nothing to send, Return adds no line either.
         field.typeKey(.return, modifierFlags: [])
         XCTAssertTrue(waitForEmpty(field))
@@ -508,10 +513,28 @@ final class MacNextTests: XCTestCase {
         send.click()
         XCTAssertTrue(waitForEmpty(field), "Send sends")
 
-        // The terminal got the messages, and nothing for the empty Return.
+        // Nothing went for the empty Return: the message starts the next line.
         toggle.click()
         XCTAssertTrue(waitFor(pane, valueContaining: "\nBy the button"))
-        XCTAssertTrue(waitFor(pane, valueContaining: "Third line"))
+    }
+
+    /// The second answer is typed text, not an input method's echo of the first.
+    @MainActor
+    func testChatTakesTheSameShortAnswerTwice() throws {
+        let app = launch()
+        app.typeKey("b", modifierFlags: .command)
+        let bot = app.descendants(matching: .any)["bot.app.pr-watch"]
+        XCTAssertTrue(bot.waitForExistence(timeout: 5))
+        bot.click()
+        let field = app.textViews["chat.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        for _ in 1...2 {
+            field.typeText("1")
+            XCTAssertEqual(field.value as? String, "1")
+            field.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(waitForEmpty(field))
+        }
     }
 
     private func waitForEmpty(_ field: XCUIElement) -> Bool {

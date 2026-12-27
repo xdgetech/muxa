@@ -9,9 +9,10 @@ public enum ChatReturn: Equatable, Sendable {
     case confirm(String)
 
     /// The Return typed into `old` to make `new`, or nil for any other edit:
-    /// typing, a paste or a deletion. `imeOwnsReturn` comes from `IMEReturn`.
-    public static func typed(old: String, new: String, imeOwnsReturn: Bool) -> ChatReturn? {
-        guard let rest = withoutTypedReturn(old: old, new: new) else { return nil }
+    /// typing, a paste, a deletion or a hardware keyboard's Shift+Return.
+    /// `imeOwnsReturn` comes from `IMEReturn`.
+    public static func typed(old: String, new: String, imeOwnsReturn: Bool, shift: Bool = false) -> ChatReturn? {
+        guard !shift, let rest = withoutTypedReturn(old: old, new: new) else { return nil }
         return imeOwnsReturn ? .confirm(rest) : .send(rest)
     }
 

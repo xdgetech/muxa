@@ -20,4 +20,4 @@ Accepted by the developer (2026-12-27), built.
 ## Consequences
 
 - The Apple Chat field is a `TextEditor`, which never calls `onSubmit`, so `returnSends` cannot serve it. `editorReturnSends` beside it reads the key press.
-- On iOS, `returnSends` fields still send on the on-screen Return, and on Shift+Return.
+- On iOS, `returnSends` fields still send on the on-screen Return.
