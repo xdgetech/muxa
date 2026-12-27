@@ -7,7 +7,7 @@ Status: proposed (2026-11-21). Decisions: ADR 0066–0070. Not in `docs/plan.md`
 muxa becomes a place to keep and clear your own work list, with a focus mode for deep work in a terminal.
 
 - **Home** is the first place: the Inbox of things you have to do.
-- **Projects** is the second: the Projects of every Workspace with their Threads, and a line whose Workspace the host finds (ADR 0128).
+- **Projects** is the second: the Projects of every Workspace with their Threads, and a line whose Workspace the host finds (ADR 0128). On the Mac they are a tree.
 - **Focus** is one Task: its panes, terminal and Reader. It opens over the place you are in, when you want to step in.
 
 The assistant layer goes: the secretary, staff, delegates, plans, policies and the Today queue (ADR 0066). herdr-core replaces tmux under a required muxa server (ADR 0067). The desktop gets a muxa app (ADR 0070).
@@ -133,6 +133,7 @@ Shortcuts follow VS Code, not tmux (ADR 0070), with iTerm2's pane keys (ADR 0078
 | Split a shell of the Task, next and previous pane, close the shell (in Focus) | `⌘D`, `⌘]`, `⌘[`, `⌘W` (ADR 0079) |
 | Capture, settings | `⌘N`, `⌘,` |
 | Inbox: select, reorder, preview, open | `↑↓`, `⌥↑⌥↓` or drag, `Space`, `⏎` |
+| Projects: pick a row, open or close a Project (Mac) | `↑↓`, `→` `←` (ADR 0128) |
 | Inbox: main action, later, done, due | `⌘⏎`, `⌘L`, `⌘⌫`, `⌘D` |
 | Review: request changes, open PR | `⌘R`, `⌘O` |
 | Failed: retry | `⌘R` |

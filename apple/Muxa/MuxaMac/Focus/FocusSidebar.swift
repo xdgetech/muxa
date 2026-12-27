@@ -7,8 +7,6 @@ import SwiftUI
 struct FocusSidebar: View {
     @Environment(NextModel.self) private var model
     @Binding var selected: String?
-    /// The other terminals start closed: Tasks are what Focus is for.
-    @State private var showOthers = false
 
     var body: some View {
         let grouped = model.sidebarTree
@@ -20,10 +18,10 @@ struct FocusSidebar: View {
                     if !recent.isEmpty { self.recent(recent) }
                     FocusWorkspaces(groups: grouped.groups, selected: $selected)
                     if !grouped.unplaced.isEmpty {
-                        header { SectionLabel(title: "Tasks") }
+                        SectionLabel(title: "Tasks").sidebarHeading()
                         ForEach(grouped.unplaced) { row($0, style: .task) }
                     }
-                    if !model.focusOthers.isEmpty { others }
+                    OtherTerminalsSection(selected: selected) { selected = $0.id }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 10)
@@ -52,38 +50,8 @@ struct FocusSidebar: View {
     /// The Tasks the user opened lately (ADR 0106). They stay in their repo
     /// too, so the tree still shows all the work of each place.
     @ViewBuilder private func recent(_ list: [MuxaV2.Terminal]) -> some View {
-        header { SectionLabel(title: "Recent") }
+        SectionLabel(title: "Recent").sidebarHeading()
         ForEach(list) { row($0, style: .recent) }
-    }
-
-    @ViewBuilder private var others: some View {
-        header {
-            Button { showOthers.toggle() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .rotationEffect(.degrees(showOthers ? 90 : 0))
-                    SectionLabel(title: OtherTerminals.title)
-                    Spacer()
-                    Text(OtherTerminals.count(model.focusOthers.count))
-                        .font(.system(size: 11))
-                }
-                .foregroundStyle(Palette.textTertiary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .otherTerminalsToggle(open: showOthers)
-        }
-        if showOthers {
-            ForEach(model.focusOthers) { row($0, style: .other) }
-        }
-    }
-
-    private func header<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(.horizontal, 10)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
     }
 
     private func row(_ t: MuxaV2.Terminal, style: FocusTaskRow.Style) -> some View {

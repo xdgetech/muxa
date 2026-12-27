@@ -29,9 +29,7 @@ struct FocusWorkspaces: View {
             .accessibilityLabel("New Task")
             .accessibilityIdentifier("sidebar.newtask")
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 14)
-        .padding(.bottom, 4)
+        .sidebarHeading()
         ForEach(groups) { group in
             VStack(alignment: .leading, spacing: 1) {
                 header(group)
@@ -55,10 +53,7 @@ struct FocusWorkspaces: View {
             if open { folded.insert(g.id) } else { folded.remove(g.id) }
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(Palette.textTertiary)
-                    .rotationEffect(.degrees(open ? 0 : -90))
+                FoldMark(open: open)
                 Text(g.workspace.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.text)
                 if let host = g.host { HostGroupMark(host: host) }
                 Spacer()
