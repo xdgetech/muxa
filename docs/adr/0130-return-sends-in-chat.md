@@ -2,7 +2,7 @@
 
 ## Status
 
-Built. The developer asked for Return to send (2026-12-27). What the on-screen keyboard does is a default the developer has not confirmed.
+Accepted by the developer (2026-12-27), built.
 
 ## Context
 
