@@ -7,7 +7,7 @@ import java.awt.Font
 import java.awt.font.FontRenderContext
 import java.io.File
 
-/** The bundled files themselves: no device or system font takes part (ADR 0139). */
+/** The bundled files themselves: no device or system font takes part (ADR 0140). */
 class MonoFontTest {
     private val context = FontRenderContext(null, true, true)
 

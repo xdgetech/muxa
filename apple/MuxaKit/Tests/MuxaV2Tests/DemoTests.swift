@@ -302,7 +302,7 @@ struct DemoTests {
         let files = Self.storedFiles(zip)
         #expect(files.map(\.name) == ["screenshots/login.png", "screenshots/session.png"])
         #expect(files.first?.data.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
-        #expect(DemoZip.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
+        #expect(StoredZip.crc32(Data("123456789".utf8)) == 0xCBF4_3926)
         let all = Self.storedFiles(try await c.readerFolder(agent.id, folder: ""))
         #expect(all.map(\.name).contains("app/output/qa/report.md"))
         #expect(!all.map(\.name).contains("app/src/auth/session.ts"), "a diff is not a file of the folder")

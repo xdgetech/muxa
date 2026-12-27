@@ -33,6 +33,29 @@ extension MacNextTests {
         attachScreenshot(app, "output-markdown")
     }
 
+    /// ADR 0139: all outputs as one zip, in a folder for their Task. A link is not a file.
+    @MainActor
+    func testDownloadAllSavesTheOutputsInAZip() throws {
+        let app = launch()
+        openThread("th1", in: app)
+        let download = app.buttons["thread.download"]
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        download.click()
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(app, "download-save")
+        let zip = try Data(contentsOf: try save(in: app, expecting: "fix-login.zip"))
+        for name in ["fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html"] {
+            XCTAssertNotNil(zip.range(of: Data(name.utf8)), name)
+        }
+        XCTAssertTrue(download.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["thread.download.missing"].exists)
+        XCTAssertFalse(app.staticTexts["thread.download.error"].exists)
+        attachScreenshot(app, "download-done")
+        // A Thread without files has nothing to download.
+        openThread("th2", in: app)
+        XCTAssertTrue(waitForGone(download))
+    }
+
     /// The user looks at an image and asks for a change without leaving it.
     @MainActor
     func testChangesAreRequestedOverAnOutput() throws {

@@ -669,9 +669,9 @@ public struct ReaderContent: Codable, Equatable, Sendable {
     public var path: String
     /// Documents and diffs.
     public var text: String?
-    /// Images: the bytes in base64.
+    /// The bytes in base64: an image, or an output that `text` cannot carry (ADR 0139).
     public var data: String?
-    /// A diff of a binary file.
+    /// A binary file, or a diff of one: no text.
     public var binary: Bool?
     public var mtime: Int64?
 
@@ -683,8 +683,11 @@ public struct ReaderContent: Codable, Equatable, Sendable {
         self.mtime = mtime
     }
 
-    /// An image's bytes.
+    /// The bytes of `data`.
     public var bytes: Data? { data.flatMap { Data(base64Encoded: $0) } }
+
+    /// An output's own bytes; nil when the host sent none.
+    public var fileBytes: Data? { data == nil ? text.map { Data($0.utf8) } : bytes }
 }
 
 /// A Task Loop a client asks for (ADR 0019).

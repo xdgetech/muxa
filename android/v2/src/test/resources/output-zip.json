@@ -1,0 +1,152 @@
+{
+  "cases": [
+    {
+      "title": "Fix the login",
+      "tasks": [
+        {
+          "terminal": "t1",
+          "title": "QA"
+        },
+        {
+          "terminal": "t2",
+          "title": "qa"
+        },
+        {
+          "terminal": "t3",
+          "title": "Design"
+        }
+      ],
+      "outputs": [
+        {
+          "terminal": "t1",
+          "at": 1,
+          "files": [
+            "PLAN.md",
+            "./docs/page.html",
+            "docs/shots/a.png",
+            "./PLAN.md"
+          ]
+        },
+        {
+          "terminal": "t2",
+          "at": 1,
+          "files": [
+            "PLAN.md"
+          ]
+        },
+        {
+          "terminal": "t3",
+          "at": 1,
+          "links": [
+            {
+              "url": "https://example.com"
+            }
+          ]
+        }
+      ],
+      "name": "Fix the login.zip",
+      "inside": [
+        "QA/PLAN.md",
+        "QA/docs/page.html",
+        "QA/docs/shots/a.png",
+        "qa 2/PLAN.md"
+      ],
+      "refused": []
+    },
+    {
+      "title": " ../a/b: \"c\"?\n\tx. ",
+      "tasks": [
+        {
+          "terminal": "t1",
+          "title": "../../.."
+        }
+      ],
+      "outputs": [
+        {
+          "terminal": "t1",
+          "at": 1,
+          "files": [
+            "../x.md",
+            "/etc/x.md",
+            "a/../../b.md",
+            "a\\b.md",
+            ".",
+            "",
+            "../\u0301x.md",
+            "a\nb.md",
+            "a/..b.md"
+          ]
+        },
+        {
+          "terminal": "t9",
+          "at": 1,
+          "files": [
+            "x.md"
+          ]
+        }
+      ],
+      "name": "-a-b- -c-- x.zip",
+      "inside": [
+        "-..-/a/..b.md",
+        "Task/x.md"
+      ],
+      "refused": [
+        "../x.md",
+        "/etc/x.md",
+        "a/../../b.md",
+        "a\\b.md",
+        ".",
+        "",
+        "../\u0301x.md",
+        "a\nb.md"
+      ]
+    },
+    {
+      "title": " . ",
+      "tasks": [
+        {
+          "terminal": "t1",
+          "title": "\u65e5\u672c\u8a9e\u306e\u753b\u9762"
+        }
+      ],
+      "outputs": [
+        {
+          "terminal": "t1",
+          "at": 1,
+          "files": [
+            "A.png",
+            "a.png",
+            "a 2.png",
+            "shots/Makefile",
+            "shots/makefile",
+            ".A",
+            ".a",
+            "\u304c.md",
+            "\u304b\u3099.md"
+          ]
+        }
+      ],
+      "name": "Outputs.zip",
+      "inside": [
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/A.png",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/a 2.png",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/a 2 2.png",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/shots/Makefile",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/shots/makefile 2",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/.A",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/.a 2",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/\u304c.md",
+        "\u65e5\u672c\u8a9e\u306e\u753b\u9762/\u304b\u3099 2.md"
+      ],
+      "refused": []
+    },
+    {
+      "title": "\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042",
+      "tasks": [],
+      "outputs": [],
+      "name": "\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042\u3042.zip",
+      "inside": [],
+      "refused": []
+    }
+  ]
+}

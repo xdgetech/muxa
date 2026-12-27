@@ -16,7 +16,7 @@ import androidx.compose.ui.text.font.Font as ComposeFont
 import androidx.compose.ui.text.font.FontStyle as ComposeStyle
 
 /**
- * The bundled monospace font (ADR 0080, 0139): JetBrains Mono, then the Nerd Font symbols, then the
+ * The bundled monospace font (ADR 0080, 0140): JetBrains Mono, then the Nerd Font symbols, then the
  * system's fonts. A device's font theme can replace `Typeface.MONOSPACE` with a proportional font.
  */
 object MonoFont {

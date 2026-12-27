@@ -42,7 +42,7 @@ use muxa_protocol::v2::{
 };
 use muxa_protocol::v2::{Check, CheckState, Fix, HostCheck, SuggestedRoot};
 use muxa_server::memory_settings::MemorySettings;
-use muxa_server::threads::Threads;
+use muxa_server::threads::{OutputPlace, Threads};
 use muxa_server::workspace_bot::WorkspaceBots;
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, PARK, Prepared, ReaderOpen, RoutineList, Services, Sessions,
@@ -508,12 +508,7 @@ impl Host for FakeHost {
         })
     }
 
-    async fn output_read(
-        &self,
-        dir: &Path,
-        _branch: Option<&str>,
-        path: &str,
-    ) -> Result<ReaderContent, TaskError> {
+    async fn output_read(&self, at: &OutputPlace, path: &str) -> Result<ReaderContent, TaskError> {
         let kind = if path.ends_with(".png") {
             ReaderKind::Images
         } else {
@@ -525,7 +520,7 @@ impl Host for FakeHost {
             html: true,
             scope: DiffScope::Uncommitted,
         };
-        self.reader_read(dir, &open).await
+        self.reader_read(&at.dir, &open).await
     }
 
     async fn reader_read(

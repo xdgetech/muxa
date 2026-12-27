@@ -60,6 +60,11 @@ import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -138,7 +143,7 @@ class NextTest {
         val studio = launchTwoHosts()
         compose.onNodeWithTag("mode.work").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1"), TIMEOUT)
-        // A tablet's sidebar shows the host once the user writes (ADR 0139).
+        // A tablet's sidebar shows the host once the user writes (ADR 0140).
         compose.onNodeWithTag("work.field").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.host"), TIMEOUT)
         compose.onNodeWithTag("work.host").assert(hasText("On Demo", substring = true)).performClick()
@@ -151,7 +156,7 @@ class NextTest {
         compose.onNodeWithTag("project.thread.th1").assertDoesNotExist()
     }
 
-    /** ADR 0139: on a tablet the list gets most of the height, and the field's hint fits. */
+    /** ADR 0140: on a tablet the list gets most of the height, and the field's hint fits. */
     @Test
     fun aTabletsSidebarGivesItsHeightToTheList() {
         launchTwoHosts()
@@ -1160,6 +1165,57 @@ class NextTest {
         compose.onNodeWithTag("home.part.Inbox").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("item.d2"), TIMEOUT)
         compose.onNodeWithTag("item.d1").assertDoesNotExist()
+    }
+
+    /** ADR 0139: all outputs as one zip, saved with the system's save screen. The app keeps no copy. */
+    @Test
+    fun downloadAllSavesTheOutputsInAZip() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.download"), TIMEOUT)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val folder = File(instrumentation.targetContext.cacheDir, "outputs")
+        // A run that was killed may have left one.
+        val before = folder.list().orEmpty().toSet()
+        fun noneWaits() = folder.list().orEmpty().toSet() == before
+
+        // Back picks no place: nothing is saved, and the button is there again.
+        compose.onNodeWithTag("thread.download").performScrollTo().performClick()
+        assertTrue(device.wait(Until.hasObject(By.text("fix-login.zip")), TIMEOUT))
+        backFromSaveScreen(device)
+        compose.waitUntil(TIMEOUT) { noneWaits() }
+
+        compose.onNodeWithTag("thread.download").performScrollTo().performClick()
+        val field = checkNotNull(device.wait(Until.findObject(By.text("fix-login.zip")), TIMEOUT))
+        // A name of its own: the device may have files of the user.
+        val name = "muxa-test-${Random.nextInt(Int.MAX_VALUE)}.zip"
+        field.text = name
+        // Save, in the language of the device.
+        checkNotNull(device.wait(Until.findObject(By.res("android:id/button1").enabled(true)), TIMEOUT)).click()
+        compose.waitUntil(TIMEOUT) { noneWaits() }
+        compose.onNodeWithTag("thread.download.error").assertDoesNotExist()
+        compose.onNodeWithTag("thread.download.missing").assertDoesNotExist()
+        val path = device.executeShellCommand("find /sdcard/ -name $name").trim()
+        assertTrue("saved as $name", path.endsWith(name))
+        try {
+            val listed = device.executeShellCommand("unzip -l $path")
+            for (file in listOf("fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html")) {
+                assertTrue(listed, file in listed)
+            }
+        } finally {
+            device.executeShellCommand("rm $path")
+        }
+    }
+
+    /** The first Back may only hide the keyboard. */
+    private fun backFromSaveScreen(device: UiDevice) {
+        repeat(3) {
+            if (device.hasObject(By.text("fix-login.zip"))) device.pressBack()
+            device.wait(Until.gone(By.text("fix-login.zip")), 2_000)
+        }
+        assertFalse(device.hasObject(By.text("fix-login.zip")))
     }
 
     /** The user looks at an output and asks for a change without leaving it. */

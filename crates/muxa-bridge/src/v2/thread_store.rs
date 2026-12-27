@@ -4,11 +4,13 @@
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
+use std::sync::Arc;
 
 use muxa_protocol::v2::ThreadRecord;
 use muxa_server::threads::Threads;
 use serde::{Deserialize, Serialize};
 
+use super::output_copies::OutputCopies;
 use crate::records::lock::Lock;
 use crate::routines::store::{StateError, read_json, write_json};
 
@@ -26,16 +28,25 @@ struct ThreadFile {
     threads: Vec<ThreadRecord>,
 }
 
-/// Blocking. Without a state dir the Threads are in memory only.
-pub fn open(state_dir: Option<&Path>) -> Threads {
+/// Blocking. Without a state dir the Threads are in memory only. The copies of
+/// a Thread's outputs move with its Tasks and go with it (ADR 0138).
+pub fn open(state_dir: Option<&Path>, copies: &Arc<OutputCopies>) -> Threads {
     let Some(dir) = state_dir.map(Path::to_owned) else {
         return Threads::memory();
     };
     match read(&dir) {
-        Ok(list) => Threads::new(
-            list,
-            Box::new(move |list| write(&dir, list).map_err(|e| e.to_string())),
-        ),
+        Ok(list) => {
+            let (saved, moved) = (Arc::clone(copies), Arc::clone(copies));
+            let save = move |list: &[ThreadRecord]| {
+                write(&dir, list).map_err(|e| e.to_string())?;
+                // Before a new Thread can get the id of one that went.
+                saved.keep_only(list.iter().map(|r| r.thread.id.as_str()));
+                Ok(())
+            };
+            Threads::new(list, Box::new(save)).with_moved(Box::new(move |thread, old, new| {
+                moved.moved(thread, old, new)
+            }))
+        }
         Err(e) => {
             tracing::error!(error = %e, "Threads cannot be read; they are off");
             let why = format!("{e}; move threads.json out of the state dir to use Threads again");

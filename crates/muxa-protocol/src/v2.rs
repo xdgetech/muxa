@@ -1567,10 +1567,10 @@ pub struct ReaderContent {
     /// Documents and diffs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// Images: the bytes in base64.
+    /// The bytes in base64: an image, or an output that `text` cannot carry (ADR 0139).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<String>,
-    /// A diff of a binary file: no text.
+    /// A binary file, or a diff of one: no text.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub binary: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

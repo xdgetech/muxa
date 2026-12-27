@@ -70,6 +70,25 @@ extension NextTests {
         XCTAssertFalse(app.descendants(matching: .any)["item.d1"].exists)
     }
 
+    /// ADR 0139: all outputs as one zip, which the share sheet saves to Files.
+    @MainActor
+    func testDownloadAllOffersTheOutputsAsAZip() throws {
+        let app = launch()
+        showWork(app)
+        openThread("th1", in: app)
+        let download = app.buttons["thread.download"]
+        XCTAssertTrue(download.waitForExistence(timeout: 10))
+        scrollTo(download, in: app)
+        download.tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'fix-login'")).firstMatch.exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "download-share"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     @MainActor
     func testChangesAreRequestedInAThread() throws {
         let app = launch()

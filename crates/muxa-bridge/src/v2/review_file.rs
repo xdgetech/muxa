@@ -14,6 +14,7 @@ use muxa_server::tasks::{BOT, BRANCH, DIR, KIND, ROLE, WORKSPACE};
 use muxa_server::threads::Threads;
 use serde::Deserialize;
 
+use super::output_copies::OutputCopies;
 use super::{bot_run, task_loop};
 
 const FILE: &str = ".muxa/review.json";
@@ -62,6 +63,7 @@ pub(super) struct Asked {
 pub async fn watch<B: SessionBackend>(
     inbox: &Arc<Inbox>,
     threads: &Arc<Threads>,
+    copies: &OutputCopies,
     backend: &B,
 ) -> Result<(), String> {
     let filter = Labels::from([
@@ -74,7 +76,7 @@ pub async fn watch<B: SessionBackend>(
         .map_err(|e| e.to_string())?;
     let mut known = BTreeMap::new();
     // Turns that ended while nobody watched.
-    follow(inbox, threads, &mut known, now).await;
+    follow(inbox, threads, copies, &mut known, now).await;
     while let Some(change) = changes.next().await {
         match change.map_err(|e| e.to_string())? {
             Change::Created(t) => {
@@ -85,14 +87,14 @@ pub async fn watch<B: SessionBackend>(
                     continue;
                 };
                 t.status = status;
-                turn_ended(inbox, threads, t).await;
+                turn_ended(inbox, threads, copies, t).await;
             }
             Change::Removed { id } => {
                 known.remove(&id);
             }
             Change::Resync(all) => {
                 known.clear();
-                follow(inbox, threads, &mut known, all).await;
+                follow(inbox, threads, copies, &mut known, all).await;
             }
             _ => {}
         }
@@ -103,18 +105,24 @@ pub async fn watch<B: SessionBackend>(
 async fn follow(
     inbox: &Arc<Inbox>,
     threads: &Arc<Threads>,
+    copies: &OutputCopies,
     known: &mut BTreeMap<TerminalId, TerminalInfo>,
     all: Vec<TerminalInfo>,
 ) {
     for t in all {
-        turn_ended(inbox, threads, &t).await;
+        turn_ended(inbox, threads, copies, &t).await;
         known.insert(t.id.clone(), t);
     }
 }
 
 /// Reads the file of an agent that reports the end of its turn. A talk with
 /// a Bot has its own output file (ADR 0083).
-async fn turn_ended(inbox: &Arc<Inbox>, threads: &Arc<Threads>, t: &TerminalInfo) {
+async fn turn_ended(
+    inbox: &Arc<Inbox>,
+    threads: &Arc<Threads>,
+    copies: &OutputCopies,
+    t: &TerminalInfo,
+) {
     let ended = t
         .status
         .as_ref()
@@ -122,28 +130,38 @@ async fn turn_ended(inbox: &Arc<Inbox>, threads: &Arc<Threads>, t: &TerminalInfo
     if !ended || t.labels.contains_key(BOT) {
         return;
     }
+    let Some(dir) = t.labels.get(DIR).map(PathBuf::from) else {
+        return;
+    };
+    let from = dir.clone();
+    let asked = match tokio::task::spawn_blocking(move || ready(&from)).await {
+        Ok(Some(asked)) => asked,
+        Ok(None) => return,
+        Err(e) => return tracing::warn!(error = %e, "a review file was not read"),
+    };
+    // Before the item: Approve may remove the worktree with the files.
+    copies.replace(threads, t.id.as_str(), &asked.files).await;
     let (inbox, threads, t) = (Arc::clone(inbox), Arc::clone(threads), t.clone());
-    if let Err(e) = tokio::task::spawn_blocking(move || handle(&inbox, &threads, &t)).await {
+    let put = move || handle(&inbox, &threads, &t, &dir, asked);
+    if let Err(e) = tokio::task::spawn_blocking(put).await {
         tracing::warn!(error = %e, "a review file was not handled");
     }
 }
 
 /// Blocking. While a Task Loop works, its check decides when the Task is
 /// ready; the loop takes the file when the check passes.
-fn handle(inbox: &Inbox, threads: &Threads, t: &TerminalInfo) {
-    let Some(dir) = t.labels.get(DIR).map(PathBuf::from) else {
-        return;
-    };
-    if task_loop::is_active(&dir) {
-        return;
-    }
-    let Some(asked) = read(&dir) else { return };
+fn ready(dir: &Path) -> Option<Asked> {
+    (!task_loop::is_active(dir)).then(|| read(dir)).flatten()
+}
+
+/// Blocking.
+fn handle(inbox: &Inbox, threads: &Threads, t: &TerminalInfo, dir: &Path, asked: Asked) {
     if let Err(e) = put(inbox, threads, t, asked) {
         tracing::warn!(terminal = %t.id, error = %e, "a review did not reach the Inbox");
         return;
     }
     tracing::info!(terminal = %t.id, "the agent asked for review");
-    remove(&dir);
+    remove(dir);
 }
 
 fn put(inbox: &Inbox, threads: &Threads, t: &TerminalInfo, asked: Asked) -> Result<(), InboxError> {

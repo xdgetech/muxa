@@ -29,6 +29,7 @@ struct ThreadOutputs: View {
     @State private var changes: ReaderList?
     @State private var shown: ThreadOutput?
     @State private var reader: Reader?
+    @State private var download = OutputDownload()
 
     private struct Reader: Identifiable {
         var terminal: MuxaV2.Terminal
@@ -40,9 +41,12 @@ struct ThreadOutputs: View {
         // A stack, not a Group: an empty Group never runs its task.
         VStack(alignment: .leading, spacing: 10) {
             if !files.isEmpty || !links.isEmpty || place != nil {
-                HStack {
+                HStack(spacing: 14) {
                     Text("Outputs").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
                     Spacer()
+                    if !files.isEmpty {
+                        OutputDownloadButton(download: download) { startDownload() }
+                    }
                     if let place {
                         Button("All Files") { reader = Reader(terminal: place, kind: .docs) }
                             .buttonStyle(.plain)
@@ -51,6 +55,7 @@ struct ThreadOutputs: View {
                             .accessibilityIdentifier("thread.files.all")
                     }
                 }
+                OutputDownloadResult(download: download)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 10)], alignment: .leading, spacing: 10) {
                     ForEach(files) { f in
                         tile(f.name, detail: f.kind.title, id: "thread.output.\(f.path)") { shown = f } preview: { OutputPreview(thread: thread.id, output: f) }
@@ -73,6 +78,12 @@ struct ThreadOutputs: View {
             OutputViewer(thread: thread, files: files.contains(first) ? files : [first], first: first, draft: $draft, images: images, wide: wide, pickedCard: card)
         }
         .sheet(item: $reader) { ItemReader(terminal: $0.terminal, kind: $0.kind) }
+    }
+
+    private func startDownload() {
+        let (model, id) = (model, thread.id)
+        let zip = OutputZip(title: thread.title, tasks: thread.tasks, outputs: record?.newestOutputs ?? [])
+        download.start(zip) { try await model.threadOutput(id, terminal: $0.terminal, path: $0.path).get() }
     }
 
     private var files: [ThreadOutput] {

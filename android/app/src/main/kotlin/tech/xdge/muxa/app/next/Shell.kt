@@ -110,7 +110,7 @@ fun PhoneTabs(nav: Nav, content: @Composable ColumnScope.() -> Unit) {
 
 /**
  * A tablet's sidebar: Inbox | Projects | Bots with the message button, the list, and the hosts in
- * one row (ADR 0139). It has no title: the picked segment names the list.
+ * one row (ADR 0140). It has no title: the picked segment names the list.
  */
 @Composable
 fun Sidebar(

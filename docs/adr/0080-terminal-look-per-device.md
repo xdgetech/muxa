@@ -23,7 +23,7 @@ The apps drew every terminal with fixed colors (the mocks' background and SwiftT
 
 - Terminals look the same as before only with the muxa colors and the system font. The new default font changes the look for everyone.
 - Each device keeps its own look. The Mac and the iPad do not share it.
-- Android was not changed here. It bundles the same fonts since [ADR 0139](0139-android-bundles-the-terminal-font-and-the-tablet-sidebar-is-compact.md).
+- Android was not changed here. It bundles the same fonts since [ADR 0140](0140-android-bundles-the-terminal-font-and-the-tablet-sidebar-is-compact.md).
 - The apps grow by about 3.6 MB of fonts.
 - Alternatives not taken:
   - Read the local terminal's own settings: one app cannot read another's, and iOS and Android have no local terminal.

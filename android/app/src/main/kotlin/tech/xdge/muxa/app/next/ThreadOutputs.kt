@@ -46,6 +46,7 @@ import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.v2.OutputKind
+import tech.xdge.muxa.v2.OutputZip
 import tech.xdge.muxa.v2.ReaderContent
 import tech.xdge.muxa.v2.ReaderEntry
 import tech.xdge.muxa.v2.ReaderKind
@@ -79,12 +80,15 @@ fun ThreadOutputs(model: NextModel, thread: WorkThread, topic: ThreadTopic, reco
         changed = (list?.entries.orEmpty() + list?.branch?.entries.orEmpty()).distinctBy { it.path }
     }
     var reading by remember { mutableStateOf<Pair<Terminal, ReaderKind>?>(null) }
+    val download = remember { OutputDownload() }
     if (files.isNotEmpty() || links.isNotEmpty() || place != null) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Outputs", Modifier.weight(1f), fontSize = 13.sp, color = Palette.textSecondary)
+                if (files.isNotEmpty()) OutputDownloadButton(model, thread.id, download) { OutputZip(thread.title, thread.tasks, outputs) }
                 if (place != null) LinkButton("All Files", { reading = place to ReaderKind.DOCS }, Modifier.testTag("thread.files.all"))
             }
+            OutputDownloadResult(download)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (f in files) Tile(f.name, f.kind.title, "thread.output.${f.path}", { show(files, f) }) { Preview(model, thread.id, f) }
                 links.forEachIndexed { n, link ->

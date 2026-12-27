@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 import tech.xdge.muxa.app.pane.TerminalPaneView
 import tech.xdge.muxa.app.ui.TerminalFonts
 
-/** The terminal's cells on this device, whatever font its settings pick (ADR 0139). */
+/** The terminal's cells on this device, whatever font its settings pick (ADR 0140). */
 @RunWith(AndroidJUnit4::class)
 class TerminalFontTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -99,7 +99,7 @@ fun BotMessageField(
             is MessageTarget.InProject -> model.tellWorkspaceBot(message, target.place.at, null, target.place.project, kept)
         }
     }
-    // A tablet's sidebar keeps its height for the list: the host shows once the user writes (ADR 0139).
+    // A tablet's sidebar keeps its height for the list: the host shows once the user writes (ADR 0140).
     val compact = target == MessageTarget.Anywhere && !LocalPhoneLayout.current
     var focused by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }

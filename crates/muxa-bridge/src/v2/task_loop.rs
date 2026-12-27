@@ -19,6 +19,7 @@ use muxa_server::tasks::{BRANCH, DIR, KIND, ROLE, SUBSCRIPTION, WORKSPACE};
 use muxa_server::threads::Threads;
 use tokio::sync::watch;
 
+use super::output_copies::OutputCopies;
 use super::review_file::{Asked, MAX_NOTE};
 use crate::loops::CheckEnd;
 use crate::loops::check::{self, CheckRun};
@@ -44,7 +45,7 @@ pub struct TaskLoops {
     config: Arc<crate::config::Config>,
     inbox: Arc<Inbox>,
     /// Set once the host has them; a plan takes its steps' items (ADR 0125).
-    threads: std::sync::OnceLock<Arc<Threads>>,
+    threads: std::sync::OnceLock<(Arc<Threads>, Arc<OutputCopies>)>,
     changes: watch::Sender<u64>,
     agents: Mutex<HashMap<TerminalId, Agent>>,
 }
@@ -60,9 +61,9 @@ impl TaskLoops {
         }
     }
 
-    pub fn use_threads(&self, threads: Arc<Threads>) {
+    pub fn use_threads(&self, threads: Arc<Threads>, copies: Arc<OutputCopies>) {
         // A second host of the same daemon has the same Threads.
-        let _ = self.threads.set(threads);
+        let _ = self.threads.set((threads, copies));
     }
 
     pub fn subscribe(&self) -> watch::Receiver<u64> {
@@ -304,6 +305,10 @@ impl TaskLoops {
                         tracing::warn!(terminal = %id, error = %e, "no review file read");
                         None
                     });
+                if let Some((threads, copies)) = self.threads.get() {
+                    let files = asked.as_ref().map_or(&[][..], |a| &a.files);
+                    copies.replace(threads, id.as_str(), files).await;
+                }
                 self.finish(id, &agent, pass, Some(review(id, &agent, asked)))
                     .await;
                 return;
@@ -476,7 +481,7 @@ impl TaskLoops {
             .await;
         if saved.is_some_and(|lp| lp == next)
             && let Some(item) = item
-            && !self.threads.get().is_some_and(|t| t.took(&item))
+            && !self.threads.get().is_some_and(|(t, _)| t.took(&item))
             && let Err(e) = self.inbox.change(|b, at| b.put(item, at).map(drop))
         {
             tracing::warn!(terminal = %id, error = %e, "no Task Loop item");

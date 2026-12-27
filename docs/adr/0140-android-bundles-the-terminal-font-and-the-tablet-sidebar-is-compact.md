@@ -1,4 +1,4 @@
-# 0139: Android bundles the terminal font, and the tablet's sidebar gives its height to the list
+# 0140: Android bundles the terminal font, and the tablet's sidebar gives its height to the list
 
 ## Status
 

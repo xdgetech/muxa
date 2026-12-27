@@ -116,9 +116,9 @@ async fn the_last_review_of_a_task_names_its_outputs() {
 
     threads.closed(t, "approved").unwrap();
     threads.retarget(t, "t99").unwrap();
-    let (dir, branch) = threads.output(&id, "t99", "shot.png").unwrap();
-    assert_eq!(dir, Path::new("/work/x"));
-    assert_eq!(branch.as_deref(), Some("fix"));
+    let at = threads.output(&id, "t99", "shot.png").unwrap();
+    assert_eq!(at.dir, Path::new("/work/x"));
+    assert_eq!(at.branch.as_deref(), Some("fix"));
 
     threads.reviewed("t99", &[], &[]).unwrap();
     assert!(threads.get(&id).unwrap().outputs.is_empty());

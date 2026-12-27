@@ -235,6 +235,7 @@ async fn serve(setup: Setup, path: &Path) -> std::io::Result<()> {
         Arc::clone(&config),
         Arc::clone(&settings),
     );
+    crate::v2::spawn_output_copies(&herdr);
     crate::v2::spawn_reviews(Arc::clone(&herdr));
     crate::v2::spawn_threads(Arc::clone(&herdr));
     crate::v2::spawn_plans(Arc::clone(&herdr));

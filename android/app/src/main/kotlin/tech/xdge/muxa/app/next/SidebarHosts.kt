@@ -30,7 +30,7 @@ import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.Palette
 
 /**
- * The sidebar's hosts in one row, and the host menu at its end (ADR 0139). One host shows its CPU,
+ * The sidebar's hosts in one row, and the host menu at its end (ADR 0140). One host shows its CPU,
  * memory and free disk. Several show only what is wrong, the hosts with a problem first, because
  * the row scrolls when they do not fit. A tap opens Settings › Host resources.
  */
