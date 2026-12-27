@@ -134,7 +134,7 @@ fun OutputDownloadButton(model: NextModel, thread: String, download: OutputDownl
 fun OutputDownloadResult(download: OutputDownload) {
     val (missing, error) = download.missing to download.error
     if (missing.isEmpty() && error == null) return
-    Row(Modifier.fillMaxWidth().border(1.dp, Palette.border, RoundedCornerShape(10.dp)).padding(start = 12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(1.dp, Palette.border, RoundedCornerShape(10.dp)).padding(start = 12.dp)) {
         Column(Modifier.weight(1f).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (error != null) Text(error, Modifier.testTag("thread.download.error"), fontSize = 13.sp)
             if (missing.isNotEmpty()) {
@@ -142,7 +142,8 @@ fun OutputDownloadResult(download: OutputDownload) {
                     if (missing.size == 1) "1 file is not in the ZIP:" else "${missing.size} files are not in the ZIP:",
                     Modifier.testTag("thread.download.missing"), fontSize = 13.sp,
                 )
-                for (m in missing) Text("${m.path}: ${m.reason}", fontSize = 13.sp, color = Palette.textSecondary)
+                // The host's own words often name the file.
+                for (m in missing) Text(if (m.path in m.reason) m.reason else "${m.path}: ${m.reason}", fontSize = 13.sp, color = Palette.textSecondary)
             }
         }
         IconButton(download::clearResult, Modifier.testTag("thread.download.close")) { Icon(Icons.close, "Close", tint = Palette.textSecondary) }

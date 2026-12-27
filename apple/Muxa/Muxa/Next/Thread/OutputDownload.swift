@@ -146,7 +146,8 @@ struct OutputDownloadResult: View {
                             .foregroundStyle(Palette.text)
                             .accessibilityIdentifier("thread.download.missing")
                         ForEach(Array(download.missing.enumerated()), id: \.offset) { _, m in
-                            Text("\(m.path): \(m.reason)").foregroundStyle(Palette.textSecondary)
+                            // The host's own words often name the file.
+                            Text(m.reason.contains(m.path) ? m.reason : "\(m.path): \(m.reason)").foregroundStyle(Palette.textSecondary)
                         }
                     }
                 }
