@@ -7,6 +7,8 @@ struct ItemTaskActions: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
     let item: InboxItem
+    /// `⌘R`; off for all but one item where a page shows several.
+    var keys = true
     var onDone: () -> Void
     @State private var requesting = false
     @State private var comment = ""
@@ -32,16 +34,16 @@ struct ItemTaskActions: View {
                 commentFocused = requesting
             }
             // ⌘R is Retry on a Failed item.
-            .keyboardShortcut(item.canRetry ? nil : KeyboardShortcut("r", modifiers: .command))
+            .keyboardShortcut(item.canRetry || !keys ? nil : KeyboardShortcut("r", modifiers: .command))
             .accessibilityIdentifier("detail.requestchanges")
         }
         if item.canRetry {
             Button("Retry", systemImage: "arrow.clockwise") { Task { await act(.inboxRetry(item: item.id)) } }
-                .keyboardShortcut("r", modifiers: .command)
+                .keyboardShortcut(keys ? KeyboardShortcut("r", modifiers: .command) : nil)
                 .accessibilityIdentifier("detail.retry")
         }
         if let t = liveTerminal {
-            Button("Open in Focus", systemImage: "terminal") { nav.open(t) }
+            Button("Open in Focus", systemImage: "terminal") { nav.leaveThread(.open(t)) }
                 .accessibilityIdentifier("detail.open")
         }
         if item.canResumeTask {
@@ -49,11 +51,11 @@ struct ItemTaskActions: View {
                 .accessibilityIdentifier("detail.resumetask")
         }
         if item.canStartTask {
-            Button("Start Task", systemImage: "play") { nav.newTask = seed }
+            Button("Start Task", systemImage: "play") { nav.leaveThread(.newTask(seed)) }
                 .accessibilityIdentifier("detail.starttask")
         }
         if item.canMakeTask {
-            Button("Make it a Task", systemImage: "play") { nav.newTask = seed }
+            Button("Make it a Task", systemImage: "play") { nav.leaveThread(.newTask(seed)) }
                 .accessibilityIdentifier("detail.maketask")
         }
     }
@@ -100,7 +102,7 @@ struct ItemTaskActions: View {
     private func resume() async {
         guard let t = await model.resumeTask(item) else { return }
         if model.requestError == nil { onDone() }
-        nav.open(t)
+        nav.leaveThread(.open(t))
     }
 
     private func act(_ r: V2Request) async {

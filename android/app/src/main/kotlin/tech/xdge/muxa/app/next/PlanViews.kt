@@ -104,15 +104,15 @@ private fun Said(title: String, text: String) {
     }
 }
 
-/** The plan in its Thread, with the buttons that answer it. */
+/** The plan in its Thread, with the buttons that answer it. [answers] is false when the plan's item has that button. */
 @Composable
-fun PlanBox(model: NextModel, thread: WorkThread, plan: ThreadPlan) {
+fun PlanBox(model: NextModel, thread: WorkThread, plan: ThreadPlan, answers: Boolean) {
     val scope = rememberCoroutineScope()
     ItemBox("Plan", Modifier) {
         PlanSteps(plan)
         if (plan.isOpen) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                plan.answer?.let { PrimaryButton(it, { scope.launch { model.approvePlan(thread) } }, Modifier.testTag("plan.approve")) }
+                plan.answer?.takeIf { answers }?.let { PrimaryButton(it, { scope.launch { model.approvePlan(thread) } }, Modifier.testTag("plan.approve")) }
                 SecondaryButton("Stop Plan", { scope.launch { model.stopPlan(thread.id) } }, Modifier.testTag("plan.stop"))
             }
         }

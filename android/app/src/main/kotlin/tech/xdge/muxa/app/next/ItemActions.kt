@@ -133,6 +133,7 @@ fun ItemActions(
     actions: ItemActionState,
     openTerminal: (Terminal) -> Unit,
     newTask: (TaskSeed) -> Unit,
+    showsThread: Boolean = true,
     onDone: () -> Unit,
 ) {
     fun act(r: V2Request) {
@@ -176,7 +177,7 @@ fun ItemActions(
                 IconButton({ more = true }, Modifier.testTag("detail.more")) { Icon(Icons.more, "More") }
                 DropdownMenu(more, { more = false }) {
                     val on = item.protected != null
-                    item.terminal?.let(model::threadOf)?.let { th ->
+                    item.terminal?.takeIf { showsThread }?.let(model::threadOf)?.let { th ->
                         DropdownMenuItem({ Text("Show Thread") }, { more = false; model.openThread = th.id }, Modifier.testTag("detail.thread"))
                     }
                     DropdownMenuItem({ Text(if (on) "Unprotect" else "Protect") }, {

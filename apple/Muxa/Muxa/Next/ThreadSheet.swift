@@ -55,6 +55,10 @@ struct ThreadPage: View {
                     .accessibilityIdentifier("thread.state")
             }
             project(of: thread)
+            let waits = model.waits(of: thread)
+            ThreadWaiting(thread: thread, waits: waits)
+            if waits.count > 0 { requestError }
+            if let plan = thread.plan, plan.answer != nil { planSection(plan, of: thread, answers: waits.plan || thread.isDone) }
             // The Bot works on open Threads only; a new Task opens a done one again.
             if !thread.isDone, let place = place(thread) { BotMessageField(target: .thread(place, thread)) }
             HStack(spacing: 10) {
@@ -71,10 +75,8 @@ struct ThreadPage: View {
                 .buttonStyle(QuietButtonStyle())
                 .accessibilityIdentifier("thread.done")
             }
-            if let error = model.requestError {
-                Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure)
-            }
-            if let plan = thread.plan { planSection(plan, of: thread) }
+            if waits.count == 0 { requestError }
+            if let plan = thread.plan, plan.answer == nil { planSection(plan, of: thread, answers: false) }
             if !thread.tasks.isEmpty {
                 section("Tasks") {
                     ForEach(Array(thread.tasks.enumerated()), id: \.offset) { task($0.element) }
@@ -88,6 +90,12 @@ struct ThreadPage: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var requestError: some View {
+        if let error = model.requestError {
+            Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("thread.error")
+        }
     }
 
     /// The Project the Thread's next Tasks get their memory from (ADR 0126).
@@ -116,12 +124,13 @@ struct ThreadPage: View {
         }
     }
 
-    private func planSection(_ plan: ThreadPlan, of thread: WorkThread) -> some View {
+    /// `answers` is false when the plan's item above has the button.
+    private func planSection(_ plan: ThreadPlan, of thread: WorkThread, answers: Bool) -> some View {
         section("Plan") {
             PlanSteps(plan: plan)
             if plan.isOpen {
                 HStack(spacing: 10) {
-                    if let answer = plan.answer {
+                    if answers, let answer = plan.answer {
                         Button(answer) { Task { _ = await model.approvePlan(thread) } }
                             .buttonStyle(FilledButtonStyle())
                             .accessibilityIdentifier("plan.approve")

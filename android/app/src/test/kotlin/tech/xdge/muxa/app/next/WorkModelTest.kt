@@ -53,6 +53,22 @@ class WorkModelTest {
         assertEquals("A plan waits for your approval", reason(thread("a").copy(plan = plan)))
     }
 
+    @Test
+    fun aWaitingThreadHasEachThingToActOnOnce() {
+        val groups = TerminalGroups.of(listOf(task("t1", "blocked"), task("t2", "blocked"), task("t3", "done")))
+        val plan = ThreadPlan(state = "proposed", revision = 1, summary = "", steps = emptyList())
+        val blocked = item("t1").copy(id = "b", kind = ItemKind.DECIDE, waiting = true)
+        val review = item("t3")
+        val threads = thread("a", "t1", "t2", "t3").copy(plan = plan)
+        val waits = waits(threads, listOf(blocked, review, item("other")), groups)
+        assertEquals(listOf(blocked, review), waits.items)
+        assertEquals("t1 is answered in its item", listOf("t2"), waits.agents.map { it.id })
+        assertEquals(true, waits.plan)
+        val decide = InboxItem("p", ItemKind.DECIDE, "Approve the plan", created = 0, source = "bot", thread = "a")
+        assertEquals("its item approves it", false, waits(threads, listOf(decide), groups).plan)
+        assertEquals(0, waits(threads.copy(done = true), listOf(review), groups).count)
+    }
+
     private val at = WorkspaceBotPlace("host", "app")
 
     @Test

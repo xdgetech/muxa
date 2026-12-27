@@ -101,6 +101,13 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
     if (projects.isNotEmpty() || thread.project != null) {
         ProjectMenu(projects, thread.project, "No Project", "thread.project") { model.moveThread(thread.id, it) }
     }
+    val waits = waits(thread, model.inbox.items, TerminalGroups.of(model.terminals, model.paused))
+    ThreadWaiting(model, thread, waits, newTask, open)
+    val error: @Composable () -> Unit = {
+        model.requestError?.let { Text(it, Modifier.testTag("thread.error"), fontSize = 13.sp, color = Theme.failure) }
+    }
+    if (waits.count > 0) error()
+    thread.plan?.takeIf { it.answer != null }?.let { PlanBox(model, thread, it, answers = waits.plan || thread.done) }
     val host = model.hostOf(thread.id)?.key
     val place = thread.workspace?.let { w -> host?.let { WorkspaceBotPlace(it, w) } }
     // The Bot works on open Threads only; a new Task opens a done one again.
@@ -117,8 +124,8 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
             { model.setThread(thread.id, !thread.done) }, Modifier.testTag("thread.done"),
         )
     }
-    model.requestError?.let { Text(it, fontSize = 13.sp, color = Theme.failure) }
-    thread.plan?.let { PlanBox(model, thread, it) }
+    if (waits.count == 0) error()
+    thread.plan?.takeIf { it.answer == null }?.let { PlanBox(model, thread, it, answers = false) }
     if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
     if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log) LogEntry(e, thread) }
 }

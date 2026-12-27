@@ -31,6 +31,30 @@ fun waitReason(thread: WorkThread, inbox: List<InboxItem>, groups: TerminalGroup
     }
 }
 
+/** What waits for the user in a Thread. Each thing is here once. */
+data class ThreadWaits(
+    val items: List<InboxItem> = emptyList(),
+    /** Agents that ask, without a Blocked item that shows it. */
+    val agents: List<Terminal> = emptyList(),
+    /** The plan waits and no item answers it. */
+    val plan: Boolean = false,
+) {
+    val count: Int get() = items.size + agents.size + (if (plan) 1 else 0)
+}
+
+/** What the user can act on in the Thread; empty exactly when [workState] is not Needs you. */
+fun waits(thread: WorkThread, inbox: List<InboxItem>, groups: TerminalGroups): ThreadWaits {
+    if (thread.done) return ThreadWaits()
+    val items = thread.items(inbox)
+    val asked = items.filter { it.waiting }.mapNotNull { it.terminal }.toSet()
+    val ids = thread.openTasks()
+    return ThreadWaits(
+        items,
+        groups.tasks.filter { it.id in ids && it.id !in asked && groups.stateOf(it) == TaskState.NEEDS_YOU },
+        thread.plan?.answer != null && items.none { it.kind == ItemKind.DECIDE && it.thread == thread.id },
+    )
+}
+
 private fun WorkThread.openTasks(): Set<String> = tasks.filterNot { it.closed }.map { it.terminal }.toSet()
 
 private fun WorkThread.openStates(groups: TerminalGroups): List<TaskState> {

@@ -19,6 +19,17 @@ struct ProjectGroup: Identifiable {
     var id: ProjectPlace { place }
 }
 
+/// What waits for the user in a Thread. Each thing is here once.
+struct ThreadWaits {
+    var items: [InboxItem] = []
+    /// Agents that ask, without a Blocked item that shows it.
+    var agents: [Terminal] = []
+    /// The plan waits and no item answers it.
+    var plan = false
+
+    var count: Int { items.count + agents.count + (plan ? 1 : 0) }
+}
+
 extension NextModel {
     /// Every Workspace the Projects tab can show, in each host's order.
     var workPlaces: [WorkspaceBotPlace] {
@@ -113,6 +124,17 @@ extension NextModel {
         let asks = focusTasks.contains { ids.contains($0.id) && taskState($0) == .needsYou }
         if asks || kinds.contains(.decide) || kinds.contains(.reply) || thread.plan?.answer != nil { return "Asks you a question" }
         return kinds.contains(.review) ? "Ready for your review" : "Needs you"
+    }
+
+    /// What the user can act on in the Thread; empty exactly when `workState` is not `.needsYou`.
+    func waits(of thread: WorkThread) -> ThreadWaits {
+        guard !thread.isDone else { return ThreadWaits() }
+        let items = items(of: thread)
+        let asked = Set(items.filter(\.isWaiting).compactMap(\.terminal))
+        let ids = openTasks(of: thread)
+        let agents = focusTasks.filter { ids.contains($0.id) && !asked.contains($0.id) && taskState($0) == .needsYou }
+        let plan = thread.plan?.answer != nil && !items.contains { planToAnswer($0)?.id == thread.id }
+        return ThreadWaits(items: items, agents: agents, plan: plan)
     }
 
     private func openTasks(of thread: WorkThread) -> Set<String> {

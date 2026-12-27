@@ -289,27 +289,41 @@ fun InboxItemPane(
         if (position != null && item.waiting) ItemWaiting(model, item, openTerminal, onDone)
         ItemPlan(model, item)
         ItemFiles(model, item)
-        if (item.links.isNotEmpty()) ItemLinks(item.links)
-        item.proposal?.let { ProposalBox(it) }
-        item.settingsProposal?.let { p -> SettingsProposalBox(p, position != null, actions.busy) { actions.apply(item, onDone) } }
-        item.suggestion?.takeIf { position != null }?.let { s ->
-            SuggestionBox(
-                s,
-                answer = { accept ->
-                    model.inbox(V2Request.InboxSuggestion(item.id, accept))
-                    // A split ends the item; its parts take its place.
-                    if (accept && s.split.isNotEmpty()) onDone()
-                },
-                startTask = s.taskGoal?.let { goal -> { newTask(TaskSeed(item.title, s.workspace ?: item.workspace, goal, model.hostOf(item.id)?.key)) } },
-                ask = s.bot?.takeIf { TaskDraft.ask(item, it) != null }?.let { bot -> { actions.ask(item, bot, openTerminal) } },
-            )
-        }
+        ItemOffers(model, item, position != null, actions, openTerminal, newTask, onDone)
         if (position == null) {
             SecondaryButton("Reopen", { model.inbox(V2Request.InboxReopen(item.id)) })
         } else {
-            ItemActions(model, item, actions, openTerminal, newTask, onDone)
+            ItemActions(model, item, actions, openTerminal, newTask, onDone = onDone)
         }
         model.requestError?.let { Text(it, Modifier.testTag("detail.error"), color = Theme.failure) }
+    }
+}
+
+/** What a Bot or the Capture assistant put on the item: links and proposals. [open] is false for a done item. */
+@Composable
+fun ItemOffers(
+    model: NextModel,
+    item: InboxItem,
+    open: Boolean,
+    actions: ItemActionState,
+    openTerminal: (Terminal) -> Unit,
+    newTask: (TaskSeed) -> Unit,
+    onDone: () -> Unit,
+) {
+    if (item.links.isNotEmpty()) ItemLinks(item.links)
+    item.proposal?.let { ProposalBox(it) }
+    item.settingsProposal?.let { p -> SettingsProposalBox(p, open, actions.busy) { actions.apply(item, onDone) } }
+    item.suggestion?.takeIf { open }?.let { s ->
+        SuggestionBox(
+            s,
+            answer = { accept ->
+                model.inbox(V2Request.InboxSuggestion(item.id, accept))
+                // A split ends the item; its parts take its place.
+                if (accept && s.split.isNotEmpty()) onDone()
+            },
+            startTask = s.taskGoal?.let { goal -> { newTask(TaskSeed(item.title, s.workspace ?: item.workspace, goal, model.hostOf(item.id)?.key)) } },
+            ask = s.bot?.takeIf { TaskDraft.ask(item, it) != null }?.let { bot -> { actions.ask(item, bot, openTerminal) } },
+        )
     }
 }
 

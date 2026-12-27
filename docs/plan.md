@@ -40,8 +40,9 @@ What works today:
 5. Done: Projects and their memory (ADR 0126). A Thread is in one Project or none, and a Project's Tasks read the Workspace's memory and keep their own. Not checked with a real agent yet.
 6. Done: the Inbox first, Work second, and Focus only to step in (ADR 0127). `muxa-cli stats` counts how often the user needed Focus. By hand: one bug fixed from a message to the Bot to Approve, without Focus, on a real host.
 7. Done: a Project is a page with its Threads and Chat, and the user picks no Workspace (ADR 0128, parts A and D). Not checked with a real agent yet. By hand: one message without a place on a real host with two Workspaces.
-8. Next: a Project collects the outputs of its Threads (ADR 0128, part B).
-9. After ADR 0124 to 0126 are checked with a real agent: a Project has its own conversation (ADR 0128, part C).
+8. Done: a Thread shows first what waits for the user, with the same actions as in the Inbox: a review's report and files, Approve and Request Changes, Retry, an agent's question, a plan.
+9. Next: a Project collects the outputs of its Threads (ADR 0128, part B).
+10. After ADR 0124 to 0126 are checked with a real agent: a Project has its own conversation (ADR 0128, part C).
 
 Order (ADR 0026, 0027). Each phase lists parallel lanes; the details follow below.
 
@@ -217,7 +218,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | The protocol | `make check` (the server's session tests, `muxa-cli`'s end-to-end tests through a relay); `make test-apple-v2` and `make test-android-v2` against the real server on the fake backend |
 | The agent's review file (ADR 0120) | `make check` (`review_file` on the fake backend: one item per file, an update in place, a turn that ended while the host was away, a file muxa cannot use, a symlink, a working loop and a talk left alone; a loop's pass that carries the summary); by hand: a real Task writes the file |
 | Projects (ADR 0126) | `make check` (`projects_tests`, `project_journey_tests`, `tests_projects`, the Library's view and sync tests); `ThreadTests`, `SettingsOpTests`, `ThreadTest`, `SettingsTest`; `NextTests+Settings` and `NextTest` on the demo server; by hand: one Task in a Project on a real host, and what its agent remembers |
-| Work (ADR 0127) | `make check` (`stats`, `threads_tests`); `WorkModelTest`; `NextTests+Threads`, `NextTests` and `NextTest` on the demo server; by hand: one small Task from a message to Approve on a real host, then `muxa-cli stats` |
+| Work (ADR 0127) | `make check` (`stats`, `threads_tests`); `WorkModelTest`; `NextTests+Threads`, `NextTests`, `MacNextTests+Threads` and `NextTest` on the demo server; by hand: one small Task from a message to Approve on a real host, then `muxa-cli stats` |
 | Projects as pages, and messages without a place (ADR 0128) | `make check` (`filing_tests`, `filing_journey_tests`); `ThreadTests`, `ServerTests` and `ThreadTest`; `NextTests+Threads`, `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one message without a place on a real host with two Workspaces, and where it went |
 | Plans (ADR 0125) | `make check` (`plans_tests`, `plan_journey_tests`); `ThreadTests`, `ThreadTest`; `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one plan of two steps on a real host |
 | Workspace Bot (ADR 0124) | `make check` (`workspace_talk_tests`, `workspace_journey_tests`); `make test-apple-v2`, `make test-android-v2` (`ThreadTests`, `ThreadTest`); `NextTests+WorkspaceBot` and `NextTest` on the demo server; by hand: one message to the Bot on a real host |

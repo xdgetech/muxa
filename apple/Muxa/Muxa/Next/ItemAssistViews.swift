@@ -92,7 +92,7 @@ struct ItemAssist: View {
             .accessibilityIdentifier("suggestion.dismiss")
         if let goal = s.taskGoal {
             Button("Start Task", systemImage: "play") {
-                nav.newTask = TaskSeed(title: item.title, goal: goal, workspace: s.workspace ?? item.workspace, host: model.hostRef(of: item.id))
+                nav.leaveThread(.newTask(TaskSeed(title: item.title, goal: goal, workspace: s.workspace ?? item.workspace, host: model.hostRef(of: item.id))))
             }
             .accessibilityIdentifier("suggestion.starttask")
         }
@@ -133,7 +133,7 @@ struct ItemAssist: View {
     private func ask(_ bot: String, in workspace: String) async {
         guard let t = await model.startTalk(workspace: workspace, bot: bot, title: "Ask \(bot): \(item.title)",
                                             goal: item.askGoal, on: host) else { return }
-        nav.open(t)
+        nav.leaveThread(.open(t))
     }
 }
 

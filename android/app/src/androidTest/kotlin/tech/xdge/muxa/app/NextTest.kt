@@ -1068,6 +1068,79 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
     }
 
+    /** A Thread that is ready for review says so and takes the answer (ADR 0122); the Inbox follows. */
+    @Test
+    fun aReviewIsApprovedInItsThread() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.wait.d1"), TIMEOUT)
+        compose.onNodeWithTag("thread.wait.d1.task").assertTextEquals("fix-login")
+        // Without a scroll.
+        compose.onNodeWithTag("detail.changes").assertIsDisplayed()
+        compose.onNodeWithTag("detail.main").assertIsDisplayed()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.file.PLAN.md"), TIMEOUT)
+        compose.onNodeWithTag("detail.main").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
+        backFromProject()
+        backFromProject()
+        compose.onNodeWithTag("home.part.Inbox").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("item.d2"), TIMEOUT)
+        compose.onNodeWithTag("item.d1").assertDoesNotExist()
+    }
+
+    @Test
+    fun changesAreRequestedInAThread() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.changes"), TIMEOUT)
+        compose.onNodeWithTag("detail.changes").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.comment"), TIMEOUT)
+        compose.onNodeWithTag("detail.comment").performTextInput("Use a 30 s margin")
+        compose.onNodeWithTag("detail.comment.send").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("thread.wait.d1"), TIMEOUT)
+    }
+
+    /** Several things wait: each names its Task and keeps its own actions. */
+    @Test
+    fun aThreadShowsEverythingThatWaits() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th2")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.waits") and hasText("2 things wait for you"), TIMEOUT)
+        compose.onNode(hasTestTag("detail.main") and hasAnyAncestor(hasTestTag("thread.wait.d8"))).assertTextEquals("Approve")
+        compose.onNodeWithTag("thread.wait.d8.task").assertTextEquals("docs-audit")
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.option.Allow") and hasAnyAncestor(hasTestTag("thread.asks.t2")), TIMEOUT)
+    }
+
+    /** A Blocked item is answered in its Thread with the agent's own choices; what else waits stays. */
+    @Test
+    fun aQuestionIsAnsweredInItsThread() {
+        launchAsking()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th2")
+        val choice = hasText("Remove the links", substring = true) and hasAnyAncestor(hasTestTag("thread.wait.d0"))
+        compose.waitUntilAtLeastOneExists(choice, TIMEOUT)
+        compose.onNode(choice).performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("thread.wait.d0"), TIMEOUT)
+        compose.onNodeWithTag("thread.wait.d8").assertExists()
+    }
+
+    /** A plan that waits for approval has its button at the top of its Thread. */
+    @Test
+    fun aPlanIsApprovedInItsThread() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        write("Plan the passkey login", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to app"), TIMEOUT)
+        openThread("th5")
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.main") and hasText("Approve Plan"), TIMEOUT)
+        compose.onNodeWithTag("detail.main").assertIsDisplayed().performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasThreadTaskTag, TIMEOUT)
+    }
+
     /** The page of a Project; that of the demo Workspace `app`, whose work has none, by default. */
     private fun openProject(tag: String = "none.app") {
         compose.waitUntilAtLeastOneExists(hasTestTag("work.project.$tag"), TIMEOUT)
