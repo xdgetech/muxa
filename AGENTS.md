@@ -90,6 +90,9 @@ Breaking one of these breaks the product promise. Each has a reason in `docs/fin
   - shellcheck clean.
 - Comments explain why, not what. Keep them short.
 - Tests check observable behavior: bytes on the wire, screen contents, files written. Never delete or loosen a test to make it pass.
+- iPad and Android tablet UI tests and screen checks always run on the real device, never on a simulator or emulator. When the device is not connected, ask for it, and report the check as not done.
+  - `make test-app` runs only on a simulator. On an iPad, run `xcodebuild test` with `-destination 'platform=iOS,id=<device>'`.
+  - Do not run `make test-android-app` on a tablet in use: Gradle removes the app after the tests, with its hosts and keys. Install both APKs with `adb install -r` and start the tests with `adb shell am instrument`.
 - No personal host names, user paths or private setup anywhere in the repo.
 
 ## Git
