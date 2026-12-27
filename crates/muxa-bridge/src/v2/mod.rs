@@ -20,6 +20,7 @@ pub(crate) mod mcp;
 pub(crate) mod mcp_codex;
 mod message_images;
 pub mod output;
+pub mod output_copies;
 mod paused;
 mod place_processes;
 mod place_records;
@@ -242,10 +243,18 @@ pub fn spawn_review_runs(herdr: Arc<Herdr>, runner: Arc<runner::Runner>) {
 /// Turns the review files of Tasks into Review items (ADR 0120).
 pub fn spawn_reviews(herdr: Arc<Herdr>) {
     let (inbox, threads) = (Arc::clone(&herdr.inbox), herdr.host.all_threads());
+    let copies = herdr.host.output_copies();
     keep_watching(herdr, "task reviews", move |backend| {
         let (inbox, threads) = (Arc::clone(&inbox), Arc::clone(&threads));
-        async move { review_file::watch(&inbox, &threads, &backend).await }
+        let copies = Arc::clone(&copies);
+        async move { review_file::watch(&inbox, &threads, &copies, &backend).await }
     });
+}
+
+/// Copies the outputs that have no copy yet (ADR 0138).
+pub fn spawn_output_copies(herdr: &Herdr) {
+    let (threads, copies) = (herdr.host.all_threads(), herdr.host.output_copies());
+    tokio::spawn(async move { copies.watch(&threads).await });
 }
 
 /// Gives each Task a Thread and logs its reviews (ADR 0123).

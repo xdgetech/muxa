@@ -19,6 +19,7 @@ use super::agent_choice;
 use super::chat::Chats;
 use super::mcp;
 use super::message_images;
+use super::output_copies::OutputCopies;
 use super::paused::PausedStore;
 use super::places;
 use super::runner::Runner;
@@ -51,6 +52,7 @@ pub struct BridgeHost {
     resources: Arc<super::resources::Resources>,
     paused: Arc<PausedStore>,
     threads: Arc<muxa_server::threads::Threads>,
+    output_copies: Arc<OutputCopies>,
     workspace_bots: Arc<WorkspaceBots>,
     filings: Arc<muxa_server::filing::Filings>,
     /// Where Task start says why the build disk was not used.
@@ -63,6 +65,8 @@ pub struct BridgeHost {
 
 impl BridgeHost {
     pub fn new(command: String, records: Arc<crate::config::Config>) -> Self {
+        let state = records.state_dir.as_deref();
+        let output_copies = Arc::new(OutputCopies::new(state));
         BridgeHost {
             command,
             runner: None,
@@ -75,7 +79,8 @@ impl BridgeHost {
             paused: Arc::new(PausedStore::open(records.state_dir.as_deref())),
             workspace_bots: Arc::default(),
             filings: Arc::new(super::filing_store::open(records.state_dir.as_deref())),
-            threads: Arc::new(super::thread_store::open(records.state_dir.as_deref())),
+            threads: Arc::new(super::thread_store::open(state, &output_copies)),
+            output_copies,
             records,
             inbox: None,
             hc: "hc".to_owned(),
@@ -147,7 +152,7 @@ impl BridgeHost {
     }
 
     pub fn with_loops(self, loops: Arc<TaskLoops>) -> Self {
-        loops.use_threads(Arc::clone(&self.threads));
+        loops.use_threads(Arc::clone(&self.threads), Arc::clone(&self.output_copies));
         BridgeHost {
             loops: Some(loops),
             ..self
@@ -157,6 +162,10 @@ impl BridgeHost {
     /// The Threads, for the watches that give a Task's report to its plan.
     pub fn all_threads(&self) -> Arc<muxa_server::threads::Threads> {
         Arc::clone(&self.threads)
+    }
+
+    pub fn output_copies(&self) -> Arc<OutputCopies> {
+        Arc::clone(&self.output_copies)
     }
 
     pub fn with_runner(self, runner: Arc<Runner>) -> Self {
@@ -1549,11 +1558,10 @@ impl Host for BridgeHost {
 
     async fn output_read(
         &self,
-        dir: &std::path::Path,
-        branch: Option<&str>,
+        at: &muxa_server::threads::OutputPlace,
         path: &str,
     ) -> Result<muxa_protocol::v2::ReaderContent, TaskError> {
-        super::output::read(dir, branch, path).await
+        super::output::read(&self.output_copies, at, path).await
     }
 
     async fn reader_folder(

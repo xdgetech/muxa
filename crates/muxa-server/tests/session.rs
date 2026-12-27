@@ -14,7 +14,7 @@ use muxa_protocol::v2::{
     Place, PlaceKind, ReaderContent, ReaderEntry, ReaderKind, ReaderList, RoutineRef, UsedBy,
     V1Status, V1Task, Workspace, WorkspaceConnection, WorkspaceLoop, WorkspaceMcp, WorktreeMode,
 };
-use muxa_server::threads::{self, Threads};
+use muxa_server::threads::{self, OutputPlace, Threads};
 use muxa_server::{
     Config, Host, Inbox, MemoryPaused, Prepared, ReaderOpen, RoutineList, ServeError, Services,
     Sessions, TaskError, TaskSpec, serve, watch_tasks,
@@ -355,15 +355,11 @@ impl Host for FakeTasks {
     }
 
     /// Not a file: where the host was told to look.
-    async fn output_read(
-        &self,
-        dir: &Path,
-        branch: Option<&str>,
-        path: &str,
-    ) -> Result<ReaderContent, TaskError> {
+    async fn output_read(&self, at: &OutputPlace, path: &str) -> Result<ReaderContent, TaskError> {
+        let branch = at.branch.as_deref().unwrap_or("-");
         Ok(ReaderContent {
             path: path.to_owned(),
-            text: Some(format!("{} {}", dir.display(), branch.unwrap_or("-"))),
+            text: Some(format!("{} {branch}", at.dir.display())),
             ..ReaderContent::default()
         })
     }

@@ -5,7 +5,7 @@
 Accepted by the developer as recommended (2026-12-27). Adds to ADR 0124, 0126 and 0127.
 
 - **A and D: built the same day.** D replaces the "one Workspace at a time" of ADR 0127 §2. Not checked with a real agent yet.
-- **B: next, not built.** The page has Threads and Chat until then.
+- **B: next, not built.** The page has Threads and Chat until then. ADR 0138 replaces B3: the host copies the files.
 - **C: last, not built,** and only after its condition below is met. It will replace ADR 0126 §6.
 
 ## Context

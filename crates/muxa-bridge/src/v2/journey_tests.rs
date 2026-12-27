@@ -38,7 +38,7 @@ async fn agent(backend: &FakeBackend, id: &str) -> TerminalInfo {
 
 /// What the agent's instructions ask for when the work is ready.
 fn ask_review(dir: &Path, summary: &str) {
-    let review = json!({"summary": summary, "files": ["login.rs"]});
+    let review = json!({"summary": summary, "files": ["login.rs", "shots/after.png"]});
     std::fs::write(dir.join(".muxa/review.json"), review.to_string()).unwrap();
 }
 
@@ -47,12 +47,14 @@ async fn a_task_is_followed_from_start_to_approve_in_the_inbox() {
     let f = Fixture::new("journey");
     let app = f.root.join("app");
     repo(&app);
+    std::fs::write(app.join(".git/info/exclude"), "shots/\n").unwrap();
     let (inbox, backend) = (Arc::new(Inbox::memory()), FakeBackend::new());
     let (i, b) = (Arc::clone(&inbox), backend.clone());
     tokio::spawn(async move { watch_tasks(&b, &i, &Sessions::new(), None).await });
     let host = f.host(None);
     let (i, t, b) = (Arc::clone(&inbox), host.all_threads(), backend.clone());
-    tokio::spawn(async move { review_file::watch(&i, &t, &b).await });
+    let c = host.output_copies();
+    tokio::spawn(async move { review_file::watch(&i, &t, &c, &b).await });
     let (h, i, b) = (host.clone(), Arc::clone(&inbox), backend.clone());
     tokio::spawn(async move { muxa_server::threads::watch(&b, &h, &i).await });
     let mut c = connect(host, Arc::clone(&inbox), backend.clone()).await;
@@ -85,7 +87,7 @@ async fn a_task_is_followed_from_start_to_approve_in_the_inbox() {
     let review = only(&inbox).await;
     assert_eq!(review.kind, ItemKind::Review);
     assert_eq!(review.note.as_deref(), Some("The session is refreshed."));
-    assert_eq!(review.files, ["login.rs"]);
+    assert_eq!(review.files, ["login.rs", "shots/after.png"]);
     let exit = Exit {
         reason: "exited".into(),
         code: Some(0),
@@ -124,6 +126,8 @@ async fn a_task_is_followed_from_start_to_approve_in_the_inbox() {
         "fix",
     ];
     git(&tree, &commit);
+    std::fs::create_dir(tree.join("shots")).unwrap();
+    std::fs::write(tree.join("shots/after.png"), [1, 0, 2]).unwrap();
     ask_review(&tree, "Added a test.");
     backend.set_status(&second, "done");
     let again = only(&inbox).await;
@@ -163,4 +167,10 @@ async fn a_task_is_followed_from_start_to_approve_in_the_inbox() {
             ("approved", None),
         ]
     );
+
+    // The image that git ignores went with the worktree; its copy opens (ADR 0138).
+    let open = json!({"type": "thread-output", "id": 6, "thread": thread,
+                      "terminal": second.as_str(), "path": "shots/after.png"});
+    let shot = request(&mut c, open).await;
+    assert_eq!(shot["content"]["data"], "AQAC", "{shot}");
 }

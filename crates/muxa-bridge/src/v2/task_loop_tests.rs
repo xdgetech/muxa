@@ -162,6 +162,42 @@ async fn a_pass_takes_the_agents_review_file() {
 }
 
 #[tokio::test]
+async fn a_pass_copies_the_files_of_the_review() {
+    let h = Host::new("copies").await;
+    let state = h.base.join("state");
+    let copies = Arc::new(OutputCopies::new(Some(&state)));
+    let threads = Arc::new(crate::v2::thread_store::open(Some(&state), &copies));
+    h.loops
+        .use_threads(Arc::clone(&threads), Arc::clone(&copies));
+    let t = h.agent().await;
+    let started = muxa_server::threads::Started {
+        terminal: &t,
+        thread: None,
+        title: "Fix",
+        goal: None,
+        by_bot: false,
+        step: None,
+        project: None,
+        agent: None,
+        opened: None,
+    };
+    threads.started(&started).unwrap();
+    std::fs::write(h.task.join("ok"), "").unwrap();
+    std::fs::write(h.task.join("shot.png"), [1, 0, 2]).unwrap();
+    h.loops
+        .start(&t, &v2::LoopSpec::default(), false)
+        .await
+        .unwrap();
+    let review = r#"{"summary": "Fixed.", "files": ["shot.png"]}"#;
+    std::fs::write(h.task.join(".muxa/review.json"), review).unwrap();
+    h.backend.set_status(&t.id, "done");
+    h.until("passed", 0).await;
+    std::fs::remove_file(h.task.join("shot.png")).unwrap();
+    let at = threads.output_place(t.id.as_str()).unwrap();
+    assert_eq!(copies.read(&at, "shot.png").await.unwrap().bytes, [1, 0, 2]);
+}
+
+#[tokio::test]
 async fn the_last_failed_attempt_stops_with_a_failed_item() {
     let h = Host::new("limit").await;
     let t = h.agent().await;

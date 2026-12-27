@@ -460,12 +460,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 path,
             } => {
                 let threads = self.host.threads();
-                let Some((dir, branch)) = threads.and_then(|t| t.output(&thread, &terminal, &path))
-                else {
+                let Some(at) = threads.and_then(|t| t.output(&thread, &terminal, &path)) else {
                     let why = format!("{path} is not an output of Thread {thread}");
                     return self.error(Some(id), ErrorCode::NotFound, why);
                 };
-                match self.host.output_read(&dir, branch.as_deref(), &path).await {
+                match self.host.output_read(&at, &path).await {
                     Ok(content) => self.reply(id, Reply::Output { content }),
                     Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
                 }

@@ -558,12 +558,12 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host has no Reader".into())) }
     }
 
-    /// The file `path` that a review of the Task in `dir` named (ADR 0132): from
-    /// `dir`, or from the repo's default branch once the worktree of `branch` is gone.
+    /// The file `path` that a review of the Task at `_at` named (ADR 0132,
+    /// 0138): the host's copy, else from its place, or from the repo's default
+    /// branch once the worktree is gone.
     fn output_read(
         &self,
-        _dir: &Path,
-        _branch: Option<&str>,
+        _at: &crate::threads::OutputPlace,
         _path: &str,
     ) -> impl Future<Output = Result<ReaderContent, TaskError>> + Send {
         async { Err(TaskError::Invalid("this host has no Reader".into())) }

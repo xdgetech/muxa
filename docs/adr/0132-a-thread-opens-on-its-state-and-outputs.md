@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built.
+Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built. ADR 0138 replaces where §4 reads from: the host now copies the files.
 
 ## Context
 
@@ -22,7 +22,7 @@ Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Th
 
 ## Consequences
 
-- An ignored file, such as a screenshot in `.muxa/`, goes with its worktree on Approve. The list then says it is no longer on the host. The host still copies nothing (ADR 0128 B3).
+- An ignored file, such as a screenshot in `.muxa/`, goes with its worktree on Approve. The list then says it is no longer on the host. The host still copies nothing (ADR 0128 B3). ADR 0138 changes this.
 - Outputs start with this version. An older Thread shows only All Files while its agent is there.
 - A host before this ADR refuses `task-message`; the app shows the error and keeps the text.
 - Alternatives not taken:

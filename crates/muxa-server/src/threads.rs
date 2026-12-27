@@ -29,6 +29,18 @@ const MAX_DONE: usize = 200;
 const MAX_TOTAL: usize = 16 << 20;
 
 type Save = Box<dyn Fn(&[ThreadRecord]) -> Result<(), String> + Send + Sync>;
+/// Gets the Thread, and the Task's old and new terminal.
+type Moved = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
+
+/// A Task whose review named files, and where they come from (ADR 0132).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutputPlace {
+    pub thread: String,
+    pub terminal: String,
+    /// The Task's working place, which may be gone.
+    pub dir: PathBuf,
+    pub branch: Option<String>,
+}
 
 /// What starts a Task in a Thread.
 pub struct Started<'a> {
@@ -55,6 +67,7 @@ pub struct Threads {
     list: Mutex<Vec<ThreadRecord>>,
     changes: watch::Sender<u64>,
     save: Save,
+    moved: Moved,
     /// One per Thread whose Tasks started or closed.
     holds: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -65,8 +78,15 @@ impl Threads {
             list: Mutex::new(list),
             changes: watch::Sender::new(0),
             save,
+            moved: Box::new(|_, _, _| ()),
             holds: Mutex::default(),
         }
+    }
+
+    /// `moved` runs after a Task's agent runs again as another terminal, for
+    /// what the host keeps by terminal.
+    pub fn with_moved(self, moved: Moved) -> Self {
+        Threads { moved, ..self }
     }
 
     pub fn memory() -> Self {
@@ -143,10 +163,12 @@ impl Threads {
 
     /// The Task's agent runs again as `new`.
     pub fn retarget(&self, old: &str, new: &str) -> Result<(), String> {
+        let mut thread = None;
         self.change(|list, _| {
             let Some((r, t)) = find_task(list, old) else {
                 return false;
             };
+            thread = Some(list[r].thread.id.clone());
             // The new agent may already have made its own entry here.
             if list[r].thread.tasks.iter().any(|t| t.terminal == new) {
                 list[r].thread.tasks.remove(t);
@@ -165,7 +187,11 @@ impl Threads {
                 }
             }
             true
-        })
+        })?;
+        if let Some(thread) = thread {
+            (self.moved)(&thread, old, new);
+        }
+        Ok(())
     }
 
     /// The user opened the Task of `terminal` in Focus.
@@ -253,30 +279,30 @@ impl Threads {
         })
     }
 
-    /// Where a file of the Thread's outputs is: the Task's folder and branch.
-    /// None for a path no review named.
-    pub fn output(
-        &self,
-        id: &str,
-        terminal: &str,
-        path: &str,
-    ) -> Option<(PathBuf, Option<String>)> {
+    /// Where a file of the Thread's outputs is. None for a path no review named.
+    pub fn output(&self, id: &str, terminal: &str, path: &str) -> Option<OutputPlace> {
         let record = self.get(id)?;
-        let outputs = record
-            .outputs
-            .into_iter()
-            .find(|o| o.terminal == terminal)?;
-        let task = record
-            .thread
-            .tasks
+        let outputs = record.outputs.iter().find(|o| o.terminal == terminal)?;
+        let named = outputs.files.iter().any(|f| f == path);
+        named.then(|| place_in(&record, terminal)).flatten()
+    }
+
+    /// The place of the Task of `terminal`; None without a Thread.
+    pub fn output_place(&self, terminal: &str) -> Option<OutputPlace> {
+        let list = self.lock();
+        let (r, _) = find_task(&list, terminal)?;
+        place_in(&list[r], terminal)
+    }
+
+    /// The files each Task's last review named, for every Thread.
+    pub fn output_files(&self) -> Vec<(OutputPlace, TaskOutputs)> {
+        let list = self.lock();
+        let all = list
             .iter()
-            .find(|t| t.terminal == terminal)?;
-        let dir = task.dir.as_ref().map(PathBuf::from)?;
-        outputs
-            .files
-            .iter()
-            .any(|f| f == path)
-            .then_some((dir, task.branch.clone()))
+            .flat_map(|r| r.outputs.iter().map(move |o| (r, o)));
+        all.filter(|(_, o)| !o.files.is_empty())
+            .filter_map(|(r, o)| Some((place_in(r, &o.terminal)?, o.clone())))
+            .collect()
     }
 
     /// The Task is approved or closed. The Thread is done with its last one.
@@ -445,6 +471,16 @@ pub(crate) fn kept(terminal: &str, saved: Result<(), String>) {
     if let Err(e) = saved {
         tracing::warn!(terminal, error = %e, "a Thread was not updated");
     }
+}
+
+fn place_in(r: &ThreadRecord, terminal: &str) -> Option<OutputPlace> {
+    let task = r.thread.tasks.iter().find(|t| t.terminal == terminal)?;
+    Some(OutputPlace {
+        thread: r.thread.id.clone(),
+        terminal: terminal.to_owned(),
+        dir: PathBuf::from(task.dir.as_ref()?),
+        branch: task.branch.clone(),
+    })
 }
 
 pub(crate) fn find_task(list: &[ThreadRecord], terminal: &str) -> Option<(usize, usize)> {

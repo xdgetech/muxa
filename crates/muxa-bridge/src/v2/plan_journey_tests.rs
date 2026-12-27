@@ -25,7 +25,8 @@ async fn world(name: &str) -> World {
     let (b, h, i) = (w.backend.clone(), w.host.clone(), w.inbox.clone());
     tokio::spawn(async move { plan_runner::watch(&b, &h, &i, PACE).await });
     let (b, i, t) = (w.backend.clone(), w.inbox.clone(), w.host.all_threads());
-    tokio::spawn(async move { review_file::watch(&i, &t, &b).await });
+    let c = w.host.output_copies();
+    tokio::spawn(async move { review_file::watch(&i, &t, &c, &b).await });
     let (b, i, t) = (w.backend.clone(), w.inbox.clone(), w.host.all_threads());
     tokio::spawn(async move { watch_tasks(&b, &i, &Sessions::new(), Some(&t)).await });
     w
