@@ -16,6 +16,18 @@ struct SectionLabel: View {
     }
 }
 
+/// The mark of a sidebar row that folds.
+struct FoldMark: View {
+    let open: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Palette.textTertiary)
+            .rotationEffect(.degrees(open ? 0 : -90))
+    }
+}
+
 /// A small rounded label: a kind, an access level, a state or a due date.
 struct Badge: View {
     let text: String
@@ -52,6 +64,13 @@ struct FactCard: View {
 }
 
 extension View {
+    /// The space around a sidebar section's label.
+    func sidebarHeading() -> some View {
+        padding(.horizontal, 10)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+    }
+
     /// A hand-drawn list row: radius 8, the selected one filled and outlined.
     func selectableRow(_ selected: Bool) -> some View {
         background(selected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: 8))

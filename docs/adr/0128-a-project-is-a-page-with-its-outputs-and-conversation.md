@@ -6,6 +6,7 @@ Accepted by the developer as recommended (2026-12-27). Adds to ADR 0124, 0126 an
 
 - **A and D: built the same day.** D replaces the "one Workspace at a time" of ADR 0127 §2. Not checked with a real agent yet.
 - **B: next, not built.** The page has Threads and Chat until then.
+- **E: built on 2026-12-27, proposed.** The Mac's Projects are a tree.
 - **C: last, not built,** and only after its condition below is met. It will replace ADR 0126 §6.
 
 ## Context
@@ -65,6 +66,15 @@ Accepted by the developer as recommended (2026-12-27). Adds to ADR 0124, 0126 an
 6. A host before this ADR cannot find a place. With one Workspace the app sends the message to its Bot. With more, the user writes in a Project.
 7. With C, the filing run also picks the conversation, so `pass` (C3) is not needed.
 
+### E. The Mac shows the Projects as a tree (built, proposed)
+
+1. **On the Mac the left column is a tree: the Projects, and under each its open Threads.** The developer found the cards too heavy there (2026-12-27). The page on the right already shows the description and the repos, so a row has only a name, the Workspace's label and a count. The iPhone and the iPad keep the cards.
+2. The tree lists every open Thread, not only the waiting ones, because a row takes one line. This changes A2 on the Mac. A Thread that waits for the user is on the amber ground with its reason, and comes first in its Project.
+3. **The mark opens and closes a Project, and its name picks it.** Closing changes nothing on the right. A closed Project says how many of its Threads need the user, and stands for its picked Thread. A Project without an open Thread has no mark.
+4. Projects start open. The Mac remembers the closed ones, per host and Workspace, and sends them nowhere.
+5. `↑` `↓` pick a row, `→` opens a Project or goes into it, `←` closes it or goes to a Thread's Project. "Ask the Bot" puts the keyboard in the message field, also from another place.
+6. The rows look and fold as in the Focus sidebar and share its parts. The column is 340 points wide, not 280, so the message field below keeps its text on one line.
+
 ## Consequences
 
 - A and B do not depend on C, and nothing in them is thrown away when C comes: `project` on `workspace-message` then picks the conversation.
@@ -82,6 +92,9 @@ Alternatives not taken:
 - **Copy each output to a folder of the Project:** it survives any cleanup, but the copy and the repo's file soon differ, and muxa must manage the disk space.
 - **List every changed file as an output:** complete, but a code Task changes many files. The agent already names the ones to look at.
 - **One Bot over all Workspaces** instead of the filing run: one conversation, but one agent would need every Workspace's access, or could not read the work it talks about. ADR 0075 keeps access per Workspace.
+- **A third level in the tree for Workspaces:** D1 makes a Workspace only a label.
+- **Tasks as a third level:** the Focus sidebar shows Tasks by repo, and the Thread's page lists its own.
+- **Keep waiting Threads visible under a closed Project:** no extra tap, but the Project would not look closed.
 - **Remember the last Workspace**, as today: free, but the message goes to the wrong place when the user forgets to switch.
 
 ## Not decided

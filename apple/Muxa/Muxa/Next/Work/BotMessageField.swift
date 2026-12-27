@@ -53,7 +53,9 @@ struct BotMessageField: View {
             }
             .picksImages(into: images, takes, $pick)
             .dropsImages(into: images, takes)
-            .onChange(of: nav.writeRequest, initial: true) { _, _ in if target == .anywhere, nav.takeWriteRequest() { focused = true } }
+            // A field that just appeared takes the keyboard only after its first draw.
+            .onAppear { DispatchQueue.main.async { takeKeyboard() } }
+            .onChange(of: nav.writeRequest) { _, _ in takeKeyboard() }
         } else {
             Button("New Task", systemImage: "plus", action: newTask)
                 .buttonStyle(QuietButtonStyle())
@@ -61,6 +63,8 @@ struct BotMessageField: View {
                 .accessibilityIdentifier(newTaskID)
         }
     }
+
+    private func takeKeyboard() { if target == .anywhere, nav.takeWriteRequest() { focused = true } }
 
     private var menu: some View {
         Menu {

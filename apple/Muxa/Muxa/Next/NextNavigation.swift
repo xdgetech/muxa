@@ -20,7 +20,8 @@ final class NextNavigation {
     var workThread: String?
     /// Bumped to move the keyboard to the message field of the list.
     private(set) var writeRequest = 0
-    @ObservationIgnored private var wantsWriting = false
+    /// The message field has not taken the keyboard yet.
+    @ObservationIgnored private(set) var wantsWriting = false
     /// What the open Project's page shows.
     var projectPart = ProjectPage.Part.threads
     /// The phone's stacks, kept while a Task is open over them.

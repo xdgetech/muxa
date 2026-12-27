@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Debug builds only: with `-demo`, `MUXA_SNAPSHOT=<png>` and optionally
 /// `MUXA_THEME=<theme id>` and
-/// `MUXA_SCREEN=home|focus|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
+/// `MUXA_SCREEN=home|focus|projects|project|project-thread|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
 /// draws its main window into the PNG and quits, so a change can be compared
 /// with the mocks without screen-recording permission. `focus-select` and
 /// `focus-link` Option-drag over, or ⌘-hover, the URL in `MUXA_TERMINAL`
@@ -25,6 +25,9 @@ enum Snapshot {
         case "projects": nav.tab = .tasks
         case "project":
             nav.openProject(ProjectPlace(at: WorkspaceBotPlace(host: .demo(1), workspace: "app"), project: nil))
+        case "project-thread":
+            nav.tab = .tasks
+            nav.openThread("th1")
         case "bots-landing-chat":
             // The landing rule picks the tab: scout has a live talk.
             nav.tab = .bots

@@ -2,14 +2,11 @@ import MuxaV2
 import SwiftUI
 
 /// Projects (ADR 0128): the Projects of every Workspace, each with the Threads
-/// that wait for the user, and a message whose place the host finds. Each
-/// platform shows the picked Project or Thread its own way.
+/// that wait for the user, and a message whose place the host finds. The phone
+/// and the tablet show the picked Project or Thread their own way; the Mac has
+/// a tree instead (`ProjectSidebar`).
 struct WorkList: View {
     @Environment(NextModel.self) private var model
-    @Environment(NextNavigation.self) private var nav
-    #if os(macOS)
-    @Environment(\.openSettings) private var openSettings
-    #endif
     /// Marks what shows beside the list; false on a phone.
     var showsPicked = false
 
@@ -30,22 +27,46 @@ struct WorkList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityIdentifier("work.list")
-            VStack(alignment: .leading, spacing: 10) {
-                FilingRows()
-                BotMessageField(target: .anywhere)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+            WorkMessages()
         }
         .task { await model.refreshWorkspaces() }
     }
 
-    /// Projects are made in their Workspace's settings.
     private var newProject: some View {
+        NewProjectButton()
+            .buttonStyle(.plain)
+            .font(.system(size: 14))
+            .foregroundStyle(Palette.accent)
+            .frame(minHeight: minTouch)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The message whose place the host finds, under what became of the last ones.
+struct WorkMessages: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            FilingRows()
+            BotMessageField(target: .anywhere)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
+    }
+}
+
+/// Opens the settings of a Workspace, where its Projects are made.
+struct NewProjectButton: View {
+    @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
+
+    var body: some View {
         let places = model.workPlaces
-        return Group {
+        Group {
             if let only = places.first, places.count == 1 {
                 Button("New Project", systemImage: "plus") { settings(only) }
             } else {
@@ -56,11 +77,6 @@ struct WorkList: View {
                 .fixedSize()
             }
         }
-        .buttonStyle(.plain)
-        .font(.system(size: 14))
-        .foregroundStyle(Palette.accent)
-        .frame(minHeight: minTouch)
-        .contentShape(Rectangle())
         .accessibilityIdentifier("work.newproject")
     }
 
