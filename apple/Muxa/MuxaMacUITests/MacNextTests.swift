@@ -463,7 +463,7 @@ final class MacNextTests: XCTestCase {
     }
 
     @MainActor
-    func testChatReturnAddsLinesAndDraftSurvivesTerminal() throws {
+    func testChatReturnSendsAndDraftSurvivesTerminal() throws {
         let app = launch()
         app.typeKey("f", modifierFlags: [.command, .shift])
         let task = app.descendants(matching: .any)["terminal.t1"]
@@ -475,9 +475,10 @@ final class MacNextTests: XCTestCase {
         let field = app.textViews["chat.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.click()
-        field.typeText("First line")
-        field.typeKey(.return, modifierFlags: [])
-        field.typeText("Second line")
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString("First line\nSecond line", forType: .string)
+        field.typeKey("v", modifierFlags: .command)
         field.typeKey(.return, modifierFlags: .shift)
         field.typeText("Third line")
         let draft = "First line\nSecond line\nThird line"
@@ -496,10 +497,26 @@ final class MacNextTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, draft)
         let send = app.buttons["chat.send"]
-        send.click()
-        let empty = NSPredicate(format: "value == '' OR value == nil")
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: empty, evaluatedWith: field)], timeout: 5), .completed)
+        field.click()
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForEmpty(field), "Return sends")
         XCTAssertFalse(send.isEnabled)
+        // With nothing to send, Return adds no line either.
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForEmpty(field))
+        field.typeText("By the button")
+        send.click()
+        XCTAssertTrue(waitForEmpty(field), "Send sends")
+
+        // The terminal got the messages, and nothing for the empty Return.
+        toggle.click()
+        XCTAssertTrue(waitFor(pane, valueContaining: "\nBy the button"))
+        XCTAssertTrue(waitFor(pane, valueContaining: "Third line"))
+    }
+
+    private func waitForEmpty(_ field: XCUIElement) -> Bool {
+        let p = NSPredicate(format: "value == '' OR value == nil")
+        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: field)], timeout: 5) == .completed
     }
 
     @MainActor

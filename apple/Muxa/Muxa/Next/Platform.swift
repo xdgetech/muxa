@@ -36,7 +36,7 @@ extension View {
         #endif
     }
 
-    /// The Bot’s start-a-talk field uses Return to send and Shift+Return for a new line on Mac.
+    /// A vertical `TextField`: Return sends, and on the Mac Shift+Return adds a line.
     /// The Mac's field editor treats both keys as submit, so Shift+Return
     /// inserts the line itself. iOS takes Return in a vertical field as a new
     /// line and never submits, so one typed new line sends there; a pasted
@@ -45,9 +45,7 @@ extension View {
         #if os(macOS)
         onSubmit(send).onKeyPress(.return, phases: .down) { press in
             guard press.modifiers.contains(.shift) else { return .ignored }
-            // The field editor of the field with the keyboard; the key window first.
-            let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
-            guard let editor = windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first else { return .ignored }
+            guard let editor = focusedTextView else { return .ignored }
             editor.insertText("\n", replacementRange: editor.selectedRange())
             return .handled
         }
@@ -66,6 +64,41 @@ extension View {
         }
         #endif
     }
+
+    /// `returnSends` for a `TextEditor`, which never submits. The keyboard's
+    /// Return sends, and Shift+Return adds a line. iOS reports key presses only
+    /// from a hardware keyboard, so the software keyboard's Return adds a line.
+    func editorReturnSends(_ send: @escaping () -> Void) -> some View {
+        #if os(iOS)
+        onAppear(perform: IMEWatch.start).onKeyPress(.return, phases: [.down, .repeat]) { editorReturn($0, send: send) }
+        #else
+        onKeyPress(.return, phases: [.down, .repeat]) { editorReturn($0, send: send) }
+        #endif
+    }
+
+    private func editorReturn(_ press: KeyPress, send: () -> Void) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.shift, .option, .control, .command]), !imeOwnsReturn else { return .ignored }
+        // A held key sends once and adds no lines to the emptied field.
+        if press.phase == .down { send() }
+        return .handled
+    }
+
+    /// Whether a Return now only confirms an input method's conversion.
+    private var imeOwnsReturn: Bool {
+        #if os(iOS)
+        IMEWatch.shared.ownsReturn
+        #else
+        focusedTextView?.hasMarkedText() ?? false
+        #endif
+    }
+
+    #if os(macOS)
+    /// The text view with the keyboard, or a field's editor; the key window first.
+    private var focusedTextView: NSTextView? {
+        let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
+        return windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
+    }
+    #endif
 
     /// `onSubmit`, except for the Return that confirms an input method's
     /// conversion on iOS. The Mac's input method keeps that Return itself.

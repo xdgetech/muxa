@@ -1,6 +1,6 @@
 package tech.xdge.muxa.app.next
 
-
+import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +37,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -274,7 +283,10 @@ fun Composer(
     )
 }
 
-/** A multiline message field with its Send button. */
+/**
+ * A multiline message field with its Send button. A hardware keyboard's Enter sends too, and its
+ * Shift+Enter adds a line. The on-screen keyboard's Enter adds a line: it has no Shift+Enter.
+ */
 @Composable
 fun MessageField(
     draft: String,
@@ -290,11 +302,13 @@ fun MessageField(
     description: String = "Reply",
 ) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
+    val canSend = enabled && draft.isNotBlank()
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicTextField(
                 draft, onDraftChange,
-                Modifier.weight(1f).focusRequester(focus).testTag("$tag.field").semantics { contentDescription = description },
+                Modifier.weight(1f).focusRequester(focus).hardwareEnterSends(canSend, send)
+                    .testTag("$tag.field").semantics { contentDescription = description },
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Palette.accent),
                 maxLines = 8,
@@ -314,9 +328,20 @@ fun MessageField(
                     }
                 },
             )
-            SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("$tag.send"))
+            SendButton("Send", canSend, send, Modifier.testTag("$tag.send"))
         }
     }
+}
+
+/** The input method gets a key first, so the Enter that confirms a conversion does not come here. */
+private fun Modifier.hardwareEnterSends(canSend: Boolean, send: () -> Unit) = onPreviewKeyEvent { e ->
+    val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+    val modified = e.isShiftPressed || e.isAltPressed || e.isCtrlPressed || e.isMetaPressed
+    val onScreen = e.nativeKeyEvent.flags and KeyEvent.FLAG_SOFT_KEYBOARD != 0
+    if (!enter || modified || onScreen) return@onPreviewKeyEvent false
+    // A held key sends once.
+    if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 && canSend) send()
+    true
 }
 
 @Composable

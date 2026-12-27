@@ -138,6 +138,7 @@ struct ChatView: View {
                 .scrollContentBackground(.hidden)
                 .frame(height: 72)
                 .focused($fieldFocused)
+                .editorReturnSends(sendDraft)
                 // Once per appearance, so a growing transcript never takes focus back.
                 .onAppear { if focusesOnOpen { fieldFocused = true } }
                 .accessibilityLabel("Message the agent")

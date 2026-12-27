@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
@@ -40,9 +41,11 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -1293,14 +1296,14 @@ class NextTest {
     }
 
     @Test
-    fun chatEnterAddsALineAndTerminalTakesInputDirectly() {
+    fun chatHardwareEnterSendsAndTerminalTakesInputDirectly() {
         launch()
         openTask("t1")
         compose.waitUntilAtLeastOneExists(screenContains("session now refreshes"), TIMEOUT)
         compose.onNodeWithTag("focus.chat").performClick()
         val field = compose.onNodeWithTag("chat.field")
         field.performTextInput("First line")
-        field.performKeyInput { pressKey(Key.Enter) }
+        field.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) } }
         field.performTextInput("Second line")
         field.performTextInput("\nThird line\nFourth line")
         val draft = "First line\nSecond line\nThird line\nFourth line"
@@ -1320,8 +1323,24 @@ class NextTest {
 
         compose.onNodeWithTag("focus.chat").performClick()
         field.assert(hasText(draft))
-        compose.onNodeWithTag("chat.send").performClick()
+        field.performTextInputSelection(TextRange(draft.length))
+        field.assertIsFocused()
+        // The on-screen keyboard's Enter, sent as a key by some keyboards, adds a line.
+        scenario?.onActivity { activity ->
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+                activity.window.decorView.dispatchKeyEvent(android.view.KeyEvent(0, 0, action, android.view.KeyEvent.KEYCODE_ENTER, 0, 0,
+                    android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_SOFT_KEYBOARD))
+            }
+        }
+        field.assert(hasText("$draft\n"))
+        field.performKeyInput { pressKey(Key.Enter) }
         compose.onNodeWithTag("chat.send").assertIsNotEnabled()
+        field.assert(hasText(draft, substring = true).not())
+        // With nothing to send, Enter adds no line either.
+        field.performKeyInput { pressKey(Key.Enter) }
+        field.performTextInput("x")
+        field.assertTextEquals("x")
+        field.performTextReplacement("")
         compose.onNodeWithTag("focus.terminal").performClick()
         compose.waitUntilAtLeastOneExists(screenContains("Fourth line"), TIMEOUT)
         compose.waitUntil(TIMEOUT) {

@@ -2,7 +2,7 @@
 
 The Bot's start-a-talk field and single-line submit fields (`returnSends`, `submitOnReturn` in `apple/Muxa/Muxa/Next/Platform.swift`, `IMEWatch.swift`) and the terminal's `KeyInputView` rely on these facts. Checked 2026-11-28 on the iOS 27.2 simulator (iPad mini). Rows marked *probe* came from a throwaway test that drove the field's `UITextInput` with `setMarkedText`, `unmarkText` and `insertText`. Rows marked *keyboard* came from a UI test that tapped the Japanese Romaji software keyboard (launch arguments `-AppleKeyboards "(ja_JP-Romaji@sw=QWERTY-Japanese;hw=Automatic)"`).
 
-Task Chat uses a native multiline editor and a Send button.
+Task Chat uses a native multiline editor (`TextEditor`) and a Send button. A hardware keyboard's Return also sends (`editorReturnSends`, ADR 0130). Not checked on a device yet: that Return with a Japanese conversion open.
 
 | Fact | Source |
 |---|---|
