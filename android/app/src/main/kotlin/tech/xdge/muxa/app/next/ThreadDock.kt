@@ -112,7 +112,7 @@ fun ThreadDock(
             agent != null -> Column(Modifier.testTag("thread.asks.${agent.id}")) { AgentPrompt(model, agent, open) {} }
             thread.done -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton("New Task", { newTask(model.taskSeed(thread)) }, Modifier.testTag("thread.newtask"))
-                SecondaryButton("Open Again", { model.setThread(thread.id, false) }, Modifier.testTag("thread.done"))
+                SecondaryButton("Open Again", { model.scope.launch { model.setThread(thread.id, false, false) } }, Modifier.testTag("thread.done"))
             }
             else -> {
                 if (canWrite && (writing || several)) {

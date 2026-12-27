@@ -1622,6 +1622,9 @@ async fn a_task_joins_the_thread_it_names_or_gets_its_own() {
         })
         .collect();
     assert_eq!(shape, [("three", 1), ("one", 2)]);
+    for t in backend.list().await.unwrap() {
+        backend.set_status(&t.id, "done");
+    }
     let done = json!({"type": "thread-done", "id": 6, "thread": "th1", "done": true});
     assert_eq!(request(&mut client, done).await["type"], "reply");
     let one = request(
@@ -1630,7 +1633,166 @@ async fn a_task_joins_the_thread_it_names_or_gets_its_own() {
     )
     .await;
     assert_eq!(one["thread"]["done"], true);
-    assert_eq!(one["log"].as_array().unwrap().len(), 2);
+    let log = one["log"].as_array().unwrap().iter();
+    let kinds: Vec<_> = log.map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["task", "task", "closed", "closed"]);
+}
+
+/// A Thread `th1` with a Task in each of `dirs`, whose agents ended their turn.
+async fn thread_of(backend: &FakeBackend, dirs: &[&str]) -> Vec<TerminalId> {
+    let mut agents = Vec::new();
+    for dir in dirs {
+        let id = task_agent(backend, dir).await;
+        let terminal = backend.get(&id).await.unwrap();
+        let started = threads::Started {
+            terminal: &terminal,
+            thread: (!agents.is_empty()).then_some("th1"),
+            title: dir.trim_start_matches("/work/"),
+            goal: None,
+            by_bot: false,
+            step: None,
+            project: None,
+            opened: Some(false),
+        };
+        THREADS.with(|t| t.started(&started)).unwrap();
+        backend.set_status(&id, "done");
+        agents.push(id);
+    }
+    agents
+}
+
+fn thread_done(id: u64, worktree: Option<&str>) -> Value {
+    let mut msg = json!({"type": "thread-done", "id": id, "thread": "th1", "done": true});
+    if let Some(mode) = worktree {
+        msg["worktree"] = json!(mode);
+    }
+    msg
+}
+
+fn first_thread() -> muxa_protocol::v2::ThreadRecord {
+    THREADS.with(|t| t.get("th1")).unwrap()
+}
+
+#[tokio::test]
+async fn a_done_thread_closes_its_live_paused_and_lost_tasks() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let all = thread_of(&backend, &["/work/a", "/work/b", "/work/c"]).await;
+    review_item(&mut client, &all[0]).await;
+    review_item(&mut client, &all[1]).await;
+    let pause = json!({"type": "pause-task", "id": 1, "terminal": all[1].as_str()});
+    assert_eq!(request(&mut client, pause).await["type"], "reply");
+    // Removed outside muxa.
+    backend.kill(&all[2]).await.unwrap();
+    backend.remove(&all[2]).await.unwrap();
+
+    let done = request(&mut client, thread_done(2, None)).await;
+    assert_eq!(done["type"], "reply", "{done}");
+    assert!(backend.list().await.unwrap().is_empty());
+    assert!(PAUSED.with(MemoryPaused::list).is_empty());
+    let closed = CLOSED.with(|c| c.borrow().clone());
+    let paths: Vec<_> = closed.iter().map(|(p, _)| p[0].path.as_str()).collect();
+    assert_eq!(paths, ["/work/a", "/work/b"]);
+    assert!(closed.iter().all(|(_, m)| *m == WorktreeMode::Remove));
+    let inbox = request(&mut client, json!({"type": "inbox", "id": 3})).await;
+    assert_eq!(inbox["inbox"]["items"], json!([]), "{inbox}");
+    let record = first_thread();
+    assert!(record.thread.done && record.thread.tasks.iter().all(|t| t.closed));
+    let kinds: Vec<_> = record.log.iter().map(|e| e.kind.as_str()).collect();
+    assert_eq!(kinds[kinds.len() - 3..], ["closed", "closed", "closed"]);
+
+    // Open Again brings nothing back, and Done works again.
+    let open = json!({"type": "thread-done", "id": 4, "thread": "th1", "done": false});
+    assert_eq!(request(&mut client, open).await["type"], "reply");
+    assert!(!first_thread().thread.done);
+    assert!(backend.list().await.unwrap().is_empty());
+    let again = request(&mut client, thread_done(5, None)).await;
+    assert_eq!(again["type"], "reply", "{again}");
+    assert!(first_thread().thread.done);
+    let gone = json!({"type": "thread-done", "id": 6, "thread": "th9", "done": true});
+    assert_eq!(request(&mut client, gone).await["code"], "not-found");
+}
+
+#[tokio::test]
+async fn a_thread_with_work_to_lose_or_a_working_agent_asks_first() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let dirs = ["/work/a", "/work/dirty-b", "/work/c", "/work/d", "/work/e"];
+    let all = thread_of(&backend, &dirs).await;
+    backend.set_status(&all[2], "working");
+    backend.set_status(&all[3], "blocked");
+    LOOPS.with(|l| {
+        let id = all[4].as_str().to_owned();
+        l.borrow_mut().insert(id.clone(), loop_info(&id, "armed"))
+    });
+
+    // An older app sends no `worktree`.
+    for (id, mode) in [(1, None), (2, Some("remove"))] {
+        let refused = request(&mut client, thread_done(id, mode)).await;
+        assert_eq!(refused["code"], "would-lose-work", "{refused}");
+        assert_eq!(
+            refused["message"],
+            "\"dirty-b\": dirty has uncommitted changes\n\
+             \"c\": its agent still works\n\
+             \"d\": its agent waits for your answer\n\
+             \"e\": its Task Loop still runs"
+        );
+    }
+    for t in &all {
+        assert!(backend.get(t).await.unwrap().live, "nothing changed");
+    }
+    assert!(CLOSED.with(|c| c.borrow().is_empty()));
+    assert!(!first_thread().thread.done);
+
+    let forced = request(&mut client, thread_done(3, Some("force"))).await;
+    assert_eq!(forced["type"], "reply", "{forced}");
+    assert!(backend.list().await.unwrap().is_empty());
+    assert!(CLOSED.with(|c| c.borrow().iter().all(|(_, m)| *m == WorktreeMode::Force)));
+    assert!(first_thread().thread.done);
+}
+
+#[tokio::test]
+async fn an_agent_without_a_report_is_not_taken_as_finished() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let start = json!({"type": "start-task", "id": 1, "workspace": "w", "title": "one"});
+    request(&mut client, start).await;
+    let refused = request(&mut client, thread_done(2, None)).await;
+    assert_eq!(refused["code"], "would-lose-work", "{refused}");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap()
+            .contains("did not report that it finished")
+    );
+}
+
+#[tokio::test]
+async fn a_thread_with_a_task_that_did_not_close_stays_open() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let all = thread_of(&backend, &["/work/a", "/work/stuck", "/work/c"]).await;
+    for (id, closed) in [(1, true), (2, false)] {
+        let failed = request(&mut client, thread_done(id, None)).await;
+        assert_eq!(failed["code"], "backend", "{failed}");
+        let message = failed["message"].as_str().unwrap();
+        assert_eq!(
+            message.contains("Closed: \"a\", \"c\"."),
+            closed,
+            "{message}"
+        );
+        assert!(message.contains("Still open:\n\"stuck\": "), "{message}");
+        assert!(message.contains("Directory not empty"), "{message}");
+        let thread = first_thread().thread;
+        assert!(!thread.done);
+        let open: Vec<_> = thread.tasks.iter().filter(|t| !t.closed).collect();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].terminal, all[1].as_str());
+    }
 }
 
 /// ADR 0132: only a path that the Task's review named opens, also after Approve.

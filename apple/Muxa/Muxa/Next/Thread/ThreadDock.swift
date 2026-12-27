@@ -129,7 +129,7 @@ struct ThreadDock: View {
             }
             .buttonStyle(FilledButtonStyle())
             .accessibilityIdentifier("thread.newtask")
-            Button("Open Again") { Task { await model.setThread(thread.id, done: false) } }
+            Button("Open Again") { Task { _ = await model.setThread(thread.id, done: false) } }
                 .buttonStyle(QuietButtonStyle())
                 .accessibilityIdentifier("thread.done")
         }

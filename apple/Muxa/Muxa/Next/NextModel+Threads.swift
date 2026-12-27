@@ -43,8 +43,18 @@ extension NextModel {
         return rows
     }
 
-    func setThread(_ id: String, done: Bool) async {
-        await run(on: id) { _, client, raw in try await client.setThread(raw, done: done) }
+    /// Done closes the Thread's Tasks (ADR 0131). Like `closeTask`, work that
+    /// would be lost stops it and the message comes back.
+    func setThread(_ id: String, done: Bool, force: Bool = false) async -> String? {
+        var wouldLoseWork: String?
+        await run(on: id) { _, client, raw in
+            do {
+                try await client.setThread(raw, done: done, force: force)
+            } catch V2Error.refused(let code, let message) where code == "would-lose-work" {
+                wouldLoseWork = message
+            }
+        }
+        return wouldLoseWork
     }
 
     /// The Projects a Thread can move to: those of its Workspace.

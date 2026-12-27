@@ -21,9 +21,21 @@ extension NextTests {
         leaveTask(app)
         let tasks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'thread.task.'"))
         XCTAssertEqual(tasks.count, 2)
+        // The new agent still works, so Done asks; Cancel changes nothing.
         markDone(app)
-        let done = NSPredicate(format: "label CONTAINS 'Done'")
+        let force = app.alerts.buttons["thread.done.force"].firstMatch
+        XCTAssertTrue(force.waitForExistence(timeout: 10))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "thread-done-asks"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.alerts.buttons["Cancel"].firstMatch.tap()
         let state = app.staticTexts["thread.state"]
+        XCTAssertTrue(waitFor(state, labelContaining: "Open"))
+        markDone(app)
+        XCTAssertTrue(force.waitForExistence(timeout: 10))
+        force.tap()
+        let done = NSPredicate(format: "label CONTAINS 'Done'")
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: state)], timeout: 10), .completed)
     }
 

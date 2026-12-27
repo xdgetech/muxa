@@ -11,13 +11,14 @@ use muxa_backend::{BackendError, SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::{Inbox, InboxError};
 use muxa_protocol::v2::{ErrorCode, InboxItem, ItemKind, LoopSpec, Place, PlaceKind, WorktreeMode};
 
+use crate::close_thread;
 use crate::on_purpose::EndedOnPurpose;
 use crate::paused;
 use crate::session::{code_of, start_code, task_code};
 use crate::shells;
 use crate::task_items::is_agent;
 use crate::tasks::{self, DIR, Host, PLACES};
-use crate::threads::{Threads, kept};
+use crate::threads::kept;
 use crate::workspace_bot;
 
 pub(crate) type Refusal = (ErrorCode, String);
@@ -40,9 +41,9 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
 ) -> Result<(), Refusal> {
     let item = inbox.item(id).map_err(inbox_refused)?;
     if item.kind == ItemKind::Review
-        && let (Some(thread), Some(threads)) = (&item.thread, host.threads())
+        && let Some(thread) = &item.thread
     {
-        approve_thread(backend, host, on_purpose, inbox, threads, thread, mode).await?;
+        close_thread::approve(backend, host, on_purpose, inbox, thread, mode).await?;
         return done(inbox, id);
     }
     let item = linked(inbox, id, ItemKind::Review)?;
@@ -61,48 +62,6 @@ pub(crate) async fn approve<B: SessionBackend, H: Host>(
         kept(id, threads.closed(id, "approved"));
     }
     done(inbox, id)
-}
-
-/// Closes every open Task of the Thread (ADR 0125). All are checked first, so
-/// work that is not merged stops it before anything is removed.
-async fn approve_thread<B: SessionBackend, H: Host>(
-    backend: &B,
-    host: &H,
-    on_purpose: &EndedOnPurpose,
-    inbox: &Inbox,
-    threads: &Threads,
-    thread: &str,
-    mode: WorktreeMode,
-) -> Result<(), Refusal> {
-    let Some(record) = threads.get(thread) else {
-        return Err((ErrorCode::NotFound, format!("no Thread {thread}")));
-    };
-    let mut open = Vec::new();
-    for t in record.thread.tasks.iter().filter(|t| !t.closed) {
-        let agent = match backend.get(&TerminalId::new(&t.terminal)).await {
-            Ok(agent) => Some(agent),
-            Err(BackendError::NotFound(_)) => paused::find(host, &t.terminal)
-                .await
-                .map(|p| paused::info_of(&p)),
-            Err(e) => return Err((code_of(&e), e.to_string())),
-        };
-        if let Some(agent) = &agent {
-            host.check_close(&places_of(agent), mode)
-                .await
-                .map_err(refused)?;
-        }
-        open.push((t.terminal.as_str(), agent.is_some()));
-    }
-    for (terminal, there) in open {
-        if there {
-            close_task(backend, host, on_purpose, inbox, terminal, mode).await?;
-        } else {
-            // Its agent was removed outside muxa; its places are not known.
-            tracing::info!(terminal, "an approved Task has no agent any more");
-            kept(terminal, threads.closed(terminal, "closed"));
-        }
-    }
-    Ok(())
 }
 
 /// `close-task` (ADR 0079): closes the Task of `terminal` as Approve does,

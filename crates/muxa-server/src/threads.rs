@@ -3,8 +3,9 @@
 //! terminal id, which moves on a restart. The host gives the place to save;
 //! the text never reaches a log.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use muxa_backend::{SessionBackend, TerminalInfo};
@@ -52,6 +53,8 @@ pub struct Threads {
     list: Mutex<Vec<ThreadRecord>>,
     changes: watch::Sender<u64>,
     save: Save,
+    /// One per Thread whose Tasks started or closed.
+    holds: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl Threads {
@@ -60,6 +63,7 @@ impl Threads {
             list: Mutex::new(list),
             changes: watch::Sender::new(0),
             save,
+            holds: Mutex::default(),
         }
     }
 
@@ -301,20 +305,45 @@ impl Threads {
         Ok(found)
     }
 
-    /// Marks a Thread done, or open again. False when there is none.
-    pub fn set_done(&self, id: &str, done: bool) -> Result<bool, String> {
+    /// Waits until no other Task start or `thread-done` works on `id`.
+    pub(crate) async fn hold(&self, id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let hold = {
+            let mut all = self.holds.lock().unwrap_or_else(|e| e.into_inner());
+            Arc::clone(all.entry(id.to_owned()).or_default())
+        };
+        hold.lock_owned().await
+    }
+
+    /// Marks a Thread done. False while it has an open Task.
+    pub(crate) fn mark_done(&self, id: &str) -> Result<bool, String> {
+        let mut done = false;
+        self.change(|list, _| {
+            let Some(r) = list.iter_mut().find(|r| r.thread.id == id) else {
+                return false;
+            };
+            done = r.thread.tasks.iter().all(|t| t.closed);
+            done && !std::mem::replace(&mut r.thread.done, true)
+        })?;
+        Ok(done)
+    }
+
+    /// Opens a Thread again; its closed Tasks stay closed. False when there
+    /// is none.
+    pub(crate) fn reopen(&self, id: &str) -> Result<bool, String> {
         let mut found = false;
         self.change(|list, _| {
             let Some(r) = list.iter_mut().find(|r| r.thread.id == id) else {
                 return false;
             };
             found = true;
-            if done {
-                plans::stop(&mut r.thread, None);
-            }
-            std::mem::replace(&mut r.thread.done, done) != done
+            std::mem::replace(&mut r.thread.done, false)
         })?;
         Ok(found)
+    }
+
+    pub(crate) fn is_closed(&self, terminal: &str) -> bool {
+        let list = self.lock();
+        find_task(&list, terminal).is_some_and(|(r, t)| list[r].thread.tasks[t].closed)
     }
 
     pub(crate) fn change(

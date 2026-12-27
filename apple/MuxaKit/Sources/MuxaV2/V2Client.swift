@@ -349,9 +349,10 @@ public actor V2Client {
         _ = try await request(.planStop(thread: thread))
     }
 
-    /// Marks the Thread done, or open again.
-    public func setThread(_ id: String, done: Bool) async throws {
-        _ = try await request(.threadDone(thread: id, done: done))
+    /// Closes the Thread's Tasks and marks it done (ADR 0131), or opens it again.
+    /// Without `force`, `refused(code: "would-lose-work")` while a Task works or holds work.
+    public func setThread(_ id: String, done: Bool, force: Bool = false) async throws {
+        _ = try await request(.threadDone(thread: id, done: done, worktree: force ? .force : nil))
     }
 
     /// Moves the Thread to `project` of its Workspace, or to none (ADR 0126).

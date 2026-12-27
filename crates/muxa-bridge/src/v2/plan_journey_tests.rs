@@ -232,3 +232,36 @@ async fn a_step_that_rests_without_a_review_wakes_the_bot() {
     let report = plan(&w).steps[0].report.clone().unwrap();
     assert!(report.note.contains("did not ask for a review"));
 }
+
+/// The user marks the Thread done while the Bot reviews a step.
+#[tokio::test]
+async fn a_done_thread_starts_no_step_and_leaves_no_item() {
+    let mut w = world("plan-done").await;
+    let steps = json!([step("api", &[]), step("ui", &["api"])]);
+    let (_, thread) = approved(&mut w, steps).await;
+    let api = agent(&w, &in_state(&w, 0, StepState::Working).await).await;
+    delivers(&w, &api, "api.rs");
+    in_state(&w, 0, StepState::Review).await;
+
+    let done = |mode: &str| {
+        json!({"type": "thread-done", "id": 7, "thread": thread, "done": true,
+               "worktree": mode})
+    };
+    let refused = request(&mut w.client, done("remove")).await;
+    assert_eq!(refused["code"], "would-lose-work", "{refused}");
+    assert_eq!(plan(&w).state, PlanState::Active, "nothing changed");
+    let ok = request(&mut w.client, done("force")).await;
+    assert_eq!(ok["type"], "reply", "{ok}");
+    // Some looks of the plan runner later.
+    tokio::time::sleep(PACE.tick * 5).await;
+    assert_eq!(w.backend.list().await.unwrap().len(), 1, "only the Bot");
+    let plan = plan(&w);
+    assert_eq!(plan.state, PlanState::Stopped);
+    assert_eq!(plan.steps[1].terminal, None);
+    assert!(
+        w.inbox.view().items.is_empty(),
+        "{:?}",
+        w.inbox.view().items
+    );
+    assert!(w.host.threads().unwrap().list()[0].done);
+}

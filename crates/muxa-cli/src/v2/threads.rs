@@ -16,7 +16,11 @@ pub enum Cmd {
     },
     Done {
         thread: String,
-        done: bool,
+        /// Closes Tasks that work or hold work too (ADR 0131).
+        force: bool,
+    },
+    Reopen {
+        thread: String,
     },
     /// ADR 0126: to another Project, or to none.
     Move {
@@ -135,10 +139,16 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                 }
             }
         }
-        Cmd::Done { thread, done } => {
-            c.request(json!({"type": "thread-done", "thread": thread, "done": done}))
+        Cmd::Done { thread, force } => {
+            let worktree = if force { "force" } else { "remove" };
+            c.request(json!({"type": "thread-done", "thread": thread, "done": true, "worktree": worktree}))
                 .await?;
-            println!("{} {thread}", if done { "done" } else { "reopened" });
+            println!("done {thread}");
+        }
+        Cmd::Reopen { thread } => {
+            c.request(json!({"type": "thread-done", "thread": thread, "done": false}))
+                .await?;
+            println!("reopened {thread}");
         }
         Cmd::Move { thread, project } => {
             let msg = json!({"type": "thread-project", "thread": thread, "project": project});

@@ -98,7 +98,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"threads"}` | `{"threads":[Thread...]}`: every Thread without its log, the newest first. See Threads |
 | `{"type":"thread","thread"}` | `{"thread":Thread,"log":[Entry...],"outputs"?:[Outputs...]}` |
 | `{"type":"thread-output","thread","terminal","path"}` | `{"content":ReaderContent}`: a file that `outputs` names. See Threads |
-| `{"type":"thread-done","thread","done"}` | `{}`. Marks the Thread done, or open again |
+| `{"type":"thread-done","thread","done","worktree"?}` | `{}`. Closes the Thread's open Tasks and marks it done, or opens it again. See Threads |
 | `{"type":"thread-project","thread","project"}` | `{}`. Moves the Thread to a Project of its Workspace; `null` takes it out. See Projects |
 | `{"type":"plan-approve","thread","revision"}` | `{}`: the Thread's plan starts, or goes on when it asks. `conflict` when it is not the plan with this `revision`, or it does not wait for the user. See Plans |
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
@@ -241,6 +241,11 @@ ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 - `thread-output` opens a `path` of those `files`; another path is `not-found`. The host reads it from the Task's working place, or from the repo's default branch when the worktree is gone. A file in neither is `bad-request` ("no longer on the host"). It opens documents, images, and files that git tracks, within the Reader's sizes. The reply is one read: no `reader` events follow.
 - `start-task` with `thread` puts the Task there and opens a done Thread again; an unknown one is `not-found`, and nothing starts. Without it, the Task gets a new Thread with its title. A talk with a Bot gets none.
 - A Thread is done when its last open Task is approved or closed.
+- `thread-done` with `done: true` closes every open Task, live or paused, as `close-task` does, then marks the Thread done (ADR 0131). An open plan stops first. The Tasks' and the plan's open items are Done.
+  - With `worktree: "remove"`, or without `worktree`, the host checks every Task first. `would-lose-work` when one has work to lose (Task actions, step 1), an active Task Loop, or a live agent whose state is not `done` or `idle`. The message has one line for each such Task, and nothing changes. With `"force"` they all close.
+  - When a Task does not close, the others still do and the Thread stays open. The error, not `would-lose-work`, names what closed and what is left. The same request closes the rest.
+  - On a Thread that is done already it closes the Tasks that are still open. A host before ADR 0131 ignores `worktree` and closes nothing.
+- `thread-done` with `done: false` only opens the Thread. Closed Tasks and removed worktrees do not come back.
 - `task-message` (ADR 0132) gives `text` (at most 8 KiB) to the Task's agent, as `inbox-request-changes` does, but without an item. An ended or paused agent starts again with it, so the reply can name a new terminal. It is a `reply` in the Thread's log, and it answers the Task's open Review item. An agent at a menu is `conflict`, and nothing is sent. The Workspace Bot is `bad-request`; use `workspace-message`. A host before ADR 0132 answers `bad-request`.
 - When the daemon starts, each live or paused Task without a Thread gets one.
 - The host keeps the last 200 done Threads.
@@ -302,7 +307,7 @@ ADR 0125. The Workspace Bot can give a Thread a plan. The user approves it once,
   - `inbox-approve` on the Review item closes every open Task of the Thread. All are checked first, so nothing is closed when one is refused.
   - `inbox-request-changes` on either item sends the comment to the Workspace Bot, as `workspace-message` with this `thread`.
 - `inbox-approve` on the Review item of a step with state `user` accepts the step and keeps its Task.
-- `plan-stop`, `thread-done` and closing a step's Task end the plan. Reviews and failures the Bot had not answered go to the Inbox.
+- `plan-stop`, `thread-done` and closing a step's Task end the plan. Reviews and failures the Bot had not answered go to the Inbox, except those of closed Tasks.
 
 ### Claude in Chrome
 
@@ -659,7 +664,7 @@ Rules:
 
 ### Error codes
 
-`bad-request`, `version`, `not-found`, `backend`, `closed`, `conflict`, `would-lose-work` (closing a Task would lose work; nothing changed), `read-only` (the host locked its settings with `--settings-read-only`), `daemon` (`muxa-bridge connect` cannot reach the daemon; see Handshake).
+`bad-request`, `version`, `not-found`, `backend`, `closed`, `conflict`, `would-lose-work` (closing would lose work, or `thread-done` would stop a working agent; nothing changed), `read-only` (the host locked its settings with `--settings-read-only`), `daemon` (`muxa-bridge connect` cannot reach the daemon; see Handshake).
 
 A request the server cannot read, such as a type it does not know, gets `bad-request` with the request's `id` when it has one. Servers before ADR 0104 sent it without the `id`, so a client gives a request newer than its host a timeout.
 

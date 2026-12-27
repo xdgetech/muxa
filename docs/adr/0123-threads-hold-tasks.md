@@ -16,7 +16,7 @@ Accepted by the developer (2026-12-26) and built. Adds to ADR 0068 and 0071.
 2. **A Task belongs to exactly one Thread.** The Thread's record names the Task by its agent's terminal id and working place. A restart or resume moves the id, as it does for Inbox items. There is no new label, because muxa cannot add one to a terminal that already runs.
 3. **`start-task` takes an optional `thread`.** Without it, the host makes a Thread with the Task's title and goal. Older apps keep working.
 4. **The log keeps what the user and the work said to each other:** the goal, each review summary, each reply, and the approval. It holds no terminal output and no transcript, has a size limit, and never reaches the daemon's log (invariant 4).
-5. **A Thread is done when its last open Task is approved or closed.** A new Task in it opens it again. The user can also mark it done.
+5. **A Thread is done when its last open Task is approved or closed.** A new Task in it opens it again. The user can also mark it done, which closes its open Tasks (ADR 0131).
 6. **Migration:** when the daemon starts, each live or paused Task without a Thread gets one with its title. No terminal, worktree or `.muxa/TASK.md` changes.
 7. **Talks with a Bot, Routine runs and team members get no Thread** until the Workspace Bot is designed.
 8. **The apps group a Workspace's Tasks by Thread** only when a Thread has more than one. One Task looks as it does today. The phones group a Workspace's card and the Mac groups each repo's rows. The tablets list Tasks by state, so they do not group.

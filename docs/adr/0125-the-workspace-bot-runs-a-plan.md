@@ -19,7 +19,7 @@ Accepted by the developer (2026-12-26) and built. Builds on ADR 0123 (Threads) a
 5. **The Bot reviews first.** On a review request it reads the result against the step's goal. It then either accepts the step or asks for a change, at most 2 times for each step. After that the review goes to the user with the Bot's note. The Bot reads the step's diff from a file the host writes, so it needs no command.
 6. **The user decides at the end.** Accepting a step only lets the next one start. The Bot never merges, approves, closes or removes a Task. The Inbox gets one Review item for the whole Thread when every step is accepted.
 7. **The Bot stops and asks** when a step fails twice, when it needs a step that is not in the plan, or after 20 wakes for one Thread without a message from the user.
-8. **Stop is one tap.** It ends the plan and wakes nothing more. Running Tasks stay, and the user closes them. Reviews the Bot had not answered go to the Inbox. Closing a step's Task also ends the plan.
+8. **Stop is one tap.** It ends the plan and wakes nothing more. Running Tasks stay, and the user closes them. Reviews the Bot had not answered go to the Inbox. Closing a step's Task also ends the plan. Marking the Thread done ends it and closes its Tasks (ADR 0131).
 
 ## Consequences
 

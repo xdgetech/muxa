@@ -285,11 +285,14 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     }
 
     /** Runs a request that closes a Task; the server's message when it would lose work. */
-    private suspend fun closing(c: HostConnection, r: V2Request): String? {
+    private suspend fun closing(c: HostConnection, r: V2Request): String? = orLoss(c) { c.inbox = it.inbox(r) }
+
+    /** Runs [close]; the server's message when it would lose work. */
+    internal suspend fun orLoss(c: HostConnection, close: suspend (V2Client) -> Unit): String? {
         var loss: String? = null
         request(c) { _, client ->
             try {
-                c.inbox = client.inbox(r)
+                close(client)
             } catch (e: V2Error.Refused) {
                 if (e.code != WOULD_LOSE_WORK) throw e
                 loss = e.message?.removeSuffix(" (${e.code})") ?: e.code

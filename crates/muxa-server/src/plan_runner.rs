@@ -13,6 +13,7 @@ use muxa_protocol::v2::{
 };
 
 use crate::plans::{self, MAX_WAKES};
+use crate::task_actions;
 use crate::task_items::turn_ended;
 use crate::tasks::Host;
 use crate::threads::{Threads, kept, now};
@@ -140,8 +141,19 @@ fn hand_over(threads: &Threads, inbox: &Inbox, plan: &Plan) {
         return;
     }
     for s in &plan.steps {
-        if matches!(s.state, StepState::Review | StepState::Failed) {
-            step_to_user(threads, inbox, s, None);
+        let Some(terminal) = s.terminal.as_deref() else {
+            continue;
+        };
+        if !matches!(s.state, StepState::Review | StepState::Failed) || threads.is_closed(terminal)
+        {
+            continue;
+        }
+        step_to_user(threads, inbox, s, None);
+        // The Task closed meanwhile, after its items were marked Done.
+        if threads.is_closed(terminal)
+            && let Err((_, e)) = task_actions::done_all(inbox, terminal)
+        {
+            tracing::warn!(terminal, error = %e, "a closed step's report stays in the Inbox");
         }
     }
 }

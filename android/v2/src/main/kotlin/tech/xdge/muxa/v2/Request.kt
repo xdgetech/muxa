@@ -41,7 +41,7 @@ sealed interface V2Request {
     data class Thread(val thread: String) : V2Request
     /** To another Project of its Workspace, or to none (ADR 0126). */
     data class ThreadProject(val thread: String, val project: String?) : V2Request
-    data class ThreadDone(val thread: String, val done: Boolean) : V2Request
+    data class ThreadDone(val thread: String, val done: Boolean, val worktree: WorktreeChoice? = null) : V2Request
 
     /** Approves the plan the user saw, or lets one that asks go on (ADR 0125). */
     data class PlanApprove(val thread: String, val revision: Int) : V2Request
@@ -234,7 +234,7 @@ sealed interface V2Request {
             is PlanStop -> { type("plan-stop"); put("thread", r.thread) }
             WorkspaceBots -> type("workspace-bots")
             is ThreadProject -> { type("thread-project"); put("thread", r.thread); opt("project", r.project) }
-            is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done) }
+            is ThreadDone -> { type("thread-done"); put("thread", r.thread); put("done", r.done); opt("worktree", r.worktree?.wire) }
             is Opened -> { type("opened"); put("terminal", r.terminal) }
             is InboxApprove -> { type("inbox-approve"); put("item", r.item); opt("worktree", r.worktree?.wire) }
             is InboxRequestChanges -> { type("inbox-request-changes"); put("item", r.item); put("comment", r.comment) }

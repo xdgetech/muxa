@@ -107,18 +107,20 @@ private fun Heading(
     val agent = (listOfNotNull(topic.agent) + thread.tasks.reversed().map { it.terminal })
         .firstNotNullOfOrNull { id -> groups.tasks.firstOrNull { it.id == id } }
     val bot = model.botPlace(thread)
-    fun markDone() = model.setThread(thread.id, true)
+    val closing = remember(model, thread.id) { ThreadClosing(model, thread.id) }
+    LoseThreadWorkDialog(closing)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f)) {
             Text(thread.title, Modifier.testTag("thread.title"), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            val state = if (closing.closing) "Closing…" else if (thread.done) "Done" else "Open"
             Text(
-                listOfNotNull(thread.workspace, if (thread.done) "Done" else "Open").joinToString(" · "),
+                listOfNotNull(thread.workspace, state).joinToString(" · "),
                 Modifier.testTag("thread.state"), fontSize = 13.sp, color = Palette.textSecondary,
             )
         }
         if (wide) {
             if (agent != null) SecondaryButton("Open Task", { open(agent) }, Modifier.testTag("thread.opentask"))
-            if (!thread.done) SecondaryButton("Mark Done", ::markDone, Modifier.testTag("thread.done"))
+            if (!thread.done) SecondaryButton("Mark Done", { closing.markDone() }, Modifier.testTag("thread.done"), enabled = !closing.closing)
         }
         SecondaryButton("Chat", openChat, Modifier.testTag("thread.chat"))
         Box {
@@ -127,7 +129,7 @@ private fun Heading(
                 @Composable fun item(text: String, tag: String, act: () -> Unit) =
                     DropdownMenuItem({ Text(text) }, { menu = false; act() }, Modifier.testTag(tag))
                 if (!wide && agent != null) item("Open Task", "thread.opentask") { open(agent) }
-                if (!wide && !thread.done) item("Mark Done", "thread.done", ::markDone)
+                if (!wide && !thread.done && !closing.closing) item("Mark Done", "thread.done") { closing.markDone() }
                 if (bot != null) item("Open the Bot's Chat", "thread.openchat") { model.openWorkspaceBot = WorkspaceBotLink(bot, thread.id) }
                 if (!thread.done) item("New Task", "thread.newtask") { newTask(model.taskSeed(thread)) }
             }

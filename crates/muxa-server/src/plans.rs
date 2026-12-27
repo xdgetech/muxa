@@ -381,6 +381,24 @@ impl Threads {
         done
     }
 
+    /// `thread-done` ends an open plan: its waiting steps never start.
+    pub(crate) fn end_plan(&self, id: &str) -> Result<(), String> {
+        self.change_plan(id, |r, _| {
+            let open = r.thread.plan.as_ref().is_some_and(|p| is_open(p.state));
+            stop(&mut r.thread, Some("You marked the Thread done.".into()));
+            open
+        })
+    }
+
+    /// Whether the plan still runs and the step did not start yet.
+    pub(crate) fn step_waits(&self, id: &str, step: &str) -> bool {
+        let plan = self.get(id).and_then(|r| r.thread.plan);
+        plan.is_some_and(|p| {
+            let waits = |s: &PlanStep| s.id == step && s.state == StepState::Waiting;
+            p.state == PlanState::Active && p.steps.iter().any(waits)
+        })
+    }
+
     /// The user wrote to the Bot about this Thread: an asking plan goes on.
     pub(crate) fn user_spoke(&self, id: &str) -> Result<(), String> {
         self.change_plan(id, |r, now| {

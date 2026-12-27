@@ -22,9 +22,10 @@ fun NextModel.threadById(id: String): WorkThread? {
 /** Goes up when a Thread of the host of [id] changes, its log too. */
 fun NextModel.threadsChanged(id: String): Int = connections.route(id)?.first?.threadsChanged ?: 0
 
-fun NextModel.setThread(id: String, done: Boolean) {
-    val (c, raw) = connections.route(id) ?: return
-    scope.launch { request(c) { _, client -> client.setThread(raw, done) } }
+/** Done closes the Thread's Tasks (ADR 0131); the server's message when that would lose work and [force] was not given. */
+suspend fun NextModel.setThread(id: String, done: Boolean, force: Boolean): String? {
+    val (c, raw) = connections.route(id) ?: return null
+    return orLoss(c) { it.setThread(raw, done, force) }
 }
 
 /** The Projects a Thread can move to: those of its Workspace. */

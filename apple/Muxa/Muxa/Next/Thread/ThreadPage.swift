@@ -130,6 +130,7 @@ private struct ThreadHeading: View {
     let card: ThreadTopic
     let wide: Bool
     @Binding var chatShown: Bool
+    @State private var closing = ThreadClosing()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -139,7 +140,7 @@ private struct ThreadHeading: View {
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(Palette.text)
                         .accessibilityIdentifier("thread.title")
-                    Text([thread.workspace, thread.isDone ? "Done" : "Open"].compactMap { $0 }.joined(separator: " · "))
+                    Text([thread.workspace, state].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityIdentifier("thread.state")
@@ -156,6 +157,12 @@ private struct ThreadHeading: View {
             }
             project
         }
+        .asksBeforeClosing(thread, closing, model)
+    }
+
+    private var state: String {
+        if closing.closing { return "Closing…" }
+        return thread.isDone ? "Done" : "Open"
     }
 
     private var more: some View {
@@ -191,7 +198,8 @@ private struct ThreadHeading: View {
     }
 
     private var markDone: some View {
-        Button("Mark Done", systemImage: "checkmark") { Task { await model.setThread(thread.id, done: true) } }
+        Button("Mark Done", systemImage: "checkmark") { closing.markDone(thread, model) }
+            .disabled(closing.closing)
             .accessibilityIdentifier("thread.done")
     }
 

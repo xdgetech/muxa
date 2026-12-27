@@ -231,7 +231,7 @@ extension DemoContent {
                         ChatOption(label: "Deny", input: "n", cancel: true),
                     ])),
             ],
-            losesWork: ["d8": "branch docs-audit in /demo/app-docs-audit has uncommitted changes. Approve with force to remove them anyway"],
+            losesWork: ["d8": "branch docs-audit in /demo/app-docs-audit has uncommitted changes"],
             settings: settings,
             subscriptions: usage,
             tokenUsage: tokens,
