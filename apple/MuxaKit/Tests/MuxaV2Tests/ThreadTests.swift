@@ -140,7 +140,7 @@ struct ThreadTests {
     @Test(.timeLimit(.minutes(1)))
     func aBotGetsTheImagesOfAMessage() async throws {
         let c = try await V2Client.open(DemoChannel(), name: "test")
-        #expect(try await c.workspaceBotList().takesImages)
+        #expect(try await c.workspaceBotList().takes == .files)
         let image = try await c.messageImage(Data([1]), name: "login.png")
         #expect(image.hasPrefix("login-") && image.hasSuffix(".png"))
         let bot = try await c.workspaceMessage("It is cut off.", to: "app", images: [image])

@@ -54,13 +54,10 @@ extension NextModel {
         return c.threads.filter { !$0.isDone && $0.workspace == place.workspace }.map { qualified($0, c) }
     }
 
-    /// Why a message to a Bot on `host` takes no image; nil when it does.
-    func imageRefusal(on host: HostRef?) -> String? {
-        if host.flatMap({ connections[$0] })?.botTakesImages == true { return nil }
-        return "This host cannot give the Bot an image. Update muxa on the host, or add the image in a Task's Chat."
-    }
+    /// What goes with a message to a Bot on `host`.
+    func botTakes(on host: HostRef?) -> BotTakes { host.flatMap { connections[$0] }?.botTakes ?? .nothing }
 
-    /// Keeps an image on the host for a message to a Bot; nil when it did not go, with `requestError` set.
+    /// Keeps a file on the host for a message to a Bot; nil when it did not go, with `requestError` set.
     func keepImage(_ data: Data, name: String, on host: HostRef) async -> String? {
         guard fitsUpload(data, name: name) else { return nil }
         var kept: String?

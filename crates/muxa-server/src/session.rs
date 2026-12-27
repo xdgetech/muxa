@@ -608,6 +608,7 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Reply::WorkspaceBotList {
                         bots,
                         images: self.host.takes_images(),
+                        files: self.host.takes_images(),
                     },
                 );
             }

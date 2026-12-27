@@ -152,7 +152,7 @@ fun ColumnScope.WorkspaceBotTalk(
         )
     }
     MessageField(
-        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, imageRefusal = model.imageRefusal(place.host),
+        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, refusal = model.botTakes(place.host)::refusal,
         send = { text ->
             images.error = null
             sending = true

@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// Images in a message (ADR 0133), against the demo. Each test puts the clipboard back.
+/// Images and files in a message (ADR 0133, 0136), against the demo. Each test puts the clipboard back.
 extension MacNextTests {
     /// Two screenshots: they show over the field, one is taken out, and the rest goes with the text.
     @MainActor
@@ -42,6 +42,61 @@ extension MacNextTests {
         XCTAssertTrue(image(0, app).waitForExistence(timeout: 5))
         app.buttons["chat.send"].click()
         XCTAssertTrue(said(app, containing: "Image: .muxa/uploads/Screenshot-1-PM.png").firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Files of other types copied in Finder, beside an image; a folder is refused.
+    @MainActor
+    func testCopiedFilesGoWithTheMessage() throws {
+        keepClipboard()
+        let app = launch()
+        let field = openThreadChat("th1", in: app)
+        field.typeText("Read these")
+        try copyFiles(["Q4 report.pdf": Data("%PDF-1.4".utf8), "shot.png": png(), "server.log": Data(repeating: 65, count: 20_000)])
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(2, app).waitForExistence(timeout: 5))
+        let pdf = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Q4-report.pdf, '")).firstMatch
+        XCTAssertTrue(pdf.exists, "a file shows its name and size")
+        attach(app, "chat-files")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([FileManager.default.temporaryDirectory as NSURL])
+        app.typeKey("v", modifierFlags: .command)
+        let why = app.staticTexts["image.error"]
+        XCTAssertTrue(why.waitForExistence(timeout: 5))
+        XCTAssertTrue((why.value as? String ?? "").contains("is a folder"))
+        XCTAssertFalse(image(3, app).exists)
+        app.buttons["chat.send"].click()
+        let sent = said(app, containing: "Read these\n\n").firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10))
+        let text = sent.value as? String ?? ""
+        for line in ["File: .muxa/uploads/Q4-report.pdf", "Image: .muxa/uploads/shot.png", "File: .muxa/uploads/server.log"] {
+            XCTAssertTrue(text.contains(line), text)
+        }
+        XCTAssertTrue(waitForGone(image(0, app)))
+        attach(app, "chat-files-sent")
+    }
+
+    /// A file waits with a message to the Bot as an image does.
+    @MainActor
+    func testAFileGoesToTheBotOncePlaced() throws {
+        keepClipboard()
+        let app = launch()
+        app.buttons["mode.work"].click()
+        let field = app.descendants(matching: .any)["work.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.click()
+        field.typeText("Tidy up somewhere")
+        try copyFiles(["spec.pdf": Data("%PDF-1.4".utf8)])
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 5))
+        attach(app, "bot-file")
+        app.buttons["work.send"].firstMatch.click()
+        let waits = app.staticTexts.matching(NSPredicate(format: "value == 'Tidy up somewhere · 1 file'")).firstMatch
+        XCTAssertTrue(waits.waitForExistence(timeout: 10))
+        app.buttons["filing.choice.app"].firstMatch.click()
+        let open = app.buttons["work.chat"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.click()
+        XCTAssertTrue(said(app, containing: "Tidy up somewhere\n\nFile: .muxa/uploads/spec").firstMatch.waitForExistence(timeout: 10))
     }
 
     @MainActor
@@ -226,6 +281,20 @@ extension MacNextTests {
         board.clearContents()
         board.setData(png(), forType: .png)
         if let text { board.setString(text, forType: .string) }
+    }
+
+    /// As Finder copies them.
+    private func copyFiles(_ files: [String: Data]) throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let urls = try files.map { name, data in
+            let url = folder.appending(path: name)
+            try data.write(to: url)
+            return url as NSURL
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects(urls)
     }
 
     private func png() -> Data {

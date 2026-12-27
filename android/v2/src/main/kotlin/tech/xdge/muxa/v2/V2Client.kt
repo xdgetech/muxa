@@ -248,9 +248,11 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     /** What each Workspace Bot did last; null when no reply came [within]: a host before ADR 0124. */
     suspend fun workspaceBots(within: Duration): List<WorkspaceBot>? = workspaceBotList(within)?.first
 
-    /** The same, and whether a message to a Bot takes images; a host before ADR 0134 says nothing. */
-    suspend fun workspaceBotList(within: Duration): Pair<List<WorkspaceBot>, Boolean>? = requestWithin(V2Request.WorkspaceBots, within)?.let {
-        field<List<WorkspaceBot>>("bots", it) to ("images" in it && field<Boolean>("images", it))
+    /** The same, and what a message to a Bot takes; an older host leaves the fields out. */
+    suspend fun workspaceBotList(within: Duration): Pair<List<WorkspaceBot>, BotTakes>? = requestWithin(V2Request.WorkspaceBots, within)?.let {
+        fun says(name: String) = name in it && field<Boolean>(name, it)
+        val takes = if (says("files")) BotTakes.FILES else if (says("images")) BotTakes.IMAGES else BotTakes.NOTHING
+        field<List<WorkspaceBot>>("bots", it) to takes
     }
 
     /** Starts the Thread's plan as [revision] shows it, or lets one that asks go on. */

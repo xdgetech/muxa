@@ -63,7 +63,7 @@ fn the_brief_has_the_message_and_the_places_as_data() {
     assert!(text.contains("\"description\": \"Receipts\""), "{text}");
     let text_with = brief(&all, "Fix this", 2);
     assert!(
-        text_with.contains("\"images_you_cannot_see\":2"),
+        text_with.contains("\"files_you_cannot_see\":2"),
         "{text_with}"
     );
     // Paths and logins stay out.

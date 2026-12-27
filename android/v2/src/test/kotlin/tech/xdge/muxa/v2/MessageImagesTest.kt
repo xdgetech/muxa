@@ -39,4 +39,37 @@ class MessageImagesTest {
         assertFalse(MessageImages.wins("a cell\tof a table"))
         assertFalse(MessageImages.wins("see https://example.com/a.png"))
     }
+
+    @Test
+    fun anotherFileIsNamedAsOne() {
+        assertEquals("Read\n\nImage: a.PNG\nFile: spec.pdf\nFile: Makefile", MessageImages.message("Read", listOf("a.PNG", "spec.pdf", "Makefile")))
+        assertEquals(null, MessageImages.count(emptyList()))
+        assertEquals("1 image", MessageImages.count(listOf("a.png")))
+        assertEquals("2 images", MessageImages.count(listOf("a.png", "b.webp")))
+        assertEquals("2 files", MessageImages.count(listOf("a.png", "b.log")))
+    }
+
+    @Test
+    fun anOlderHostRefusesWhatItCannotHandOn() {
+        assertEquals(null, BotTakes.FILES.refusal(listOf("a.pdf", "a.png")))
+        assertEquals(null, BotTakes.IMAGES.refusal(listOf("a.png")))
+        assertTrue(BotTakes.IMAGES.refusal(listOf("a.png", "a.pdf")).orEmpty().contains("only images"))
+        assertTrue(BotTakes.NOTHING.refusal(listOf("a.png")) != null)
+        assertEquals(null, BotTakes.NOTHING.refusal(emptyList()))
+    }
+
+    @Test
+    fun aFileKeepsItsExtension() {
+        fun name(given: String?, number: Int = 1) = MessageImages.fileName(given, Instant.ofEpochSecond(1_798_346_405), number, ZoneOffset.UTC)
+        assertEquals("Q4-report.pdf", name("Q4 report.pdf"))
+        assertEquals("logs.tar.gz", name("logs.tar.gz"))
+        assertEquals("Makefile", name("Makefile"))
+        assertEquals("見積-2.xlsx", name("見積 2.xlsx"))
+        assertEquals("v1.2-notes", name("v1.2 notes"))
+        assertEquals("a-b.log", name("../a\nb.log"))
+        assertEquals("env", name(".env"))
+        assertEquals("file-2026-12-27T04-40-05-2.csv", name("...csv", 2))
+        assertEquals("file-2026-12-27T04-40-05", name(null))
+        assertTrue(name("画".repeat(200) + ".markdown").toByteArray().size < 255)
+    }
 }

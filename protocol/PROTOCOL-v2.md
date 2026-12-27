@@ -104,8 +104,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
 | `{"type":"task-message","terminal","text"}` | `{"terminal":Terminal}`: the Task's agent, which got the message. See Threads |
 | `{"type":"workspace-message","workspace","text","images"?,"thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
-| `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image for a message to a Workspace Bot, under this name. See Images for the Bot |
-| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out |
+| `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image or another file for a message to a Workspace Bot, under this name. See Images for the Bot |
+| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true,"files":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out. `files`: it takes files of any type; a host before ADR 0136 leaves it out, and a client gives it only images |
 | `{"type":"message-file","text","images"?}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
 | `{"type":"filings"}` | `{"filings":[Filing...]}`, the oldest first |
 | `{"type":"filing-send","filing","workspace","project"?}` | `{"filing":Filing}`: the user picked the place |
@@ -210,7 +210,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 - `terminal` is the Task's agent, also a paused one, or one of its shells; any other terminal is `bad-request`. `data` is the file's bytes in base64, at most 10 MB before encoding.
 - `name` is a file name only: no `/` or `\`, not starting with `.`, no control character, at most 255 bytes. Anything else is `bad-request`.
 - The host writes the file to `<working place>/.muxa/uploads/<name>`. It never replaces a file: a taken name becomes `name 2.ext`, `name 3.ext`. A `.muxa/uploads` that leads out of the working place (a symlink) is `bad-request`.
-- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The Upload button types it into the terminal, without Enter. An image in a message goes as a line `Image: <path>` after the text, in one `task-message` or `inbox-request-changes` (ADR 0133).
+- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The Upload button types it into the terminal, without Enter. A file in a message goes as a line after the text, in one `task-message` or `inbox-request-changes`: `Image: <path>` for a name that ends in `png`, `jpg`, `jpeg`, `gif` or `webp` in any case, `File: <path>` for another (ADR 0133, 0136).
 - The file's bytes never reach a log, and a malformed `upload` message is refused without quoting its values.
 
 ### Notifications
@@ -279,11 +279,11 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
 
 ### Images for the Bot
 
-ADR 0134. A message to a Workspace Bot can have images, also before the Bot runs or its Workspace is known.
+ADR 0134, 0136. A message to a Workspace Bot can have images and other files, also before the Bot runs or its Workspace is known. The messages call them all images.
 
 - `message-image` takes `name` and `data` as `upload` does. The host keeps the image and answers with `image`, a unique name such as `login-3f9a2c1b.png`. An image that no message used is removed after 7 days, at the next `message-image`.
 - `images` of `workspace-message`, `message-file`, and `inbox-request-changes` on the item of a plan, are such names, at most 10. `text` may then be empty. One that the host does not have is `bad-request`, and nothing is sent.
-- When the message goes to the Bot, the host copies the images to `.muxa/uploads/` in the Bot's place under the same names, and adds a line `Image: .muxa/uploads/<image>` for each after the text. It then forgets its own copies.
+- When the message goes to the Bot, the host copies the images to `.muxa/uploads/` in the Bot's place under the same names, and adds a line `Image: .muxa/uploads/<image>` or `File: .muxa/uploads/<image>` for each after the text, by the rule of Uploads. It then forgets its own copies.
 - `images` of an action or a plan step are paths `.muxa/uploads/<name>` in the Bot's place, at most 10. The host refuses any other path, a symlink, and a file that is not there. It copies the files to the Task's `.muxa/uploads/` and adds the same lines to `goal` or `text`. A step's images are checked with the plan and copied when the step starts.
 - The bytes never reach a log.
 

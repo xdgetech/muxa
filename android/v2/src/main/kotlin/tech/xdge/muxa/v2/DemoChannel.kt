@@ -79,8 +79,8 @@ data class DemoContent(
     val hostCheck: HostCheck = DemoHost.check,
     /** What `welcome` names as the host (ADR 0109); null sends none, as an older host does. */
     val host: HostInfo? = null,
-    /** False: a host before images for the Bot (ADR 0134). */
-    val botTakesImages: Boolean = true,
+    /** Less than [BotTakes.FILES] is an older host. */
+    val botTakes: BotTakes = BotTakes.FILES,
 ) {
     companion object {
         /**
@@ -159,7 +159,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val screens = content.screens.toMutableMap()
     private val routines = content.routines.toMutableList()
     private val fixedWorkspaces = content.workspaces
-    private val botTakesImages = content.botTakesImages
+    private val botTakes = content.botTakes
     private var hostCheck = content.hostCheck
     private val files = content.files
     private var nextReader = 1
@@ -366,7 +366,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 reply(id)
                 sendFilings()
             }
-            "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots), "images" to JsonPrimitive(botTakesImages))
+            "workspace-bots" -> reply(
+                id, "bots" to enc(workspaceBot.bots), "images" to JsonPrimitive(botTakes != BotTakes.NOTHING), "files" to JsonPrimitive(botTakes == BotTakes.FILES),
+            )
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log), "outputs" to enc(it.outputs)) } ?: noThread(id)
             "thread-output" -> threadOutput(id, m)

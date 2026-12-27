@@ -19,7 +19,7 @@ The developer wants to give a Task's agent a screenshot or a log from whichever 
    - The host never replaces a file: a taken name gets a number. It refuses an uploads folder that a symlink leads out of the working place.
 3. **Upload types the path into the agent, without Enter.** In Chat, an image goes with the message instead (ADR 0133). The user sends it on with their words, so muxa never sends anything on its own. Claude Code reads an image from a path.
    - On iOS: a photo or a file from the Task screen's paperclip button. On Android: a file.
-   - On the Mac: a file from the pane's button, or dropped on a pane. An image dropped on Chat goes to Chat's field.
+   - On the Mac: a file from the pane's button, or dropped on a pane. A file dropped on Chat goes to Chat's field (ADR 0136).
 4. **The bytes never reach a log.** The host logs the terminal and the size. A malformed `upload` is refused without quoting its values.
 
 ## Consequences

@@ -28,7 +28,7 @@ struct ThreadDock: View {
             } else if thread.isDone {
                 doneActions
             } else if canWrite {
-                decision.dropsImages(into: images, refusal: imageRefusal)
+                decision.dropsImages(into: images, takes)
             } else {
                 decision
             }
@@ -76,7 +76,7 @@ struct ThreadDock: View {
             .focused($focused)
             .returnSends($draft) { send() }
             .disabled(sending || images.sending)
-            .pastesImages(into: images, focused: focused, refusal: imageRefusal)
+            .pastesImages(into: images, focused: focused, takes)
             .padding(.horizontal, 4)
             .fieldWell(radius: 12)
             .accessibilityIdentifier("thread.field")
@@ -89,11 +89,11 @@ struct ThreadDock: View {
     }
 
     @ViewBuilder private var imageButton: some View {
-        if imageRefusal == nil { ImageButton(images: images) }
+        if takes != .nothing { ImageButton(images: images, takes: takes) }
     }
 
     /// A card without an agent is the Bot's.
-    private var imageRefusal: String? { model.agentID(of: card) == nil ? model.imageRefusal(on: model.hostRef(of: thread.id)) : nil }
+    private var takes: BotTakes { model.agentID(of: card) == nil ? model.botTakes(on: model.hostRef(of: thread.id)) : .files }
 
     @ViewBuilder private var sendButton: some View {
         if changes {
@@ -172,8 +172,8 @@ struct ThreadDock: View {
     private func send() {
         let text = line
         guard writing, !busy else { return }
-        // The images may have been picked for another card.
-        if !images.isEmpty, let imageRefusal { return images.error = imageRefusal }
+        // The files may have been picked for another card.
+        if let refusal = images.refusal(by: takes) { return images.error = refusal }
         sending = true
         Task {
             defer { sending = false }

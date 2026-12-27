@@ -1,5 +1,5 @@
-//! `<state dir>/message-images/`: the images of a message to a Workspace Bot,
-//! until it goes (ADR 0134), and their copies in the Bot's and the Tasks'
+//! `<state dir>/message-images/`: the images and files of a message to a
+//! Workspace Bot, until it goes (ADR 0134, 0136), and their copies in the Bot's and the Tasks'
 //! places. Blocking. The bytes never reach a log.
 
 use std::io::ErrorKind;
@@ -27,7 +27,7 @@ pub fn keep(
     in_use: &[String],
 ) -> Result<String, TaskError> {
     let dir = state.join(KEPT);
-    std::fs::create_dir_all(&dir).map_err(|e| failed("make the folder for images", &e))?;
+    std::fs::create_dir_all(&dir).map_err(|e| failed("make the folder for the files", &e))?;
     sweep(&dir, in_use);
     let start = SystemTime::now().duration_since(UNIX_EPOCH);
     let start = start.map_or(0, |d| d.as_micros() as u32);
@@ -36,11 +36,11 @@ pub fn keep(
         match uploads::create(&dir.join(&name), bytes) {
             Ok(()) => return Ok(name),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(failed("keep the image", &e)),
+            Err(e) => return Err(failed("keep the file", &e)),
         }
     }
     Err(TaskError::Busy(
-        "the image could not be kept; try again".into(),
+        "the file could not be kept; try again".into(),
     ))
 }
 
@@ -75,7 +75,7 @@ pub fn forget(state: &Path, images: &[String]) {
         if let Err(e) = std::fs::remove_file(state.join(KEPT).join(name))
             && e.kind() != ErrorKind::NotFound
         {
-            tracing::warn!(error = %e, "a message's image was not removed");
+            tracing::warn!(error = %e, "a message's file was not removed");
         }
     }
 }
@@ -119,7 +119,7 @@ fn copy_all(from: &Path, to: &Path, images: &[String], gone: &str) -> Result<(),
                     "the Task has another file called {name}; use a new name"
                 )));
             }
-            Err(e) => return Err(failed("copy the image", &e)),
+            Err(e) => return Err(failed("copy the file", &e)),
         }
     }
     Ok(())

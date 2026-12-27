@@ -54,8 +54,8 @@ public struct DemoContent: Sendable {
     public var hostCheck: HostCheck = DemoHost.check
     /// What `welcome` says about the host (ADR 0109).
     public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
-    /// False: a host before images for the Bot (ADR 0134).
-    public var botTakesImages = true
+    /// Less than `files` is an older host.
+    public var botTakes = BotTakes.files
     /// Each Bot's count for today; the server dates them.
     public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
@@ -332,7 +332,7 @@ actor DemoServer {
             reply(id, [:])
             sendFilings()
         case "workspace-bots":
-            reply(id, ["bots": json(workspaceBot.bots), "images": content.botTakesImages])
+            reply(id, ["bots": json(workspaceBot.bots), "images": content.botTakes != .nothing, "files": content.botTakes == .files])
         case "threads":
             reply(id, ["threads": json(threads.list)])
         case "thread":

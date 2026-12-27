@@ -278,7 +278,7 @@ fn brief(all: &Workspaces, message: &str, images: usize) -> String {
         match images {
             0 => serde_json::json!({ "message": message }),
             // Only the Bot reads them.
-            n => serde_json::json!({ "message": message, "images_you_cannot_see": n }),
+            n => serde_json::json!({ "message": message, "files_you_cannot_see": n }),
         },
         serde_json::Value::from(places),
     );

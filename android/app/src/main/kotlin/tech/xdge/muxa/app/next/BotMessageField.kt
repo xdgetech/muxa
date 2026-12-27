@@ -90,7 +90,7 @@ fun BotMessageField(
     // What became of the message shows above the field, where the keyboard leaves no room on a tablet.
     LaunchedEffect(sent) { if (sent && target == MessageTarget.Anywhere) keyboard.clearFocus() }
     val to = if (target is MessageTarget.InProject) target.place.at.host else host?.key
-    val imageRefusal = model.imageRefusal(to)
+    val takes = model.botTakes(to)
     suspend fun deliver(text: String): Boolean = to != null && images.send(text, ImageRecipient.Bot(to), model) { message, kept ->
         when (target) {
             MessageTarget.Anywhere -> host != null && model.fileMessage(message, host, kept)
@@ -117,9 +117,9 @@ fun BotMessageField(
                 },
                 round = false,
                 send = send@{ text ->
-                    // The host may have changed since the images were picked.
-                    if (images.picked.isNotEmpty() && imageRefusal != null) {
-                        images.error = imageRefusal
+                    // The host may have changed since the files were picked.
+                    takes.refusal(images.names)?.let {
+                        images.error = it
                         return@send
                     }
                     images.error = null
@@ -133,7 +133,7 @@ fun BotMessageField(
                     }
                 },
                 images, Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
-                imageRefusal = imageRefusal,
+                refusal = takes::refusal,
             )
         }
         // The list and a Project's page show what became of the message themselves, unless the host has no filings.

@@ -66,8 +66,7 @@ struct ChatView: View {
     var deliver: ((_ text: String, _ images: [String]) async -> Bool)?
     /// The host of a Workspace Bot, which keeps the images of a message to it.
     var botHost: HostRef?
-    /// Why this chat takes no image; nil when it does.
-    var imageRefusal: String?
+    var takes = BotTakes.files
     /// Shows the terminal; nil switches the Task screen to it.
     var openTerminal: (() -> Void)?
     @FocusState private var fieldFocused: Bool
@@ -97,7 +96,7 @@ struct ChatView: View {
             }
         }
         .background(Palette.ground)
-        .dropsImages(into: images, refusal: imageRefusal, others: typesFiles)
+        .dropsImages(into: images, takes)
     }
 
     private func conversation(_ entries: [ChatEntry], prompt: ChatPrompt?) -> some View {
@@ -145,7 +144,7 @@ struct ChatView: View {
         VStack(alignment: .leading, spacing: 6) {
             ImageStrip(images: images)
             HStack(spacing: 8) {
-                if imageRefusal == nil { ImageButton(images: images) }
+                if takes != .nothing { ImageButton(images: images, takes: takes) }
                 field
                 SendButton(disabled: (line.isEmpty && images.isEmpty) || images.busy, action: sendDraft)
                     .accessibilityIdentifier("chat.send")
@@ -154,9 +153,6 @@ struct ChatView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
     }
-
-    /// In Focus, a dropped file that is no image goes as from the Upload button.
-    private var typesFiles: (([URL]) -> Void)? { deliver == nil ? { model.upload($0, to: terminal.id) } : nil }
 
     private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -188,7 +184,7 @@ struct ChatView: View {
                 }
             }
             .disabled(images.sending)
-            .pastesImages(into: images, focused: fieldFocused, refusal: imageRefusal, others: typesFiles)
+            .pastesImages(into: images, focused: fieldFocused, takes)
             .accessibilityIdentifier("chat.field")
     }
 

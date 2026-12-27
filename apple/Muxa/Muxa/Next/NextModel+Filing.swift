@@ -81,10 +81,9 @@ extension FilingPlace {
 }
 
 extension Filing {
-    /// The text, and how many images go with it.
+    /// The text, and how many files go with it.
     var summary: String {
-        let images = images?.count ?? 0
-        let count = images == 0 ? [] : [images == 1 ? "1 image" : "\(images) images"]
+        let count = MessageImages.count(images ?? []).map { [$0] } ?? []
         return ([text].filter { !$0.isEmpty } + count).joined(separator: " · ")
     }
 }

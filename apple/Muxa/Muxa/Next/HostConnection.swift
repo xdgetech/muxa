@@ -64,7 +64,7 @@ final class HostConnection {
     /// What each Workspace Bot did last (ADR 0124); nil on a host without them.
     var workspaceBots: [WorkspaceBot]?
     /// A message to a Workspace Bot takes images (ADR 0134).
-    var botTakesImages = false
+    var botTakes = BotTakes.nothing
     /// The messages without a place (ADR 0128), the oldest first; nil on a host that finds none.
     var filings: [Filing]?
     var workspaceList: [Workspace] = []
@@ -301,7 +301,7 @@ final class HostConnection {
             self.threadsChanged += 1
             let bots = try? await c.workspaceBotList(timeout: Self.pausedLoadTimeout)
             self.workspaceBots = bots?.bots
-            self.botTakesImages = bots?.takesImages ?? false
+            self.botTakes = bots?.takes ?? .nothing
             self.filings = try? await c.filings(timeout: Self.pausedLoadTimeout)
         }
     }

@@ -36,7 +36,7 @@ struct BotMessageField: View {
                         .focused($focused)
                         .returnSends($text) { send() }
                         .disabled(images.sending)
-                        .pastesImages(into: images, focused: focused, refusal: imageRefusal)
+                        .pastesImages(into: images, focused: focused, takes)
                         .padding(.horizontal, 4)
                         .fieldWell(radius: 12)
                         .accessibilityIdentifier("\(part).field")
@@ -51,8 +51,8 @@ struct BotMessageField: View {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("\(part).error")
                 }
             }
-            .picksImages(into: images, $pick)
-            .dropsImages(into: images, refusal: imageRefusal)
+            .picksImages(into: images, takes, $pick)
+            .dropsImages(into: images, takes)
             .onChange(of: nav.writeRequest, initial: true) { _, _ in if target == .anywhere, nav.takeWriteRequest() { focused = true } }
         } else {
             Button("New Task", systemImage: "plus", action: newTask)
@@ -64,8 +64,8 @@ struct BotMessageField: View {
 
     private var menu: some View {
         Menu {
-            if imageRefusal == nil {
-                ImageMenuItems(images: images, pick: $pick)
+            if takes != .nothing {
+                ImageMenuItems(images: images, takes: takes, pick: $pick)
                 Divider()
             }
             if target != .anywhere {
@@ -134,7 +134,7 @@ struct BotMessageField: View {
     }
     private var newTaskID: String { target == .anywhere ? "home.newtask" : "\(part).newtask" }
     private var writing: Bool { !line.isEmpty || !images.isEmpty }
-    private var imageRefusal: String? { model.imageRefusal(on: place?.host ?? host) }
+    private var takes: BotTakes { model.botTakes(on: place?.host ?? host) }
     private var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func newTask() {
@@ -153,8 +153,8 @@ struct BotMessageField: View {
     private func send() {
         let message = line
         guard writing, !sending, !images.busy else { return }
-        // The host may have changed since the images were picked.
-        if !images.isEmpty, let imageRefusal { return images.error = imageRefusal }
+        // The host may have changed since the files were picked.
+        if let refusal = images.refusal(by: takes) { return images.error = refusal }
         sending = true
         error = nil
         images.error = nil

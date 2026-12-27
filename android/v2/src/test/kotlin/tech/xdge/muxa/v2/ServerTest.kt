@@ -238,7 +238,7 @@ class ServerTest {
     fun anImageGoesToTheBot() = runBlocking {
         withTimeout(10_000) {
             val c = connect()
-            assertTrue(c.workspaceBotList(5.seconds)!!.second)
+            assertEquals(BotTakes.FILES, c.workspaceBotList(5.seconds)!!.second)
             val image = c.messageImage(byteArrayOf(1), "login.png")
             assertTrue(c.workspaceMessage("", "Personal", images = listOf(image)).isWorkspaceBot)
             val sent = c.fileMessage("Tidy the shop", listOf(image))

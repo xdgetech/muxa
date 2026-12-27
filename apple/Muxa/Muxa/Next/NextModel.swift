@@ -229,7 +229,7 @@ final class NextModel {
             case HostRef.askingDemo: return DemoChannel(content: .asking)
             case HostRef.oldDemo:
                 var content = DemoContent.standard
-                content.botTakesImages = false
+                content.botTakes = .nothing
                 return DemoChannel(content: content)
             default: return DemoChannel(content: .standard)
             }

@@ -42,7 +42,7 @@ What works today:
 7. Done: a Project is a page with its Threads and Chat, and the user picks no Workspace (ADR 0128, parts A and D). Not checked with a real agent yet. By hand: one message without a place on a real host with two Workspaces.
    - Done: Mark Done closes a Thread's Tasks, after a question when work would be lost (ADR 0131). Not checked on a real host yet.
 8. Done: a Thread opens on what happened last or what waits, then the outputs its Tasks named, with one button and one field at the bottom to decide (ADR 0132). An output opens large over the same buttons. Not checked with a real agent yet. A long History folds to its first and newest entries (ADR 0135).
-9. Done: images go with a message to a Task's agent, by paste, button or drop (ADR 0133), and to the Workspace Bot, which picks the ones each Task gets (ADR 0134). Not checked with a real agent through muxa.
+9. Done: images and files of any type go with a message to a Task's agent, by paste, button or drop (ADR 0133, 0136), and to the Workspace Bot, which picks the ones each Task gets (ADR 0134). Not checked with a real agent through muxa.
 10. Next: a Project collects the outputs of its Threads (ADR 0128, part B).
 11. After ADR 0124 to 0126 are checked with a real agent: a Project has its own conversation (ADR 0128, part C).
 

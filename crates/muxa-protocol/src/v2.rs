@@ -2053,6 +2053,10 @@ pub enum Reply {
         /// nothing.
         #[serde(default)]
         images: bool,
+        /// `images` can be files of any type (ADR 0136). A host before it
+        /// would call each one an image to the Bot.
+        #[serde(default)]
+        files: bool,
     },
     /// The name of a kept image, for the message.
     ImageKept {

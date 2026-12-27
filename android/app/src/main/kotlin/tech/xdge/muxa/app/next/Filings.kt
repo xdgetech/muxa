@@ -1,5 +1,6 @@
 package tech.xdge.muxa.app.next
 
+import tech.xdge.muxa.v2.MessageImages
 import tech.xdge.muxa.v2.Filing
 import tech.xdge.muxa.v2.FilingPlace
 
@@ -9,15 +10,9 @@ data class HostFiling(val host: String, val filing: Filing) {
     val project: ProjectPlace? get() = filing.place?.let { ProjectPlace(WorkspaceBotPlace(host, it.workspace), it.project) }
 }
 
-/** The text, and how many images go with it. */
+/** The text, and how many files go with it. */
 val Filing.summary: String
-    get() = listOfNotNull(text.ifEmpty { null }, imageCount(images.size)).joinToString(" · ")
-
-fun imageCount(n: Int): String? = when (n) {
-    0 -> null
-    1 -> "1 image"
-    else -> "$n images"
-}
+    get() = listOfNotNull(text.ifEmpty { null }, MessageImages.count(images)).joinToString(" · ")
 
 val FilingPlace.title: String get() = project?.let { "$it · $workspace" } ?: workspace
 
