@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.LocalPhoneLayout
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 
@@ -97,9 +99,16 @@ fun BotMessageField(
             is MessageTarget.InProject -> model.tellWorkspaceBot(message, target.place.at, null, target.place.project, kept)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (target == MessageTarget.Anywhere && host != null && hosts.size > 1) HostPick(host, hosts) { model.lastFilingHost = it.key }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // A tablet's sidebar keeps its height for the list: the host shows once the user writes (ADR 0139).
+    val compact = target == MessageTarget.Anywhere && !LocalPhoneLayout.current
+    var focused by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    val showsHost = !compact || focused || picking || draft.isNotBlank() || images.picked.isNotEmpty()
+    Column(Modifier.onFocusChanged { focused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (target == MessageTarget.Anywhere && host != null && hosts.size > 1 && showsHost) {
+            HostPick(host, hosts, picking, { picking = it }) { model.lastFilingHost = it.key }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
             Box {
                 BoxedIconButton(Icons.add, "More", { menu = true }, Modifier.testTag("$part.more"))
                 DropdownMenu(menu, { menu = false }) {
@@ -133,7 +142,7 @@ fun BotMessageField(
                     }
                 },
                 images, Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
-                refusal = takes::refusal,
+                compact = compact, refusal = takes::refusal,
             )
         }
         // The list and a Project's page show what became of the message themselves, unless the host has no filings.
@@ -145,14 +154,19 @@ fun BotMessageField(
 
 /** The host that finds the place: its Workspaces are the ones it knows. */
 @Composable
-private fun HostPick(host: HostConnection, hosts: List<HostConnection>, pick: (HostConnection) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun HostPick(
+    host: HostConnection,
+    hosts: List<HostConnection>,
+    menu: Boolean,
+    showMenu: (Boolean) -> Unit,
+    pick: (HostConnection) -> Unit,
+) {
     Box {
-        LinkButton("On ${host.title} ▾", { menu = true }, Modifier.testTag("work.host"))
-        DropdownMenu(menu, { menu = false }) {
+        LinkButton("On ${host.title} ▾", { showMenu(true) }, Modifier.testTag("work.host"))
+        DropdownMenu(menu, { showMenu(false) }) {
             for (h in hosts) {
                 DropdownMenuItem({ Text(h.title) }, {
-                    menu = false
+                    showMenu(false)
                     pick(h)
                 }, Modifier.testTag("work.host.${h.title}"))
             }

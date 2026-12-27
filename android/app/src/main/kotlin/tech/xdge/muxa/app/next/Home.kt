@@ -115,11 +115,22 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
         InboxTools(model, filter, { filter = it }, reordering) { reordering = it }
     }
     val list: @Composable ColumnScope.() -> Unit = {
-        Column(Modifier.padding(horizontal = if (phone) 18.dp else 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            if (phone) Modifier.padding(horizontal = 18.dp, vertical = 6.dp) else Modifier.padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 4.dp),
+        ) {
             NeedsYouBanner(model, openTerminal) { nav.go(Section.WORK) }
             CaptureField(model, capture)
-            InboxCategoryBar(model.inbox, filter) { filter = it }
-            InboxFilterStrip(filter, model.inbox.items.size, visible.size) { filter = it }
+            if (phone) {
+                InboxCategoryBar(model.inbox, filter) { filter = it }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { InboxCategoryBar(model.inbox, filter) { filter = it } }
+                    tools()
+                }
+            }
+            // The sidebar has no title to name the picked category.
+            InboxFilterStrip(filter, model.inbox.items.size, visible.size, title = filter.title.takeUnless { phone }) { filter = it }
         }
         val getStarted: (@Composable () -> Unit)? = if (model.getStarted) ({ GetStartedCard(model, nav) }) else null
         Box(Modifier.weight(1f)) { InboxList(model, visible, filter, selectedItem, reordering, getStarted) {
@@ -175,7 +186,7 @@ fun Home(model: NextModel, nav: Nav, openTerminal: (Terminal) -> Unit) {
             }
         } else {
             Row(Modifier.fillMaxSize()) {
-                Sidebar(model, nav, title = filter.title, actions = tools, content = list)
+                Sidebar(model, nav, content = list)
                 (nav.task ?: detail)(Modifier.weight(1f).fillMaxHeight())
             }
         }

@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -34,6 +33,7 @@ import com.mikepenz.markdown.model.markdownPadding
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.getTextInNode
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 
 /**
@@ -79,8 +79,8 @@ fun MarkdownText(
                     bullet = body,
                     list = body,
                     table = body,
-                    code = body.copy(fontFamily = FontFamily.Monospace, fontSize = fontSize * CODE_SCALE),
-                    inlineCode = body.copy(fontFamily = FontFamily.Monospace, fontSize = fontSize * CODE_SCALE),
+                    code = body.copy(fontFamily = MonoFont.family, fontSize = fontSize * CODE_SCALE),
+                    inlineCode = body.copy(fontFamily = MonoFont.family, fontSize = fontSize * CODE_SCALE),
                     quote = body.copy(color = Palette.textSecondary),
                     textLink = TextLinkStyles(SpanStyle(color = Palette.accent)),
                 ),

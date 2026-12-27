@@ -22,10 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
@@ -149,7 +149,7 @@ private fun SoulDialog(editor: SettingsEditor, e: BotEntry, close: () -> Unit) {
 @Composable
 private fun FileBox(text: String, tag: String) {
     SelectionContainer(Modifier.fillMaxWidth().background(Palette.surface, BOX).border(1.dp, Palette.border, BOX).padding(10.dp)) {
-        Text(text, Modifier.testTag(tag), fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
+        Text(text, Modifier.testTag(tag), fontFamily = MonoFont.family, fontSize = 12.5.sp)
     }
 }
 

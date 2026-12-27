@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.app.ui.ThemeStore
@@ -225,7 +225,7 @@ private fun KeyBarRow(bar: KeyBar, enabled: Boolean, tap: (KeyBar.Key) -> Unit) 
                     .semantics { contentDescription = label },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(face, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = if (selected) Palette.ground else Palette.text, maxLines = 1)
+                Text(face, fontFamily = MonoFont.family, fontSize = 13.sp, color = if (selected) Palette.ground else Palette.text, maxLines = 1)
             }
         }
     }

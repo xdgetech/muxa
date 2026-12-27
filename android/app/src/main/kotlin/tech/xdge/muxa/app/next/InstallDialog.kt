@@ -13,9 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.transport.FirstLogin
@@ -33,7 +33,7 @@ fun InstallDialog(model: NextModel, sheet: InstallNeeded) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Run in a terminal on ${sheet.host}:", style = MaterialTheme.typography.bodyMedium)
                 SelectionContainer {
-                    Text(FirstLogin.INSTALL_LINE, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("install.line"))
+                    Text(FirstLogin.INSTALL_LINE, fontFamily = MonoFont.family, modifier = Modifier.testTag("install.line"))
                 }
                 Text(
                     "It installs muxa and its terminal engine, starts muxa at every login and checks the host.",

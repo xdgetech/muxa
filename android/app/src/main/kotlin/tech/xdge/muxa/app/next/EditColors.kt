@@ -26,12 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.AppTheme
 import tech.xdge.muxa.app.ui.Icons
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.ThemeStore
 import tech.xdge.muxa.session.ResolvedTheme
@@ -119,7 +119,7 @@ private fun TokenRow(token: ThemeToken, color: Rgb, text: String?, overridden: B
             singleLine = true,
             isError = bad,
             supportingText = if (bad) ({ Text("Use #rrggbb") }) else null,
-            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
+            textStyle = TextStyle(fontFamily = MonoFont.family, fontSize = 14.sp),
         )
         TextButton(onClick = reset, modifier = Modifier.testTag("edit.reset.${token.key}"), enabled = overridden || text != null) {
             Text("Reset")

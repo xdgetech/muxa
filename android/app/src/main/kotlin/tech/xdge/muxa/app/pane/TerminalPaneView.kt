@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.text.InputType
 import android.view.GestureDetector
 import android.view.InputDevice
@@ -18,6 +17,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
 import androidx.core.graphics.withTranslation
+import tech.xdge.muxa.app.ui.TerminalFonts
 import tech.xdge.muxa.app.ui.ThemeStore
 import tech.xdge.muxa.session.Composition
 import tech.xdge.muxa.session.KeyBar
@@ -93,7 +93,11 @@ class TerminalPaneView(context: Context) : View(context) {
 
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+    private val fonts = TerminalFonts(context.assets)
+    private val regular = fonts.of(bold = false, italic = false)
+
+    /** Its typeface is [regular] outside [drawRun], because the cell is measured with it. */
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = regular }
     private val fill = Paint()
     private var cellWidth = 1f
     private var cellHeight = 1f
@@ -295,15 +299,33 @@ class TerminalPaneView(context: Context) : View(context) {
         }
         if (style.hidden) return
         paint.color = fg
-        paint.isFakeBoldText = style.bold
-        paint.textSkewX = if (style.italic) -0.2f else 0f
+        // The system fonts behind these have no italic Japanese; Android slants and thickens what they lack.
+        paint.typeface = fonts.of(style.bold, style.italic)
         paint.isUnderlineText = style.underline
         // One cell per char, so wide characters and fallback fonts keep the grid.
         for ((i, c) in run.text.withIndex()) {
             if (c == ScreenSnapshot.WIDE_TAIL || c == ' ' || c == '\u0000') continue
-            canvas.drawText(c.toString(), x0 + i * cellWidth, top + ascent, paint)
+            val x = x0 + i * cellWidth
+            if (c.code < 0x80) canvas.drawText(c.toString(), x, top + ascent, paint)
+            else drawInCells(canvas, c.toString(), x, top + ascent, if (run.text.getOrNull(i + 1) == ScreenSnapshot.WIDE_TAIL) 2 else 1)
         }
+        paint.typeface = regular
         paint.isUnderlineText = false
+    }
+
+    /** A character of a fallback font has its own width: center it in its [cells], and narrow one that is too wide. */
+    private fun drawInCells(canvas: Canvas, text: String, x: Float, baseline: Float, cells: Int) {
+        val room = cells * cellWidth
+        val w = paint.measureText(text)
+        if (w > room + SAME_WIDTH) {
+            paint.textScaleX = room / w
+            canvas.drawText(text, x, baseline, paint)
+            paint.textScaleX = 1f
+            return
+        }
+        // Box drawing fills its cell exactly: moving it would open gaps between lines.
+        val inset = if (room - w > SAME_WIDTH) (room - w) / 2 else 0f
+        canvas.drawText(text, x + inset, baseline, paint)
     }
 
     /** The marked text over the cursor cell, underlined, kept inside the view. */
@@ -315,8 +337,6 @@ class TerminalPaneView(context: Context) : View(context) {
         fill.color = colors.background
         canvas.drawRect(x, t, x + w, t + cellHeight, fill)
         paint.color = colors.foreground
-        paint.isFakeBoldText = false
-        paint.textSkewX = 0f
         paint.isUnderlineText = true
         canvas.drawText(text, x, t + ascent, paint)
         paint.isUnderlineText = false
@@ -637,6 +657,9 @@ class TerminalPaneView(context: Context) : View(context) {
     }
 
     private companion object {
+        /** Widths closer than this many pixels are the same. */
+        const val SAME_WIDTH = 0.5f
+
         /** How far, in rows, a drag pulls down past the top before the scrollback opens. */
         const val PULL_ROWS = 3
 

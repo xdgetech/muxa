@@ -1,5 +1,6 @@
 package tech.xdge.muxa.app.next
 
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.v2.AgentFallback
 import tech.xdge.muxa.v2.AgentKind
 
@@ -47,7 +48,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -324,14 +324,14 @@ private fun LoopOptions(checks: LoopChecks, choices: TaskChoices, change: (TaskC
     when (checks) {
         is LoopChecks.List -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (c in checks.commands) {
-                FilterChip(choices.check == c, { change(choices.copy(check = c)) }, { Text(c, fontFamily = FontFamily.Monospace) },
+                FilterChip(choices.check == c, { change(choices.copy(check = c)) }, { Text(c, fontFamily = MonoFont.family) },
                     Modifier.testTag("task.check.$c"))
             }
         }
         LoopChecks.Any -> OutlinedTextField(
             choices.check, { change(choices.copy(check = it)) }, Modifier.fillMaxWidth().testTag("task.check"),
             label = { Text("Check") }, placeholder = { Text("make test") }, singleLine = true,
-            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont.family),
         )
     }
     Row(verticalAlignment = Alignment.CenterVertically) {

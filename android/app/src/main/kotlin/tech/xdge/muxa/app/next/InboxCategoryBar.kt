@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.Icons
@@ -88,13 +89,14 @@ private fun BarChip(title: String, count: Int, tint: Color?, on: Boolean, tag: S
 
 /** While a filter is on: how many items show, and the kind and Workspace filters with a button each to clear them. */
 @Composable
-fun InboxFilterStrip(filter: InboxFilter, total: Int, shown: Int, change: (InboxFilter) -> Unit) {
+fun InboxFilterStrip(filter: InboxFilter, total: Int, shown: Int, title: String? = null, change: (InboxFilter) -> Unit) {
     if (!filter.narrows) return
     Row(
         Modifier.fillMaxWidth().testTag("inbox.filter.strip"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        title?.let { Text(it, fontSize = 12.5.sp, color = Palette.textSecondary, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         Text("$shown of $total", fontSize = 12.5.sp, color = Palette.textTertiary)
         filter.kind?.let { ClearChip(it.title, "inbox.filter.clear.kind") { change(filter.copy(kind = null)) } }
         filter.workspace?.let { ClearChip(it, "inbox.filter.clear.workspace") { change(filter.copy(workspace = null)) } }

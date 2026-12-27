@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -42,16 +43,19 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -59,6 +63,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -133,6 +138,9 @@ class NextTest {
         val studio = launchTwoHosts()
         compose.onNodeWithTag("mode.work").performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.thread.th1"), TIMEOUT)
+        // A tablet's sidebar shows the host once the user writes (ADR 0139).
+        compose.onNodeWithTag("work.field").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.host"), TIMEOUT)
         compose.onNodeWithTag("work.host").assert(hasText("On Demo", substring = true)).performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("work.host.Studio"), TIMEOUT)
         compose.onNodeWithTag("work.host.Studio").performClick()
@@ -142,6 +150,30 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.th1@$studio"), TIMEOUT)
         compose.onNodeWithTag("project.thread.th1").assertDoesNotExist()
     }
+
+    /** ADR 0139: on a tablet the list gets most of the height, and the field's hint fits. */
+    @Test
+    fun aTabletsSidebarGivesItsHeightToTheList() {
+        launchTwoHosts()
+        val window = compose.onRoot().fetchSemanticsNode().size
+        val density = context().resources.displayMetrics.density
+        assumeTrue("a landscape tablet of 1000 x 650 dp or more", window.width / density >= 1000 && window.height / density >= 650)
+        for ((part, list) in listOf("mode.work" to "work.list", "home.part.Bots" to "bots.list")) {
+            compose.onNodeWithTag(part).performClick()
+            compose.waitUntilAtLeastOneExists(hasTestTag(list), TIMEOUT)
+            val height = compose.onNodeWithTag(list).fetchSemanticsNode().boundsInRoot.height
+            assertTrue("$list has $height of ${window.height}", height >= window.height * 0.6)
+        }
+        compose.onNodeWithTag("mode.work").performClick()
+        val hint = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Write what you want done", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(hint) }
+        val line = hint.single()
+        val shown = "${line.getLineEnd(0)} of ${line.layoutInput.text.length} letters, ${line.getLineRight(0)} of ${line.size} px"
+        assertTrue("the hint is cut: $shown", line.getLineEnd(0) == line.layoutInput.text.length && line.getLineRight(0) <= line.size.width)
+    }
+
+    private fun context() = ApplicationProvider.getApplicationContext<MuxaApplication>()
 
     // ADR 0109 addendum 2: Bots mix every host, as Focus does; no Host picker.
     @Test

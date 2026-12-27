@@ -34,7 +34,7 @@ Status: proposed (2026-12-02).
 8. **A host that is not connected.** Its rows stay, dimmed and read-only, with "as of" the last update. Its Workspace group and status line say Reconnecting or Offline. The other hosts keep working. Its rows go when its `connect` flag is cleared. While it is offline its Tasks are not in Needs you, since their state is not known.
 9. **Status and resources per host.** ADR 0105's summary shows one line per connected host: a dot, the mark, then CPU, memory and free disk. A tap opens Settings › Host for that host. `host-watch` runs only for hosts whose line is on screen.
    - The Mac: lines at the foot of the Focus sidebar and in the strip at the foot of Home.
-   - The iPad and the Android tablet: one card per host in the sidebar footer. The host menu reads "2 hosts · 1 reconnecting".
+   - The iPad and the Android tablet: one card per host in the sidebar footer. The host menu reads "2 hosts · 1 reconnecting". The Android tablet has one row for all hosts since ADR 0139.
    - The phones: a Hosts card at the top of the Workspaces tab, and the chip in the Inbox title shows the hosts' state.
 10. **Start Task picks a host.** The sheet gains a Host row above Workspace. The default is the host of the place it was opened from (a Workspace group, an item, a Task), else the host last used to start a Task. The Workspace list, the agent and its subscription come from that host. A host that is not connected cannot be picked.
 11. **Settings are per host.** Settings › Hosts lists the hosts. Workspaces, Bots, Subscriptions, Usage and Host resources are under each host. Appearance, Terminal and Keys are the device's and stay global.

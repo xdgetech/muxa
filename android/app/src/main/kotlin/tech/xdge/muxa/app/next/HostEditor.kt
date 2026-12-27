@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import java.util.UUID
 import tech.xdge.muxa.app.ui.DestructiveButton
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
@@ -151,7 +151,7 @@ fun HostEditor(model: NextModel, initial: HostDraft, onDismiss: () -> Unit) {
 
                 model.authorizedKeyLine(draft.command)?.let { line ->
                     Text("This Device's Key", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    SelectionContainer { Text(line, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                    SelectionContainer { Text(line, fontFamily = MonoFont.family, style = MaterialTheme.typography.bodySmall) }
                     LinkButton(if (copied) "Copied" else "Copy Key Line", {
                         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("muxa key", line))
                         copied = true
@@ -161,13 +161,13 @@ fun HostEditor(model: NextModel, initial: HostDraft, onDismiss: () -> Unit) {
 
                 OutlinedTextField(draft.command, { draft = draft.copy(command = it) }, Modifier.fillMaxWidth(),
                     label = { Text("Bridge command") }, singleLine = true, keyboardOptions = plain,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont.family),
                     supportingText = { Text("Where muxa-bridge is installed on the host. Change it only if you installed it elsewhere.") })
 
                 val key = draft.hostKey
                 if (key != null && keepsKey) {
                     Text("Trusted Host Key", style = MaterialTheme.typography.titleSmall)
-                    SelectionContainer { Text(key.fingerprint, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
+                    SelectionContainer { Text(key.fingerprint, fontFamily = MonoFont.family, style = MaterialTheme.typography.bodySmall) }
                     DestructiveButton("Forget Host Key", { draft = draft.copy(hostKey = null) })
                 }
                 if (!draft.isNew) {
@@ -207,7 +207,7 @@ fun TrustHostDialog(model: NextModel, key: HostKey) {
                     )
                 }
                 Text(model.currentHost?.title ?: "", style = MaterialTheme.typography.titleSmall)
-                SelectionContainer { Text(key.fingerprint, fontFamily = FontFamily.Monospace) }
+                SelectionContainer { Text(key.fingerprint, fontFamily = MonoFont.family) }
                 Text(
                     "Check that it matches the output of `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host.",
                     style = MaterialTheme.typography.bodySmall,

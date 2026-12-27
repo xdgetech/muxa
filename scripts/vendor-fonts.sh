@@ -3,7 +3,7 @@
 # sha256: JetBrains Mono (Ghostty's default font, SIL OFL 1.1) and the Nerd
 # Fonts symbols, which draw the icons prompts and TUIs print (MIT). The files
 # are committed: run this only to update a version (then update the hashes
-# too). Builds and the apps never fetch anything.
+# too). Builds and the apps never fetch anything. Android ships them too (ADR 0139).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

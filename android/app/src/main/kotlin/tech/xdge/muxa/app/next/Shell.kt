@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,17 +109,14 @@ fun PhoneTabs(nav: Nav, content: @Composable ColumnScope.() -> Unit) {
 }
 
 /**
- * A tablet's sidebar: its title and the message button, Inbox | Projects | Bots, the
- * list, and the host in the footer.
+ * A tablet's sidebar: Inbox | Projects | Bots with the message button, the list, and the hosts in
+ * one row (ADR 0139). It has no title: the picked segment names the list.
  */
 @Composable
 fun Sidebar(
     model: NextModel,
     nav: Nav,
     modifier: Modifier = Modifier,
-    /** The Inbox's title with its picked category; the section's name when null. */
-    title: String? = null,
-    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val parts = listOf(Section.INBOX, Section.WORK, Section.BOTS)
@@ -130,12 +125,11 @@ fun Sidebar(
     var hostPage by remember { mutableStateOf(false) }
     LaunchedEffect(model.settingsRequest) { if (model.settingsRequest != null) settings = true }
     Column(modifier.width(SIDEBAR_WIDTH.dp).fillMaxHeight().background(Palette.surface).endBorder()) {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title ?: sectionTitle(nav.section), Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                actions()
-                WorkspaceBotButton(model, nav)
-            }
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Segmented(
                 listOf(
                     Segment(if (open > 0) "Inbox $open" else "Inbox", "home.part.Inbox"),
@@ -144,18 +138,16 @@ fun Sidebar(
                 ),
                 parts.indexOf(nav.section).coerceAtLeast(0),
                 { nav.go(parts[it]) },
-                Modifier.fillMaxWidth(),
+                Modifier.weight(1f),
                 track = Palette.ground,
             )
+            WorkspaceBotButton(model, nav)
         }
         Column(Modifier.weight(1f).fillMaxWidth(), content = content)
         HorizontalDivider(color = Palette.border)
-        HostSummary(model, {
+        SidebarHosts(model, { settings = true }) {
             hostPage = true
             settings = true
-        }, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), card = true)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            HostMenu(model) { settings = true }
         }
     }
     if (settings) {
@@ -166,23 +158,15 @@ fun Sidebar(
     }
 }
 
-private fun sectionTitle(s: Section) = when (s) {
-    Section.INBOX -> "Inbox"
-    Section.WORK -> "Projects"
-    Section.BOTS -> "Bots"
-    Section.SETTINGS -> "Settings"
-}
-
 /** The host and its link, which opens Settings and Disconnect. */
 @Composable
 fun HostMenu(model: NextModel, settings: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
+    HostMenuBox(model, settings) { open ->
         Row(
             Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button) { menu = true }
+                .clickable(role = Role.Button, onClick = open)
                 .padding(horizontal = 8.dp)
                 .testTag("home.host"),
             verticalAlignment = Alignment.CenterVertically,
@@ -191,6 +175,15 @@ fun HostMenu(model: NextModel, settings: () -> Unit) {
             Dot(if (model.isConnected) StateColors.working else StateColors.needsYou, 8.dp)
             Text(hostLine(model), color = Palette.textTertiary, fontSize = 12.5.sp, maxLines = 1)
         }
+    }
+}
+
+/** What opens the host menu, with the menu: Settings, and Disconnect for each host. */
+@Composable
+fun HostMenuBox(model: NextModel, settings: () -> Unit, anchor: @Composable (open: () -> Unit) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        anchor { menu = true }
         DropdownMenu(menu, { menu = false }) {
             DropdownMenuItem({ Text("Settings") }, {
                 menu = false

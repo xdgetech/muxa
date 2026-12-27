@@ -16,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.KindPalette
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.v2.ItemLink
 import tech.xdge.muxa.v2.ItemProposal
@@ -90,7 +90,7 @@ fun ProposalBox(p: ItemProposal) {
         ProposalFact("Target", p.target, "detail.proposal.target")
         Text("Content", fontSize = 12.sp, color = Palette.textTertiary)
         SelectionContainer(Modifier.fillMaxWidth().background(Palette.control, SHAPE).padding(10.dp)) {
-            Text(p.content, Modifier.testTag("detail.proposal.content"), fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Text(p.content, Modifier.testTag("detail.proposal.content"), fontFamily = MonoFont.family, fontSize = 13.sp)
         }
     }
 }

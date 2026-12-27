@@ -18,13 +18,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.Icons
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.SettingsOp
@@ -50,7 +50,7 @@ fun WorkspaceSettings(
             IconButton(back, Modifier.testTag("settings.back")) { Icon(Icons.back, "Settings") }
             Column(Modifier.weight(1f)) {
                 Text(ws.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text(ws.root, color = Palette.textTertiary, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace)
+                Text(ws.root, color = Palette.textTertiary, fontSize = 12.5.sp, fontFamily = MonoFont.family)
             }
         }
         Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {

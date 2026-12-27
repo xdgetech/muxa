@@ -54,13 +54,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
@@ -164,9 +164,9 @@ private fun ChatRow(e: ChatEntry) {
                 .padding(10.dp).testTag("chat.tool"),
         ) {
             Text("${e.tool?.name ?: "Tool"} ${e.tool?.summary.orEmpty()}", fontSize = 12.5.sp, color = Palette.text,
-                fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                fontFamily = MonoFont.family, maxLines = 2, overflow = TextOverflow.Ellipsis)
             e.tool?.result?.let {
-                Text(it, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, maxLines = 4,
+                Text(it, fontSize = 11.5.sp, fontFamily = MonoFont.family, maxLines = 4,
                     color = if (e.tool?.error == true) Theme.failure else Palette.textSecondary)
             }
         }
@@ -316,6 +316,8 @@ fun MessageField(
     description: String = "Reply",
     /** False when another button sends the text. */
     sendsBeside: Boolean = true,
+    /** Leaves out Send while there is nothing to send, so a narrow column has room for [placeholder]. */
+    compact: Boolean = false,
     /** Why files with these names cannot go; null when they can. */
     refusal: (List<String>) -> String? = { null },
 ) {
@@ -357,7 +359,7 @@ fun MessageField(
                 decorator = { field ->
                     Box(
                         Modifier.heightIn(min = 48.dp).background(Palette.ground, shape).border(1.dp, Palette.borderStrong, shape)
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = if (compact) 12.dp else 16.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (state.text.isEmpty()) {
@@ -370,7 +372,8 @@ fun MessageField(
                     }
                 },
             )
-            if (sendsBeside) SendButton("Send", canSend, submit, Modifier.testTag("$tag.send"))
+            val nothing = state.text.isBlank() && images.picked.isEmpty()
+            if (sendsBeside && !(compact && nothing)) SendButton("Send", canSend, submit, Modifier.testTag("$tag.send"))
         }
     }
 }

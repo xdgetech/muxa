@@ -64,7 +64,10 @@ android {
     sourceSets {
         // The Reader's page and its vendored scripts are shared with the iOS app. Both
         // folders are roots: the page loads the scripts from beside it, as on iOS.
-        getByName("main").assets.directories += listOf("../../apple/Muxa/Muxa/Reader", "../../apple/Muxa/Muxa/Reader/vendor")
+        // The fonts and their licenses (ADR 0080) are shared too.
+        getByName("main").assets.directories += listOf(
+            "../../apple/Muxa/Muxa/Reader", "../../apple/Muxa/Muxa/Reader/vendor", "../../apple/Muxa/Muxa/Fonts",
+        )
     }
 
     androidResources {

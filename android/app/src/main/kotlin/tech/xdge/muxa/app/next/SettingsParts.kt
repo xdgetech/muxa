@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,6 +31,7 @@ import tech.xdge.muxa.app.ui.Corners
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.KindColors
 import tech.xdge.muxa.app.ui.KindPalette
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.StateColors
 import tech.xdge.muxa.v2.SecretState
@@ -217,7 +217,7 @@ fun EntryRow(
     ) {
         if (badge != null) {
             Box(Modifier.size(30.dp).background(Palette.control, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Text(badge, color = KindPalette.todo.content, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                Text(badge, color = KindPalette.todo.content, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, fontFamily = MonoFont.family)
             }
             Spacer(Modifier.width(10.dp))
         }
@@ -237,7 +237,7 @@ fun EntryTitle(text: String, chips: @Composable () -> Unit = {}) {
 
 @Composable
 fun EntryDetail(text: String, mono: Boolean = false) {
-    Text(text, color = Palette.textTertiary, fontSize = 12.5.sp, fontFamily = if (mono) FontFamily.Monospace else null)
+    Text(text, color = Palette.textTertiary, fontSize = 12.5.sp, fontFamily = if (mono) MonoFont.family else null)
 }
 
 private const val DISABLED = 0.4f

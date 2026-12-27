@@ -18,7 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.DestructiveButton
 import tech.xdge.muxa.app.ui.KindPalette
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
@@ -207,7 +207,7 @@ fun MemoryText(text: String?, tag: String) {
     SelectionContainer(
         Modifier.fillMaxWidth().background(Palette.surface, MEMORY_SHAPE).border(1.dp, Palette.border, MEMORY_SHAPE).padding(10.dp),
     ) {
-        Text(text?.takeIf { it.isNotBlank() } ?: "No memory yet.", Modifier.testTag(tag), fontFamily = FontFamily.Monospace, fontSize = 12.5.sp)
+        Text(text?.takeIf { it.isNotBlank() } ?: "No memory yet.", Modifier.testTag(tag), fontFamily = MonoFont.family, fontSize = 12.5.sp)
     }
 }
 

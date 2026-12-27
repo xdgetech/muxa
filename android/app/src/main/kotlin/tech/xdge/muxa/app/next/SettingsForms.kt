@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.DestructiveButton
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.Theme
 
@@ -115,7 +115,7 @@ fun Field(
         singleLine = lines == 1,
         minLines = lines,
         keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Number) else plain,
-        textStyle = if (mono) MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace) else MaterialTheme.typography.bodyLarge,
+        textStyle = if (mono) MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont.family) else MaterialTheme.typography.bodyLarge,
     )
 }
 

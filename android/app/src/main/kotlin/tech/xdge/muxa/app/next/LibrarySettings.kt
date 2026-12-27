@@ -12,12 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.KindPalette
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.v2.LibrarySkill
@@ -96,7 +96,7 @@ private fun LibrarySync(lib: SettingsLibrary, on: Boolean, save: InlineSave) {
             Text(
                 lib.remote ?: "No git remote yet. Add one with git remote add in the Library folder.",
                 Modifier.testTag("settings.library.remote"),
-                fontFamily = if (lib.remote != null) FontFamily.Monospace else null, fontSize = 13.sp, color = Palette.textSecondary,
+                fontFamily = if (lib.remote != null) MonoFont.family else null, fontSize = 13.sp, color = Palette.textSecondary,
             )
             if (lib.remote != null) {
                 val now = System.currentTimeMillis() / 1000

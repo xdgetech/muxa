@@ -97,12 +97,7 @@ fun BotsScreen(model: NextModel, nav: Nav) {
                     LargeTitle("Bots")
                     Box(Modifier.weight(1f)) { list() }
                 }
-                FloatingActionButton(
-                    { creating = true },
-                    Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 92.dp).testTag("bots.new"),
-                    containerColor = Palette.picked,
-                    contentColor = Palette.accent,
-                ) { Icon(Icons.add, "New Bot") }
+                NewBotButton(Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 92.dp)) { creating = true }
             }
         } else {
             BackHandler { bots.back() }
@@ -117,15 +112,24 @@ fun BotsScreen(model: NextModel, nav: Nav) {
         }
     } else {
         Row(Modifier.fillMaxSize()) {
-            Sidebar(model, nav, actions = {
-                BoxedIconButton(Icons.bots, "New Bot", { creating = true }, Modifier.testTag("bots.new"))
-            }) {
-                Box(Modifier.weight(1f)) { list() }
+            Sidebar(model, nav) {
+                Box(Modifier.weight(1f)) {
+                    list()
+                    NewBotButton(Modifier.align(Alignment.BottomEnd).padding(12.dp)) { creating = true }
+                }
             }
             (nav.task ?: detail)(Modifier.weight(1f).fillMaxHeight())
         }
     }
     if (creating) NewBotSheet(model, nav, newBotHost(model, entries, bots), editorOf) { creating = false }
+}
+
+/** New Bot, over the end of the list. */
+@Composable
+private fun NewBotButton(modifier: Modifier, create: () -> Unit) {
+    FloatingActionButton(create, modifier.testTag("bots.new"), containerColor = Palette.picked, contentColor = Palette.accent) {
+        Icon(Icons.add, "New Bot")
+    }
 }
 
 /** New Bot's host: the picked Bot's, else the host last used to start a Task, else the scope host. */
@@ -153,7 +157,7 @@ private fun BotList(
     val markOf = { ordinal: Int -> if (model.several) byOrdinal[ordinal]?.mark else null }
     LazyColumn(
         Modifier.fillMaxSize().testTag("bots.list"),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = if (phone) 96.dp else 16.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (c in hosts) {

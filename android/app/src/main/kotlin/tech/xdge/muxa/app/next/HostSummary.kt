@@ -129,7 +129,7 @@ private fun SummaryLine(r: HostReport?, host: HostConnection?, open: () -> Unit,
 }
 
 @Composable
-private fun SummaryText(v: SummaryValue, size: TextUnit) {
+internal fun SummaryText(v: SummaryValue, size: TextUnit) {
     if (!v.alerted) return Text(v.text, color = Palette.textSecondary, fontSize = size, maxLines = 1)
     Text(
         v.text,

@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -26,6 +25,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.LinkButton
+import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.v2.LastCheck
 import tech.xdge.muxa.v2.LoopInfo
@@ -59,7 +59,7 @@ fun LoopDialog(model: NextModel, terminal: Terminal, close: () -> Unit) {
                 OutlinedTextField(
                     check, { check = it }, Modifier.fillMaxWidth().testTag("loop.check"),
                     label = { Text("Check") }, placeholder = { Text("The workspace's check") },
-                    singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = MonoFont.family),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Stop after $attempts failed checks", Modifier.weight(1f))

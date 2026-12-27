@@ -153,7 +153,7 @@ private fun WorkList(model: NextModel, nav: Nav, showsPicked: Boolean) {
             }
         }
         val top = if (model.filingsShown.isEmpty()) Modifier.topBorder() else Modifier
-        Box(top.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Box(top.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (LocalPhoneLayout.current) 10.dp else 6.dp)) {
             BotMessageField(
                 model, MessageTarget.Anywhere, nav.newTask,
                 takesFocus = nav.work.wantsWriting, written = { nav.work.wantsWriting = false },
