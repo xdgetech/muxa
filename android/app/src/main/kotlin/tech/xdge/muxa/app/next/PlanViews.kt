@@ -70,8 +70,8 @@ private val PlanStep.placeTitle: String
 @Composable
 fun PlanSteps(plan: ThreadPlan) {
     Text(plan.stateTitle, Modifier.testTag("plan.state"), fontSize = 13.sp, color = Palette.textSecondary)
-    plan.why?.let { Text(it, fontSize = 14.sp) }
-    plan.summary?.let { MarkdownText(it) }
+    plan.why?.let { PlanText(it) }
+    plan.summary?.let { PlanText(it) }
     plan.steps.forEachIndexed { i, s -> StepRow(i + 1, s, plan) }
 }
 
@@ -91,7 +91,7 @@ private fun StepRow(number: Int, s: PlanStep, plan: ThreadPlan) {
         Text(s.stateTitle, fontSize = 12.5.sp, color = s.color)
     }
     if (!open) return
-    Text(s.goal, fontSize = 14.sp)
+    PlanText(s.goal, Modifier.testTag("plan.goal.${s.id}"))
     s.report?.note?.takeIf { it.isNotEmpty() }?.let { Said("Report", it) }
     s.accepted?.let { Said("Accepted", it) }
 }
@@ -100,9 +100,12 @@ private fun StepRow(number: Int, s: PlanStep, plan: ThreadPlan) {
 private fun Said(title: String, text: String) {
     Column {
         Text(title, fontSize = 12.sp, color = Palette.textTertiary)
-        Text(text, fontSize = 14.sp)
+        PlanText(text)
     }
 }
+
+@Composable
+private fun PlanText(text: String, modifier: Modifier = Modifier) = MarkdownText(text, modifier, fontSize = 14.sp, lineBreaks = true)
 
 /** The plan in its Thread, with the buttons that answer it. [answers] is false when the plan's item has that button. */
 @Composable

@@ -21,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -83,6 +85,9 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
     val thread = model.threadById(id)
     var log by remember(id) { mutableStateOf(emptyList<ThreadEntry>()) }
     LaunchedEffect(id, model.threadsChanged(id)) { model.threadLog(id)?.let { log = it } }
+    // A few entries a frame: 200 long ones at once would stop the page for seconds.
+    var drawn by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, log.size) { while (drawn < log.size) withFrameNanos { drawn += LOG_ENTRIES_A_FRAME } }
     // Settings may have changed the Projects since.
     LaunchedEffect(id) { model.hostOf(id)?.key?.let { model.workspaces(it) } }
     if (thread == null) {
@@ -127,7 +132,7 @@ fun ThreadPage(model: NextModel, id: String, newTask: (TaskSeed) -> Unit, open: 
     if (waits.count == 0) error()
     thread.plan?.takeIf { it.answer == null }?.let { PlanBox(model, thread, it, answers = false) }
     if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
-    if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log) LogEntry(e, thread) }
+    if (log.isNotEmpty()) ItemBox("History", Modifier) { for (e in log.take(drawn)) LogEntry(e, thread) }
 }
 
 /** A Task whose agent is live or paused opens; the others only have their title. */
@@ -157,9 +162,11 @@ private fun LogEntry(e: ThreadEntry, thread: WorkThread) {
     val time = DateUtils.getRelativeTimeSpanString(e.at * 1000).toString()
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).testTag("thread.log.${e.kind}")) {
         Text(listOfNotNull(e.heading, title, time).joinToString(" · "), fontSize = 12.sp, color = Palette.textTertiary)
-        e.text?.takeIf { it.isNotEmpty() }?.let { Text(it, fontSize = 14.sp) }
+        e.text?.takeIf { it.isNotEmpty() }?.let { MarkdownText(it, fontSize = 14.sp, lineBreaks = true) }
     }
 }
+
+private const val LOG_ENTRIES_A_FRAME = 3
 
 /** The entry's kind in words; a kind a newer host added stays as it is. */
 private val ThreadEntry.heading: String

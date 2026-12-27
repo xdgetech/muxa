@@ -86,6 +86,25 @@ extension NextTests {
         XCTAssertTrue(app.descendants(matching: .any)["thread.asks.t2"].buttons["Allow"].waitForExistence(timeout: 10))
     }
 
+    /// What was said shows as Markdown, and a line break the user typed stays.
+    @MainActor
+    func testAThreadsHistoryShowsMarkdown() throws {
+        let app = launch()
+        showWork(app)
+        openThread("th1", in: app)
+        let review = app.descendants(matching: .any)["thread.log.review"].firstMatch
+        let reply = app.descendants(matching: .any)["thread.log.reply"].firstMatch
+        scrollTo(review, in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        let shown = review.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+        XCTAssertTrue(shown.contains { $0.contains("The refresh runs 60 s early.") }, "a list item: \(shown)")
+        XCTAssertTrue(shown.contains { $0.contains("12 passed") }, "a table cell: \(shown)")
+        XCTAssertFalse(shown.contains { $0.contains("**") || $0.hasPrefix("## ") || $0.contains("|---") }, "it is Markdown: \(shown)")
+        XCTAssertTrue(review.links["PR 42"].exists, "the web link is a link")
+        let said = reply.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+        XCTAssertTrue(said.contains { $0.contains("network.\nUse a 60 s margin.\nKeep") }, "its lines stay: \(said)")
+    }
+
     /// A Blocked item is answered in its Thread with the agent's own choices; what else waits stays.
     @MainActor
     func testAQuestionIsAnsweredInItsThread() throws {

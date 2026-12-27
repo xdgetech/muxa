@@ -1141,6 +1141,44 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasThreadTaskTag, TIMEOUT)
     }
 
+    /** What was said shows as Markdown, and a line break the user typed stays. */
+    @Test
+    fun aThreadsHistoryShowsMarkdown() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        val review = hasAnyAncestor(hasTestTag("thread.log.review"))
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(review and hasText("The refresh runs 60 s early.", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        for (raw in listOf("**", "## ", "|---", "](http")) {
+            compose.onAllNodes(review and hasText(raw, substring = true), useUnmergedTree = true).assertCountEquals(0)
+        }
+        compose.onNode(review and hasText("12 passed", substring = true), useUnmergedTree = true).assertExists()
+        compose.onNode(hasAnyAncestor(hasTestTag("thread.log.reply")) and hasText("network.\nUse a 60 s margin.\nKeep", substring = true), useUnmergedTree = true)
+            .assertExists()
+    }
+
+    @Test
+    fun aPlansGoalShowsMarkdown() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        write("Plan the passkey <form> tag", "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("filing.state") and hasText("Sent to app"), TIMEOUT)
+        openThread("th5")
+        compose.waitUntilAtLeastOneExists(hasTestTag("plan.step.tests"), TIMEOUT)
+        compose.onNodeWithTag("plan.step.tests").performScrollTo().performClick()
+        val goal = hasAnyAncestor(hasTestTag("plan.goal.tests"))
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(goal and hasText("the happy path", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodes(goal and hasText("**", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        // HTML stays as written; the renderer would drop it.
+        compose.onNodeWithTag("plan.step.change").performScrollTo().performClick()
+        val typed = hasAnyAncestor(hasTestTag("plan.goal.change")) and hasText("passkey <form> tag", substring = true)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(typed, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     /** The page of a Project; that of the demo Workspace `app`, whose work has none, by default. */
     private fun openProject(tag: String = "none.app") {
         compose.waitUntilAtLeastOneExists(hasTestTag("work.project.$tag"), TIMEOUT)

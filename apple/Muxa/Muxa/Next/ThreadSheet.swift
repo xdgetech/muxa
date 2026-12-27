@@ -84,7 +84,10 @@ struct ThreadPage: View {
             }
             if let log, !log.isEmpty {
                 section("History") {
-                    ForEach(Array(log.enumerated()), id: \.offset) { entry($0.element, in: thread) }
+                    // Up to 200 long entries.
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(Array(log.enumerated()), id: \.offset) { entry($0.element, in: thread) }
+                    }
                 }
             }
         }
@@ -190,11 +193,12 @@ struct ThreadPage: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textTertiary)
             if let text = e.text, !text.isEmpty {
-                Text(text).font(.system(size: 14)).foregroundStyle(Palette.text).textSelection(.enabled)
+                MarkdownText(text: text, size: 14, lineBreaks: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        // A container, so the text's links stay in reach.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("thread.log.\(e.kind)")
     }
 }

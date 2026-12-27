@@ -48,6 +48,8 @@ public struct DemoContent: Sendable {
     /// Older lines a full-screen program draws above its screen after a wheel-up
     /// press, as Claude Code and Codex scroll their own history; by terminal id.
     public var history: [String: String] = [:]
+    /// What was said in a Task's Thread before the demo began, by the agent's terminal id.
+    public var said: [String: [ThreadEntry]] = [:]
     /// What `host-check` answers. A login terminal marks its agent logged in.
     public var hostCheck: HostCheck = DemoHost.check
     /// What `welcome` says about the host (ADR 0109).
@@ -114,7 +116,7 @@ actor DemoServer {
         self.content = content
         self.out = out
         paused = content.paused
-        threads = DemoThreads(terminals: content.terminals, paused: content.paused)
+        threads = DemoThreads(terminals: content.terminals, paused: content.paused, said: content.said)
         inbox = Inbox(revision: 1, items: content.inbox, done: [])
         // pr-watch has used two of its three items today, as a host counts them.
         let today = Date.now.formatted(.iso8601.year().month().day())

@@ -9,10 +9,13 @@ struct MarkdownText: View {
     /// Points; nil keeps the platform's body size.
     var size: CGFloat?
     var color: Color = Palette.text
+    /// Shows a single line break as written; Markdown joins the lines.
+    var lineBreaks = false
 
     var body: some View {
         Markdown(text)
             .markdownTheme(MarkdownUI.Theme.muxa(size: size ?? FontProperties.defaultSize, color: color))
+            .markdownSoftBreakMode(lineBreaks ? .lineBreak : .space)
             .markdownImageProvider(NoImages())
             .markdownInlineImageProvider(NoImages())
             .textSelection(.enabled)

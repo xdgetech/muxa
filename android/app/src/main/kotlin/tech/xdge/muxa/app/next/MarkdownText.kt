@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -22,19 +23,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.model.markdownPadding
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.getTextInNode
 import tech.xdge.muxa.app.ui.Palette
 
 /**
  * An agent's or the user's Markdown (an Inbox item's note, a Chat reply) in the
  * app's palette. Web links open in the browser; other links do nothing, and
- * images are never loaded.
+ * images are never loaded. HTML shows as its source. [lineBreaks] shows a
+ * single line break as written; Markdown joins the lines.
  */
 @Composable
-fun MarkdownText(text: String, modifier: Modifier = Modifier, fontSize: TextUnit = 15.sp, color: Color = Palette.text) {
+fun MarkdownText(
+    text: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 15.sp,
+    color: Color = Palette.text,
+    lineBreaks: Boolean = false,
+) {
     val context = LocalContext.current
     val webOnly = remember(context) {
         object : UriHandler {
@@ -70,6 +85,21 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, fontSize: TextUnit
                     textLink = TextLinkStyles(SpanStyle(color = Palette.accent)),
                 ),
                 padding = markdownPadding(block = 4.dp, codeBlock = PaddingValues(12.dp)),
+                // The renderer drops HTML, so `Vec<String>` would lose a word.
+                annotator = markdownAnnotator(
+                    annotate = { content, child ->
+                        val tag = child.type == MarkdownTokenTypes.HTML_TAG
+                        if (tag) append(child.getTextInNode(content).toString())
+                        tag
+                    },
+                    config = markdownAnnotatorConfig(eolAsNewLine = lineBreaks),
+                ),
+                components = markdownComponents(
+                    checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
+                    custom = { type, model ->
+                        if (type == MarkdownElementTypes.HTML_BLOCK) Text(model.node.getTextInNode(model.content).toString(), style = body)
+                    },
+                ),
             )
         }
     }

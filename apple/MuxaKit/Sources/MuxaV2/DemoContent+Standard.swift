@@ -239,6 +239,25 @@ extension DemoContent {
                     pausedAt: 1_764_000_000),
             ])
         // Codex on fix-login keeps its history itself: a wheel-up press shows it.
+        content.said["t1"] = [
+            ThreadEntry(at: 0, kind: "reply", text: "The refresh is still late on a slow network.\nUse a 60 s margin.\nKeep one timer."),
+            ThreadEntry(at: 0, kind: "review", text: """
+                ## What changed
+
+                - The refresh runs **60 s** early.
+                - `session.ts` keeps one timer.
+
+                | Check | Result |
+                |---|---|
+                | Login tests | 12 passed |
+
+                ```
+                make test
+                ```
+
+                See [PR 42](https://github.com/example/app/pull/42).
+                """),
+        ]
         content.history["t1"] = "• Planning the session refresh\r\n• Reading src/auth/token.ts\r\n"
         return content
     }()

@@ -69,6 +69,8 @@ data class DemoContent(
     val botCounts: List<BotCount> = emptyList(),
     /** Paused Tasks (ADR 0104), oldest first; their ids are not among [terminals]. */
     val paused: List<Paused> = emptyList(),
+    /** What was said in a Task's Thread before the demo began, by the agent's terminal id. */
+    val said: Map<String, List<ThreadEntry>> = emptyMap(),
     /** What `subscriptions` answers (ADR 0103). */
     val subscriptions: List<SubscriptionUsage> = emptyList(),
     /** What `token-usage` answers, for any day (ADR 0103 §6). */
@@ -172,7 +174,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val tokenUsage = content.tokenUsage
     private var inbox = Inbox(1, content.inbox, emptyList(), content.botCounts)
     private val paused = content.paused.toMutableList()
-    private val threads = DemoThreads(content.terminals, content.paused, ::now)
+    private val threads = DemoThreads(content.terminals, content.paused, content.said, ::now)
     private val host = content.host
 
     /** Uploads by folder and file name, so a second one with the same name gets a number. */
@@ -1450,6 +1452,30 @@ private fun standardContent(): DemoContent {
         settings = DEMO_SETTINGS,
         // pr-watch's runs added d10 and d11 today, as the host counts them (ADR 0086).
         botCounts = listOf(BotCount("app", "pr-watch", done = 4, deleted = 1, day = LocalDate.now().toString(), added = 2)),
+        said = mapOf(
+            "t1" to listOf(
+                ThreadEntry(0, "reply", "The refresh is still late on a slow network.\nUse a 60 s margin.\nKeep one timer."),
+                ThreadEntry(
+                    0, "review",
+                    """
+                    ## What changed
+
+                    - The refresh runs **60 s** early.
+                    - `session.ts` keeps one timer.
+
+                    | Check | Result |
+                    |---|---|
+                    | Login tests | 12 passed |
+
+                    ```
+                    make test
+                    ```
+
+                    See [PR 42](https://github.com/example/app/pull/42).
+                    """.trimIndent(),
+                ),
+            ),
+        ),
         paused = listOf(
             Paused(
                 Terminal(

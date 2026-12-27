@@ -1,11 +1,19 @@
 package tech.xdge.muxa.v2
 
 /** The demo server's Threads, by the host's rules (ADR 0123). */
-internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, private val now: () -> Long) {
+internal class DemoThreads(
+    terminals: List<Terminal>,
+    paused: List<Paused>,
+    said: Map<String, List<ThreadEntry>>,
+    private val now: () -> Long,
+) {
     private val records = mutableListOf<ThreadRecord>()
 
     init {
-        (terminals + paused.map { it.terminal }).filter { it.isTaskAgent && it.bot == null }.forEach { start(it, null, null) }
+        (terminals + paused.map { it.terminal }).filter { it.isTaskAgent && it.bot == null }.forEach { t ->
+            start(t, null, null)
+            said[t.id].orEmpty().forEach { said(t.id, it.kind, it.text) }
+        }
     }
 
     /** The newest first. */
@@ -60,7 +68,7 @@ internal class DemoThreads(terminals: List<Terminal>, paused: List<Paused>, priv
         fun place(branch: String) = PlanPlace("branch", repo, branch)
         val steps = listOf(
             PlanStep("change", "Make the change", goal, place("bot/change")),
-            PlanStep("tests", "Add the tests", "Cover the change with tests.", place("bot/tests"), after = listOf("change")),
+            PlanStep("tests", "Add the tests", "Cover the change:\n\n- the **happy path**\n- an expired session", place("bot/tests"), after = listOf("change")),
         )
         val plan = ThreadPlan("proposed", 1, "The change first, then its tests.", steps)
         records += ThreadRecord(WorkThread(id, workspace, title, now(), plan = plan, project = project), emptyList())

@@ -60,10 +60,8 @@ struct PlanSteps: View {
                 .font(.system(size: 13))
                 .foregroundStyle(Palette.textSecondary)
                 .accessibilityIdentifier("plan.state")
-            if let why = plan.why { Text(why).font(.system(size: 14)).foregroundStyle(Palette.text) }
-            if let summary = plan.summary {
-                Text(LocalizedStringKey(summary)).font(.system(size: 14)).foregroundStyle(Palette.text)
-            }
+            if let why = plan.why { markdown(why) }
+            if let summary = plan.summary { markdown(summary) }
             ForEach(Array(plan.steps.enumerated()), id: \.element.id) { step($0.offset + 1, $0.element) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,7 +88,7 @@ struct PlanSteps: View {
             .accessibilityHint(shown ? "Hides the goal" : "Shows the goal")
             .accessibilityIdentifier("plan.step.\(s.id)")
             if shown {
-                Text(s.goal).font(.system(size: 14)).foregroundStyle(Palette.text).textSelection(.enabled)
+                markdown(s.goal).accessibilityIdentifier("plan.goal.\(s.id)")
                 if let note = s.report?.note, !note.isEmpty { said("Report", note) }
                 if let why = s.accepted { said("Accepted", why) }
             }
@@ -100,9 +98,11 @@ struct PlanSteps: View {
     private func said(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.system(size: 12)).foregroundStyle(Palette.textTertiary)
-            Text(text).font(.system(size: 14)).foregroundStyle(Palette.text).textSelection(.enabled)
+            markdown(text)
         }
     }
+
+    private func markdown(_ text: String) -> some View { MarkdownText(text: text, size: 14, lineBreaks: true) }
 
     /// Where it works, and what it waits for.
     private func subtitle(_ s: PlanStep) -> String {

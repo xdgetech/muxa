@@ -4,9 +4,10 @@ import Foundation
 struct DemoThreads {
     private(set) var records: [ThreadRecord] = []
 
-    init(terminals: [Terminal], paused: [Paused]) {
+    init(terminals: [Terminal], paused: [Paused], said: [String: [ThreadEntry]]) {
         for t in terminals + paused.map(\.terminal) where t.isTaskAgent && t.bot == nil {
             start(t, in: nil, goal: nil)
+            for e in said[t.id] ?? [] { self.said(t.id, e.kind, e.text) }
         }
     }
 
@@ -63,7 +64,7 @@ struct DemoThreads {
         func place(_ branch: String) -> PlanPlace { PlanPlace(kind: "branch", repo: repo, branch: branch) }
         let steps = [
             PlanStep(id: "change", title: "Make the change", goal: goal, place: place("bot/change")),
-            PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change with tests.", place: place("bot/tests"), after: ["change"]),
+            PlanStep(id: "tests", title: "Add the tests", goal: "Cover the change:\n\n- the **happy path**\n- an expired session", place: place("bot/tests"), after: ["change"]),
         ]
         var new = WorkThread(id: id, workspace: workspace, title: title, created: now)
         new.project = project
