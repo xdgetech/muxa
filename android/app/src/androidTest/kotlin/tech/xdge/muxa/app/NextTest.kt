@@ -61,7 +61,6 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
-import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1145,21 +1144,25 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.download"), TIMEOUT)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
-        val waiting = File(instrumentation.targetContext.cacheDir, "outputs")
+        val folder = File(instrumentation.targetContext.cacheDir, "outputs")
+        // A run that was killed may have left one.
+        val before = folder.list().orEmpty().toSet()
+        fun noneWaits() = folder.list().orEmpty().toSet() == before
 
         // Back picks no place: nothing is saved, and the button is there again.
         compose.onNodeWithTag("thread.download").performScrollTo().performClick()
         assertTrue(device.wait(Until.hasObject(By.text("fix-login.zip")), TIMEOUT))
         backFromSaveScreen(device)
-        compose.waitUntil(TIMEOUT) { waiting.list().isNullOrEmpty() }
+        compose.waitUntil(TIMEOUT) { noneWaits() }
 
         compose.onNodeWithTag("thread.download").performScrollTo().performClick()
         val field = checkNotNull(device.wait(Until.findObject(By.text("fix-login.zip")), TIMEOUT))
         // A name of its own: the device may have files of the user.
         val name = "muxa-test-${Random.nextInt(Int.MAX_VALUE)}.zip"
         field.text = name
-        checkNotNull(device.wait(Until.findObject(By.text(Pattern.compile("save", Pattern.CASE_INSENSITIVE)).enabled(true)), TIMEOUT)).click()
-        compose.waitUntil(TIMEOUT) { waiting.list().isNullOrEmpty() }
+        // Save, in the language of the device.
+        checkNotNull(device.wait(Until.findObject(By.res("android:id/button1").enabled(true)), TIMEOUT)).click()
+        compose.waitUntil(TIMEOUT) { noneWaits() }
         compose.onNodeWithTag("thread.download.error").assertDoesNotExist()
         compose.onNodeWithTag("thread.download.missing").assertDoesNotExist()
         val path = device.executeShellCommand("find /sdcard/ -name $name").trim()
