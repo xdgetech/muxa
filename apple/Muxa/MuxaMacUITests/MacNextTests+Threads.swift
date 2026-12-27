@@ -2,7 +2,7 @@ import XCTest
 
 /// Threads on the Mac, against the demo.
 extension MacNextTests {
-    /// A Thread that waits has the actions of its Inbox items first on its page.
+    /// A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0131).
     @MainActor
     func testAReviewIsApprovedInItsThread() throws {
         let app = launch()
@@ -12,13 +12,87 @@ extension MacNextTests {
         XCTAssertEqual(waits.value as? String ?? waits.label, "3 things wait for you")
         attachScreenshot(app, "thread-waits")
         openThread("th1", in: app)
+        XCTAssertTrue(waitFor(app.staticTexts["thread.title"], text: "fix-login"))
         let approve = app.buttons["detail.main"]
         XCTAssertTrue(approve.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["detail.requestchanges"].isHittable)
-        XCTAssertTrue(app.buttons["detail.file.PLAN.md"].waitForExistence(timeout: 10))
+        XCTAssertTrue(threadField(app).waitForExistence(timeout: 5))
+        XCTAssertTrue(threadField(app).isHittable)
+        XCTAssertTrue(app.buttons["thread.output.screenshots/login.png"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["thread.link.0"].exists)
+        XCTAssertTrue(app.buttons["thread.changes"].waitForExistence(timeout: 10))
         attachScreenshot(app, "thread-review")
         approve.click()
         XCTAssertTrue(waitForGone(app.staticTexts["thread.waits"]))
+        // The Task closed; its outputs still open.
+        let plan = app.buttons["thread.output.PLAN.md"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        attachScreenshot(app, "thread-done")
+        plan.click()
+        XCTAssertTrue(app.staticTexts["output.title"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["output.error"].waitForExistence(timeout: 2))
+        attachScreenshot(app, "output-markdown")
+    }
+
+    /// The user looks at an image and asks for a change without leaving it.
+    @MainActor
+    func testChangesAreRequestedOverAnOutput() throws {
+        let app = launch()
+        openThread("th1", in: app)
+        let shot = app.buttons["thread.output.screenshots/login.png"]
+        XCTAssertTrue(shot.waitForExistence(timeout: 10))
+        shot.click()
+        XCTAssertTrue(app.descendants(matching: .any)["output.image"].firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(app, "output-image")
+        app.buttons["output.next"].firstMatch.click()
+        XCTAssertTrue(waitFor(app.staticTexts["output.title"], text: "login.html"))
+        attachScreenshot(app, "output-html")
+        let field = app.sheets.descendants(matching: .any)["thread.field"].firstMatch
+        field.click()
+        field.typeText("Use a 30 s margin")
+        let send = app.sheets.buttons["thread.send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.sheets.buttons["detail.main"].exists, "text and Approve do not mix")
+        XCTAssertTrue(waitFor(app.sheets.staticTexts["thread.to"], text: "To: fix-login"))
+        attachScreenshot(app, "output-request-changes")
+        send.click()
+        XCTAssertTrue(waitForGone(app.staticTexts["output.title"]))
+        XCTAssertTrue(waitForGone(app.staticTexts["thread.waits"]))
+        // Nothing waits now: the field writes to the Task's agent, whose last reply shows.
+        threadField(app).click()
+        threadField(app).typeText("Add a test too")
+        app.buttons["thread.send"].firstMatch.click()
+        XCTAssertTrue(waitFor(threadField(app), text: ""))
+        XCTAssertFalse(app.staticTexts["thread.error"].exists)
+        attachScreenshot(app, "thread-working")
+    }
+
+    /// Chat is a column beside the page, and writes to the agent without its terminal.
+    @MainActor
+    func testAThreadsChatOpensBesideIt() throws {
+        let app = launch()
+        openThread("th1", in: app)
+        app.buttons["thread.chat"].click()
+        let chat = app.descendants(matching: .any)["chat.field"].firstMatch
+        XCTAssertTrue(chat.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["thread.title"].isHittable)
+        chat.click()
+        chat.typeText("Keep one timer")
+        app.buttons["chat.send"].click()
+        let said = app.staticTexts.matching(identifier: "chat.user").containing(NSPredicate(format: "value CONTAINS 'Keep one timer'"))
+        XCTAssertTrue(said.firstMatch.waitForExistence(timeout: 10))
+        attachScreenshot(app, "thread-chat")
+        app.buttons["thread.chat.close"].click()
+        XCTAssertTrue(waitForGone(chat))
+    }
+
+    @MainActor
+    private func threadField(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["thread.field"].firstMatch
+    }
+
+    private func waitFor(_ e: XCUIElement, text: String) -> Bool {
+        let p = NSPredicate(format: "value == %@ OR label == %@", text, text)
+        return XCTWaiter().wait(for: [expectation(for: p, evaluatedWith: e)], timeout: 10) == .completed
     }
 
     /// What was said shows as Markdown, and a line break the user typed stays.
@@ -69,11 +143,14 @@ extension MacNextTests {
         app.launchArguments = ["-demo-asking"]
         app.launch()
         openThread("th2", in: app)
-        let asks = app.descendants(matching: .any)["thread.wait.d0"]
+        let item = app.descendants(matching: .any)["thread.wait.d0"]
+        // The choices are at the bottom, where Approve is.
+        let asks = app.descendants(matching: .any)["thread.asks.t2"]
         let choice = asks.buttons.matching(NSPredicate(format: "label CONTAINS 'Remove the links'")).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        attachScreenshot(app, "thread-question")
         choice.click()
-        XCTAssertTrue(waitForGone(asks))
+        XCTAssertTrue(waitForGone(item))
         XCTAssertTrue(app.descendants(matching: .any)["thread.wait.d8"].exists)
     }
 

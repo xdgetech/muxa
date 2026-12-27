@@ -58,11 +58,11 @@ internal data class ReaderTarget(val kind: ReaderKind, val path: String, val sco
 /**
  * The Reader beside a terminal (plan F2): the documents, changed files and
  * images of a Task's or a Routine run's folder. [start] opens that file first;
- * Back then leads to its list.
+ * Back then leads to its list. [list] is the one to show without a file.
  */
 @Composable
-internal fun ReaderPanel(model: NextModel, terminal: Terminal, modifier: Modifier, start: ReaderTarget? = null) {
-    var kind by rememberSaveable(terminal.id) { mutableStateOf(start?.kind ?: ReaderKind.DOCS) }
+internal fun ReaderPanel(model: NextModel, terminal: Terminal, modifier: Modifier, start: ReaderTarget? = null, list: ReaderKind = ReaderKind.DOCS) {
+    var kind by rememberSaveable(terminal.id) { mutableStateOf(start?.kind ?: list) }
     // The documents opened, the shown one last: Back returns to the one a link left.
     var opened by remember(terminal.id) { mutableStateOf(listOfNotNull(start)) }
     var linkNote by remember(terminal.id) { mutableStateOf<String?>(null) }

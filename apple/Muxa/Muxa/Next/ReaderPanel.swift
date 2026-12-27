@@ -25,10 +25,10 @@ struct ReaderPanel: View {
     /// The shown file to save, share or drag, with the file it is of.
     @State private var exported: (target: ReaderTarget, export: ReaderExport)?
 
-    /// `start` opens that file first; Back then leads to its list.
-    init(terminal: MuxaV2.Terminal, start: ReaderTarget? = nil) {
+    /// `start` opens that file first; Back then leads to its list. `kind`: the list to show without one.
+    init(terminal: MuxaV2.Terminal, start: ReaderTarget? = nil, kind: ReaderKind = .docs) {
         self.terminal = terminal
-        _kind = State(initialValue: start?.kind ?? .docs)
+        _kind = State(initialValue: start?.kind ?? kind)
         _path = State(initialValue: start.map { [$0] } ?? [])
     }
 

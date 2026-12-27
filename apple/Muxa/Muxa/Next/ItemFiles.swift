@@ -90,15 +90,16 @@ struct ItemFiles: View {
     }
 }
 
-/// The Reader as a sheet over the Inbox.
-private struct ItemReader: View {
+/// The Reader as a sheet over the Inbox or a Thread.
+struct ItemReader: View {
     @Environment(\.dismiss) private var dismiss
     let terminal: MuxaV2.Terminal
-    let start: ReaderTarget?
+    var start: ReaderTarget?
+    var kind: ReaderKind = .docs
 
     var body: some View {
         NavigationStack {
-            ReaderPanel(terminal: terminal, start: start)
+            ReaderPanel(terminal: terminal, start: start, kind: kind)
                 .background(Palette.ground)
                 .navigationTitle(terminal.title)
                 .inlineTitle()

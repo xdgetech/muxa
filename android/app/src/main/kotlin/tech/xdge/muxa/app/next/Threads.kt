@@ -5,7 +5,6 @@ import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.ProjectSpec
 import tech.xdge.muxa.v2.Terminal
-import tech.xdge.muxa.v2.ThreadEntry
 import tech.xdge.muxa.v2.V2Client
 import tech.xdge.muxa.v2.WorkThread
 
@@ -22,14 +21,6 @@ fun NextModel.threadById(id: String): WorkThread? {
 
 /** Goes up when a Thread of the host of [id] changes, its log too. */
 fun NextModel.threadsChanged(id: String): Int = connections.route(id)?.first?.threadsChanged ?: 0
-
-/** The Thread's log, the oldest first; null when the host refused, with the error shown. */
-suspend fun NextModel.threadLog(id: String): List<ThreadEntry>? {
-    val (c, raw) = connections.route(id) ?: return null
-    var log: List<ThreadEntry>? = null
-    request(c) { _, client -> log = client.thread(raw).log.map { e -> e.copy(terminal = e.terminal?.let(c::qualify)) } }
-    return log
-}
 
 fun NextModel.setThread(id: String, done: Boolean) {
     val (c, raw) = connections.route(id) ?: return

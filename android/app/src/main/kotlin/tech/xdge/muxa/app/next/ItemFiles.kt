@@ -84,7 +84,7 @@ private fun FileLine(f: PreviewFile, open: () -> Unit) {
 
 /** The Reader over the whole window. */
 @Composable
-private fun ItemReader(model: NextModel, terminal: Terminal, start: ReaderTarget?, close: () -> Unit) {
+internal fun ItemReader(model: NextModel, terminal: Terminal, start: ReaderTarget?, kind: ReaderKind = ReaderKind.DOCS, close: () -> Unit) {
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Palette.ground) {
             Column(Modifier.safeDrawingPadding()) {
@@ -92,7 +92,7 @@ private fun ItemReader(model: NextModel, terminal: Terminal, start: ReaderTarget
                     Text(terminal.title, Modifier.weight(1f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     LinkButton("Done", close, Modifier.testTag("detail.reader.done"))
                 }
-                ReaderPanel(model, terminal, Modifier.weight(1f), start)
+                ReaderPanel(model, terminal, Modifier.weight(1f), start, kind)
             }
         }
     }

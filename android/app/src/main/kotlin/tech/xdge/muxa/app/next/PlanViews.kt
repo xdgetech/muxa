@@ -21,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.Palette
-import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.InboxItem
@@ -109,15 +108,12 @@ private fun PlanText(text: String, modifier: Modifier = Modifier) = MarkdownText
 
 /** The plan in its Thread, with the buttons that answer it. [answers] is false when the plan's item has that button. */
 @Composable
-fun PlanBox(model: NextModel, thread: WorkThread, plan: ThreadPlan, answers: Boolean) {
+fun PlanBox(model: NextModel, thread: WorkThread, plan: ThreadPlan) {
     val scope = rememberCoroutineScope()
     ItemBox("Plan", Modifier) {
         PlanSteps(plan)
         if (plan.isOpen) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                plan.answer?.takeIf { answers }?.let { PrimaryButton(it, { scope.launch { model.approvePlan(thread) } }, Modifier.testTag("plan.approve")) }
-                SecondaryButton("Stop Plan", { scope.launch { model.stopPlan(thread.id) } }, Modifier.testTag("plan.stop"))
-            }
+            SecondaryButton("Stop Plan", { scope.launch { model.stopPlan(thread.id) } }, Modifier.testTag("plan.stop"))
         }
     }
 }

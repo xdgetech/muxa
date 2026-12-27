@@ -113,10 +113,7 @@ private fun Detail(model: NextModel, nav: Nav, modifier: Modifier) {
     val thread = nav.work.thread
     when {
         thread != null -> key(thread) {
-            Column(
-                modifier.imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) { ThreadPage(model, thread, nav.newTask, nav.open) }
+            ThreadPage(model, thread, modifier.imePadding(), nav.newTask, nav.open)
         }
         project != null -> key(project) { ProjectPage(model, nav, project, modifier) }
         else -> Box(modifier) { Empty("Select a Project") }

@@ -42,6 +42,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -959,7 +960,7 @@ class NextTest {
         compose.onNodeWithTag("task.title").performTextReplacement("Write the login tests")
         compose.onNodeWithTag("task.start").performClick()
         compose.waitUntilAtLeastOneExists(hasThreadTaskTag and hasText("Write the login tests"), TIMEOUT)
-        compose.onNodeWithTag("thread.done").performClick()
+        markThreadDone()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.state") and hasText("Done", substring = true), TIMEOUT)
     }
 
@@ -1068,20 +1069,26 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
     }
 
-    /** A Thread that is ready for review says so and takes the answer (ADR 0122); the Inbox follows. */
+    /** A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0131); the Inbox follows. */
     @Test
     fun aReviewIsApprovedInItsThread() {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
         openThread("th1")
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.wait.d1"), TIMEOUT)
-        compose.onNodeWithTag("thread.wait.d1.task").assertTextEquals("fix-login")
+        compose.onNodeWithTag("thread.wait.d1.task", useUnmergedTree = true).assertTextEquals("fix-login")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.output.screenshots/login.png"), TIMEOUT)
+        compose.onNodeWithTag("thread.link.0").assertExists()
         // Without a scroll.
-        compose.onNodeWithTag("detail.changes").assertIsDisplayed()
         compose.onNodeWithTag("detail.main").assertIsDisplayed()
-        compose.waitUntilAtLeastOneExists(hasTestTag("detail.file.PLAN.md"), TIMEOUT)
+        compose.onNodeWithTag("thread.field").assertIsDisplayed()
         compose.onNodeWithTag("detail.main").performClick()
         compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
+        // The Task closed; its outputs still open.
+        compose.onNodeWithTag("thread.output.PLAN.md").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("output.title") and hasText("PLAN.md"), TIMEOUT)
+        compose.onNodeWithTag("output.error").assertDoesNotExist()
+        compose.onNodeWithTag("output.close").performClick()
         backFromProject()
         backFromProject()
         compose.onNodeWithTag("home.part.Inbox").performClick()
@@ -1089,29 +1096,56 @@ class NextTest {
         compose.onNodeWithTag("item.d1").assertDoesNotExist()
     }
 
+    /** The user looks at an output and asks for a change without leaving it. */
     @Test
-    fun changesAreRequestedInAThread() {
+    fun changesAreRequestedOverAnOutput() {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
         openThread("th1")
-        compose.waitUntilAtLeastOneExists(hasTestTag("detail.changes"), TIMEOUT)
-        compose.onNodeWithTag("detail.changes").performClick()
-        compose.waitUntilAtLeastOneExists(hasTestTag("detail.comment"), TIMEOUT)
-        compose.onNodeWithTag("detail.comment").performTextInput("Use a 30 s margin")
-        compose.onNodeWithTag("detail.comment.send").performClick()
-        compose.waitUntilDoesNotExist(hasTestTag("thread.wait.d1"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.output.screenshots/login.png"), TIMEOUT)
+        compose.onNodeWithTag("thread.output.screenshots/login.png").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("output.image"), TIMEOUT)
+        val over = hasAnyAncestor(isDialog())
+        compose.onNode(hasTestTag("detail.main") and over).assertIsDisplayed()
+        compose.onNode(hasTestTag("thread.field") and over).performTextInput("Use a 30 s margin")
+        // Text and Approve do not mix.
+        compose.waitUntilDoesNotExist(hasTestTag("detail.main") and over, TIMEOUT)
+        compose.onNode(hasTestTag("thread.to") and over).assertTextEquals("To: fix-login")
+        compose.onNode(hasTestTag("thread.send") and over).performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("output.title"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
+        // Nothing waits now: the field writes to the Task's agent.
+        write("Add a test too", "thread")
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasTestTag("thread.field") and hasText("Add a test too")).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("thread.error").assertDoesNotExist()
     }
 
-    /** Several things wait: each names its Task and keeps its own actions. */
+    /** Chat writes to the agent without its terminal. */
+    @Test
+    fun aThreadsChatWritesToItsTask() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.onNodeWithTag("thread.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.list"), TIMEOUT)
+        write("Keep one timer", "chat")
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText("Keep one timer", substring = true), TIMEOUT)
+        compose.onNodeWithTag("thread.chat.close").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("chat.list"), TIMEOUT)
+    }
+
+    /** Several things wait: each names its Task, and the picked one has its actions at the bottom. */
     @Test
     fun aThreadShowsEverythingThatWaits() {
         launch()
         compose.onNodeWithTag("mode.work").performClick()
         openThread("th2")
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.waits") and hasText("2 things wait for you"), TIMEOUT)
-        compose.onNode(hasTestTag("detail.main") and hasAnyAncestor(hasTestTag("thread.wait.d8"))).assertTextEquals("Approve")
-        compose.onNodeWithTag("thread.wait.d8.task").assertTextEquals("docs-audit")
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.option.Allow") and hasAnyAncestor(hasTestTag("thread.asks.t2")), TIMEOUT)
+        compose.onNodeWithTag("thread.wait.d8.task", useUnmergedTree = true).assertTextEquals("docs-audit")
+        compose.onNodeWithTag("thread.wait.d8").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("detail.main") and hasText("Approve"), TIMEOUT)
+        compose.onNodeWithTag("thread.to").assertTextEquals("To: docs-audit")
     }
 
     /** A Blocked item is answered in its Thread with the agent's own choices; what else waits stays. */
@@ -1120,14 +1154,14 @@ class NextTest {
         launchAsking()
         compose.onNodeWithTag("mode.work").performClick()
         openThread("th2")
-        val choice = hasText("Remove the links", substring = true) and hasAnyAncestor(hasTestTag("thread.wait.d0"))
+        val choice = hasText("Remove the links", substring = true) and hasAnyAncestor(hasTestTag("thread.asks.t2"))
         compose.waitUntilAtLeastOneExists(choice, TIMEOUT)
         compose.onNode(choice).performClick()
         compose.waitUntilDoesNotExist(hasTestTag("thread.wait.d0"), TIMEOUT)
         compose.onNodeWithTag("thread.wait.d8").assertExists()
     }
 
-    /** A plan that waits for approval has its button at the top of its Thread. */
+    /** A plan that waits for approval has its button at the bottom of its Thread. */
     @Test
     fun aPlanIsApprovedInItsThread() {
         launch()
@@ -1204,6 +1238,12 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("project.thread.$id"), TIMEOUT)
         compose.onNodeWithTag("project.thread.$id").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasTestTag("thread.title"), TIMEOUT)
+    }
+
+    /** A button on a wide page, in the menu on a phone. */
+    private fun markThreadDone() {
+        if (compose.onAllNodesWithTag("thread.done").fetchSemanticsNodes().isEmpty()) compose.onNodeWithTag("thread.more").performClick()
+        compose.onNodeWithTag("thread.done").performClick()
     }
 
     /** Projects, the Thread of the demo's Task [id], then the Task. */

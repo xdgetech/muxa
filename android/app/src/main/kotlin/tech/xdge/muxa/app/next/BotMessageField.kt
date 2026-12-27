@@ -27,7 +27,6 @@ import tech.xdge.muxa.app.ui.Icons
 import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
-import tech.xdge.muxa.v2.WorkThread
 
 /** Where a line to a Workspace's Bot goes. [part] names the field's test tags. */
 sealed interface MessageTarget {
@@ -40,10 +39,6 @@ sealed interface MessageTarget {
 
     data class InProject(val place: ProjectPlace) : MessageTarget {
         override val part = "project"
-    }
-
-    data class About(val place: WorkspaceBotPlace, val thread: WorkThread) : MessageTarget {
-        override val part = "thread"
     }
 }
 
@@ -67,14 +62,12 @@ fun BotMessageField(
     val seed = when (target) {
         MessageTarget.Anywhere -> TaskSeed()
         is MessageTarget.InProject -> TaskSeed(workspace = target.place.at.workspace, host = target.place.at.host, project = target.place.project)
-        is MessageTarget.About -> TaskSeed(workspace = target.place.workspace, host = target.place.host, thread = target.thread)
     }
     val hosts = model.writableHosts
     val host = hosts.firstOrNull { it.key == model.lastFilingHost } ?: hosts.firstOrNull()
     val canWrite = when (target) {
         MessageTarget.Anywhere -> host != null
         is MessageTarget.InProject -> target.place.at in model.workspaceBotPlaces
-        is MessageTarget.About -> target.place in model.workspaceBotPlaces
     }
     if (!canWrite) {
         SecondaryButton("New Task", { newTask(seed) }, Modifier.testTag(newTaskTag), enabled = model.isConnected)
@@ -98,7 +91,6 @@ fun BotMessageField(
     suspend fun deliver(text: String): Boolean = when (target) {
         MessageTarget.Anywhere -> host != null && model.fileMessage(text, host)
         is MessageTarget.InProject -> model.tellWorkspaceBot(text, target.place.at, null, target.place.project)
-        is MessageTarget.About -> model.tellWorkspaceBot(text, target.place, target.thread.id)
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (target == MessageTarget.Anywhere && host != null && hosts.size > 1) HostPick(host, hosts) { model.lastFilingHost = it.key }
@@ -117,7 +109,6 @@ fun BotMessageField(
                 when (target) {
                     MessageTarget.Anywhere -> "Write what you want done"
                     is MessageTarget.InProject -> "Write what you want done in ${model.titleOf(target.place)}"
-                    is MessageTarget.About -> "Write about this Thread"
                 },
                 round = false,
                 send = {
@@ -135,13 +126,8 @@ fun BotMessageField(
             )
         }
         // The list and a Project's page show what became of the message themselves, unless the host has no filings.
-        val unseen = target is MessageTarget.About || (target == MessageTarget.Anywhere && host?.filings == null)
-        if (sent && unseen) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("The Bot has your message.", fontSize = 13.sp, color = Palette.textSecondary)
-                if (target is MessageTarget.About) LinkButton("Open Chat", openChat, Modifier.testTag("$part.chat"))
-            }
-        }
+        val unseen = target == MessageTarget.Anywhere && host?.filings == null
+        if (sent && unseen) Text("The Bot has your message.", fontSize = 13.sp, color = Palette.textSecondary)
         if (failed) TaskRequestError(model)
     }
 }

@@ -1,6 +1,7 @@
 package tech.xdge.muxa.app.next
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -133,7 +134,6 @@ fun ItemActions(
     actions: ItemActionState,
     openTerminal: (Terminal) -> Unit,
     newTask: (TaskSeed) -> Unit,
-    showsThread: Boolean = true,
     onDone: () -> Unit,
 ) {
     fun act(r: V2Request) {
@@ -141,8 +141,6 @@ fun ItemActions(
         onDone()
     }
     val terminal = item.terminal?.let { id -> model.terminals.firstOrNull { it.id == id } }
-    var more by remember { mutableStateOf(false) }
-    var confirmDelete by remember(item.id) { mutableStateOf(false) }
     val workspace = item.workspace
     val bots by produceState(emptyList<String>(), item.id, workspace) { value = workspace?.let { model.botNames(item.id, it) }.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,28 +171,48 @@ fun ItemActions(
             if (item.kind.mainAction != "Done" || plan != null) {
                 SecondaryButton("Done", { act(V2Request.InboxDone(item.id)) }, Modifier.testTag("detail.done"))
             }
-            Column {
-                IconButton({ more = true }, Modifier.testTag("detail.more")) { Icon(Icons.more, "More") }
-                DropdownMenu(more, { more = false }) {
-                    val on = item.protected != null
-                    item.terminal?.takeIf { showsThread }?.let(model::threadOf)?.let { th ->
-                        DropdownMenuItem({ Text("Show Thread") }, { more = false; model.openThread = th.id }, Modifier.testTag("detail.thread"))
-                    }
-                    DropdownMenuItem({ Text(if (on) "Unprotect" else "Protect") }, {
-                        more = false
-                        model.inbox(if (on) V2Request.InboxUnprotect(item.id) else V2Request.InboxProtect(item.id))
-                    }, Modifier.testTag(if (on) "detail.unprotect" else "detail.protect"))
-                    DropdownMenuItem({ Text("Delete", color = Palette.destructive) }, {
-                        more = false
-                        // A single delete still removes a protected item, so it asks first (ADR 0118).
-                        if (on) confirmDelete = true else act(V2Request.InboxDelete(item.id))
-                    }, Modifier.testTag("detail.delete"))
-                }
-            }
+            ItemMoreMenu(model, item, inThread = false, openTerminal, onDone)
         }
         if (actions.commenting == item.id) CommentField(item, actions, onDone)
     }
     actions.loss?.takeIf { it.first == item.id }?.let { (_, message) -> LoseWorkDialog(item, message, actions, onDone) }
+}
+
+/**
+ * What else the user can do with an item. On its Thread's page ([inThread]) it also has the actions
+ * the item's detail shows as buttons.
+ */
+@Composable
+fun ItemMoreMenu(model: NextModel, item: InboxItem, inThread: Boolean, open: (Terminal) -> Unit, onDone: () -> Unit) {
+    var more by remember { mutableStateOf(false) }
+    var confirmDelete by remember(item.id) { mutableStateOf(false) }
+    fun act(r: V2Request) {
+        model.inbox(r)
+        onDone()
+    }
+    Box {
+        IconButton({ more = true }, Modifier.testTag("detail.more")) { Icon(Icons.more, "More") }
+        DropdownMenu(more, { more = false }) {
+            val on = item.protected != null
+            @Composable fun entry(text: String, tag: String, run: () -> Unit) =
+                DropdownMenuItem({ Text(text) }, { more = false; run() }, Modifier.testTag(tag))
+            if (inThread) {
+                model.terminals.firstOrNull { it.id == item.terminal && it.live }?.let { t -> entry("Open in Focus", "detail.open") { open(t) } }
+                entry("Later", "detail.later") { act(V2Request.InboxLater(item.id)) }
+                entry("Done", "detail.done") { act(V2Request.InboxDone(item.id)) }
+            } else {
+                item.terminal?.let(model::threadOf)?.let { th -> entry("Show Thread", "detail.thread") { model.openThread = th.id } }
+            }
+            entry(if (on) "Unprotect" else "Protect", if (on) "detail.unprotect" else "detail.protect") {
+                model.inbox(if (on) V2Request.InboxUnprotect(item.id) else V2Request.InboxProtect(item.id))
+            }
+            DropdownMenuItem({ Text("Delete", color = Palette.destructive) }, {
+                more = false
+                // A single delete still removes a protected item, so it asks first (ADR 0118).
+                if (on) confirmDelete = true else act(V2Request.InboxDelete(item.id))
+            }, Modifier.testTag("detail.delete"))
+        }
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -238,7 +256,7 @@ private fun CommentField(item: InboxItem, actions: ItemActionState, onDone: () -
 }
 
 @Composable
-private fun LoseWorkDialog(item: InboxItem, message: String, actions: ItemActionState, onDone: () -> Unit) {
+internal fun LoseWorkDialog(item: InboxItem, message: String, actions: ItemActionState, onDone: () -> Unit) {
     AlertDialog(
         onDismissRequest = { actions.loss = null },
         title = { Text("Remove the worktrees anyway?") },
@@ -250,7 +268,7 @@ private fun LoseWorkDialog(item: InboxItem, message: String, actions: ItemAction
     )
 }
 
-private val InboxItem.replyPrompt: String
+internal val InboxItem.replyPrompt: String
     get() = when {
         // A plan's item goes to its Workspace Bot (ADR 0125).
         thread != null -> if (kind == ItemKind.REVIEW) "What should change?" else "Tell the Bot what to change"

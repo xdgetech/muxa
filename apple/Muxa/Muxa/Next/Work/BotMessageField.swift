@@ -6,7 +6,6 @@ enum MessageTarget: Equatable {
     /// The host finds the place (ADR 0128).
     case anywhere
     case project(ProjectPlace)
-    case thread(WorkspaceBotPlace, WorkThread)
 }
 
 /// A line to a Workspace's Bot (ADR 0127, 0128). Its menu has New Task, and the
@@ -41,11 +40,7 @@ struct BotMessageField: View {
                 }
                 if target == .anywhere, model.writableHosts.count > 1 { hosts }
                 if sent, showsSent {
-                    HStack(spacing: 10) {
-                        Text("The Bot has your message.").foregroundStyle(Palette.textSecondary)
-                        if thread != nil { Button("Open Chat", action: openChat).accessibilityIdentifier("\(part).chat") }
-                    }
-                    .font(.system(size: 13))
+                    Text("The Bot has your message.").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
                 }
                 if let error {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("\(part).error")
@@ -98,11 +93,8 @@ struct BotMessageField: View {
         switch target {
         case .anywhere: nil
         case .project(let p): p.at
-        case .thread(let p, _): p
         }
     }
-
-    private var thread: WorkThread? { if case .thread(_, let t) = target { t } else { nil } }
 
     private var canWrite: Bool {
         guard let place else { return host != nil }
@@ -113,29 +105,27 @@ struct BotMessageField: View {
         switch target {
         case .anywhere: "Write what you want done"
         case .project(let p): "Write what you want done in \(model.title(p))"
-        case .thread: "Write about this Thread"
         }
     }
 
     /// The list and a Project's page show what became of the message
     /// themselves, unless the host has no filings.
     private var showsSent: Bool {
-        thread != nil || (target == .anywhere && !(host.map(model.hasFilings) ?? false))
+        target == .anywhere && !(host.map(model.hasFilings) ?? false)
     }
 
-    /// Names the field's parts: a tablet shows the list's, a Project's or a Thread's together.
+    /// Names the field's parts: a tablet shows the list's and a Project's together.
     private var part: String {
         switch target {
         case .anywhere: "work"
         case .project: "project"
-        case .thread: "thread"
         }
     }
     private var newTaskID: String { target == .anywhere ? "home.newtask" : "\(part).newtask" }
     private var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func newTask() {
-        var seed = TaskSeed(workspace: place?.workspace, host: place?.host, thread: thread)
+        var seed = TaskSeed(workspace: place?.workspace, host: place?.host)
         if case .project(let p) = target { seed.project = p.project }
         nav.leaveThread(.newTask(seed))
     }
@@ -144,7 +134,6 @@ struct BotMessageField: View {
         switch target {
         case .anywhere: break
         case .project: nav.projectPart = .chat
-        case .thread(let place, let thread): nav.leaveThread(.workspaceBot(WorkspaceBotLink(place: place, thread: thread.id)))
         }
     }
 
@@ -172,7 +161,6 @@ struct BotMessageField: View {
             guard let host else { return false }
             return await model.fileMessage(message, on: host)
         case .project(let p): return await model.tellWorkspaceBot(message, in: p.at, thread: nil, project: p.project)
-        case .thread(let place, let thread): return await model.tellWorkspaceBot(message, in: place, thread: thread.id)
         }
     }
 }

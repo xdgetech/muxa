@@ -43,19 +43,6 @@ extension NextModel {
         return rows
     }
 
-    /// The Thread's log, the oldest first; nil when the host refused, with `requestError` set.
-    func threadLog(_ id: String) async -> [ThreadEntry]? {
-        var log: [ThreadEntry]?
-        await run(on: id) { c, client, raw in
-            log = try await client.thread(raw).log.map { e in
-                var e = e
-                e.terminal = e.terminal.map { self.qualify($0, c.key) }
-                return e
-            }
-        }
-        return log
-    }
-
     func setThread(_ id: String, done: Bool) async {
         await run(on: id) { _, client, raw in try await client.setThread(raw, done: done) }
     }

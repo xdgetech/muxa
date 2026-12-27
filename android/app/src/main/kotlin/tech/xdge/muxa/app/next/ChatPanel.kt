@@ -288,6 +288,8 @@ fun MessageField(
     /** The part of the screen the test tags name. */
     tag: String = "chat",
     description: String = "Reply",
+    /** False when another button sends the text. */
+    sendsBeside: Boolean = true,
 ) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
     Column(modifier) {
@@ -314,7 +316,7 @@ fun MessageField(
                     }
                 },
             )
-            SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("$tag.send"))
+            if (sendsBeside) SendButton("Send", enabled && draft.isNotBlank(), send, Modifier.testTag("$tag.send"))
         }
     }
 }

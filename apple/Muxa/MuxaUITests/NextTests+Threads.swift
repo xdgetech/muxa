@@ -21,13 +21,13 @@ extension NextTests {
         leaveTask(app)
         let tasks = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'thread.task.'"))
         XCTAssertEqual(tasks.count, 2)
-        app.buttons["thread.done"].tap()
+        markDone(app)
         let done = NSPredicate(format: "label CONTAINS 'Done'")
         let state = app.staticTexts["thread.state"]
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: state)], timeout: 10), .completed)
     }
 
-    /// A Thread that is ready for review says so and takes the answer (ADR 0122); the Inbox follows.
+    /// A Thread that is ready for review shows it, its outputs, and Approve at the bottom (ADR 0131); the Inbox follows.
     @MainActor
     func testAReviewIsApprovedInItsThread() throws {
         let app = launch()
@@ -38,19 +38,22 @@ extension NextTests {
         XCTAssertEqual(app.staticTexts["thread.wait.d1.task"].label, "fix-login")
         // Without a scroll.
         XCTAssertTrue(app.buttons["detail.main"].isHittable)
-        XCTAssertTrue(app.buttons["detail.requestchanges"].isHittable)
-        let file = app.buttons["detail.file.PLAN.md"]
+        XCTAssertTrue(threadField(app).isHittable)
+        let file = app.buttons["thread.output.PLAN.md"]
         XCTAssertTrue(file.waitForExistence(timeout: 10))
         scrollTo(file, in: app)
         file.tap()
-        let close = app.buttons["detail.reader.done"]
+        let close = app.buttons["output.close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
+        // The user can also decide while they read.
+        XCTAssertTrue(app.buttons["detail.main"].firstMatch.isHittable)
         close.tap()
         XCTAssertTrue(waitForGone(close))
-        app.swipeDown()
         app.buttons["detail.main"].tap()
         XCTAssertTrue(waitForGone(card))
         XCTAssertFalse(app.staticTexts["thread.waits"].exists)
+        // The outputs stay after the Task closed.
+        XCTAssertTrue(file.exists)
         show(app, tab: "Inbox", segment: "mode.home")
         XCTAssertFalse(app.descendants(matching: .any)["item.d1"].exists)
     }
@@ -60,17 +63,17 @@ extension NextTests {
         let app = launch()
         showWork(app)
         openThread("th1", in: app)
-        let changes = app.buttons["detail.requestchanges"]
-        XCTAssertTrue(changes.waitForExistence(timeout: 10))
-        changes.tap()
-        let field = app.textFields["detail.comment"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let field = threadField(app)
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
         field.typeText("Use a 30 s margin")
-        app.buttons["detail.send"].tap()
+        XCTAssertEqual(app.staticTexts["thread.to"].label, "To: fix-login")
+        XCTAssertFalse(app.buttons["detail.main"].exists, "text and Approve do not mix")
+        app.buttons["thread.send"].tap()
         XCTAssertTrue(waitForGone(app.descendants(matching: .any)["thread.wait.d1"]))
     }
 
-    /// Several things wait: each names its Task and keeps its own actions.
+    /// Several things wait: each names its Task, and the picked one has the actions.
     @MainActor
     func testAThreadShowsEverythingThatWaits() throws {
         let app = launch()
@@ -79,11 +82,35 @@ extension NextTests {
         let waits = app.staticTexts["thread.waits"]
         XCTAssertTrue(waits.waitForExistence(timeout: 10))
         XCTAssertEqual(waits.label, "3 things wait for you")
-        let failed = app.descendants(matching: .any)["thread.wait.d7"]
-        XCTAssertTrue(failed.buttons["detail.retry"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["thread.wait.d8"].buttons["detail.requestchanges"].exists)
-        XCTAssertEqual(app.staticTexts["thread.wait.d8.task"].label, "docs-audit")
         XCTAssertTrue(app.descendants(matching: .any)["thread.asks.t2"].buttons["Allow"].waitForExistence(timeout: 10))
+        let failed = app.buttons["thread.wait.d7"]
+        scrollTo(failed, in: app)
+        failed.tap()
+        XCTAssertTrue(app.buttons["detail.retry"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["thread.asks.t2"].exists)
+        let review = app.buttons["thread.wait.d8"]
+        XCTAssertTrue(review.label.contains("docs-audit"), review.label)
+        scrollTo(review, in: app)
+        review.tap()
+        XCTAssertTrue(waitFor(app.buttons["detail.main"], labelContaining: "Approve"))
+    }
+
+    /// Chat opens over the Thread and writes to the agent without its terminal.
+    @MainActor
+    func testAThreadsChatWritesToItsTask() throws {
+        let app = launch()
+        showWork(app)
+        openThread("th1", in: app)
+        app.buttons["thread.chat"].tap()
+        let field = app.descendants(matching: .any)["chat.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Keep one timer")
+        app.buttons["chat.send"].tap()
+        let said = app.staticTexts.matching(NSPredicate(format: "identifier == 'chat.user' AND label CONTAINS 'Keep one timer'"))
+        XCTAssertTrue(said.firstMatch.waitForExistence(timeout: 10))
+        app.buttons["thread.chat.close"].tap()
+        XCTAssertTrue(waitForGone(field))
     }
 
     /// What was said shows as Markdown, and a line break the user typed stays.
@@ -111,16 +138,18 @@ extension NextTests {
         let app = launchAsking()
         showWork(app)
         openThread("th2", in: app)
-        let asks = app.descendants(matching: .any)["thread.wait.d0"]
-        XCTAssertTrue(asks.waitForExistence(timeout: 10))
+        let item = app.descendants(matching: .any)["thread.wait.d0"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        // The choices are at the bottom, where Approve is.
+        let asks = app.descendants(matching: .any)["thread.asks.t2"]
         let choice = asks.buttons.matching(NSPredicate(format: "label CONTAINS 'Remove the links'")).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 10))
         choice.tap()
-        XCTAssertTrue(waitForGone(asks))
+        XCTAssertTrue(waitForGone(item))
         XCTAssertTrue(app.descendants(matching: .any)["thread.wait.d8"].exists)
     }
 
-    /// A plan that waits for approval has its button at the top of its Thread.
+    /// A plan that waits for approval has its button at the bottom of its Thread.
     @MainActor
     func testAPlanIsApprovedInItsThread() throws {
         let app = launch()
@@ -174,6 +203,18 @@ extension NextTests {
         answer.tap()
         XCTAssertTrue(app.descendants(matching: .any)["project.chat.note"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["chat.user"].waitForExistence(timeout: 10))
+    }
+
+    @MainActor
+    private func threadField(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["thread.field"].firstMatch
+    }
+
+    /// Beside the title on a tablet, in the menu on a phone.
+    @MainActor
+    private func markDone(_ app: XCUIApplication) {
+        if !app.buttons["thread.done"].exists { app.buttons["thread.more"].tap() }
+        app.buttons["thread.done"].tap()
     }
 
     /// Sends `text` with the message field named `part`.

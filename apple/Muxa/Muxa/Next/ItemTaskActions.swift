@@ -7,8 +7,6 @@ struct ItemTaskActions: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
     let item: InboxItem
-    /// `⌘R`; off for all but one item where a page shows several.
-    var keys = true
     var onDone: () -> Void
     @State private var requesting = false
     @State private var comment = ""
@@ -34,12 +32,12 @@ struct ItemTaskActions: View {
                 commentFocused = requesting
             }
             // ⌘R is Retry on a Failed item.
-            .keyboardShortcut(item.canRetry || !keys ? nil : KeyboardShortcut("r", modifiers: .command))
+            .keyboardShortcut(item.canRetry ? nil : KeyboardShortcut("r", modifiers: .command))
             .accessibilityIdentifier("detail.requestchanges")
         }
         if item.canRetry {
             Button("Retry", systemImage: "arrow.clockwise") { Task { await act(.inboxRetry(item: item.id)) } }
-                .keyboardShortcut(keys ? KeyboardShortcut("r", modifiers: .command) : nil)
+                .keyboardShortcut("r", modifiers: .command)
                 .accessibilityIdentifier("detail.retry")
         }
         if let t = liveTerminal {
