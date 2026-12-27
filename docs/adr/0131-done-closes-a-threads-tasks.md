@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-12-27), built. The user asked for the rule. The questions in 2 and the plan in 5 are defaults to confirm. Amends ADR 0123 §5 and 0125 §8. Uses the close of ADR 0043 and 0068 §7.
+Accepted by the developer (2026-12-27), built. Amends ADR 0123 §5 and 0125 §8. Uses the close of ADR 0043 and 0068 §7.
 
 ## Context
 
