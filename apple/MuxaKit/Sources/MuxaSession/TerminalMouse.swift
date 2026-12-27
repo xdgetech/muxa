@@ -1,13 +1,16 @@
 import CoreGraphics
 
-/// Whether the program asked for mouse reports, read from its output. SwiftTerm
-/// 1.99.1 keeps its own mouse mode internal (docs/findings/terminal-modes.md),
-/// so a view that turns a drag into wheel reports tracks the modes itself.
+/// Whether the program asked for mouse reports and marked pastes, read from its
+/// output. SwiftTerm
+/// 1.99.1 keeps these modes internal (docs/findings/terminal-modes.md),
+/// so the iOS pane, which sends wheel reports and pastes, tracks them itself.
 public struct TerminalMouse: Equatable, Sendable {
     /// Mouse tracking is on (DEC modes 9, 1000, 1002 or 1003).
     public private(set) var reports = false
     /// Reports use the SGR encoding (DEC mode 1006).
     public private(set) var sgr = false
+    /// The program wants a paste between marks (DEC mode 2004).
+    public private(set) var bracketsPaste = false
     /// An escape sequence cut off at the end of the last feed.
     private var pending: [UInt8] = []
 
@@ -15,6 +18,7 @@ public struct TerminalMouse: Equatable, Sendable {
     private static let maxSequence = 64
     private static let trackingModes: Set<Int> = [9, 1000, 1002, 1003]
     private static let sgrMode = 1006
+    private static let pasteMode = 2004
 
     public init() {}
 
@@ -91,6 +95,7 @@ public struct TerminalMouse: Equatable, Sendable {
         for mode in modes {
             if Self.trackingModes.contains(mode) { reports = on }
             if mode == Self.sgrMode { sgr = on }
+            if mode == Self.pasteMode { bracketsPaste = on }
         }
     }
 

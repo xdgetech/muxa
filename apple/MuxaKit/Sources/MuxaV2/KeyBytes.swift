@@ -7,10 +7,30 @@ public enum KeyBytes {
     /// more as a paste, and a Return inside a paste is a new line, not a send
     /// (docs/findings/claude-code-input.md). Several lines go as one
     /// bracketed paste, as the server types a comment (ADR 0072), so the agent
-    /// does not send each line on its own.
-    public static func message(_ text: String) -> (text: String, submit: String) {
-        guard text.contains("\n") else { return (text, "\r") }
+    /// does not send each line on its own. Codex (`app`, as it reports itself)
+    /// gets every message so: it guesses a paste from how fast it handles the
+    /// characters, and no pause is long enough for a long line
+    /// (docs/findings/codex-input.md).
+    public static func message(_ text: String, app: String? = nil) -> (text: String, submit: String) {
+        guard app == AgentKind.codex.rawValue || text.contains("\n") else { return (text, "\r") }
         return ("\u{1b}[200~" + text + "\u{1b}[201~", "\r")
+    }
+
+    /// Pasted text as a pane sends it, as the Mac's SwiftTerm does: marked when
+    /// the program asked for it (`bracketed`, mode 2004), else with Return for
+    /// each new line. A control character becomes a space, so the text cannot
+    /// press a key or end the mark.
+    public static func paste(_ text: String, bracketed: Bool) -> [UInt8] {
+        let lines = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+        let bytes = lines.utf8.map { byte -> UInt8 in
+            switch byte {
+            case 0x0a: bracketed ? byte : 0x0d
+            case 0x09: byte
+            case 0..<0x20, 0x7f: 0x20
+            default: byte
+            }
+        }
+        return bracketed ? Array("\u{1b}[200~".utf8) + bytes + Array("\u{1b}[201~".utf8) : bytes
     }
 
     /// The wait between a message and its Return; the server waits as long.

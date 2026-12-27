@@ -587,10 +587,10 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     }
 
     /** Types a message and sends it: the text, then Return on its own after a pause. */
-    fun sendMessage(text: String, terminal: String) {
-        val (c, ch) = shownChannel(terminal) ?: return
+    fun sendMessage(text: String, terminal: Terminal) {
+        val (c, ch) = shownChannel(terminal.id) ?: return
         requestError = null
-        val (body, submit) = KeyBytes.message(text)
+        val (body, submit) = KeyBytes.message(text, terminal.status?.app)
         scope.launch {
             runCatching {
                 c.client?.input(ch, body.toByteArray())

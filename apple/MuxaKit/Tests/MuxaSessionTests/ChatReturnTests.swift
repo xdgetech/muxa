@@ -12,6 +12,10 @@ struct ChatReturnTests {
         #expect(ChatReturn.typed(old: "漢字", new: "漢字\n", imeOwnsReturn: true) == .confirm("漢字"))
     }
 
+    @Test func shiftReturnAddsALine() {
+        #expect(ChatReturn.typed(old: "hello", new: "hello\n", imeOwnsReturn: false, shift: true) == nil)
+    }
+
     @Test func otherEditsAreNoReturn() {
         #expect(ChatReturn.typed(old: "かんじ", new: "漢字", imeOwnsReturn: true) == nil)
         #expect(ChatReturn.typed(old: "", new: "a\nb", imeOwnsReturn: false) == nil)

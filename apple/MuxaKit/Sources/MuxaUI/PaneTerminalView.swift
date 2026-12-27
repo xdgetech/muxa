@@ -43,7 +43,7 @@ public final class PaneTerminalView: UIView {
     /// bridge for the screen again.
     public var onScreenLost: () -> Void = {}
     private var fed = false
-    /// The program's mouse modes, for `wheel`.
+    /// The program's mouse and paste modes, for `wheel` and `bracketsPaste`.
     private var mouse = TerminalMouse()
     private var drag = WheelDrag()
     private let replies = DropReplies()
@@ -109,6 +109,9 @@ public final class PaneTerminalView: UIView {
         terminalView.feed(byteArray: [UInt8](data)[...])
         onUpdate(false)
     }
+
+    /// The program asked for marked pastes (mode 2004).
+    public var bracketsPaste: Bool { mouse.bracketsPaste }
 
     /// The wheel presses for a drag of `travel` points at `point`, in this view's
     /// coordinates; positive travel moves toward older lines. Empty unless the

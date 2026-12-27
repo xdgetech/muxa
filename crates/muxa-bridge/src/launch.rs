@@ -48,6 +48,32 @@ pub fn plan_line(line: &str) -> String {
     }
 }
 
+/// Codex's guess that fast characters are a paste, off: it turned the Return
+/// after quick typing into a new line (docs/findings/codex-input.md).
+const CODEX_NO_PASTE_GUESS: &str = "tui.disable_paste_burst=true";
+
+/// `command`, with Return always sending when it starts Codex.
+pub fn keep_return(command: LaunchCommand) -> LaunchCommand {
+    match command {
+        LaunchCommand::Shell(line) => LaunchCommand::Shell(keep_return_line(&line)),
+        LaunchCommand::Native { program, mut args } => {
+            if program == CODEX {
+                args.extend(["-c".to_owned(), CODEX_NO_PASTE_GUESS.to_owned()]);
+            }
+            LaunchCommand::Native { program, args }
+        }
+    }
+}
+
+/// [`keep_return`] for a shell line.
+pub fn keep_return_line(line: &str) -> String {
+    if is_codex(&LaunchCommand::Shell(line.to_owned())) {
+        format!("{line} -c {CODEX_NO_PASTE_GUESS}")
+    } else {
+        line.to_owned()
+    }
+}
+
 /// `line` with `prompt` as the agent's first message, for Claude Code and
 /// Codex (ADR 0098). Any other program may not take a prompt argument, so its
 /// line stays as it is.
@@ -78,6 +104,27 @@ mod tests {
             program: "claude",
             args: vec![]
         }));
+    }
+
+    #[test]
+    fn only_codex_stops_guessing_pastes() {
+        assert_eq!(
+            keep_return_line("FOO=1 codex -m x"),
+            "FOO=1 codex -m x -c tui.disable_paste_burst=true"
+        );
+        assert_eq!(keep_return_line("claude"), "claude");
+        let native = |program| LaunchCommand::Native {
+            program,
+            args: vec![],
+        };
+        assert_eq!(
+            keep_return(native("codex")),
+            LaunchCommand::Native {
+                program: "codex",
+                args: vec!["-c".into(), "tui.disable_paste_burst=true".into()]
+            }
+        );
+        assert_eq!(keep_return(native("claude")), native("claude"));
     }
 
     #[test]

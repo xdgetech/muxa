@@ -19,6 +19,22 @@ class KeyBytesTest {
     }
 
     @Test
+    fun codexGetsOneLineAsAMarkedPaste() {
+        assertEquals("\u001b[200~直して\u001b[201~" to "\r", KeyBytes.message("直して", "codex"))
+        assertEquals("Fix it." to "\r", KeyBytes.message("Fix it.", "claude-code"))
+    }
+
+    @Test
+    fun aPasteIsMarkedWhenTheProgramAskedForIt() {
+        assertEquals("\u001b[200~a\n\tb\nc\n直\u001b[201~", String(KeyBytes.paste("a\r\n\tb\rc\n直", bracketed = true)))
+        assertEquals("a\r\tb\rc", String(KeyBytes.paste("a\r\n\tb\nc", bracketed = false)))
+    }
+
+    @Test
+    fun aPasteCannotEndItsMark() =
+        assertEquals("\u001b[200~a [201~ b\u001b[201~", String(KeyBytes.paste("a\u001b[201~\u0003b", bracketed = true)))
+
+    @Test
     fun namedKeysAreXtermSequences() {
         check("Up", "\u001b[A")
         check("S-Up", "\u001b[1;2A")

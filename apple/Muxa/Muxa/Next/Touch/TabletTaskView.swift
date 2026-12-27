@@ -135,6 +135,13 @@ private struct ReplyBar: View {
         guard !text.isEmpty else { return }
         let line = text
         text = ""
-        Task { await model.send(line + "\r", to: terminal.id) }
+        Task {
+            // A menu reads keys, so its answer goes as typed.
+            if prompt == nil {
+                await model.sendMessage(line, to: terminal)
+            } else {
+                await model.send(line + "\r", to: terminal.id)
+            }
+        }
     }
 }

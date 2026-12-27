@@ -524,7 +524,6 @@ pub(crate) fn checked_comment(comment: &str) -> Result<String, Refusal> {
 }
 
 /// Types the comment, then Return on its own (`typing::type_message`).
-/// Several lines go as one bracketed paste.
 async fn type_comment<B: SessionBackend>(
     backend: &B,
     agent: &TerminalInfo,
@@ -532,7 +531,7 @@ async fn type_comment<B: SessionBackend>(
 ) -> Result<(), BackendError> {
     // The agent's own size: attaching does not resize it.
     let stream = backend.attach(&agent.id, agent.size, 0).await?;
-    crate::typing::type_message(stream, comment).await
+    crate::typing::type_message(stream, agent.status.as_ref(), comment).await
 }
 
 /// Starts the live agent's loop again with the same check, its count at 0.

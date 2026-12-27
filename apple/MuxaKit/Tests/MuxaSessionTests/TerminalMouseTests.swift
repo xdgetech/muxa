@@ -29,6 +29,14 @@ struct TerminalMouseTests {
         #expect(mouse("\u{1b}c", "\u{1b}[?1000;1006h").sgr)
     }
 
+    /// herdr-core's first paint turns the mode off, then on when the program set it.
+    @Test func aProgramAsksForMarkedPastes() {
+        let codex = mouse("\u{1b}[?2004l\u{1b}[?2004hcodex")
+        #expect(codex.bracketsPaste && !codex.reports)
+        #expect(!mouse("\u{1b}[?2004h", "\u{1b}[?2004l").bracketsPaste)
+        #expect(!mouse("vim").bracketsPaste)
+    }
+
     @Test func aSequenceSplitAcrossOutputCounts() {
         let m = mouse("text \u{1b}[?10", "00;10", "06h more")
         #expect(m.reports && m.sgr)

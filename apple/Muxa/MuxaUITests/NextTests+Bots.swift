@@ -130,7 +130,10 @@ extension NextTests {
         let field = app.textFields["bot.home.talk"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("What waits for me today?\n")
+        field.typeText("What waits")
+        field.typeKey(.return, modifierFlags: .shift)
+        XCTAssertEqual(field.value as? String, "What waits\n", "Shift+Return adds a line")
+        field.typeText("for me today?\n")
         XCTAssertTrue(app.descendants(matching: .any)["bot.conversation"].waitForExistence(timeout: 10))
     }
 
@@ -163,7 +166,7 @@ extension NextTests {
     }
 
     @MainActor
-    func testChatReturnAddsALineAndDraftSurvivesTerminal() throws {
+    func testChatHardwareReturnSendsAndDraftSurvivesTerminal() throws {
         let app = launch()
         showBots(app)
         let bot = app.buttons["bot.app.scout"]
@@ -174,7 +177,7 @@ extension NextTests {
         let send = app.buttons["chat.send"]
         field.tap()
         field.typeText("First question")
-        field.typeKey(.return, modifierFlags: [])
+        field.typeKey(.return, modifierFlags: .shift)
         field.typeText("Second question")
         XCTAssertEqual(field.value as? String, "First question\nSecond question")
 
@@ -185,8 +188,13 @@ extension NextTests {
         app.buttons["focus.chat"].tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "First question\nSecond question")
+        field.tap()
+        field.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(waitForEmpty(field), "Return sends")
+        XCTAssertTrue(waitFor(send, enabled: false))
+        field.typeText("By the button")
         send.tap()
-        XCTAssertTrue(waitForEmpty(field))
+        XCTAssertTrue(waitForEmpty(field), "Send sends")
         XCTAssertTrue(waitFor(send, enabled: false))
     }
 
