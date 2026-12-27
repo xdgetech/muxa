@@ -15,6 +15,8 @@ pub(crate) fn git(dir: &Path, args: &[&str]) {
     let ok = Command::new("git")
         .arg("-C")
         .arg(dir)
+        // Linux does not make up an identity for a commit, as macOS does.
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(args)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .status()
@@ -29,19 +31,7 @@ pub(crate) fn repo(dir: &Path) {
     git(dir, &["init", "-q", "-b", "main"]);
     std::fs::write(dir.join("README.md"), "x\n").unwrap();
     git(dir, &["add", "."]);
-    git(
-        dir,
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-q",
-            "-m",
-            "init",
-        ],
-    );
+    git(dir, &["commit", "-q", "-m", "init"]);
 }
 
 fn workspace(root: &Path, repos: Vec<PathBuf>) -> Workspace {

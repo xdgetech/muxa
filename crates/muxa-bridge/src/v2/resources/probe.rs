@@ -3,6 +3,7 @@
 //! pure so tests run them on captured text.
 
 use std::collections::HashMap;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use muxa_protocol::v2::{HostDisk, HostMemory, HostSwap, Pressure};
@@ -287,7 +288,7 @@ pub fn disk(name: &str, path: &Path) -> Option<HostDisk> {
 
 /// The device of `path`, to tell whether two paths share a disk.
 pub fn device(path: &Path) -> Option<u64> {
-    rustix::fs::stat(path).ok().map(|s| s.st_dev as u64)
+    std::fs::metadata(path).ok().map(|m| m.dev())
 }
 
 async fn run(program: &str, args: &[&str]) -> Result<String, String> {
