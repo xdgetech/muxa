@@ -120,7 +120,7 @@ extension MacNextTests {
     /// Saves through the open save panel into a new folder, with the panel's own
     /// name, which must be `name`; returns the saved file.
     @MainActor
-    private func save(in app: XCUIApplication, expecting name: String) throws -> URL {
+    func save(in app: XCUIApplication, expecting name: String) throws -> URL {
         let sheet = app.sheets.firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10))
         let field = sheet.textFields["saveAsNameTextField"]

@@ -1089,11 +1089,11 @@ actor DemoServer {
     /// The demo's listed documents and images under `folder`, zipped as the daemon does.
     private func readerFolder(_ id: UInt64, _ asked: String) {
         let folder = asked.hasSuffix("/") ? String(asked.dropLast()) : asked
-        let members: [DemoZip.Member] = [ReaderKind.docs, .images].flatMap { content.files[$0, default: []] }.compactMap { file in
+        let members: [(path: String, data: Data)] = [ReaderKind.docs, .images].flatMap { content.files[$0, default: []] }.compactMap { file in
             let path = file.entry.path
             let inside = folder.isEmpty ? path : path.hasPrefix(folder + "/") ? String(path.dropFirst(folder.count + 1)) : nil
             guard let inside, let data = file.content.text.map({ Data($0.utf8) }) ?? file.content.bytes else { return nil }
-            return DemoZip.Member(path: inside, data: data)
+            return (path: inside, data: data)
         }
         guard !members.isEmpty else {
             let shown = folder.isEmpty ? "This folder" : folder
@@ -1101,7 +1101,11 @@ actor DemoServer {
                          "message": "\(shown) has no documents or images the Reader lists"])
         }
         let top = folder.isEmpty ? "app" : ReaderFolder.name(of: folder)
-        let zip = DemoZip.stored(members.map { DemoZip.Member(path: top + "/" + $0.path, data: $0.data) })
+        var parts = StoredZip()
+        let zip = members.reduce(into: Data()) { out, m in
+            out.append(parts.header(path: top + "/" + m.path, data: m.data))
+            out.append(m.data)
+        } + parts.end()
         reply(id, ["zip": zip.base64EncodedString()])
     }
 

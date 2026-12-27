@@ -63,6 +63,7 @@ struct ThreadPage: View {
             ThreadCards(thread: thread, cards: cards, record: record, picked: card,
                         waits: model.waits(of: thread).count) { pickedID = $0.id }
             ThreadOutputs(thread: thread, card: card, record: record, draft: $draft, images: images, wide: wide)
+                .id(id)
             if let plan = thread.plan, plan.answer == nil || thread.isDone { planSection(plan, of: thread) }
             if !thread.tasks.isEmpty {
                 section("Tasks") {

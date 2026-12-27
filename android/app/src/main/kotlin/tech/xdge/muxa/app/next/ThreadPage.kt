@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +68,7 @@ fun ThreadPage(model: NextModel, id: String, modifier: Modifier, newTask: (TaskS
             ) {
                 Heading(model, thread, picked, groups, wide, newTask, open) { chat = true }
                 ThreadCards(model, thread, topics, picked, waits.count, record, open) { pickedId = it.id }
-                ThreadOutputs(model, thread, picked, record) { files, first -> output = files to first }
+                key(id) { ThreadOutputs(model, thread, picked, record) { files, first -> output = files to first } }
                 thread.plan?.takeIf { it.answer == null || thread.done }?.let { PlanBox(model, thread, it) }
                 if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
                 ThreadHistory(id, thread, record?.log.orEmpty())

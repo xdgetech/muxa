@@ -436,14 +436,17 @@ data class ReaderContent(
     val path: String,
     /** Documents and diffs. */
     val text: String? = null,
-    /** Images: the bytes in base64. */
+    /** The bytes in base64: an image, or an output that [text] cannot carry (ADR 0139). */
     val data: String? = null,
-    /** A diff of a binary file. */
+    /** A binary file, or a diff of one: no text. */
     val binary: Boolean = false,
     val mtime: Long? = null,
 ) {
-    /** An image's bytes. */
+    /** The bytes of [data]. */
     val bytes: ByteArray? get() = data?.let { runCatching { java.util.Base64.getDecoder().decode(it) }.getOrNull() }
+
+    /** An output's own bytes; null when the host sent none. */
+    val fileBytes: ByteArray? get() = if (data == null) text?.toByteArray(Charsets.UTF_8) else bytes
 }
 
 /** One item of an agent's conversation (plan F4). */

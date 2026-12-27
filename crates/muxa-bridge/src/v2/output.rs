@@ -176,9 +176,16 @@ fn content(path: &str, file: Loaded) -> ReaderContent {
     };
     if is_image(path) {
         c.data = Some(STANDARD.encode(bytes));
-    } else if bytes.contains(&0) {
-        c.binary = true;
-    } else {
+        return c;
+    }
+    // `text` cannot carry these bytes as they are, and a download must (ADR
+    // 0139). Apple's JSON parser drops a byte order mark that starts a string.
+    let exact = std::str::from_utf8(&bytes).is_ok_and(|t| !t.starts_with('\u{feff}'));
+    c.binary = bytes.contains(&0);
+    if c.binary || !exact {
+        c.data = Some(STANDARD.encode(&bytes));
+    }
+    if !c.binary {
         c.text = Some(String::from_utf8_lossy(&bytes).into_owned());
     }
     c

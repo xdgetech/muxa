@@ -404,7 +404,7 @@ The Reader shows the files of a terminal's folder, its `muxa.dir` label (plan F2
 
 `ReaderEntry`: `{"path","title"?,"mtime"?,"size"?,"status"?,"old_path"?,"added"?,"removed"?,"ignored"?}`. Documents have `title` for HTML and `ignored: true` when git ignores the file; images `size`; changes `status` (`modified`, `added`, `deleted`, `renamed`, `untracked`, `conflicted`), `old_path` for a rename and the line counts for a text file.
 
-`ReaderContent`: `{"path","text"?,"data"?,"binary"?,"mtime"?}`. A document or a diff is `text`; a diff of a binary file is `binary: true`; an image is `data`, its bytes in base64.
+`ReaderContent`: `{"path","text"?,"data"?,"binary"?,"mtime"?}`. A document or a diff is `text`; a diff of a binary file is `binary: true`; an image is `data`, its bytes in base64. In a `thread-output` reply, a file that is not UTF-8, or starts with a byte order mark, has `data` too (ADR 0139): with `text` for show, or with `binary: true` when it has a NUL byte. Without `data`, the UTF-8 bytes of `text` are the file.
 
 `reader-folder` (ADR 0101) zips the files that `docs` (with HTML) and `images` list under `folder`, subfolders included; an empty `folder` means every listed file. `folder` is only compared with listed paths, never opened. The zip has one top folder named after `folder` (the repo's or the folder's name for an empty one), and its entries are stored. More than 11 MB of files, more than 1000 files, or none: `bad-request`, with a message for the user. Nothing is cut.
 

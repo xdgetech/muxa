@@ -74,3 +74,25 @@ async fn only_documents_images_and_files_in_the_repo_open() {
     assert!(text(&tree, "env.md").await.is_err(), "leads to a secret");
     assert!(text(&tree, "../app/README.md").await.is_err());
 }
+
+/// Download All saves the file itself, and `text` holds only UTF-8 without a byte order mark (ADR 0139).
+#[tokio::test]
+async fn a_file_that_text_cannot_carry_comes_with_its_bytes() {
+    let (_, tree) = task("output-bytes");
+    write(&tree, "utf8.md", "日本語\r\n".as_bytes());
+    write(&tree, "bom.md", "\u{feff}# A\n".as_bytes());
+    write(&tree, "sjis.html", &[b'<', 0x93, 0xfa, b'>']);
+    write(&tree, "utf16.md", &[0xff, 0xfe, b'a', 0]);
+
+    let utf8 = read_at(&tree, None, "utf8.md").await.unwrap();
+    assert_eq!(utf8.text.as_deref(), Some("日本語\r\n"));
+    assert_eq!(utf8.data, None, "the text is the file");
+    let bom = read_at(&tree, None, "bom.md").await.unwrap();
+    assert_eq!(bom.data.as_deref(), Some("77u/IyBBCg=="));
+    let sjis = read_at(&tree, None, "sjis.html").await.unwrap();
+    assert!(sjis.text.is_some(), "it still shows");
+    assert_eq!(sjis.data.as_deref(), Some("PJP6Pg=="));
+    let utf16 = read_at(&tree, None, "utf16.md").await.unwrap();
+    assert!(utf16.binary && utf16.text.is_none());
+    assert_eq!(utf16.data.as_deref(), Some("//5hAA=="));
+}
