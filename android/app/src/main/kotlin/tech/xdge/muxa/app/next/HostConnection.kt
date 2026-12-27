@@ -21,6 +21,7 @@ import tech.xdge.muxa.transport.KeySetup
 import tech.xdge.muxa.transport.SshExec
 import tech.xdge.muxa.transport.SshTarget
 import tech.xdge.muxa.transport.TransportError
+import tech.xdge.muxa.v2.BotTakes
 import tech.xdge.muxa.v2.ChatEntry
 import tech.xdge.muxa.v2.ChatPrompt
 import tech.xdge.muxa.v2.DemoChannel
@@ -108,8 +109,8 @@ class HostConnection internal constructor(
         internal set
 
     /** What each Workspace Bot did last (ADR 0124); null on a host without them. */
-    /** A message to a Workspace Bot takes images (ADR 0134). */
-    var botTakesImages by mutableStateOf(false)
+    /** What goes with a message to a Workspace Bot. */
+    var botTakes by mutableStateOf(BotTakes.NOTHING)
     var workspaceBots by mutableStateOf<List<WorkspaceBot>?>(null)
         internal set
 
@@ -537,7 +538,7 @@ class HostConnection internal constructor(
                 threadsChanged++
                 val bots = runCatching { c.workspaceBotList(PAUSED_WAIT) }.getOrNull()
                 workspaceBots = bots?.first
-                botTakesImages = bots?.second == true
+                botTakes = bots?.second ?: BotTakes.NOTHING
                 filings = runCatching { c.filings(PAUSED_WAIT) }.getOrNull()
             }
             workspaceList = c.workspaces()

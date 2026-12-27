@@ -27,7 +27,7 @@ struct TaskRequest: Equatable {
     var bot: String? = nil
     /// Claude Code runs with Claude in Chrome (ADR 0107).
     var chrome = false
-    /// `claude-code` or `codex` (ADR 0135). Nil lets the host pick.
+    /// `claude-code` or `codex` (ADR 0137). Nil lets the host pick.
     var agent: String? = nil
     /// The Thread it joins, by its qualified id; nil makes a new one (ADR 0123).
     var thread: String? = nil
@@ -56,7 +56,7 @@ struct TaskDraft {
     var branch = ""
     var plan = false
     var chrome = false
-    /// Nil: the Thread's, else the Workspace's with its fallback (ADR 0135).
+    /// Nil: the Thread's, else the Workspace's with its fallback (ADR 0137).
     var agent: AgentKind?
     var loop = false
     var check = ""

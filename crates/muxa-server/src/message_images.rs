@@ -1,6 +1,7 @@
-//! The images of a message to a Workspace Bot (ADR 0134). The Bot may not
-//! run yet, or its Workspace may not be known, so the host keeps each image
-//! until the message goes. Then the Bot picks the ones a Task gets.
+//! The images and other files of a message to a Workspace Bot (ADR 0134,
+//! 0136). The Bot may not run yet, or its Workspace may not be known, so the
+//! host keeps each file until the message goes. Then the Bot picks the ones a
+//! Task gets. The wire calls them all `images`.
 
 use std::path::{Path, PathBuf};
 
@@ -13,10 +14,12 @@ use crate::task_actions::{Refusal, checked_comment};
 use crate::tasks::{DIR, Host};
 use crate::uploads;
 
-/// Images of one message or one action.
+/// Files of one message or one action.
 const MAX_IMAGES: usize = 10;
 /// Where a place holds them, relative to it.
 pub const FOLDER: &str = ".muxa/uploads";
+/// What Claude Code and Codex look at as a picture. The apps have the same list.
+const IMAGE_TYPES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 
 /// `message-image`: keeps one image and returns its name for the message.
 pub(crate) async fn keep<H: Host>(host: &H, name: &str, data: &str) -> Result<String, Refusal> {
@@ -30,7 +33,7 @@ pub(crate) async fn keep<H: Host>(host: &H, name: &str, data: &str) -> Result<St
 /// The text of a message, which may be empty when images go with it.
 pub(crate) fn checked(text: &str, images: &[String]) -> Result<String, Refusal> {
     if images.len() > MAX_IMAGES {
-        let message = format!("a message has at most {MAX_IMAGES} images");
+        let message = format!("a message has at most {MAX_IMAGES} files");
         return Err((ErrorCode::BadRequest, message));
     }
     for name in images {
@@ -42,12 +45,12 @@ pub(crate) fn checked(text: &str, images: &[String]) -> Result<String, Refusal> 
     checked_comment(text)
 }
 
-/// Pure. The text, a blank line, and a line for each image, as the apps write
-/// it for a Task (ADR 0133).
+/// Pure. The text, a blank line, and a line for each file, as the apps write
+/// it for a Task (ADR 0133, 0136).
 pub(crate) fn with_images(text: &str, images: &[String]) -> String {
     let lines: Vec<String> = images
         .iter()
-        .map(|name| format!("Image: {FOLDER}/{name}"))
+        .map(|name| format!("{}: {FOLDER}/{name}", label(name)))
         .collect();
     let parts = [text, &lines.join("\n")];
     parts
@@ -56,6 +59,13 @@ pub(crate) fn with_images(text: &str, images: &[String]) -> String {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// Pure.
+fn label(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, ext)| ext);
+    let image = ext.is_some_and(|e| IMAGE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(e)));
+    if image { "Image" } else { "File" }
 }
 
 /// The images an action of the Bot names, from the Bot's own place.
@@ -107,7 +117,7 @@ impl FromBot {
 fn names_of(paths: &[String]) -> Result<Vec<String>, Refusal> {
     let bad = |why: String| (ErrorCode::BadRequest, why);
     if paths.len() > MAX_IMAGES {
-        return Err(bad(format!("at most {MAX_IMAGES} images at a time")));
+        return Err(bad(format!("at most {MAX_IMAGES} files at a time")));
     }
     let mut names: Vec<String> = Vec::new();
     for path in paths {
@@ -138,6 +148,12 @@ mod tests {
         assert_eq!(with_images("Fix it.", &two), format!("Fix it.\n\n{lines}"));
         assert_eq!(with_images("", &two), lines);
         assert_eq!(with_images("Fix it.", &[]), "Fix it.");
+        let mixed = ["A.PNG", "spec.pdf", "Makefile", "png"].map(str::to_owned);
+        assert_eq!(
+            with_images("", &mixed),
+            "Image: .muxa/uploads/A.PNG\nFile: .muxa/uploads/spec.pdf\n\
+             File: .muxa/uploads/Makefile\nFile: .muxa/uploads/png"
+        );
     }
 
     #[test]

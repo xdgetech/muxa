@@ -55,7 +55,7 @@ pub enum Action {
         project: Option<String>,
         /// Paths in the Bot's place (ADR 0134).
         images: Vec<String>,
-        /// ADR 0135; none: the Thread's, else the Workspace's.
+        /// ADR 0137; none: the Thread's, else the Workspace's.
         agent: Option<String>,
     },
     Reply {
@@ -108,7 +108,7 @@ struct Ran {
 /// the rest.
 const WAKE: &str = "muxa: a step of your plan needs you. Read .muxa/turn.json, then act.";
 
-/// In every turn file: a Bot whose talk began before ADR 0135 has a brief
+/// In every turn file: a Bot whose talk began before ADR 0137 has a brief
 /// that does not say it.
 const AGENT_RULE: &str = "start-task, plan and each step of a plan take \"agent\": \
      \"claude-code\" or \"codex\". Give it only when the user names an agent. Without it a Task \

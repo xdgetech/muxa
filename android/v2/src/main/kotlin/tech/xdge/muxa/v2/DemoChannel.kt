@@ -79,8 +79,8 @@ data class DemoContent(
     val hostCheck: HostCheck = DemoHost.check,
     /** What `welcome` names as the host (ADR 0109); null sends none, as an older host does. */
     val host: HostInfo? = null,
-    /** False: a host before images for the Bot (ADR 0134). */
-    val botTakesImages: Boolean = true,
+    /** Less than [BotTakes.FILES] is an older host. */
+    val botTakes: BotTakes = BotTakes.FILES,
 ) {
     companion object {
         /**
@@ -159,7 +159,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
     private val screens = content.screens.toMutableMap()
     private val routines = content.routines.toMutableList()
     private val fixedWorkspaces = content.workspaces
-    private val botTakesImages = content.botTakesImages
+    private val botTakes = content.botTakes
     private var hostCheck = content.hostCheck
     private val files = content.files
     private var nextReader = 1
@@ -211,7 +211,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             // The Projects are the ones Settings shows.
             .map { w -> w.copy(projects = settings.current.workspaces.firstOrNull { it.name == w.name }?.projects.orEmpty(), agents = agentsOf(w)) }
 
-    /** The agents a Task can name, by the host's rule (ADR 0135). */
+    /** The agents a Task can name, by the host's rule (ADR 0137). */
     private fun agentsOf(ws: Workspace): List<WorkspaceAgent> {
         val names = settings.current.workspaces.firstOrNull { it.name == ws.name }?.subscriptions.orEmpty()
         return AgentKind.entries.map { kind ->
@@ -380,7 +380,9 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
                 reply(id)
                 sendFilings()
             }
-            "workspace-bots" -> reply(id, "bots" to enc(workspaceBot.bots), "images" to JsonPrimitive(botTakesImages))
+            "workspace-bots" -> reply(
+                id, "bots" to enc(workspaceBot.bots), "images" to JsonPrimitive(botTakes != BotTakes.NOTHING), "files" to JsonPrimitive(botTakes == BotTakes.FILES),
+            )
             "threads" -> reply(id, "threads" to enc(threads.list))
             "thread" -> threads.record(m.str("thread"))?.let { reply(id, "thread" to enc(it.thread), "log" to enc(it.log), "outputs" to enc(it.outputs)) } ?: noThread(id)
             "thread-output" -> threadOutput(id, m)
@@ -528,7 +530,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val chrome = (m["chrome"] as? JsonPrimitive)?.booleanOrNull == true
         val named = m.str("agent")
         if (named != null && AgentKind.ofId(named) == null) return send(error(id, "bad-request", "agent must be claude-code or codex"))
-        // The Task's own, else its Thread's (ADR 0135).
+        // The Task's own, else its Thread's (ADR 0137).
         val asked = named ?: threads.record(thread)?.thread?.agent
         val claude = asked?.let { it == Terminal.CLAUDE_CODE } ?: (workspace?.primary == AgentKind.CLAUDE)
         if (chrome && bot == null && !claude) return send(error(id, "bad-request", CHROME_REFUSAL))
@@ -625,7 +627,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             return send(error(id, "conflict", "the plan changed meanwhile; read it again"))
         }
         val step = plan.steps.first()
-        // The step's agent, else its Thread's (ADR 0135).
+        // The step's agent, else its Thread's (ADR 0137).
         val kind = AgentKind.ofId(step.agent ?: thread.agent) ?: AgentKind.CLAUDE
         val labels = mapOf(
             "muxa.kind" to "task", "muxa.role" to "agent", "muxa.dir" to "/demo/plan-${terminals.size}",
@@ -685,7 +687,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         val workspace = workspaces.firstOrNull { it.name == to }
             ?: return send(error(id, "bad-request", "no such Workspace"))
         if (picked != null && threads.record(picked) == null) return noThread(id)
-        // The demo's Bot reads the agent from the user's words (ADR 0135).
+        // The demo's Bot reads the agent from the user's words (ADR 0137).
         val codex = Terminal.CODEX.takeIf { text.contains("codex", ignoreCase = true) }
         fun agent(title: String, dir: String, more: Map<String, String>): Terminal {
             val labels = mapOf(
@@ -1613,6 +1615,18 @@ private fun standardContent(): DemoContent {
                     See [PR 42](https://github.com/example/app/pull/42).
                     """.trimIndent(),
                 ),
+            ),
+            // Long, so that a Thread's History folds.
+            "t9" to listOf(
+                ThreadEntry(0, "reply", "Use the errors the API already returns."),
+                ThreadEntry(0, "review", "The error codes are listed in `docs/errors.md`."),
+                ThreadEntry(0, "reply", "Add the rate limit."),
+                ThreadEntry(0, "review", "The rate limit is `429` with `Retry-After`."),
+                ThreadEntry(0, "reply", "Is every endpoint in the list?"),
+                ThreadEntry(0, "review", "All 14 endpoints are there."),
+                ThreadEntry(0, "reply", "Good. Write the review request."),
+                ThreadEntry(0, "review", "## Review request\n\nEach point needs an answer from the API team.\n\n1. Are the error codes final?\n2. Is `429` sent before or after the login check?\n3. Does `Retry-After` count seconds?\n4. Can a page hold more than 100 rows?\n5. Does the cursor end after a day?\n6. Are dates always in UTC?\n7. Is an empty list `200` or `204`?\n8. Can a client send its own request id?\n9. Which fields can be null?\n10. Is the old path still answered?\n11. Who approves a new field?\n12. When does the beta end?"),
+                ThreadEntry(0, "reply", "Wait for the API review."),
             ),
         ),
         paused = listOf(

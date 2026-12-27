@@ -211,7 +211,7 @@ struct LibraryTests {
         }
     }
 
-    /// ADR 0135: the Task's agent, else its Thread's, else the Workspace's.
+    /// ADR 0137: the Task's agent, else its Thread's, else the Workspace's.
     @Test(.timeLimit(.minutes(1)))
     func theDemoStartsATaskOnThePickedAgentAndItsThreadKeepsIt() async throws {
         let c = try await V2Client.open(DemoChannel(content: .standard), name: "test")

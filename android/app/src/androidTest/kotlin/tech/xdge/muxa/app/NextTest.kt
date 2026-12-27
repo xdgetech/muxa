@@ -39,6 +39,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -823,7 +824,7 @@ class NextTest {
         compose.onNodeWithTag("task.subscription").performScrollTo().assert(hasText("Runs on claude-app · no data yet"))
     }
 
-    /** ADR 0135. */
+    /** ADR 0137. */
     @Test
     fun aTaskStartsOnThePickedAgent() {
         launch()
@@ -1195,6 +1196,49 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText("Image: .muxa/uploads/alone.png"), TIMEOUT)
     }
 
+    /** Another type of file shows its name, and the message calls it a file (ADR 0136). */
+    @Test
+    fun aCopiedFileGoesWithTheMessage() {
+        launch()
+        openThreadChat("th1")
+        compose.onNodeWithTag("chat.field").performTextInput("Read these")
+        paste(fileClip("Q4 report.pdf", "application/pdf", 3000))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0") and hasText("Q4-report.pdf"), TIMEOUT)
+        paste(imageClip("shot.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.1"), TIMEOUT)
+        // The host refuses it, so it does not go in.
+        paste(fileClip("big.zip", "application/zip", 11 * 1024 * 1024))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("big.zip is larger than 10 MB."), 3 * TIMEOUT)
+        compose.onNodeWithTag("image.2").assertDoesNotExist()
+        compose.onNodeWithTag("chat.send").performClick()
+        val message = "Read these\n\nFile: .muxa/uploads/Q4-report.pdf\nImage: .muxa/uploads/shot.png"
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText(message, substring = true), TIMEOUT)
+    }
+
+    @Test
+    fun theAttachButtonOffersPhotosAndFiles() {
+        launch()
+        openThreadChat("th1")
+        // The Thread's own field is under the Chat.
+        compose.onAllNodesWithTag("image.add").onLast().performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.add.photos"), TIMEOUT)
+        compose.onNodeWithTag("image.add.files").assertExists()
+    }
+
+    /** A file for the Bot waits on the host with its message, as an image does. */
+    @Test
+    fun aFileGoesToTheBotOncePlaced() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("work.field"), TIMEOUT)
+        compose.onNodeWithTag("work.field").performTextInput("Tidy this up somewhere")
+        paste(fileClip("spec.pdf", "application/pdf", 3000), "work")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("work.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Tidy this up somewhere · 1 file"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+    }
+
     /** An office app puts a picture beside copied text: the text pastes, as before. */
     @Test
     fun textPastesOverItsPicture() {
@@ -1279,7 +1323,7 @@ class NextTest {
         compose.onNodeWithTag("mode.work").performClick()
         openProject()
         paste(imageClip("bot.png", 40), "project")
-        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("This host cannot give the Bot an image", substring = true), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("This host cannot give the Bot a file", substring = true), TIMEOUT)
         compose.onNodeWithTag("image.0").assertDoesNotExist()
     }
 
@@ -1325,6 +1369,18 @@ class NextTest {
             Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, checkNotNull(it))
         }
         return ClipData.newUri(resolver, "image", uri)
+    }
+
+    private fun fileClip(name: String, type: String, size: Int): ClipData {
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, type)
+        }
+        val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
+        media += uri
+        resolver.openOutputStream(uri).use { checkNotNull(it).write(ByteArray(size) { 65 }) }
+        return ClipData.newUri(resolver, "file", uri)
     }
 
     private val media = mutableListOf<Uri>()
@@ -1380,6 +1436,24 @@ class NextTest {
         compose.onNodeWithTag("detail.main").assertIsDisplayed().performClick()
         compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
         compose.waitUntilAtLeastOneExists(hasThreadTaskTag, TIMEOUT)
+    }
+
+    /** A long History shows how it began and its newest entries; the rest opens on the spot. */
+    @Test
+    fun aLongHistoryFolds() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th4")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.log.showall"), TIMEOUT)
+        compose.onNodeWithText("Show 4 more").assertExists()
+        compose.onNodeWithText("Add the rate limit.").assertDoesNotExist()
+        compose.onNodeWithText("Wait for the API review.").assertExists()
+        compose.onNodeWithTag("thread.log.showall").performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Add the rate limit."), TIMEOUT)
+        compose.onNodeWithTag("thread.log.showall").assertDoesNotExist()
+        // One long entry.
+        compose.onNodeWithTag("thread.log.more").performScrollTo().assert(hasText("Show More")).performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.log.more") and hasText("Show Less"), TIMEOUT)
     }
 
     /** What was said shows as Markdown, and a line break the user typed stays. */

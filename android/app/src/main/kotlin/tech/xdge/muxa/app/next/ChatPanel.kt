@@ -291,7 +291,7 @@ fun Composer(
     }
     MessageField(
         draft, onDraftChange, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
-        round, ::send, images, modifier, focus, imageRefusal = "Only a Task's agent takes an image.".takeUnless { terminal.isTaskAgent },
+        round, ::send, images, modifier, focus, refusal = { "Only a Task's agent takes a file.".takeUnless { terminal.isTaskAgent } },
     )
 }
 
@@ -316,8 +316,8 @@ fun MessageField(
     description: String = "Reply",
     /** False when another button sends the text. */
     sendsBeside: Boolean = true,
-    /** Why the field takes no image; null when it does. */
-    imageRefusal: String? = null,
+    /** Why files with these names cannot go; null when they can. */
+    refusal: (List<String>) -> String? = { null },
 ) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
     val state = remember { TextFieldState(draft) }
@@ -345,10 +345,10 @@ fun MessageField(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ImageStrip(images)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (imageRefusal == null) ImageButton(images)
+            if (refusal(listOf("a.png")) == null) ImageButton(images, refusal)
             BasicTextField(
                 state,
-                Modifier.weight(1f).receivesImages(images, imageRefusal).focusRequester(focus).hardwareEnterSends(canSend, submit)
+                Modifier.weight(1f).receivesImages(images, refusal).focusRequester(focus).hardwareEnterSends(canSend, submit)
                     .testTag("$tag.field").semantics { contentDescription = description },
                 readOnly = images.sending,
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),

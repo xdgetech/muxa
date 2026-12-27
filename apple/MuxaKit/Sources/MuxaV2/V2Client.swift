@@ -403,10 +403,11 @@ public actor V2Client {
         try await workspaceBotList(timeout: timeout).bots
     }
 
-    /// The same, and whether a message to a Bot takes images; a host before ADR 0134 says nothing.
-    public func workspaceBotList(timeout: Duration? = nil) async throws -> (bots: [WorkspaceBot], takesImages: Bool) {
+    /// The same, and what a message to a Bot takes; an older host leaves the fields out.
+    public func workspaceBotList(timeout: Duration? = nil) async throws -> (bots: [WorkspaceBot], takes: BotTakes) {
         let reply = try await request(.workspaceBots, timeout: timeout)
-        return (try field("bots", of: reply), (try? field("images", of: reply)) ?? false)
+        let says = { (name: String) in (try? field(name, of: reply) as Bool) ?? false }
+        return (try field("bots", of: reply), says("files") ? .files : says("images") ? .images : .nothing)
     }
 
     // MARK: Paused Tasks

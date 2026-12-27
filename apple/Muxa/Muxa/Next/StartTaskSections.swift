@@ -12,7 +12,7 @@ struct TaskAgentSection: View {
 
     var body: some View {
         Section {
-            // An older host lists no agents and takes no pick (ADR 0135).
+            // An older host lists no agents and takes no pick (ADR 0137).
             if !workspace.agents.isEmpty {
                 Picker("Agent", selection: $draft.agent) {
                     Text(defaultTitle).tag(AgentKind?.none)
@@ -187,7 +187,7 @@ struct TaskToolsSection: View {
     }
 
     /// The fallback login the host would pick for a new Task; none where the
-    /// user or the Thread picked the agent (ADR 0135).
+    /// user or the Thread picked the agent (ADR 0137).
     static func fallback(for ws: Workspace, settings: SettingsModel, draft: TaskDraft, thread: WorkThread? = nil,
                          ignoringChoice: Bool = false) -> AgentFallback.Pick? {
         guard !draft.chrome, thread?.agent == nil, ignoringChoice || draft.agent == nil,

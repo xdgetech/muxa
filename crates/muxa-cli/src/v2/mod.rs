@@ -61,8 +61,8 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] thread-output THREAD TERMINAL PATH
        muxa-cli v2 [--bridge CMD] task-message TERMINAL TEXT...
        muxa-cli v2 [--bridge CMD] message WORKSPACE TEXT... [--thread THREAD] [--project PROJECT]
-                [--image FILE]...
-       muxa-cli v2 [--bridge CMD] file TEXT... [--image FILE]...
+                [--file FILE]...
+       muxa-cli v2 [--bridge CMD] file TEXT... [--file FILE]...
        muxa-cli v2 [--bridge CMD] filings [--json]
        muxa-cli v2 [--bridge CMD] filing-send FILING WORKSPACE [PROJECT]
        muxa-cli v2 [--bridge CMD] filing-drop FILING
@@ -136,7 +136,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   task-message   writes to a Task's agent; a paused or ended one starts again with it
   message        writes to the Workspace's Bot, which starts a Task or replies to one;
                  --thread names the Thread it is about, --project where a new one goes;
-                 each --image goes with it, also from `file`
+                 each --file or --image goes with it, also from `file`
   file           a message without a place: the host finds the Workspace, and asks
                  when it is not sure; #name in TEXT names a Workspace or a Project
   filings        the messages without a place, and where each one went
@@ -242,7 +242,7 @@ enum Cmd {
         /// The Thread it joins (ADR 0123).
         thread: Option<String>,
         project: Option<String>,
-        /// ADR 0135; `None`: the Thread's, else the Workspace's.
+        /// ADR 0137; `None`: the Thread's, else the Workspace's.
         agent: Option<String>,
         json: bool,
     },
@@ -376,7 +376,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
                 }
                 agent = Some(value);
             }
-            Long("image") => images.push(p.value()?.string()?),
+            Long("image" | "file") => images.push(p.value()?.string()?),
             Long("bot") => bot = Some(p.value()?.string()?),
             Long("folder") => places.push(PlaceSpec::Folder),
             Long("branch") => {

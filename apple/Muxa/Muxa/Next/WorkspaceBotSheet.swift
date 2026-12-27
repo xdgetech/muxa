@@ -127,7 +127,7 @@ struct WorkspaceBotTalk: View {
     private func view(_ bot: MuxaV2.Terminal) -> some View {
         ChatView(terminal: bot, chat: $chat, draft: $draft, images: images, focusesOnOpen: followsChat,
                  deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1) },
-                 botHost: place.host, imageRefusal: imageRefusal,
+                 botHost: place.host, takes: takes,
                  openTerminal: { terminalShown = true })
     }
 
@@ -139,14 +139,14 @@ struct WorkspaceBotTalk: View {
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                if imageRefusal == nil { ImageButton(images: images) }
+                if takes != .nothing { ImageButton(images: images, takes: takes) }
                 TextField("Message the Workspace Bot", text: $draft, axis: .vertical)
                     .lineLimit(2...8)
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .returnSends($draft) { send() }
                     .disabled(images.sending)
-                    .pastesImages(into: images, focused: focused, refusal: imageRefusal)
+                    .pastesImages(into: images, focused: focused, takes)
                     .padding(.horizontal, 4)
                     .fieldWell(radius: 12)
                     .accessibilityIdentifier("workspacebot.field")
@@ -162,10 +162,10 @@ struct WorkspaceBotTalk: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .dropsImages(into: images, refusal: imageRefusal)
+        .dropsImages(into: images, takes)
     }
 
-    private var imageRefusal: String? { model.imageRefusal(on: place.host) }
+    private var takes: BotTakes { model.botTakes(on: place.host) }
     private var writing: Bool { !line.isEmpty || !images.isEmpty }
     private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 

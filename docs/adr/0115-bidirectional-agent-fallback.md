@@ -1,6 +1,6 @@
 # 0115: Agent fallback works in both directions
 
-Status: accepted. Extends ADRs 0113 and 0114. ADR 0135 lets a Task and its Thread name either agent.
+Status: accepted. Extends ADRs 0113 and 0114. ADR 0137 lets a Task and its Thread name either agent.
 
 A Workspace can use Claude Code or Codex as its primary agent. The same `fallback` setting names the other agent, with `codex` and `claude-code` as valid values. Existing Codex fallback configurations keep their meaning. The optional `fallback_command` defaults to the target’s executable.
 

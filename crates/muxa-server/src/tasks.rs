@@ -69,7 +69,7 @@ pub struct TaskSpec {
     /// choice.
     pub chrome: Option<bool>,
     /// `claude-code` or `codex`: the user's pick for the Task, else its
-    /// Thread's (ADR 0135). `None`: the Workspace's, with its fallback.
+    /// Thread's (ADR 0137). `None`: the Workspace's, with its fallback.
     pub agent: Option<String>,
     /// The Project of its Thread: the agent gets that memory (ADR 0126).
     pub project: Option<String>,

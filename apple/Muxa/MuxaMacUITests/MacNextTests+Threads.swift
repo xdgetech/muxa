@@ -115,6 +115,41 @@ extension MacNextTests {
         XCTAssertTrue(said.contains { $0.contains("network.\nUse a 60 s margin.\nKeep") }, "its lines stay: \(said)")
     }
 
+    /// A long History shows how it began and its newest entries; the rest opens on the spot.
+    @MainActor
+    func testALongHistoryFolds() throws {
+        let app = launch()
+        // Paused, so the list leaves it to the Project's page.
+        app.buttons["mode.work"].click()
+        let project = app.buttons["work.project.none.app"].firstMatch
+        XCTAssertTrue(project.waitForExistence(timeout: 10))
+        project.click()
+        let row = app.buttons["project.thread.th3"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.click()
+        XCTAssertTrue(app.staticTexts["thread.title"].waitForExistence(timeout: 10))
+        let page = app.scrollViews.containing(.any, identifier: "thread.title").firstMatch
+        let all = app.buttons["thread.log.showall"]
+        let hidden = app.staticTexts.matching(NSPredicate(format: "value == 'Add the rate limit.'")).firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        XCTAssertEqual(all.label, "Show 4 more")
+        XCTAssertFalse(hidden.exists)
+        page.scroll(byDeltaX: 0, deltaY: -2000)
+        attachScreenshot(app, "history-folded")
+        let more = app.buttons["thread.log.more"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        more.click()
+        XCTAssertTrue(app.buttons["Show Less"].firstMatch.waitForExistence(timeout: 5))
+        page.scroll(byDeltaX: 0, deltaY: 2000)
+        for _ in 0..<10 where !all.isHittable { page.scroll(byDeltaX: 0, deltaY: -60) }
+        all.click()
+        // The rows are made when they come on screen.
+        page.scroll(byDeltaX: 0, deltaY: -300)
+        XCTAssertTrue(hidden.waitForExistence(timeout: 5))
+        XCTAssertFalse(all.exists)
+        attachScreenshot(app, "history-open")
+    }
+
     @MainActor
     func testAPlansGoalShowsMarkdown() throws {
         let app = launch()

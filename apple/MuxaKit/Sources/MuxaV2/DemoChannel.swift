@@ -54,8 +54,8 @@ public struct DemoContent: Sendable {
     public var hostCheck: HostCheck = DemoHost.check
     /// What `welcome` says about the host (ADR 0109).
     public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
-    /// False: a host before images for the Bot (ADR 0134).
-    public var botTakesImages = true
+    /// Less than `files` is an older host.
+    public var botTakes = BotTakes.files
     /// Each Bot's count for today; the server dates them.
     public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
@@ -332,7 +332,7 @@ actor DemoServer {
             reply(id, [:])
             sendFilings()
         case "workspace-bots":
-            reply(id, ["bots": json(workspaceBot.bots), "images": content.botTakesImages])
+            reply(id, ["bots": json(workspaceBot.bots), "images": content.botTakes != .nothing, "files": content.botTakes == .files])
         case "threads":
             reply(id, ["threads": json(threads.list)])
         case "thread":
@@ -723,7 +723,7 @@ actor DemoServer {
         }
     }
 
-    /// The agents a Task can name, by the host's rule (ADR 0135).
+    /// The agents a Task can name, by the host's rule (ADR 0137).
     private func agents(of ws: Workspace) -> [WorkspaceAgent] {
         let s = content.settings
         let names = s.workspaces.first { $0.name == ws.name }?.subscriptions ?? []
@@ -1155,7 +1155,7 @@ actor DemoServer {
         if let bot, !BotSpec.isValidName(bot) { return refuse("a Bot's name is 1 to 64 lowercase letters, digits, - or _") }
         let named = m["agent"] as? String
         if let named, AgentKind(rawValue: named) == nil { return refuse("agent must be claude-code or codex") }
-        // The Task's own, else its Thread's (ADR 0135).
+        // The Task's own, else its Thread's (ADR 0137).
         let asked = named ?? thread.flatMap { threads.record($0)?.thread.agent }
         let places = m["places"] as? [[String: Any]] ?? []
         let checkout = places.first { $0["kind"] as? String == "checkout" }?["repo"] as? String
@@ -1271,7 +1271,7 @@ actor DemoServer {
         guard plan.isProposed, plan.revision == m["revision"] as? Int, let step = plan.steps.first else {
             return send(["type": "error", "id": id, "code": "conflict", "message": "the plan changed meanwhile; read it again"])
         }
-        // The step's agent, else its Thread's (ADR 0135).
+        // The step's agent, else its Thread's (ADR 0137).
         let kind = (step.agent ?? found.agent).flatMap(AgentKind.init(rawValue:)) ?? .claude
         let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": "/demo/\(nextTerminal)", "muxa.workspace": found.workspace ?? "",
                       "muxa.title": step.title, "muxa.repo": step.place.repo ?? "", "muxa.branch": step.place.branch ?? "",
@@ -1332,7 +1332,7 @@ actor DemoServer {
         }
         let picked = m["thread"] as? String
         if let picked, threads.record(picked) == nil { return noThread(id) }
-        // The demo's Bot reads the agent from the user's words (ADR 0135).
+        // The demo's Bot reads the agent from the user's words (ADR 0137).
         let codex = text.lowercased().contains("codex") ? AgentKind.codex.id : nil
         func agent(_ title: String, _ dir: String, _ more: [String: String]) -> Terminal {
             let labels = ["muxa.kind": "task", "muxa.role": "agent", "muxa.dir": dir, "muxa.workspace": workspace.name,

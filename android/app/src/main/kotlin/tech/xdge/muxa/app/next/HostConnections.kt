@@ -13,6 +13,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import tech.xdge.muxa.app.ClientKeyStore
 import tech.xdge.muxa.session.HostStore
+import tech.xdge.muxa.v2.BotTakes
 import tech.xdge.muxa.v2.DemoContent
 import tech.xdge.muxa.v2.HostInfo
 import tech.xdge.muxa.v2.Inbox
@@ -105,7 +106,7 @@ class HostConnections(
         val first = when {
             empty -> DemoContent.EMPTY_HOST
             asking -> DemoContent.ASKING
-            old -> DemoContent.STANDARD.copy(botTakesImages = false)
+            old -> DemoContent.STANDARD.copy(botTakes = BotTakes.NOTHING)
             else -> DemoContent.STANDARD
         }
         val demos = listOf(DEMO to first) +

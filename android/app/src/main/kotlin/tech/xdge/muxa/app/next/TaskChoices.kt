@@ -39,7 +39,7 @@ data class TaskDraft(
     val bot: String? = null,
     /** Claude Code with Claude in Chrome (ADR 0107); only for a Claude Code Workspace or a Bot. */
     val chrome: Boolean = false,
-    /** `claude-code` or `codex` (ADR 0135); null lets the host pick. */
+    /** `claude-code` or `codex` (ADR 0137); null lets the host pick. */
     val agent: String? = null,
     /** The Thread it joins, by its qualified id; null makes a new one (ADR 0123). */
     val thread: String? = null,
@@ -90,7 +90,7 @@ fun toolsLine(ws: Workspace): String? {
 /** The wire `Workspace.agent` of Claude Code, the only agent with Claude in Chrome. */
 private const val CLAUDE_PROGRAM = "claude"
 
-/** A Task's agent is Claude Code: a talk with a Bot always is, else the agent the host started (ADR 0135), else its Workspace's (by [agents], name to program). */
+/** A Task's agent is Claude Code: a talk with a Bot always is, else the agent the host started (ADR 0137), else its Workspace's (by [agents], name to program). */
 fun Terminal.runsClaudeCode(agents: Map<String, String?>): Boolean =
     bot != null || agent?.let { it == Terminal.CLAUDE_CODE } ?: (agents[labels["muxa.workspace"]] == CLAUDE_PROGRAM)
 
@@ -107,7 +107,7 @@ data class TaskChoices(
     val plan: Boolean = false,
     /** What a Task that names no agent starts on before any fallback: the Thread's, else the Workspace's. */
     val usual: AgentKind? = null,
-    /** Null: the Thread's, else the Workspace's with its fallback (ADR 0135). */
+    /** Null: the Thread's, else the Workspace's with its fallback (ADR 0137). */
     val agent: AgentKind? = null,
     val chrome: Boolean = false,
     val loop: Boolean = false,

@@ -202,7 +202,7 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
     public var branches: [String: String]
     /// ADR 0126.
     public var projects: [ProjectSpec]
-    /// The agents a Task can name (ADR 0135); empty from an older host.
+    /// The agents a Task can name (ADR 0137); empty from an older host.
     public var agents: [WorkspaceAgent]
 
     public var id: String { name }
@@ -251,7 +251,7 @@ public struct Workspace: Codable, Equatable, Sendable, Identifiable {
     }
 }
 
-/// An agent a Task can name (ADR 0135).
+/// An agent a Task can name (ADR 0137).
 public struct WorkspaceAgent: Codable, Equatable, Sendable {
     /// `claude-code`, `codex`, or one a newer host added.
     public var agent: String

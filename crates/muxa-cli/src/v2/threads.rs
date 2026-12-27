@@ -99,7 +99,7 @@ fn filing(f: &Value) -> String {
     row.join("  ").trim_end().to_owned()
 }
 
-/// Gives the host each image (ADR 0134) and names them in `msg`.
+/// Gives the host each file (ADR 0134, 0136) and names them in `msg`.
 async fn keep_images(c: &mut Conn, files: &[String], msg: &mut Value) -> Result<(), String> {
     if files.is_empty() {
         return Ok(());

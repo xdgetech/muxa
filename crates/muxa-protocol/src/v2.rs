@@ -230,7 +230,7 @@ pub struct Thread {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// `claude-code` or `codex`, when the user picked one for it: what its
-    /// Tasks start on (ADR 0135).
+    /// Tasks start on (ADR 0137).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     pub title: String,
@@ -297,7 +297,7 @@ pub struct PlanStep {
     /// Files in the Bot's place that go to the step's Task (ADR 0134).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<String>,
-    /// `claude-code` or `codex`; absent: the Thread's (ADR 0135).
+    /// `claude-code` or `codex`; absent: the Thread's (ADR 0137).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
     pub state: StepState,
@@ -605,7 +605,7 @@ pub enum ClientMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         chrome: Option<bool>,
         /// `claude-code` or `codex`: the agent of this Task, and of its
-        /// Thread when that is new (ADR 0135). Absent: the Thread's, else
+        /// Thread when that is new (ADR 0137). Absent: the Thread's, else
         /// the Workspace's with its fallback.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         agent: Option<String>,
@@ -1300,7 +1300,7 @@ pub struct Workspace {
     /// ADR 0126.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<ProjectSpec>,
-    /// The agents a Task may ask for (ADR 0135). Empty from an older host,
+    /// The agents a Task may ask for (ADR 0137). Empty from an older host,
     /// which only takes the Workspace's own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub agents: Vec<WorkspaceAgent>,
@@ -2075,6 +2075,10 @@ pub enum Reply {
         /// nothing.
         #[serde(default)]
         images: bool,
+        /// `images` can be files of any type (ADR 0136). A host before it
+        /// would call each one an image to the Bot.
+        #[serde(default)]
+        files: bool,
     },
     /// The name of a kept image, for the message.
     ImageKept {

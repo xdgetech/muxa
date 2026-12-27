@@ -83,6 +83,28 @@ async fn the_bot_sees_the_images_and_gives_a_task_the_ones_it_needs() {
     );
 }
 
+/// A file of another type is named as a file, to the Bot and to the Task (ADR 0136).
+#[tokio::test]
+async fn a_file_goes_the_same_way() {
+    let mut w = World::new("files").await;
+    let bots = request(&mut w.client, json!({"type": "workspace-bots", "id": 9})).await;
+    assert_eq!(bots["files"], true, "{bots}");
+    let spec = w.image("spec.pdf", b"%PDF").await;
+    let sent = request(&mut w.client, message("Build this.", &[&spec])).await;
+    let bot = w.terminal(&sent).await;
+    let line = format!("File: {}", path(&spec));
+    let told = format!("Build this.\n\n{line}\n");
+    assert!(text(&dir(&bot), "TASK.md").ends_with(&told));
+
+    let ran = w
+        .acts(&bot, json!({"actions": [start("spec", &[path(&spec)])]}), 1)
+        .await;
+    assert_eq!(ran[0].error, None, "{ran:?}");
+    let task = agent(&w, ran[0].terminal.as_ref()).await;
+    assert_eq!(uploaded(&dir(&task), &spec).unwrap(), b"%PDF");
+    assert!(text(&dir(&task), "TASK.md").contains(&line));
+}
+
 #[tokio::test]
 async fn the_bot_can_give_only_its_own_uploads() {
     let mut w = World::new("images-outside").await;

@@ -1,4 +1,4 @@
-//! The agent of a Task (ADR 0135): what the Task names, else its Thread's,
+//! The agent of a Task (ADR 0137): what the Task names, else its Thread's,
 //! else the Workspace's with its fallback. From the app and from the
 //! Workspace Bot, on the fake backend and a real repo.
 
@@ -181,6 +181,59 @@ fn step(id: &str, agent: Option<&str>) -> Value {
     s
 }
 
+/// Runs the approved plans until `count` steps have a Task.
+async fn steps(w: &World, count: usize) -> Vec<TerminalInfo> {
+    let (b, h, i) = (w.backend.clone(), w.host.clone(), w.inbox.clone());
+    let pace = muxa_server::plan_runner::Pace::default();
+    tokio::spawn(async move { muxa_server::plan_runner::watch(&b, &h, &i, pace).await });
+    for _ in 0..400 {
+        let mut all = muxa_backend::SessionBackend::list(&w.backend)
+            .await
+            .unwrap();
+        all.retain(|t| t.labels["muxa.title"].starts_with("Step"));
+        if all.len() == count {
+            return all;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("not {count} steps started");
+}
+
+/// ADR 0136 and 0137 together, in `start-task` and in a step of a plan.
+#[tokio::test]
+async fn a_task_gets_its_files_and_its_agent_together() {
+    let mut w = world("agent-files", BOTH, "").await;
+    let spec = w.image("spec.pdf", b"%PDF").await;
+    let sent = json!({"type": "workspace-message", "id": 1, "workspace": "w",
+        "text": "Build this with Codex.", "images": [&spec]});
+    let sent = request(&mut w.client, sent).await;
+    let bot = w.terminal(&sent).await;
+    let file = format!(".muxa/uploads/{spec}");
+    let mut planned = step("api", Some("codex"));
+    planned["images"] = json!([&file]);
+    let out = json!({"actions": [
+        {"op": "start-task", "title": "Fix", "goal": "Do it.", "agent": "codex", "images": [&file],
+         "place": {"kind": "branch", "repo": "app", "branch": "fix"}},
+        {"op": "plan", "title": "Passkeys", "steps": [planned]}]});
+    let ran = w.acts(&bot, out, 2).await;
+    assert!(ran.iter().all(|a| a.error.is_none()), "{ran:?}");
+    let id = muxa_backend::TerminalId::new(ran[0].terminal.clone().unwrap());
+    let task = muxa_backend::SessionBackend::get(&w.backend, &id)
+        .await
+        .unwrap();
+
+    let threads = w.host.threads().unwrap().list();
+    let plan = threads.iter().find(|t| t.plan.is_some()).unwrap();
+    let approve = json!({"type": "plan-approve", "id": 5, "thread": plan.id, "revision": 1});
+    assert_eq!(request(&mut w.client, approve).await["type"], "reply");
+    let started = steps(&w, 1).await.remove(0);
+    for t in [&task, &started] {
+        assert_eq!(agent(t), CODEX);
+        assert_eq!(std::fs::read(dir(t).join(&file)).unwrap(), b"%PDF");
+        assert!(text(&dir(t), "TASK.md").contains(&format!("File: {file}")));
+    }
+}
+
 #[tokio::test]
 async fn the_workspace_bot_names_the_agent_of_a_task_and_of_a_plans_steps() {
     let mut w = world("agent-bot", BOTH, "").await;
@@ -213,26 +266,9 @@ async fn the_workspace_bot_names_the_agent_of_a_task_and_of_a_plans_steps() {
     assert_eq!(thread.agent.as_deref(), Some("codex"));
     let approve = json!({"type": "plan-approve", "id": 5, "thread": thread.id, "revision": 1});
     assert_eq!(request(&mut w.client, approve).await["type"], "reply");
-    let (b, h, i) = (w.backend.clone(), w.host.clone(), w.inbox.clone());
-    let pace = muxa_server::plan_runner::Pace::default();
-    tokio::spawn(async move { muxa_server::plan_runner::watch(&b, &h, &i, pace).await });
-    let mut on = Vec::new();
-    for _ in 0..400 {
-        let all = muxa_backend::SessionBackend::list(&w.backend)
-            .await
-            .unwrap();
-        let step = |t: &&TerminalInfo| t.labels["muxa.title"].starts_with("Step");
-        on = all
-            .iter()
-            .filter(step)
-            .map(|t| agent(t).0.to_owned())
-            .collect();
-        if on.len() == 2 {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
-    }
-    on.sort();
+    let tasks = steps(&w, 2).await;
+    let mut on: Vec<_> = tasks.iter().map(|t| agent(t).0).collect();
+    on.sort_unstable();
     assert_eq!(on, ["claude-code", "codex"]);
 }
 

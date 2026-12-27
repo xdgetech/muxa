@@ -43,7 +43,7 @@ pub struct Started<'a> {
     pub step: Option<&'a str>,
     /// The Project of a new Thread (ADR 0126).
     pub project: Option<&'a str>,
-    /// The agent of a new Thread's Tasks (ADR 0135).
+    /// The agent of a new Thread's Tasks (ADR 0137).
     pub agent: Option<&'a str>,
     /// `None`: a Task from before, which the stats leave out (ADR 0127).
     pub opened: Option<bool>,

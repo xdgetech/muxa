@@ -3,21 +3,22 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where the user picks images from.
+/// Where the user picks files from.
 enum ImagePick { case photos, files }
 
-/// Picks images for the next message. iOS offers the photo library, files, and
-/// the image on the clipboard.
+/// Picks images and other files for the next message. iOS offers the photo
+/// library, files, and what is on the clipboard.
 struct ImageButton: View {
     let images: ComposerImages
+    let takes: BotTakes
     @State private var pick: ImagePick?
 
     var body: some View {
         control
             .disabled(images.sending)
-            .picksImages(into: images, $pick)
-            .help("Add an image to the message")
-            .accessibilityLabel("Add Image")
+            .picksImages(into: images, takes, $pick)
+            .help("Attach images or files to the message")
+            .accessibilityLabel("Attach")
             .accessibilityIdentifier("image.add")
     }
 
@@ -25,12 +26,12 @@ struct ImageButton: View {
         #if os(macOS)
         Button { pick = .files } label: { symbol }.buttonStyle(.plain)
         #else
-        Menu { ImageMenuItems(images: images, pick: $pick) } label: { symbol }
+        Menu { ImageMenuItems(images: images, takes: takes, pick: $pick) } label: { symbol }
         #endif
     }
 
     private var symbol: some View {
-        Image(systemName: "photo.badge.plus")
+        Image(systemName: "paperclip")
             .font(.system(size: 17))
             .foregroundStyle(Palette.textSecondary)
             .frame(minWidth: minTouch, minHeight: minTouch)
@@ -38,20 +39,21 @@ struct ImageButton: View {
     }
 }
 
-/// The ways to add an image, for a menu; the view around it has `picksImages`.
+/// The ways to add a file, for a menu; the view around it has `picksImages`.
 struct ImageMenuItems: View {
     let images: ComposerImages
+    let takes: BotTakes
     @Binding var pick: ImagePick?
 
     var body: some View {
         #if os(macOS)
-        Button("Add Image…", systemImage: "photo.badge.plus") { pick = .files }.accessibilityIdentifier("image.add.files")
+        Button("Attach…", systemImage: "paperclip") { pick = .files }.accessibilityIdentifier("image.add.files")
         #else
         Button("Photos", systemImage: "photo.on.rectangle") { pick = .photos }.accessibilityIdentifier("image.add.photos")
         Button("Files…", systemImage: "folder") { pick = .files }.accessibilityIdentifier("image.add.files")
         // Asks what kind the clipboard holds, which shows no paste alert.
-        if UIPasteboard.general.hasImages {
-            Button("Paste Image", systemImage: "doc.on.clipboard") { paste() }.accessibilityIdentifier("image.add.paste")
+        if ImageItems.onClipboard {
+            Button("Paste", systemImage: "doc.on.clipboard") { paste() }.accessibilityIdentifier("image.add.paste")
         }
         #endif
     }
@@ -59,28 +61,29 @@ struct ImageMenuItems: View {
     #if os(iOS)
     private func paste() {
         let providers = UIPasteboard.general.itemProviders
-        images.take { await ImageItems.sources(of: providers) }
+        images.take(takes) { await ImageItems.sources(of: providers) }
     }
     #endif
 }
 
 extension View {
     /// Shows the picker of `pick`, and what the user picks goes into `images`.
-    func picksImages(into images: ComposerImages, _ pick: Binding<ImagePick?>) -> some View {
-        modifier(ImagePickers(images: images, pick: pick))
+    func picksImages(into images: ComposerImages, _ takes: BotTakes, _ pick: Binding<ImagePick?>) -> some View {
+        modifier(ImagePickers(images: images, takes: takes, pick: pick))
     }
 }
 
 private struct ImagePickers: ViewModifier {
     let images: ComposerImages
+    let takes: BotTakes
     @Binding var pick: ImagePick?
     @State private var photos: [PhotosPickerItem] = []
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(isPresented: shows(.files), allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: shows(.files), allowedContentTypes: takes == .images ? [.image] : [.item], allowsMultipleSelection: true) { result in
                 switch result {
-                case .success(let urls): images.take { urls.map(ImageSource.file) }
+                case .success(let urls): images.take(takes) { urls.map(ImageSource.file) }
                 case .failure(let error): images.error = error.localizedDescription
                 }
             }
@@ -88,7 +91,7 @@ private struct ImagePickers: ViewModifier {
             .onChange(of: photos) { _, items in
                 guard !items.isEmpty else { return }
                 photos = []
-                images.take { await sources(of: items) }
+                images.take(takes) { await sources(of: items) }
             }
     }
 
@@ -99,8 +102,7 @@ private struct ImagePickers: ViewModifier {
     private func sources(of items: [PhotosPickerItem]) async -> [ImageSource] {
         var sources: [ImageSource] = []
         for item in items {
-            // Empty data shows as an image that cannot be read.
-            sources.append(.data((try? await item.loadTransferable(type: Data.self)) ?? Data(), name: nil))
+            sources.append(.data(try? await item.loadTransferable(type: Data.self), name: nil))
         }
         return sources
     }

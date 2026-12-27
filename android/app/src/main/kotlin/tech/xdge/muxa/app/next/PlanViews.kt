@@ -25,6 +25,7 @@ import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.AgentKind
 import tech.xdge.muxa.v2.InboxItem
+import tech.xdge.muxa.v2.MessageImages
 import tech.xdge.muxa.v2.PlanStep
 import tech.xdge.muxa.v2.ThreadPlan
 import tech.xdge.muxa.v2.WorkThread
@@ -86,7 +87,7 @@ private fun StepRow(number: Int, s: PlanStep, plan: ThreadPlan) {
         Text("$number.", color = Palette.textTertiary)
         Column(Modifier.weight(1f)) {
             Text(s.title)
-            Text(listOfNotNull(s.placeTitle, s.agent?.let { "on ${AgentKind.ofId(it)?.title ?: it}" }, imageCount(s.images.size), after.ifEmpty { null }?.let { "after $it" }).joinToString(" · "), fontSize = 12.sp, color = Palette.textTertiary)
+            Text(listOfNotNull(s.placeTitle, s.agent?.let { "on ${AgentKind.ofId(it)?.title ?: it}" }, MessageImages.count(s.images), after.ifEmpty { null }?.let { "after $it" }).joinToString(" · "), fontSize = 12.sp, color = Palette.textTertiary)
         }
         Text(s.stateTitle, fontSize = 12.5.sp, color = s.color)
     }

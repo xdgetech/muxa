@@ -107,8 +107,7 @@ struct PlanSteps: View {
     /// Where it works, and what it waits for.
     private func subtitle(_ s: PlanStep) -> String {
         let after = plan.steps.filter { s.after?.contains($0.id) == true }.map(\.title)
-        let images = s.images?.count ?? 0
-        let given = images == 0 ? [] : [images == 1 ? "1 image" : "\(images) images"]
+        let given = MessageImages.count(s.images ?? []).map { [$0] } ?? []
         let agent = s.agent.map { ["on " + (AgentKind(rawValue: $0)?.name ?? $0)] } ?? []
         return ([s.placeTitle] + agent + given + (after.isEmpty ? [] : ["after " + after.joined(separator: ", ")])).joined(separator: " · ")
     }

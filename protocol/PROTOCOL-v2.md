@@ -104,8 +104,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"plan-stop","thread"}` | `{}`: the plan ends. Its running Tasks stay |
 | `{"type":"task-message","terminal","text"}` | `{"terminal":Terminal}`: the Task's agent, which got the message. See Threads |
 | `{"type":"workspace-message","workspace","text","images"?,"thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
-| `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image for a message to a Workspace Bot, under this name. See Images for the Bot |
-| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out |
+| `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image or another file for a message to a Workspace Bot, under this name. See Images for the Bot |
+| `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true,"files":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out. `files`: it takes files of any type; a host before ADR 0136 leaves it out, and a client gives it only images |
 | `{"type":"message-file","text","images"?}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
 | `{"type":"filings"}` | `{"filings":[Filing...]}`, the oldest first |
 | `{"type":"filing-send","filing","workspace","project"?}` | `{"filing":Filing}`: the user picked the place |
@@ -190,7 +190,7 @@ A Workspace with `agent.fallback` (ADRs 0113 and 0115) starts a new Task on the 
 
 #### The agent of a Task
 
-ADR 0135. `agent` in `start-task` is `claude-code` or `codex`; another value is `bad-request`. The Task starts on it, else on the `agent` of its `thread`, else on the Workspace's agent with its fallback.
+ADR 0137. `agent` in `start-task` is `claude-code` or `codex`; another value is `bad-request`. The Task starts on it, else on the `agent` of its `thread`, else on the Workspace's agent with its fallback.
 
 - A picked agent stays, also when all its logins are full.
 - A new Thread keeps the `agent` of the `start-task` that made it. A later Task does not change it.
@@ -198,7 +198,7 @@ ADR 0135. `agent` in `start-task` is `claude-code` or `codex`; another value is 
 - The agent that is not the Workspace's own runs `agent.fallback_command` when `agent.fallback` names it, else `claude` or `codex`.
 - A talk with a Bot runs on its Workspace's agent; another `agent` is `bad-request`.
 - An agent that already runs in the place is returned with `existing: true`, whatever `agent` says.
-- A host before ADR 0135 takes only the Workspace's own agent here, and sends no `Workspace.agents`. A client then offers no pick.
+- A host before ADR 0137 takes only the Workspace's own agent here, and sends no `Workspace.agents`. A client then offers no pick.
 
 `connections` and `mcp` in `start-task` are deprecated and ignored (ADR 0075). The server still accepts them, and an unknown name is not an error.
 
@@ -222,7 +222,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 - `terminal` is the Task's agent, also a paused one, or one of its shells; any other terminal is `bad-request`. `data` is the file's bytes in base64, at most 10 MB before encoding.
 - `name` is a file name only: no `/` or `\`, not starting with `.`, no control character, at most 255 bytes. Anything else is `bad-request`.
 - The host writes the file to `<working place>/.muxa/uploads/<name>`. It never replaces a file: a taken name becomes `name 2.ext`, `name 3.ext`. A `.muxa/uploads` that leads out of the working place (a symlink) is `bad-request`.
-- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The Upload button types it into the terminal, without Enter. An image in a message goes as a line `Image: <path>` after the text, in one `task-message` or `inbox-request-changes` (ADR 0133).
+- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The Upload button types it into the terminal, without Enter. A file in a message goes as a line after the text, in one `task-message` or `inbox-request-changes`: `Image: <path>` for a name that ends in `png`, `jpg`, `jpeg`, `gif` or `webp` in any case, `File: <path>` for another (ADR 0133, 0136).
 - The file's bytes never reach a log, and a malformed `upload` message is refused without quoting its values.
 
 ### Notifications
@@ -248,7 +248,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 
 ADR 0123. A Thread is the user's piece of work and holds one or more Tasks.
 
-- `Thread`: `{"id","workspace"?,"project"?,"agent"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"branch"?,"closed"?,"by_bot"?,"opened"?}],"plan"?:Plan}`. `agent`: the agent its Tasks start on (ADR 0135); absent when the user picked none. `by_bot`: the Workspace Bot started the Task. `opened`: the user opened it in Focus (`opened`); absent for a Task from before the host counted this. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
+- `Thread`: `{"id","workspace"?,"project"?,"agent"?,"title","created","done"?,"tasks":[{"terminal","title","dir"?,"branch"?,"closed"?,"by_bot"?,"opened"?}],"plan"?:Plan}`. `agent`: the agent its Tasks start on (ADR 0137); absent when the user picked none. `by_bot`: the Workspace Bot started the Task. `opened`: the user opened it in Focus (`opened`); absent for a Task from before the host counted this. `created` is Unix seconds. `terminal` is the Task's agent; it changes when the agent starts again.
 - `Entry`: `{"at","kind","text"?,"terminal"?}`, the oldest first. `kind` is `task` (a Task started; `text` is its goal), `review` (the note of its Review item), `reply` (the user's), `message` (the user's to the Workspace Bot), `bot-reply` (the Workspace Bot's to the Task), `plan` (proposed; `text` lists the steps), `plan-approved`, `plan-stopped`, `accepted` (a step), `failed` (a step), `asked` (the Bot's question), `approved` or `closed`. A client shows another kind as text. The host keeps the last 200 entries, each at most 8 KiB.
 - `Outputs` (ADR 0132): `{"terminal","at","files"?:[path...],"links"?:[Link...]}`, what the last review of the Task `terminal` named. A newer review replaces it, also with nothing. It stays when the Task closes. Older hosts send no `outputs`.
 - `thread-output` opens a `path` of those `files`; another path is `not-found`. The host reads it from the Task's working place, or from the repo's default branch when the worktree is gone. A file in neither is `bad-request` ("no longer on the host"). It opens documents, images, and files that git tracks, within the Reader's sizes. The reply is one read: no `reader` events follow.
@@ -281,7 +281,7 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
 
 - `workspace-message` gives `text` (at most 8 KiB) to the Bot. It starts the Bot with the first message, and starts a paused or ended one again. A Bot at a menu is `conflict`, as in `inbox-request-changes`; nothing is sent. An unknown Workspace is `bad-request`. A `thread` that is not in the Workspace is `not-found`.
 - `project` is the Project the user wrote in (ADR 0128): a new Thread of this message goes into it, and the host refuses another Project. It is ignored with a `thread`. One that does not exist is `bad-request`. A host before ADR 0128 ignores it.
-- Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"workspace","picked_thread","picked_project","projects":[{"name","description","repos","memory"}],"agents":[{"agent","why"?}],"agent_rule","threads":[{"thread","project","agent","title","goal","tasks":[{"task","title","state","agent"}]}]}`, the open Threads of the Workspace. `agent_rule` tells the Bot when to give an `agent` (ADR 0135). `memory` is the path of the Project's `MEMORY.md`, or `null`.
+- Before each message, the host writes `.muxa/turn.json` in the Bot's folder: `{"workspace","picked_thread","picked_project","projects":[{"name","description","repos","memory"}],"agents":[{"agent","why"?}],"agent_rule","threads":[{"thread","project","agent","title","goal","tasks":[{"task","title","state","agent"}]}]}`, the open Threads of the Workspace. `agent_rule` tells the Bot when to give an `agent` (ADR 0137). `memory` is the path of the Project's `MEMORY.md`, or `null`.
 - When the Bot's agent reports `done` or `idle`, the host takes `.muxa/bot.json` and removes it: `memory` and `items` as in a talk, a `proposal` with only `project-add` and `project-update` ops, and up to 5 `actions` (more in Plans):
   - `{"op":"start-task","title","goal","place":Place,"thread"?,"project"?,"images"?,"agent"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`. `agent` is as in `start-task` above.
   - `{"op":"reply","task","text","images"?}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
@@ -291,11 +291,11 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
 
 ### Images for the Bot
 
-ADR 0134. A message to a Workspace Bot can have images, also before the Bot runs or its Workspace is known.
+ADR 0134, 0136. A message to a Workspace Bot can have images and other files, also before the Bot runs or its Workspace is known. The messages call them all images.
 
 - `message-image` takes `name` and `data` as `upload` does. The host keeps the image and answers with `image`, a unique name such as `login-3f9a2c1b.png`. An image that no message used is removed after 7 days, at the next `message-image`.
 - `images` of `workspace-message`, `message-file`, and `inbox-request-changes` on the item of a plan, are such names, at most 10. `text` may then be empty. One that the host does not have is `bad-request`, and nothing is sent.
-- When the message goes to the Bot, the host copies the images to `.muxa/uploads/` in the Bot's place under the same names, and adds a line `Image: .muxa/uploads/<image>` for each after the text. It then forgets its own copies.
+- When the message goes to the Bot, the host copies the images to `.muxa/uploads/` in the Bot's place under the same names, and adds a line `Image: .muxa/uploads/<image>` or `File: .muxa/uploads/<image>` for each after the text, by the rule of Uploads. It then forgets its own copies.
 - `images` of an action or a plan step are paths `.muxa/uploads/<name>` in the Bot's place, at most 10. The host refuses any other path, a symlink, and a file that is not there. It copies the files to the Task's `.muxa/uploads/` and adds the same lines to `goal` or `text`. A step's images are checked with the plan and copied when the step starts.
 - The bytes never reach a log.
 
@@ -316,7 +316,7 @@ ADR 0128. The user writes a message and names no Workspace. The host finds the W
 ADR 0125. The Workspace Bot can give a Thread a plan. The user approves it once, and the host starts its steps.
 
 - `Plan`: `{"state","revision","summary"?,"steps":[Step...],"why"?,"report"?,"wakes","told"?}`. `state` is `proposed` (waits for the approval), `active`, `asking` (the Bot stopped; `why` is its question), `stopped` or `done` (every step is accepted). `revision` changes each time the plan needs the user. `report` is what the Bot says about the finished plan.
-- `Step`: `{"id","title","goal","place":Place,"after"?:[id...],"images"?:[path...],"agent"?,"state","terminal"?,"changes","failures","report"?:{"note","links"?,"files"?},"accepted"?,"reply"?,"told"?}`. `state` is `waiting`, `working`, `review` (the Bot reviews), `failed`, `user` (the user reviews) or `accepted`. `agent` is the one the step starts on, else the Thread's or the Workspace's (ADR 0135); a client shows it before the approval. `terminal` is the step's Task, `accepted` why the Bot accepted it. A client shows another state as text.
+- `Step`: `{"id","title","goal","place":Place,"after"?:[id...],"images"?:[path...],"agent"?,"state","terminal"?,"changes","failures","report"?:{"note","links"?,"files"?},"accepted"?,"reply"?,"told"?}`. `state` is `waiting`, `working`, `review` (the Bot reviews), `failed`, `user` (the user reviews) or `accepted`. `agent` is the one the step starts on, else the Thread's or the Workspace's (ADR 0137); a client shows it before the approval. `terminal` is the step's Task, `accepted` why the Bot accepted it. A client shows another state as text.
 - More `actions` of the Bot. They need no message from the user:
   - `{"op":"plan","title","summary"?,"thread"?,"project"?,"agent"?,"steps":[{"id","title","goal","place","after"?,"images"?,"agent"?}...]}`: at most 8 steps with the started ones, which stay when a plan is written again. Each branch is new. The plan's `agent` is for each step that names none, and for a new Thread; one that cannot start refuses the plan. A step without `base` starts from the branch of the step of its repo in `after`.
   - `{"op":"accept","thread","step","text"}` for a step in `review`.
@@ -492,7 +492,7 @@ ADR 0072. The actions of a Review or Failed item, and the Workspaces a client of
 `Workspace`: `{"name","root","repos":[...],"agent"?,"loop","connections":[Use...],"mcp":[Use...],"branches"?:{repo: branch},"projects"?:[Project...],"agents"?:[{"agent","why"?}]}`. `branches` gives the branch each repo's own checkout is on, by its name in `repos`; a repo on a detached HEAD is missing.
 - `repos`: the Workspace's repos as `start-task` takes them, relative to the root, or a listed repo's folder name.
 - `agent`: the program name of the Workspace's agent, such as `claude` or `codex`. Never its arguments or environment.
-- `agents`: the agents a Task can name (ADR 0135), `claude-code` and `codex`. `why` says why one cannot start and what to do; a client does not offer it, and shows the reason. Absent from an older host.
+- `agents`: the agents a Task can name (ADR 0137), `claude-code` and `codex`. `why` says why one cannot start and what to do; a client does not offer it, and shows the reason. Absent from an older host.
 - `loop`: `null` when the Workspace runs no Task Loops, else `{"checks":"any"}` or `{"checks":["make test",...]}`.
 - `connections`: names only. A connection's variable, account and secret never cross the wire.
 - `mcp`: the `[[workspace.mcp]]` servers that are on (ADR 0117), by name only. Their command, URL and variables never cross the wire.

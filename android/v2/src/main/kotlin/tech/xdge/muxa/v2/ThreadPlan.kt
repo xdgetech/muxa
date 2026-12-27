@@ -35,7 +35,7 @@ data class PlanStep(
     val after: List<String> = emptyList(),
     /** Files of the Bot that go to the step's Task (ADR 0134). */
     val images: List<String> = emptyList(),
-    /** The agent it starts on; null: the Thread's, else the Workspace's (ADR 0135). */
+    /** The agent it starts on; null: the Thread's, else the Workspace's (ADR 0137). */
     val agent: String? = null,
     val state: String = "waiting",
     /** The step's Task; a restart changes it. */

@@ -190,7 +190,7 @@ extension NextModel {
     }
 
     /// A live Task whose agent is Claude Code: a talk, an agent that says so,
-    /// the one the host started (ADR 0135), else the Workspace's.
+    /// the one the host started (ADR 0137), else the Workspace's.
     func takesChrome(_ t: Terminal) -> Bool {
         guard t.isTaskAgent, t.live else { return false }
         if t.bot != nil || t.status?.app == "claude-code" { return true }

@@ -73,7 +73,7 @@ extension NextTests {
         XCTAssertEqual(line.label, "Runs on claude-app · no data yet")
     }
 
-    /// ADR 0135: the picked agent starts the Task, and its Thread keeps it.
+    /// ADR 0137: the picked agent starts the Task, and its Thread keeps it.
     @MainActor
     func testATaskStartsOnThePickedAgentAndItsThreadKeepsIt() throws {
         let app = launch()

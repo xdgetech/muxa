@@ -33,6 +33,7 @@ fn the_brief_names_the_repos_and_the_memory() {
         "Prefers small PRs.",
         "start-task",
         "Image: .muxa/uploads/",
+        "File: .muxa/uploads/",
         TURN,
         CHECK,
     ] {

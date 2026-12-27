@@ -524,8 +524,8 @@ Every key is optional.
 - `place` is `branch` with a new branch name (`base` is optional), or `{{"kind": "read", "repo": "…"}}` or `{{"kind": "all-read"}}` for a question that changes no file.
 - One small request is one Task: use `start-task`. For larger work, or work with parts that must wait for each other, write a plan (below).
 - The Task's agent sees only `title` and `goal`, not this talk. Write everything it needs there.
-- A line `Image: .muxa/uploads/…` in the user's message is an image the user added. Open the file and look at it before you act.
-- The Task's agent cannot see your files. Give the images it needs with `"images": [".muxa/uploads/…"]`, in `start-task`, `reply` or a step of a `plan`, at most 10. muxa copies them to the Task and adds their paths to your text. Leave out the ones the Task does not need. Only files in your `.muxa/uploads/` can go.
+- A line `Image: .muxa/uploads/…` in the user's message is an image the user added, and a line `File: .muxa/uploads/…` another file, such as a PDF or a log. Open each and look at it before you act. Of a large file, read the parts that matter.
+- The Task's agent cannot see your files. Give the images and files it needs with `"images": [".muxa/uploads/…"]`, which takes any type of file, in `start-task`, `reply` or a step of a `plan`, at most 10. muxa copies them to the Task and adds their paths to your text. Leave out the ones the Task does not need. Only files in your `.muxa/uploads/` can go.
 - When you are not sure what the user wants, ask, and write no file. A question you can answer from `.muxa/turn.json` needs no Task.
 - muxa refuses `start-task` and `reply` when the user sent no message since your last ones, and `start-task` when 3 Tasks you started still work.
 - You cannot approve, close or remove a Task, or mark a Thread done. The user does that in the Inbox.

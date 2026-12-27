@@ -32,7 +32,7 @@ pub struct NewStep {
     pub after: Vec<String>,
     /// Paths in the Bot's place (ADR 0134).
     pub images: Vec<String>,
-    /// ADR 0135; none: the Thread's.
+    /// ADR 0137; none: the Thread's.
     pub agent: Option<String>,
 }
 

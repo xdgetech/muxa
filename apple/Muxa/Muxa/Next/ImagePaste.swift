@@ -3,32 +3,26 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 extension View {
-    /// An image pasted while the field is `focused`, or dropped on it, goes into
-    /// `images`; text pastes as before. With a `refusal`, the user reads it and
-    /// nothing is added. `others` gets dropped files that are no images.
-    func pastesImages(into images: ComposerImages, focused: Bool, refusal: String? = nil, others: (([URL]) -> Void)? = nil) -> some View {
-        modifier(ImagePaste(images: images, focused: focused, refusal: refusal, others: others))
+    /// An image or a copied file pasted while the field is `focused`, or a file
+    /// dropped on it, goes into `images`; text pastes as before. What the
+    /// recipient does not take is not added, and the user reads why.
+    func pastesImages(into images: ComposerImages, focused: Bool, _ takes: BotTakes) -> some View {
+        modifier(ImagePaste(images: images, focused: focused, takes: takes))
     }
 
-    /// Image files dropped here go into `images`, and other files to `others`.
-    func dropsImages(into images: ComposerImages, refusal: String? = nil, others: (([URL]) -> Void)? = nil) -> some View {
-        dropDestination(for: URL.self) { urls, _ in
-            images.drop(urls, refusal: refusal, others: others)
-        }
+    /// Files dropped here go into `images`.
+    func dropsImages(into images: ComposerImages, _ takes: BotTakes) -> some View {
+        dropDestination(for: URL.self) { urls, _ in images.drop(urls, takes) }
     }
 }
 
 extension ComposerImages {
-    /// False when none of the files was taken.
+    /// False when there was nothing to take.
     @discardableResult
-    func drop(_ urls: [URL], refusal: String?, others: (([URL]) -> Void)?) -> Bool {
-        let isImage = { (url: URL) in UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true }
-        let (files, rest) = (urls.filter(isImage), urls.filter { !isImage($0) })
-        if !files.isEmpty { take(refusal: refusal) { files.map(ImageSource.file) } }
-        if !rest.isEmpty {
-            if let others { others(rest) } else { error = "Only images go with a message." }
-        }
-        return !files.isEmpty || others != nil
+    func drop(_ urls: [URL], _ takes: BotTakes) -> Bool {
+        guard !urls.isEmpty else { return false }
+        take(takes) { urls.map(ImageSource.file) }
+        return takes != .nothing
     }
 }
 
@@ -38,26 +32,26 @@ import AppKit
 private struct ImagePaste: ViewModifier {
     let images: ComposerImages
     let focused: Bool
-    let refusal: String?
-    let others: (([URL]) -> Void)?
+    let takes: BotTakes
     @State private var keys = PasteKeys()
 
     func body(content: Content) -> some View {
         content
-            .overlay { FileDropCover { images.drop($0, refusal: refusal, others: others) } }
+            .overlay { FileDropCover { images.drop($0, takes) } }
             .onAppear { keys.start(images) }
             .onDisappear { keys.stop() }
             .onChange(of: focused, initial: true) { _, now in keys.focused = now }
-            .onChange(of: refusal, initial: true) { _, now in keys.refusal = now }
+            .onChange(of: takes, initial: true) { _, now in keys.takes = now }
     }
 }
 
-/// `⌘V` with an image on the clipboard. The text view under a SwiftUI field
-/// handles `⌘V` itself and drops an image without a word.
+/// `⌘V` with an image or a file on the clipboard. The text view under a SwiftUI
+/// field handles `⌘V` itself: it drops an image without a word, and writes a
+/// file's name.
 @MainActor
 private final class PasteKeys {
     var focused = false
-    var refusal: String?
+    var takes = BotTakes.nothing
     private var monitor: Any?
 
     func start(_ images: ComposerImages) {
@@ -66,7 +60,7 @@ private final class PasteKeys {
             let handled = MainActor.assumeIsolated { () -> Bool in
                 guard let self, self.focused, Self.isPaste(event), event.window?.firstResponder is NSTextView,
                       let sources = NSPasteboard.general.imageSources else { return false }
-                images.take(refusal: self.refusal) { sources }
+                images.take(self.takes) { sources }
                 return true
             }
             return handled ? nil : event
@@ -111,15 +105,11 @@ private struct FileDropCover: NSViewRepresentable {
 }
 
 extension NSPasteboard {
-    /// The images a paste takes; nil when the text goes in, or there is no image.
+    /// The files or the image a paste takes; nil when the text goes in.
     var imageSources: [ImageSource]? {
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [
-            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
-        ]
-        let files = readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        // A file's name and icon are on the clipboard too.
+        let files = readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         if !files.isEmpty { return files.map(ImageSource.file) }
-        // Another kind of file: its icon is on the clipboard too.
-        if canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) { return nil }
         guard MessageImages.wins(files: false, text: string(forType: .string)) else { return nil }
         // An agent reads the first ones as they are.
         for type in [UTType.png, .jpeg, .gif, .webP, .heic, .tiff] {
@@ -134,8 +124,7 @@ import UIKit
 private struct ImagePaste: ViewModifier {
     let images: ComposerImages
     let focused: Bool
-    let refusal: String?
-    let others: (([URL]) -> Void)?
+    let takes: BotTakes
     @State private var paste = FieldPaste()
 
     func body(content: Content) -> some View {
@@ -149,25 +138,25 @@ private struct ImagePaste: ViewModifier {
                 paste.focused = now
                 if now { paste.attach() }
             }
-            .onChange(of: refusal, initial: true) { _, now in
+            .onChange(of: takes, initial: true) { _, now in
                 paste.images = images
-                paste.refusal = now
+                paste.takes = now
             }
     }
 }
 
-/// Makes the text view under a SwiftUI field accept an image, by drop or paste.
+/// Makes the text view under a SwiftUI field accept an image or a file, by drop or paste.
 @MainActor
 private final class FieldPaste: NSObject, UITextPasteDelegate {
     weak var images: ComposerImages?
     weak var editing: UITextView?
     var focused = false
-    var refusal: String?
+    var takes = BotTakes.nothing
 
     func attach() {
         guard let editing, editing.pasteDelegate !== self else { return }
         let accepted = UIPasteConfiguration(forAccepting: NSString.self)
-        accepted.addAcceptableTypeIdentifiers([UTType.image.identifier])
+        accepted.addAcceptableTypeIdentifiers([UTType.image.identifier, UTType.fileURL.identifier, UTType.data.identifier])
         editing.pasteConfiguration = accepted
         editing.pasteDelegate = self
         PastingSubclass.apply(to: editing)
@@ -175,21 +164,21 @@ private final class FieldPaste: NSObject, UITextPasteDelegate {
 
     func pasteImages() {
         let providers = UIPasteboard.general.itemProviders
-        images?.take(refusal: refusal) { await ImageItems.sources(of: providers) }
+        images?.take(takes) { await ImageItems.sources(of: providers) }
     }
 
     func textPasteConfigurationSupporting(_: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem) {
         let provider = item.itemProvider
-        guard ImageItems.isImage(provider),
-              MessageImages.wins(files: false, text: provider.canLoadObject(ofClass: NSString.self) ? UIPasteboard.general.string : nil)
+        let text = { provider.canLoadObject(ofClass: NSString.self) ? UIPasteboard.general.string : nil }
+        guard ImageItems.isFile(provider) || (ImageItems.isImage(provider) && MessageImages.wins(files: false, text: text()))
         else { return item.setDefaultResult() }
         item.setNoResult()
-        images?.take(refusal: refusal) { await ImageItems.sources(of: [provider]) }
+        images?.take(takes) { await ImageItems.sources(of: [provider]) }
     }
 }
 
-/// A SwiftUI text view refuses Paste while the clipboard has an image and no
-/// text, and has no API to change that. So this one view gets a subclass at run
+/// A SwiftUI text view refuses Paste while the clipboard has an image or a file
+/// and no text, and has no API to change that. So this one view gets a subclass at run
 /// time, as KVO does, which answers Paste for such a clipboard.
 @MainActor
 private enum PastingSubclass {
@@ -197,10 +186,9 @@ private enum PastingSubclass {
     private static let canPerform = #selector(UIResponder.canPerformAction(_:withSender:))
     private static let paste = #selector(UIResponder.paste(_:))
 
-    private static func imagesOnly(_ view: UITextView) -> FieldPaste? {
+    private static func filesOnly(_ view: UITextView) -> FieldPaste? {
         guard let field = view.pasteDelegate as? FieldPaste, field.focused else { return nil }
-        let board = UIPasteboard.general
-        return board.hasImages && !board.hasStrings ? field : nil
+        return ImageItems.onClipboard && !UIPasteboard.general.hasStrings ? field : nil
     }
 
     static func apply(to view: UITextView) {
@@ -218,10 +206,10 @@ private enum PastingSubclass {
         let superCan = unsafeBitCast(method_getImplementation(canBase), to: Can.self)
         let superPaste = unsafeBitCast(method_getImplementation(pasteBase), to: Paste.self)
         let can: @convention(block) (UITextView, Selector, Any?) -> Bool = { view, action, sender in
-            MainActor.assumeIsolated { action == paste && imagesOnly(view) != nil } || superCan(view, canPerform, action, sender)
+            MainActor.assumeIsolated { action == paste && filesOnly(view) != nil } || superCan(view, canPerform, action, sender)
         }
         let pasted: @convention(block) (UITextView, Any?) -> Void = { view, sender in
-            if let field = MainActor.assumeIsolated({ imagesOnly(view) }) {
+            if let field = MainActor.assumeIsolated({ filesOnly(view) }) {
                 MainActor.assumeIsolated { field.pasteImages() }
             } else {
                 superPaste(view, paste, sender)
@@ -234,23 +222,57 @@ private enum PastingSubclass {
     }
 }
 
-/// Images out of the clipboard's and a drop's items.
+/// Images and files out of the clipboard's and a drop's items.
 enum ImageItems {
     static func isImage(_ provider: NSItemProvider) -> Bool { provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) }
+
+    /// A file that another app copied, such as a PDF. Copied text and web
+    /// addresses are data too, and are none.
+    static func isFile(_ provider: NSItemProvider) -> Bool {
+        if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) { return true }
+        return !isImage(provider) && fileType(provider) != nil
+            && !provider.canLoadObject(ofClass: NSString.self) && !provider.canLoadObject(ofClass: NSURL.self)
+    }
+
+    /// Asks only what kinds the clipboard holds, which shows no paste alert.
+    @MainActor
+    static var onClipboard: Bool { UIPasteboard.general.itemProviders.contains { isImage($0) || isFile($0) } }
+
+    private static func fileType(_ provider: NSItemProvider) -> String? {
+        provider.registeredTypeIdentifiers.first {
+            guard let type = UTType($0) else { return false }
+            return type.conforms(to: .data) && !type.conforms(to: .url) && !type.conforms(to: .rtf)
+        }
+    }
 
     @MainActor
     static func sources(of providers: [NSItemProvider]) async -> [ImageSource] {
         var sources: [ImageSource] = []
-        for provider in providers where isImage(provider) {
-            guard let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) else { continue }
-            let name = provider.suggestedName
-            let data: Data? = await withCheckedContinuation { done in
-                _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
+        for provider in providers where isImage(provider) || isFile(provider) {
+            let image = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }
+            if let type = image ?? fileType(provider) {
+                sources.append(.data(await load(provider, type), name: name(provider, type)))
+            } else if let data = await load(provider, UTType.fileURL.identifier), let url = URL(dataRepresentation: data, relativeTo: nil) {
+                sources.append(.file(url))
+            } else {
+                sources.append(.data(nil, name: provider.suggestedName))
             }
-            // Empty data shows as an image that cannot be read.
-            sources.append(.data(data ?? Data(), name: name))
         }
         return sources
+    }
+
+    @MainActor
+    private static func load(_ provider: NSItemProvider, _ type: String) async -> Data? {
+        await withCheckedContinuation { done in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
+        }
+    }
+
+    /// iOS often leaves the extension out of the name.
+    private static func name(_ provider: NSItemProvider, _ type: String) -> String? {
+        guard let ext = UTType(type)?.preferredFilenameExtension else { return provider.suggestedName }
+        guard let name = provider.suggestedName else { return isImage(provider) ? nil : "file.\(ext)" }
+        return UTType(filenameExtension: (name as NSString).pathExtension).map { !$0.isDynamic } == true ? name : "\(name).\(ext)"
     }
 }
 #endif

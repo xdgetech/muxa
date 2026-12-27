@@ -160,7 +160,7 @@ fun StartTaskSheet(model: NextModel, seed: TaskSeed, close: () -> Unit, started:
                             val logins = settings?.loginsFor(ws.name, command).orEmpty()
                             val usage = model.planUsageOf(host)
                             val now = System.currentTimeMillis() / 1000
-                            // Preview the host’s fallback choice; a Thread's agent stays (ADR 0135).
+                            // Preview the host’s fallback choice; a Thread's agent stays (ADR 0137).
                             val fallback = settings?.takeIf { joined?.agent == null }?.taskFallback(ws.name, usage, choices.chrome, now)
                             val runsOn = if (fallback != null && choices.agent == null) fallbackLine(fallback, usage, now) { clock(it * 1000) }
                             else settings?.runsOn(ws.name, command, usage)
@@ -232,7 +232,7 @@ private fun WorkspacePicker(list: List<Workspace>, picked: String, pick: (Worksp
     }
 }
 
-/** The Task's agent (ADR 0135), and why one cannot be picked. An older host lists none and takes no pick. */
+/** The Task's agent (ADR 0137), and why one cannot be picked. An older host lists none and takes no pick. */
 @Composable
 private fun AgentPicker(ws: Workspace, picked: AgentKind?, usual: String, pick: (AgentKind?) -> Unit) {
     if (ws.agents.isEmpty()) return

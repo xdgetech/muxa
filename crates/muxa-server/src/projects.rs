@@ -1,6 +1,6 @@
 //! Which Project a Thread and its Tasks belong to (ADR 0126). A Task follows
 //! its Thread; a new Thread gets the Project the request names, else the one
-//! of its first repo. A Task also gets its Thread's agent (ADR 0135).
+//! of its first repo. A Task also gets its Thread's agent (ADR 0137).
 
 use std::path::Path;
 

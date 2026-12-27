@@ -17,7 +17,7 @@ data class WorkThread(
     val plan: ThreadPlan? = null,
     /** The Workspace's Project it belongs to (ADR 0126). */
     val project: String? = null,
-    /** The agent the user picked when it began: its next Tasks start on it (ADR 0135). */
+    /** The agent the user picked when it began: its next Tasks start on it (ADR 0137). */
     val agent: String? = null,
 )
 

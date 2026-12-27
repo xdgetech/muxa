@@ -144,7 +144,9 @@ struct UploadPhoto {
 
     init?(_ data: Data) {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }) else { return nil }
+              let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) }),
+              // ImageIO also draws the first page of a PDF.
+              type.conforms(to: .image) else { return nil }
         if Self.readable.contains(type), data.count <= V2Client.maxUpload {
             self.init(data: data, ext: type.preferredFilenameExtension ?? "jpg")
             return

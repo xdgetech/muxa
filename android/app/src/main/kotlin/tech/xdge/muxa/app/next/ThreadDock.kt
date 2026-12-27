@@ -25,6 +25,7 @@ import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
+import tech.xdge.muxa.v2.BotTakes
 import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
@@ -64,7 +65,7 @@ fun ThreadDock(
     val writing = draft.text.isNotBlank() || draft.images.picked.isNotEmpty()
     // Without an agent it is the Bot's.
     val host = model.botPlace(thread)?.host
-    val imageRefusal = if (topic.agent == null) model.imageRefusal(host) else null
+    val takes = if (topic.agent == null) model.botTakes(host) else BotTakes.FILES
     // Text asks for changes in a review, so it hides Approve.
     val changes = topic is ThreadTopic.Item && topic.item.kind == ItemKind.REVIEW
     val canWrite = when (topic) {
@@ -76,9 +77,9 @@ fun ThreadDock(
     // Not the dock's scope: the field may leave with the topic while the host answers.
     fun send(text: String) {
         if (draft.sending) return
-        // The images may have been picked for another card.
-        if (draft.images.picked.isNotEmpty() && imageRefusal != null) {
-            draft.images.error = imageRefusal
+        // The files may have been picked for another card.
+        takes.refusal(draft.images.names)?.let {
+            draft.images.error = it
             return
         }
         draft.sending = true
@@ -103,7 +104,7 @@ fun ThreadDock(
         val field: @Composable (Modifier) -> Unit = { m ->
             MessageField(
                 draft.text, { draft.text = it }, prompt(thread, topic), round = false, ::send, draft.images, m,
-                enabled = !draft.sending, tag = "thread", description = "Message", sendsBeside = !changes, imageRefusal = imageRefusal,
+                enabled = !draft.sending, tag = "thread", description = "Message", sendsBeside = !changes, refusal = takes::refusal,
             )
         }
         val request: @Composable () -> Unit = {

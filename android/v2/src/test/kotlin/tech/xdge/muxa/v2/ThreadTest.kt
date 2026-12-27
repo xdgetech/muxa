@@ -125,7 +125,7 @@ class ThreadTest {
     fun aBotGetsTheImagesOfAMessage() = runBlocking {
         withTimeout(10_000) {
             val c = V2Client.open(DemoChannel(), "test")
-            assertTrue(c.workspaceBotList(5.seconds)!!.second)
+            assertEquals(BotTakes.FILES, c.workspaceBotList(5.seconds)!!.second)
             val image = c.messageImage(byteArrayOf(1), "login.png")
             assertTrue(image.startsWith("login-") && image.endsWith(".png"))
             val bot = c.workspaceMessage("It is cut off.", "app", images = listOf(image))
@@ -137,9 +137,11 @@ class ThreadTest {
             assertTrue(runCatching { c.workspaceMessage("x", "app", images = listOf("gone.png")) }.isFailure)
             c.close()
 
-            val old = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(botTakesImages = false)), "test")
-            assertFalse(old.workspaceBotList(5.seconds)!!.second)
-            old.close()
+            for (takes in BotTakes.entries) {
+                val host = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(botTakes = takes)), "test")
+                assertEquals(takes, host.workspaceBotList(5.seconds)!!.second)
+                host.close()
+            }
         }
     }
 

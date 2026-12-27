@@ -47,7 +47,7 @@ extension MacNextTests {
         XCTAssertEqual(app.popUpButtons["task.host"].value as? String, "Studio")
     }
 
-    /// Studio has no Codex: the sheet says why it cannot be picked (ADR 0135).
+    /// Studio has no Codex: the sheet says why it cannot be picked (ADR 0137).
     @MainActor
     func testStartTaskSaysWhyAnAgentCannotBePicked() throws {
         let app = XCUIApplication()

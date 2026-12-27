@@ -329,7 +329,7 @@ impl BridgeHost {
     }
 
     /// The command of the agent the user picked for a Task, when it is not
-    /// `own`, the Workspace's (ADR 0135). A pick that cannot start is refused.
+    /// `own`, the Workspace's (ADR 0137). A pick that cannot start is refused.
     async fn picked_command(
         &self,
         ws: &Workspace,
@@ -852,7 +852,7 @@ impl Host for BridgeHost {
             }
             Some(kind) => self.picked_command(&ws, &own, kind).await?,
         };
-        // A pick stays, also when its logins are full (ADR 0135).
+        // A pick stays, also when its logins are full (ADR 0137).
         let fallback = if bot_stays || chrome || picked.is_some() || adopts {
             None
         } else {

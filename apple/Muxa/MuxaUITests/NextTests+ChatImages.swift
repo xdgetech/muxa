@@ -1,6 +1,6 @@
 import XCTest
 
-/// Images in a message (ADR 0133), against the demo.
+/// Images and files in a message (ADR 0133, 0136), against the demo.
 extension NextTests {
     /// From the field's Paste menu and from a keyboard; both show over the field, and go with the text.
     @MainActor
@@ -23,6 +23,49 @@ extension NextTests {
         XCTAssertTrue(waitForGone(image(0, app)))
         XCTAssertEqual(sent.count, 1)
         keep(app, "chat-images-sent")
+    }
+
+    /// A PDF copied in Files goes with the text, named as a file.
+    @MainActor
+    func testACopiedFileGoesWithTheMessage() throws {
+        let app = launch()
+        let field = openThreadChat("th1", in: app)
+        field.typeText("Read this")
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 200, height: 200)).pdfData { $0.beginPage() }
+        let copied = NSItemProvider()
+        copied.suggestedName = "Q4 report"
+        copied.registerDataRepresentation(forTypeIdentifier: "com.adobe.pdf", visibility: .all) { done in
+            done(pdf, nil)
+            return nil
+        }
+        UIPasteboard.general.itemProviders = [copied]
+        pasteFromMenu(field, app)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 10))
+        XCTAssertTrue(image(0, app).label.contains(".pdf, "), image(0, app).label)
+        keep(app, "chat-file")
+        app.buttons["chat.send"].tap()
+        let sent = app.staticTexts.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND label CONTAINS %@", "Read this\n\nFile: .muxa/uploads/")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 10))
+        XCTAssertTrue(sent.label.hasSuffix(".pdf"), sent.label)
+        XCTAssertTrue(waitForGone(image(0, app)))
+    }
+
+    /// The button offers the photos, the files, and what is on the clipboard.
+    @MainActor
+    func testTheAttachButtonOffersPhotosAndFiles() throws {
+        let app = launch()
+        _ = openThreadChat("th1", in: app)
+        UIPasteboard.general.image = picture()
+        // The Thread's own field is under the Chat.
+        let attach = app.buttons.matching(identifier: "image.add").allElementsBoundByIndex.last { $0.isHittable }
+        try XCTUnwrap(attach).tap()
+        XCTAssertTrue(app.buttons["image.add.photos"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["image.add.files"].exists)
+        XCTAssertTrue(app.buttons["image.add.paste"].exists)
+        keep(app, "attach-menu")
+        app.buttons["image.add.files"].tap()
+        XCTAssertTrue(app.navigationBars.buttons["Cancel"].firstMatch.waitForExistence(timeout: 15))
     }
 
     /// An office app puts a picture beside copied text: the text pastes, as before.

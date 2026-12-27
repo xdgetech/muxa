@@ -169,7 +169,7 @@ struct ServerTests {
         await c.close()
     }
 
-    /// ADR 0135, on the wire: the pick, the Thread that keeps it, and a value the server refuses.
+    /// ADR 0137, on the wire: the pick, the Thread that keeps it, and a value the server refuses.
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func aThreadKeepsTheAgentItBeganWith() async throws {
         let server = try Server()
@@ -236,7 +236,7 @@ struct ServerTests {
     func anImageGoesToTheBot() async throws {
         let server = try Server()
         let c = try await server.connect()
-        #expect(try await c.workspaceBotList().takesImages)
+        #expect(try await c.workspaceBotList().takes == .files)
         let image = try await c.messageImage(Data([1]), name: "login.png")
         let bot = try await c.workspaceMessage("", to: "Personal", images: [image])
         #expect(bot.isWorkspaceBot)
