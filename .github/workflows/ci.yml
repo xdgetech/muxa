@@ -18,13 +18,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install bats, shellcheck (Linux)
+      - name: Install bats (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y bats shellcheck
+        run: sudo apt-get update && sudo apt-get install -y bats
 
-      - name: Install bats, shellcheck (macOS)
+      - name: Install bats (macOS)
         if: runner.os == 'macOS'
-        run: brew install bats-core shellcheck
+        run: brew install bats-core
+
+      # Pinned: a new shellcheck adds checks, and apt and brew have different versions.
+      - name: Install shellcheck
+        env:
+          VERSION: v0.12.0
+          PLATFORM: ${{ runner.os == 'macOS' && 'darwin.aarch64' || 'linux.x86_64' }}
+          SHA256: ${{ runner.os == 'macOS' && '4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a' || '28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754' }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o shellcheck.tar.xz \
+            "https://github.com/koalaman/shellcheck/releases/download/$VERSION/shellcheck-$VERSION.$PLATFORM.tar.xz"
+          echo "$SHA256  shellcheck.tar.xz" | shasum -a 256 -c -
+          tar -xJf shellcheck.tar.xz
+          echo "$RUNNER_TEMP/shellcheck-$VERSION" >>"$GITHUB_PATH"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -35,7 +49,8 @@ jobs:
       - run: make check
 
   apple:
-    runs-on: macos-15
+    # SwiftTerm needs Swift 6.2; the default Xcode of macos-15 has 6.1.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
