@@ -66,7 +66,7 @@ grep -q '^listening' "$work/testhost.log" || { echo "the SSH host did not start"
 if [ -z "${ANDROID_SERIAL:-}" ]; then
   # A read-only instance runs beside any other copy of the AVD and keeps nothing.
   emu_port=5700
-  while "$adb" devices | grep -q "^emulator-$emu_port"; do emu_port=$((emu_port + 2)); done
+  while grep -q "^emulator-$emu_port" < <("$adb" devices); do emu_port=$((emu_port + 2)); done
   "$emulator" -avd "$avd" -port "$emu_port" -read-only -no-window -no-snapshot -no-audio >"$work/emulator.log" 2>&1 &
   booted="emulator-$emu_port"
   export ANDROID_SERIAL="$booted"

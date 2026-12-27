@@ -21,7 +21,7 @@ pad() { printf '%*s' "$1" '' | tr ' ' x; }
 t new-session -d -x 120 -y 40 -c "$dir" claude
 sleep 8
 # The trust dialog of a new folder: pick "Yes, I trust this folder".
-if t capture-pane -p | grep -q 'trust this folder'; then
+if grep -q 'trust this folder' < <(t capture-pane -p); then
   t send-keys Down; sleep 0.5; t send-keys Enter; sleep 5
 fi
 
@@ -31,7 +31,7 @@ try() {
   # shellcheck disable=SC2046 # one word per byte
   if [ -z "$3" ]; then t send-keys -H $(hex "$2") 0d; else t send-keys -H $(hex "$2"); sleep "$3"; t send-keys -H 0d; fi
   sleep 5
-  if t capture-pane -p | tail -6 | grep -q 'reply only'; then
+  if grep -q 'reply only' < <(t capture-pane -p | tail -6); then
     printf '%-24s not sent\n' "$1"
     t send-keys C-u; sleep 0.3; t send-keys C-u; sleep 0.5
   else

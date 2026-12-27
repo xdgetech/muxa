@@ -9,7 +9,8 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 store="${1:-$root/store}"
 # Lengths are in characters, not bytes: Japanese text needs a UTF-8 locale.
-LC_ALL="$(locale -a 2>/dev/null | grep -i -m1 -E '^(c|en_us)\.utf-?8$' || echo C.UTF-8)"
+utf8_locales="$(locale -a 2>/dev/null | grep -i -E '^(c|en_us)\.utf-?8$' || echo C.UTF-8)"
+LC_ALL="${utf8_locales%%$'\n'*}"
 export LC_ALL
 
 failures=0
