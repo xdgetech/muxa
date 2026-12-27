@@ -114,7 +114,7 @@ extension NextTests {
         showWork(app)
         openThread("th1", in: app)
         app.buttons["thread.chat"].tap()
-        let field = app.descendants(matching: .any)["chat.field"].firstMatch
+        let field = app.textViews["chat.field"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.typeText("Keep one timer")
@@ -135,12 +135,12 @@ extension NextTests {
         let reply = app.descendants(matching: .any)["thread.log.reply"].firstMatch
         scrollTo(review, in: app)
         XCTAssertTrue(review.waitForExistence(timeout: 10))
-        let shown = review.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+        let shown = review.staticTexts.allElementsBoundByIndex.map(\.label)
         XCTAssertTrue(shown.contains { $0.contains("The refresh runs 60 s early.") }, "a list item: \(shown)")
         XCTAssertTrue(shown.contains { $0.contains("12 passed") }, "a table cell: \(shown)")
         XCTAssertFalse(shown.contains { $0.contains("**") || $0.hasPrefix("## ") || $0.contains("|---") }, "it is Markdown: \(shown)")
         XCTAssertTrue(review.links["PR 42"].exists, "the web link is a link")
-        let said = reply.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+        let said = reply.staticTexts.allElementsBoundByIndex.map(\.label)
         XCTAssertTrue(said.contains { $0.contains("network.\nUse a 60 s margin.\nKeep") }, "its lines stay: \(said)")
     }
 

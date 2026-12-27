@@ -159,8 +159,7 @@ private struct ImagePaste: ViewModifier {
     }
 }
 
-/// Makes the text view under a SwiftUI field accept an image: its Paste menu,
-/// a keyboard's `⌘V` and a drop then all come through here.
+/// Makes the text view under a SwiftUI field accept an image, by drop or paste.
 @MainActor
 private final class FieldPaste: NSObject, UITextPasteDelegate {
     weak var images: ComposerImages?
@@ -174,6 +173,12 @@ private final class FieldPaste: NSObject, UITextPasteDelegate {
         accepted.addAcceptableTypeIdentifiers([UTType.image.identifier])
         editing.pasteConfiguration = accepted
         editing.pasteDelegate = self
+        PastingSubclass.apply(to: editing)
+    }
+
+    func pasteImages() {
+        let providers = UIPasteboard.general.itemProviders
+        images?.take(refusal: refusal) { await ImageItems.sources(of: providers) }
     }
 
     func textPasteConfigurationSupporting(_: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem) {
@@ -183,6 +188,52 @@ private final class FieldPaste: NSObject, UITextPasteDelegate {
         else { return item.setDefaultResult() }
         item.setNoResult()
         images?.take(refusal: refusal) { await ImageItems.sources(of: [provider]) }
+    }
+}
+
+/// A SwiftUI text view refuses Paste while the clipboard has an image and no
+/// text, and has no API to change that. So this one view gets a subclass at run
+/// time, as KVO does, which answers Paste for such a clipboard.
+@MainActor
+private enum PastingSubclass {
+    private static let suffix = "_MuxaImagePaste"
+    private static let canPerform = #selector(UIResponder.canPerformAction(_:withSender:))
+    private static let paste = #selector(UIResponder.paste(_:))
+
+    private static func imagesOnly(_ view: UITextView) -> FieldPaste? {
+        guard let field = view.pasteDelegate as? FieldPaste, field.focused else { return nil }
+        let board = UIPasteboard.general
+        return board.hasImages && !board.hasStrings ? field : nil
+    }
+
+    static func apply(to view: UITextView) {
+        guard let base = object_getClass(view) else { return }
+        let name = NSStringFromClass(base)
+        guard !name.hasSuffix(suffix) else { return }
+        if let made = objc_getClass(name + suffix) as? AnyClass {
+            object_setClass(view, made)
+            return
+        }
+        guard let canBase = class_getInstanceMethod(base, canPerform), let pasteBase = class_getInstanceMethod(base, paste),
+              let made = objc_allocateClassPair(base, name + suffix, 0) else { return }
+        typealias Can = @convention(c) (UITextView, Selector, Selector, Any?) -> Bool
+        typealias Paste = @convention(c) (UITextView, Selector, Any?) -> Void
+        let superCan = unsafeBitCast(method_getImplementation(canBase), to: Can.self)
+        let superPaste = unsafeBitCast(method_getImplementation(pasteBase), to: Paste.self)
+        let can: @convention(block) (UITextView, Selector, Any?) -> Bool = { view, action, sender in
+            MainActor.assumeIsolated { action == paste && imagesOnly(view) != nil } || superCan(view, canPerform, action, sender)
+        }
+        let pasted: @convention(block) (UITextView, Any?) -> Void = { view, sender in
+            if let field = MainActor.assumeIsolated({ imagesOnly(view) }) {
+                MainActor.assumeIsolated { field.pasteImages() }
+            } else {
+                superPaste(view, paste, sender)
+            }
+        }
+        class_addMethod(made, canPerform, imp_implementationWithBlock(can), method_getTypeEncoding(canBase))
+        class_addMethod(made, paste, imp_implementationWithBlock(pasted), method_getTypeEncoding(pasteBase))
+        objc_registerClassPair(made)
+        object_setClass(view, made)
     }
 }
 

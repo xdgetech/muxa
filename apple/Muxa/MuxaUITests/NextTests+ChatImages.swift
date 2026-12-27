@@ -1,0 +1,89 @@
+import XCTest
+
+/// Images in a message (ADR 0133), against the demo.
+extension NextTests {
+    /// From the field's Paste menu and from a keyboard; both show over the field, and go with the text.
+    @MainActor
+    func testPastedImagesGoWithTheMessage() throws {
+        let app = launch()
+        let field = openThreadChat("th1", in: app)
+        field.typeText("The button is cut off")
+        UIPasteboard.general.image = picture()
+        pasteFromMenu(field, app)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 10))
+        app.typeKey("v", modifierFlags: .command)
+        XCTAssertTrue(image(1, app).waitForExistence(timeout: 10))
+        keep(app, "chat-images")
+        app.buttons["image.remove.1"].tap()
+        XCTAssertTrue(waitForGone(image(1, app)))
+        app.buttons["chat.send"].tap()
+        let sent = app.staticTexts.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND label CONTAINS %@", "The button is cut off\n\nImage: .muxa/uploads/"))
+        XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(waitForGone(image(0, app)))
+        XCTAssertEqual(sent.count, 1)
+        keep(app, "chat-images-sent")
+    }
+
+    /// An office app puts a picture beside copied text: the text pastes, as before.
+    @MainActor
+    func testTextPastesOverItsPicture() throws {
+        let app = launch()
+        let field = openThreadChat("th1", in: app)
+        UIPasteboard.general.items = [["public.utf8-plain-text": "12 passed", "public.png": picture().pngData()!]]
+        pasteFromMenu(field, app)
+        XCTAssertTrue(waitFor(field, valueContaining: "12 passed"))
+        XCTAssertFalse(image(0, app).exists)
+    }
+
+    /// The Thread's own field takes one too, and the image alone asks for changes.
+    @MainActor
+    func testAnImageGoesWithRequestedChanges() throws {
+        let app = launch()
+        showWork(app)
+        openThread("th1", in: app)
+        let field = app.descendants(matching: .any)["thread.field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        UIPasteboard.general.image = picture()
+        pasteFromMenu(field, app)
+        XCTAssertTrue(image(0, app).waitForExistence(timeout: 10))
+        keep(app, "thread-image")
+        app.buttons["thread.send"].tap()
+        XCTAssertTrue(waitForGone(app.descendants(matching: .any)["thread.wait.d1"]))
+        XCTAssertTrue(waitForGone(image(0, app)))
+    }
+
+    @MainActor
+    private func openThreadChat(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        showWork(app)
+        openThread(id, in: app)
+        app.buttons["thread.chat"].tap()
+        let field = app.textViews["chat.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        return field
+    }
+
+    @MainActor
+    private func pasteFromMenu(_ field: XCUIElement, _ app: XCUIApplication) {
+        let paste = app.menuItems["Paste"].firstMatch
+        for _ in 0..<3 where !paste.exists {
+            field.press(forDuration: 1.2)
+            _ = paste.waitForExistence(timeout: 3)
+        }
+        paste.tap()
+    }
+
+    @MainActor
+    private func image(_ n: Int, _ app: XCUIApplication) -> XCUIElement { app.descendants(matching: .any)["image.\(n)"].firstMatch }
+
+    private func picture() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 120, height: 80)).image { c in
+            UIColor.systemTeal.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 60, height: 80))
+            UIColor.systemOrange.setFill()
+            c.fill(CGRect(x: 60, y: 0, width: 60, height: 80))
+        }
+    }
+}
