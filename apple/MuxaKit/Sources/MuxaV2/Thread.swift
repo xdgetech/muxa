@@ -54,11 +54,11 @@ public struct ThreadEntry: Codable, Equatable, Sendable {
 public struct ThreadRecord: Codable, Equatable, Sendable {
     public var thread: WorkThread
     public var log: [ThreadEntry]
-    /// What each Task's last review named; nil from a host before ADR 0131.
+    /// What each Task's last review named; nil from a host before ADR 0132.
     public var outputs: [TaskOutputs]?
 }
 
-/// The files and links that the last review of a Task named (ADR 0131).
+/// The files and links that the last review of a Task named (ADR 0132).
 public struct TaskOutputs: Codable, Equatable, Sendable {
     public var terminal: String
     /// Unix seconds.

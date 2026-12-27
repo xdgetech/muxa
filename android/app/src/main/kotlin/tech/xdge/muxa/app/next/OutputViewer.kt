@@ -45,7 +45,7 @@ import tech.xdge.muxa.v2.OutputKind
 import tech.xdge.muxa.v2.ReaderContent
 import tech.xdge.muxa.v2.WorkThread
 
-/** One output of a Thread, large, with the Thread's buttons under it, so the user decides while they look (ADR 0131). */
+/** One output of a Thread, large, with the Thread's buttons under it, so the user decides while they look (ADR 0132). */
 @Composable
 fun OutputViewer(
     model: NextModel,

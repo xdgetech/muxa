@@ -38,7 +38,7 @@ data class ThreadEntry(val at: Long, val kind: String, val text: String? = null,
 data class ThreadRecord(
     val thread: WorkThread,
     val log: List<ThreadEntry>,
-    /** What each Task's last review named; empty from a host before ADR 0131. */
+    /** What each Task's last review named; empty from a host before ADR 0132. */
     val outputs: List<TaskOutputs> = emptyList(),
 ) {
     /** The outputs, the newest review first. */
@@ -54,7 +54,7 @@ data class ThreadRecord(
     }
 }
 
-/** The files and links that the last review of the Task [terminal] named (ADR 0131). [at] is Unix seconds; [files] are relative to its working place. */
+/** The files and links that the last review of the Task [terminal] named (ADR 0132). [at] is Unix seconds; [files] are relative to its working place. */
 @Serializable
 data class TaskOutputs(val terminal: String, val at: Long, val files: List<String> = emptyList(), val links: List<ItemLink> = emptyList())
 

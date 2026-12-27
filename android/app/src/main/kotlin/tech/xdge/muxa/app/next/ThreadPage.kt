@@ -39,7 +39,7 @@ import tech.xdge.muxa.v2.ThreadTask
 import tech.xdge.muxa.v2.WorkThread
 
 /**
- * A Thread (ADR 0123, 0131): what happened last, its outputs, and how to decide at the bottom; then
+ * A Thread (ADR 0123, 0132): what happened last, its outputs, and how to decide at the bottom; then
  * the plan, the Tasks and what was said. It scrolls itself.
  */
 @Composable

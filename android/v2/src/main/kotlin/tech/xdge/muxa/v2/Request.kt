@@ -48,7 +48,7 @@ sealed interface V2Request {
     data class PlanStop(val thread: String) : V2Request
     data class TaskMessage(val terminal: String, val text: String) : V2Request
 
-    /** A file of the Thread's `outputs` (ADR 0131). */
+    /** A file of the Thread's `outputs` (ADR 0132). */
     data class ThreadOutput(val thread: String, val terminal: String, val path: String) : V2Request
 
     /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. A new Thread goes into [project], where the user wrote it. */

@@ -1078,7 +1078,7 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("plan.step.change"), TIMEOUT)
     }
 
-    /** A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0131); the Inbox follows. */
+    /** A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0132); the Inbox follows. */
     @Test
     fun aReviewIsApprovedInItsThread() {
         launch()
@@ -1143,7 +1143,7 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("chat.list"), TIMEOUT)
     }
 
-    /** Images show over the field until the user sends, then go with the text as one message (ADR 0132). */
+    /** Images show over the field until the user sends, then go with the text as one message (ADR 0133). */
     @Test
     fun pastedImagesGoWithTheMessage() {
         launch()

@@ -216,7 +216,7 @@ impl Threads {
     }
 
     /// What a review of the Task of `terminal` names to look at. It replaces
-    /// what the Task's last one named (ADR 0131).
+    /// what the Task's last one named (ADR 0132).
     pub fn reviewed(
         &self,
         terminal: &str,

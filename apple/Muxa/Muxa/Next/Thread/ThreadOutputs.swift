@@ -14,7 +14,7 @@ struct ThreadOutput: Identifiable, Equatable {
     var kind: OutputKind { OutputKind(path: path) }
 }
 
-/// What the Thread's Tasks made, as tiles (ADR 0131): the files and links their
+/// What the Thread's Tasks made, as tiles (ADR 0132): the files and links their
 /// last reviews named, and the changes. A file opens large, with the page's
 /// buttons under it.
 struct ThreadOutputs: View {

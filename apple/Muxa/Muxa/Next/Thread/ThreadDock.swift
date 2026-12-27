@@ -3,7 +3,7 @@ import SwiftUI
 
 /// How the user decides, at the bottom of a Thread's page and of an open output:
 /// the main button of the picked card, and one field whose text goes where the
-/// card says (ADR 0131).
+/// card says (ADR 0132).
 struct ThreadDock: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav

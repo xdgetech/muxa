@@ -1,6 +1,6 @@
 # Images from a path in the prompt: verified facts
 
-ADR 0132 relies on these facts. Checked on a Mac on 2026-12-27: Claude Code 2.1.358, Codex 0.180.0.
+ADR 0133 relies on these facts. Checked on a Mac on 2026-12-27: Claude Code 2.1.358, Codex 0.180.0.
 
 | Fact | Source |
 |---|---|

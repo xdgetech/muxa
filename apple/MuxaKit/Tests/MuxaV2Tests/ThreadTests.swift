@@ -123,7 +123,7 @@ struct ThreadTests {
         #expect(ChatEntry.answer(to: "Add a test", in: more + [e("6", "assistant", "Done.")]) == "Done.")
     }
 
-    /// The outputs of a review open from its Thread, also after Approve (ADR 0131).
+    /// The outputs of a review open from its Thread, also after Approve (ADR 0132).
     @Test(.timeLimit(.minutes(1)))
     func aThreadsOutputsOpenAfterItsTaskClosed() async throws {
         let c = try await V2Client.open(DemoChannel(), name: "test")
@@ -140,7 +140,7 @@ struct ThreadTests {
         #expect(try await c.thread("th2").newestOutputs.isEmpty)
     }
 
-    /// A message to a Task (ADR 0131) starts a paused agent again, and stays in the log.
+    /// A message to a Task (ADR 0132) starts a paused agent again, and stays in the log.
     @Test(.timeLimit(.minutes(1)))
     func aMessageToATaskIsLoggedAndEndsItsPause() async throws {
         let c = try await V2Client.open(DemoChannel(), name: "test")

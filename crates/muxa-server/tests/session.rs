@@ -1633,7 +1633,7 @@ async fn a_task_joins_the_thread_it_names_or_gets_its_own() {
     assert_eq!(one["log"].as_array().unwrap().len(), 2);
 }
 
-/// ADR 0131: only a path that the Task's review named opens, also after Approve.
+/// ADR 0132: only a path that the Task's review named opens, also after Approve.
 #[tokio::test]
 async fn a_threads_outputs_stay_after_its_task_closed() {
     let backend = FakeBackend::new();
@@ -2299,7 +2299,7 @@ async fn a_reply_starts_an_ended_or_paused_agent_again() {
     assert_eq!(listed["paused"], json!([]));
 }
 
-/// ADR 0131: the user writes to a Task without an item and without its terminal on screen.
+/// ADR 0132: the user writes to a Task without an item and without its terminal on screen.
 #[tokio::test]
 async fn a_message_to_a_task_is_logged_and_starts_a_stopped_agent_again() {
     let backend = FakeBackend::new();
@@ -2739,7 +2739,7 @@ async fn an_upload_goes_to_the_tasks_folder_by_the_host() {
     assert_eq!(UPLOADS.with(|u| u.borrow().len()), 1);
 }
 
-/// An image goes up before the message that starts a paused Task again (ADR 0132).
+/// An image goes up before the message that starts a paused Task again (ADR 0133).
 #[tokio::test]
 async fn an_upload_reaches_a_paused_tasks_folder() {
     let backend = FakeBackend::new();

@@ -34,7 +34,7 @@ import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
 
 /**
- * The conversation with a Task's agent over its Thread (ADR 0131). The text goes through the host,
+ * The conversation with a Task's agent over its Thread (ADR 0132). The text goes through the host,
  * so no terminal need be on screen. [start] is the agent the user looked at.
  */
 @Composable

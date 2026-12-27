@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// Images in a message (ADR 0132), against the demo. Each test puts the clipboard back.
+/// Images in a message (ADR 0133), against the demo. Each test puts the clipboard back.
 extension MacNextTests {
     /// Two screenshots: they show over the field, one is taken out, and the rest goes with the text.
     @MainActor

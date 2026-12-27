@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** The rules for images in a message to an agent (ADR 0132). Swift has the same. */
+/** The rules for images in a message to an agent (ADR 0133). Swift has the same. */
 object MessageImages {
     /**
      * The text and its uploaded images as one message. Claude Code and Codex both open an image from

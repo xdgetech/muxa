@@ -31,13 +31,13 @@ pub enum Cmd {
     StopPlan {
         thread: String,
     },
-    /// ADR 0131: a file of the Thread's outputs.
+    /// ADR 0132: a file of the Thread's outputs.
     Output {
         thread: String,
         terminal: String,
         path: String,
     },
-    /// ADR 0131.
+    /// ADR 0132.
     TaskMessage {
         terminal: String,
         text: String,

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The rules for images in a message to an agent (ADR 0132). Kotlin has the same.
+/// The rules for images in a message to an agent (ADR 0133). Kotlin has the same.
 public enum MessageImages {
     /// The text and its uploaded images as one message. Claude Code and Codex
     /// both open an image from its path (docs/findings/agent-images.md).

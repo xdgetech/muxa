@@ -11,7 +11,7 @@ import tech.xdge.muxa.v2.ThreadTask
 import tech.xdge.muxa.v2.V2Request
 import tech.xdge.muxa.v2.WorkThread
 
-/** What the top of a Thread's page shows: something that waits for the user, or what happened last (ADR 0131). */
+/** What the top of a Thread's page shows: something that waits for the user, or what happened last (ADR 0132). */
 sealed interface ThreadTopic {
     val id: String
 

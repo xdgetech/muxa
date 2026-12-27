@@ -496,7 +496,7 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host has no Reader".into())) }
     }
 
-    /// The file `path` that a review of the Task in `dir` named (ADR 0131): from
+    /// The file `path` that a review of the Task in `dir` named (ADR 0132): from
     /// `dir`, or from the repo's default branch once the worktree of `branch` is gone.
     fn output_read(
         &self,

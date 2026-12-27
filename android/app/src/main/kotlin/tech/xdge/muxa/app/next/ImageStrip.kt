@@ -45,7 +45,7 @@ import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.Theme
 import tech.xdge.muxa.v2.MessageImages
 
-/** What a Bot's field says: the Task that would need the image does not exist yet (ADR 0132). */
+/** What a Bot's field says: the Task that would need the image does not exist yet (ADR 0133). */
 const val BOT_TAKES_NO_IMAGES = "The Bot cannot take an image yet. Open a Task and add it to that Task's Chat."
 
 /** The images over a message field, each with a button that takes it out, and why they did not go. */

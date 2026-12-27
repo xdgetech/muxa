@@ -60,7 +60,7 @@ data class ThreadOutput(val terminal: String, val at: Long, val path: String) {
 }
 
 /**
- * What the Thread's Tasks made, as tiles (ADR 0131): the files and links their last reviews named,
+ * What the Thread's Tasks made, as tiles (ADR 0132): the files and links their last reviews named,
  * and the changes. [show] opens a file large, with the page's buttons under it.
  */
 @Composable

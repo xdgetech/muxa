@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// A Thread (ADR 0123, 0131): what happened last, its outputs, and how to decide
+/// A Thread (ADR 0123, 0132): what happened last, its outputs, and how to decide
 /// at the bottom; then the plan, the Tasks and what was said.
 struct ThreadPage: View {
     @Environment(NextModel.self) private var model

@@ -1,4 +1,4 @@
-//! A file that a Task's review named (ADR 0131), also after the Task closed:
+//! A file that a Task's review named (ADR 0132), also after the Task closed:
 //! from its working place, or from the repo's default branch once the
 //! worktree is gone. The server checked that the review named the path.
 //! File content never reaches the log.

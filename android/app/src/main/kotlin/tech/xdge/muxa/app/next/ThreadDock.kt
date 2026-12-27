@@ -43,7 +43,7 @@ class ThreadDraft {
 
 /**
  * How the user decides, at the bottom of a Thread's page and of an open output: the main button of
- * [topic], and one field whose text goes where the topic says (ADR 0131). [wide] has room for both
+ * [topic], and one field whose text goes where the topic says (ADR 0132). [wide] has room for both
  * in a row. [leave] runs once it worked, such as closing the output.
  */
 @Composable

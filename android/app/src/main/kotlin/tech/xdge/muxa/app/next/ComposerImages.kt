@@ -25,7 +25,7 @@ import tech.xdge.muxa.v2.MessageImages
 /** An image that goes with the next message. */
 class PickedImage(val name: String, val data: ByteArray, val thumbnail: ImageBitmap?)
 
-/** The images that go with the next message of a field (ADR 0132). They stay on this device until the user sends. */
+/** The images that go with the next message of a field (ADR 0133). They stay on this device until the user sends. */
 class ComposerImages {
     private val list = mutableStateListOf<PickedImage>()
     val picked: List<PickedImage> get() = list

@@ -26,7 +26,7 @@ public enum V2Request: Sendable {
     case planApprove(thread: String, revision: Int)
     case planStop(thread: String)
     case taskMessage(terminal: String, text: String)
-    /// A file of the Thread's `outputs` (ADR 0131).
+    /// A file of the Thread's `outputs` (ADR 0132).
     case threadOutput(thread: String, terminal: String, path: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
     case workspaceMessage(workspace: String, text: String, thread: String?, project: String?)

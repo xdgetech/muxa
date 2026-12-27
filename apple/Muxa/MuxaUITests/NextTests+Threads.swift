@@ -27,7 +27,7 @@ extension NextTests {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: done, evaluatedWith: state)], timeout: 10), .completed)
     }
 
-    /// A Thread that is ready for review shows it, its outputs, and Approve at the bottom (ADR 0131); the Inbox follows.
+    /// A Thread that is ready for review shows it, its outputs, and Approve at the bottom (ADR 0132); the Inbox follows.
     @MainActor
     func testAReviewIsApprovedInItsThread() throws {
         let app = launch()

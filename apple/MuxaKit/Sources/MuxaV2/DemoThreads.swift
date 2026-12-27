@@ -50,7 +50,7 @@ struct DemoThreads {
         log(r, kind, text, terminal)
     }
 
-    /// What a review names replaces what the Task's last one named (ADR 0131).
+    /// What a review names replaces what the Task's last one named (ADR 0132).
     mutating func reviewed(_ item: InboxItem) {
         guard let terminal = item.terminal, let (r, _) = find(terminal) else { return }
         var outputs = (records[r].outputs ?? []).filter { $0.terminal != terminal }

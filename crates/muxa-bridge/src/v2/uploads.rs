@@ -119,7 +119,7 @@ mod tests {
             "nothing was written outside"
         );
     }
-    /// Chat shows these words when an image cannot go (ADR 0132).
+    /// Chat shows these words when an image cannot go (ADR 0133).
     #[tokio::test]
     async fn a_task_without_its_place_says_so() {
         let dir = temp("gone");

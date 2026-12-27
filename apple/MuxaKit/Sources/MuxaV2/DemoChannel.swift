@@ -828,7 +828,7 @@ actor DemoServer {
         return t
     }
 
-    /// The user's message to a Task (ADR 0131); a paused one runs again with it.
+    /// The user's message to a Task (ADR 0132); a paused one runs again with it.
     private func messageTask(_ id: UInt64, _ terminal: String, _ message: String) {
         func refuse(_ code: String, _ why: String) { send(["type": "error", "id": id, "code": code, "message": why]) }
         let text = message.trimmingCharacters(in: .whitespacesAndNewlines)

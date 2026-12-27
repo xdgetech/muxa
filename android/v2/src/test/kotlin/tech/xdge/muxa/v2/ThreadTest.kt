@@ -144,7 +144,7 @@ class ThreadTest {
         assertEquals("Done.", (more + ChatEntry("6", "assistant", "Done.")).answerTo("Add a test"))
     }
 
-    /** The outputs of a review open from its Thread, also after Approve (ADR 0131). */
+    /** The outputs of a review open from its Thread, also after Approve (ADR 0132). */
     @Test
     fun aThreadsOutputsOpenAfterItsTaskClosed() = runBlocking {
         withTimeout(10_000) {
@@ -166,7 +166,7 @@ class ThreadTest {
         }
     }
 
-    /** A message to a Task (ADR 0131) starts a paused agent again, and stays in the log. */
+    /** A message to a Task (ADR 0132) starts a paused agent again, and stays in the log. */
     @Test
     fun aMessageToATaskIsLoggedAndEndsItsPause() = runBlocking {
         withTimeout(10_000) {

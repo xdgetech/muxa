@@ -277,7 +277,7 @@ pub(crate) async fn request_changes<B: SessionBackend, H: Host>(
     done(inbox, id)
 }
 
-/// `task-message`: the user's message from the Task's Chat (ADR 0131). It is
+/// `task-message`: the user's message from the Task's Chat (ADR 0132). It is
 /// a reply without an item, so it answers the Task's open review too.
 pub(crate) async fn message<B: SessionBackend, H: Host>(
     backend: &B,

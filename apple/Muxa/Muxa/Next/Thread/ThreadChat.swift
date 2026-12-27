@@ -1,7 +1,7 @@
 import MuxaV2
 import SwiftUI
 
-/// The conversation with a Task's agent beside or over its Thread (ADR 0131). The
+/// The conversation with a Task's agent beside or over its Thread (ADR 0132). The
 /// text goes through the host, so no terminal need be on screen.
 struct ThreadChat: View {
     @Environment(NextModel.self) private var model

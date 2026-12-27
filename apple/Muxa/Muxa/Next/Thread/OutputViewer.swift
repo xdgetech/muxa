@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// One output of a Thread, large, with the Thread's buttons under it, so the user
-/// decides while they look (ADR 0131).
+/// decides while they look (ADR 0132).
 struct OutputViewer: View {
     @Environment(NextModel.self) private var model
     @Environment(\.dismiss) private var dismiss

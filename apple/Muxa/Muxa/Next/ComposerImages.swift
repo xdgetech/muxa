@@ -9,7 +9,7 @@ enum ImageSource {
     case data(Data, name: String?)
 }
 
-/// The images that go with the next message of a field (ADR 0132). They stay on
+/// The images that go with the next message of a field (ADR 0133). They stay on
 /// this device until the user sends.
 @MainActor
 @Observable

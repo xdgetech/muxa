@@ -50,7 +50,7 @@ internal class DemoThreads(
         if (at >= 0) log(at, kind, text, terminal)
     }
 
-    /** What a review names replaces what the Task's last one named (ADR 0131). */
+    /** What a review names replaces what the Task's last one named (ADR 0132). */
     fun reviewed(item: InboxItem) {
         val terminal = item.terminal ?: return
         val at = indexOf(terminal)

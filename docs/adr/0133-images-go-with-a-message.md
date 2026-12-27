@@ -1,4 +1,4 @@
-# 0132: Images go with a message
+# 0133: Images go with a message
 
 ## Status
 
@@ -7,7 +7,7 @@ Proposed (2026-12-27). Changes ADR 0081 §3 for Chat: the path goes in the messa
 ## Context
 
 - The user could not paste an image into Chat. The only way was Upload, which types a path into the terminal.
-- `upload` copies a file, and `task-message` gives a text to a Task's agent without its terminal on screen (ADR 0131). Together they are enough.
+- `upload` copies a file, and `task-message` gives a text to a Task's agent without its terminal on screen (ADR 0132). Together they are enough.
 - Claude Code and Codex both open an image from a path in the text (`docs/findings/agent-images.md`).
 
 ## Decision

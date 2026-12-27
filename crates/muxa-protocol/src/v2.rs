@@ -343,7 +343,7 @@ pub struct ThreadTask {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dir: Option<String>,
-    /// It leads to the repo once the worktree is gone (ADR 0131).
+    /// It leads to the repo once the worktree is gone (ADR 0132).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
     /// Approved or closed.
@@ -459,7 +459,7 @@ pub struct ThreadRecord {
     pub thread: Thread,
     #[serde(default)]
     pub log: Vec<ThreadEntry>,
-    /// What each Task's last review named (ADR 0131).
+    /// What each Task's last review named (ADR 0132).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outputs: Vec<TaskOutputs>,
 }
@@ -612,7 +612,7 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
     },
-    /// A file of a Thread's `outputs` (ADR 0131).
+    /// A file of a Thread's `outputs` (ADR 0132).
     ThreadOutput {
         id: u64,
         thread: String,
@@ -644,7 +644,7 @@ pub enum ClientMsg {
         id: u64,
         thread: String,
     },
-    /// The user's message to a Task's agent (ADR 0131).
+    /// The user's message to a Task's agent (ADR 0132).
     TaskMessage {
         id: u64,
         terminal: String,

@@ -924,7 +924,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         reply(id, "terminal" to enc(runAgain(record, labels)), "existing" to JsonPrimitive(false))
     }
 
-    /** The user's message to a Task (ADR 0131); a paused one runs again with it. */
+    /** The user's message to a Task (ADR 0132); a paused one runs again with it. */
     private fun messageTask(id: Long, terminal: String, message: String) {
         val text = message.trim()
         if (text.isEmpty()) return send(error(id, "bad-request", "the comment is empty; say what to change"))

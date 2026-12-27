@@ -2,7 +2,7 @@ import XCTest
 
 /// Threads on the Mac, against the demo.
 extension MacNextTests {
-    /// A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0131).
+    /// A Thread opens on what waits and its outputs, with Approve at the bottom (ADR 0132).
     @MainActor
     func testAReviewIsApprovedInItsThread() throws {
         let app = launch()

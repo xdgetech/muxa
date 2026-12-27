@@ -334,7 +334,7 @@ public actor V2Client {
                             outputs: try optionalField("outputs", of: reply))
     }
 
-    /// A file that a review in the Thread named, also after its Task closed (ADR 0131).
+    /// A file that a review in the Thread named, also after its Task closed (ADR 0132).
     public func threadOutput(_ thread: String, terminal: String, path: String) async throws -> ReaderContent {
         try field("content", of: await request(.threadOutput(thread: thread, terminal: terminal, path: path)))
     }
@@ -359,7 +359,7 @@ public actor V2Client {
         _ = try await request(.threadProject(thread: id, project: project))
     }
 
-    /// Gives `text` to the Task's agent; the agent now, which is a new one after a pause or an end (ADR 0131).
+    /// Gives `text` to the Task's agent; the agent now, which is a new one after a pause or an end (ADR 0132).
     public func taskMessage(_ text: String, to terminal: String) async throws -> Terminal {
         try field("terminal", of: await request(.taskMessage(terminal: terminal, text: text)))
     }

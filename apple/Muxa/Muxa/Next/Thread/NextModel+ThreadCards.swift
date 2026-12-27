@@ -2,7 +2,7 @@ import Foundation
 import MuxaV2
 
 /// What the top of a Thread's page shows: something that waits for the user, or
-/// what happened last (ADR 0131).
+/// what happened last (ADR 0132).
 enum ThreadTopic: Identifiable, Equatable {
     case item(InboxItem)
     /// Its agent asks, and no item shows it.
