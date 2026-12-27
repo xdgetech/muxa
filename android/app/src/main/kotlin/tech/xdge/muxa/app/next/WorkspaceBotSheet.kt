@@ -129,6 +129,7 @@ fun ColumnScope.WorkspaceBotTalk(
     val bot = model.workspaceBot(place)
     val scope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
+    val images = remember { ComposerImages() }
     var sending by remember { mutableStateOf(false) }
     var terminal by remember { mutableStateOf(false) }
     if (bot != null && terminal) {
@@ -151,9 +152,9 @@ fun ColumnScope.WorkspaceBotTalk(
         )
     }
     MessageField(
-        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending,
-        send = {
-            val text = draft.trim()
+        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, imageRefusal = BOT_TAKES_NO_IMAGES,
+        send = { text ->
+            images.error = null
             sending = true
             scope.launch {
                 if (model.tellWorkspaceBot(text, place, thread, project)) draft = ""

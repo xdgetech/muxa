@@ -78,19 +78,19 @@ private fun Talk(model: NextModel, agent: Terminal, open: (Terminal) -> Unit, mo
     if (chat.prompt != null || groups.stateOf(agent) == TaskState.NEEDS_YOU) {
         NeedsYouBar(chat.prompt, { model.answer(it, agent) {} }, Modifier.padding(horizontal = 12.dp), openTerminal = { open(agent) })
     }
-    fun send() {
-        if (draft.sending || draft.text.isBlank()) return
+    fun send(text: String) {
+        if (draft.sending) return
         draft.sending = true
         model.scope.launch {
             try {
-                if (model.tellTask(draft.text.trim(), agent.id)) draft.text = ""
+                if (draft.images.send(text, agent.id, model) { model.tellTask(it, agent.id) }) draft.text = ""
             } finally {
                 draft.sending = false
             }
         }
     }
     MessageField(
-        draft.text, { draft.text = it }, "Reply, or tell it what to change", round = false, ::send,
+        draft.text, { draft.text = it }, "Reply, or tell it what to change", round = false, ::send, draft.images,
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp), enabled = !draft.sending,
     )
     TaskRequestError(model)

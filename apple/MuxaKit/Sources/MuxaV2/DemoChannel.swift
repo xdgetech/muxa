@@ -726,7 +726,7 @@ actor DemoServer {
     /// Keeps an upload's name, as the host would write it (ADR 0081); nothing is saved.
     private func upload(_ id: UInt64, _ m: [String: Any]) {
         func refuse(_ message: String) { send(["type": "error", "id": id, "code": "bad-request", "message": message]) }
-        guard let t = content.terminals.first(where: { $0.id == m["terminal"] as? String }),
+        guard let t = (content.terminals + paused.map(\.terminal)).first(where: { $0.id == m["terminal"] as? String }),
               t.labels["muxa.kind"] == "task" else { return refuse("files go to a Task") }
         let name = (m["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty, !name.hasPrefix("."), !name.contains("/") else { return refuse("send the file name only") }

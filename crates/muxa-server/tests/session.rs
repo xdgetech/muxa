@@ -2739,6 +2739,28 @@ async fn an_upload_goes_to_the_tasks_folder_by_the_host() {
     assert_eq!(UPLOADS.with(|u| u.borrow().len()), 1);
 }
 
+/// An image goes up before the message that starts a paused Task again (ADR 0132).
+#[tokio::test]
+async fn an_upload_reaches_a_paused_tasks_folder() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let agent = task_agent(&backend, "/work/fix").await;
+    request(
+        &mut client,
+        json!({"type": "pause-task", "id": 1, "terminal": agent.as_str()}),
+    )
+    .await;
+    let ok = request(
+        &mut client,
+        json!({"type": "upload", "id": 2, "terminal": agent.as_str(), "name": "a.png", "data": "eA=="}),
+    )
+    .await;
+    assert_eq!(ok["path"], ".muxa/uploads/a.png", "{ok}");
+    let dirs = UPLOADS.with(|u| u.borrow().iter().map(|w| w.0.clone()).collect::<Vec<_>>());
+    assert_eq!(dirs, [std::path::PathBuf::from("/work/fix")]);
+}
+
 /// Sends `msg` and reads until its reply and a `paused` notification came.
 async fn request_paused(client: &mut Client, msg: Value) -> (Value, Value) {
     client.control(msg).await;

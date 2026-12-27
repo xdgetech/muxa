@@ -535,14 +535,19 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
      * path into [terminal], without Enter, for the user to send on.
      */
     fun upload(data: ByteArray, name: String, terminal: String) = scope.launch {
+        uploadFile(data, name, terminal)?.let { send(typedPath(it) + " ", terminal) }
+    }
+
+    /** Copies a file into the Task's folder and types nothing; null when it did not go, with [requestError] set. */
+    suspend fun uploadFile(data: ByteArray, name: String, terminal: String): String? {
         if (data.size > MAX_UPLOAD) {
             requestError = "$name is larger than ${MAX_UPLOAD / 1024 / 1024} MB."
-            return@launch
+            return null
         }
-        val (c, raw) = connections.route(terminal) ?: return@launch
+        val (c, raw) = connections.route(terminal) ?: return null.also { requestError = "Not connected." }
         var path: String? = null
         request(c) { _, client -> path = client.upload(data, name, raw) }
-        path?.let { send(typedPath(it) + " ", terminal) }
+        return path
     }
 
     /**

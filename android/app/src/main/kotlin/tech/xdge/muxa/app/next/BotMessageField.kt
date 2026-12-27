@@ -74,6 +74,7 @@ fun BotMessageField(
         return
     }
     var draft by rememberSaveable { mutableStateOf("") }
+    val images = remember { ComposerImages() }
     var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -111,8 +112,8 @@ fun BotMessageField(
                     is MessageTarget.InProject -> "Write what you want done in ${model.titleOf(target.place)}"
                 },
                 round = false,
-                send = {
-                    val text = draft.trim()
+                send = { text ->
+                    images.error = null
                     sending = true
                     failed = false
                     sent = false
@@ -122,7 +123,8 @@ fun BotMessageField(
                         sending = false
                     }
                 },
-                Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
+                images, Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
+                imageRefusal = BOT_TAKES_NO_IMAGES,
             )
         }
         // The list and a Project's page show what became of the message themselves, unless the host has no filings.

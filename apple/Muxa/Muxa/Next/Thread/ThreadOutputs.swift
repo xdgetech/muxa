@@ -24,6 +24,7 @@ struct ThreadOutputs: View {
     let card: ThreadTopic
     let record: ThreadRecord?
     @Binding var draft: String
+    let images: ComposerImages
     let wide: Bool
     @State private var changes: ReaderList?
     @State private var shown: ThreadOutput?
@@ -69,7 +70,7 @@ struct ThreadOutputs: View {
         }
         .task(id: [place?.id, place?.status?.state, "\(record?.log.count ?? 0)"]) { await loadChanges() }
         .sheet(item: $shown) { first in
-            OutputViewer(thread: thread, files: files.contains(first) ? files : [first], first: first, draft: $draft, wide: wide, pickedCard: card)
+            OutputViewer(thread: thread, files: files.contains(first) ? files : [first], first: first, draft: $draft, images: images, wide: wide, pickedCard: card)
         }
         .sheet(item: $reader) { ItemReader(terminal: $0.terminal, kind: $0.kind) }
     }

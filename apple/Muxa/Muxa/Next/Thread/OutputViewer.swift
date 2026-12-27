@@ -9,16 +9,18 @@ struct OutputViewer: View {
     let thread: WorkThread
     let files: [ThreadOutput]
     @Binding var draft: String
+    let images: ComposerImages
     let wide: Bool
     let pickedCard: ThreadTopic
     @State private var at: Int
     @State private var content: Result<ReaderContent, ReaderFolderError>?
     @State private var export: ReaderExport?
 
-    init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: Binding<String>, wide: Bool, pickedCard: ThreadTopic) {
+    init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: Binding<String>, images: ComposerImages, wide: Bool, pickedCard: ThreadTopic) {
         self.thread = thread
         self.files = files
         _draft = draft
+        self.images = images
         self.wide = wide
         self.pickedCard = pickedCard
         _at = State(initialValue: files.firstIndex(of: first) ?? 0)
@@ -34,7 +36,7 @@ struct OutputViewer: View {
                 .simultaneousGesture(file.kind == .image ? swipe : nil)
                 #endif
             if let now = model.thread(thread.id) {
-                ThreadDock(thread: now, card: card(in: now), draft: $draft, wide: wide) { dismiss() }
+                ThreadDock(thread: now, card: card(in: now), draft: $draft, images: images, wide: wide) { dismiss() }
             }
         }
         .background(Palette.ground)

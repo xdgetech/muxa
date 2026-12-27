@@ -10,6 +10,7 @@ struct ThreadDock: View {
     let thread: WorkThread
     let card: ThreadTopic
     @Binding var draft: String
+    let images: ComposerImages
     /// The button beside the field, as a wide window has room for.
     let wide: Bool
     /// Something else happens before a sheet or Focus opens, such as closing the output.
@@ -26,23 +27,10 @@ struct ThreadDock: View {
                     .accessibilityIdentifier("thread.asks.\(agent.id)")
             } else if thread.isDone {
                 doneActions
+            } else if canWrite {
+                decision.dropsImages(into: images, refusal: imageRefusal)
             } else {
-                if showsRecipient { recipient }
-                if wide {
-                    HStack(alignment: .bottom, spacing: 10) {
-                        if canWrite { field }
-                        if writing { sendButton } else { mainButton }
-                    }
-                } else {
-                    if !writing { mainButton }
-                    if canWrite {
-                        HStack(alignment: .bottom, spacing: 8) {
-                            field
-                            if !changes { sendButton }
-                        }
-                        if writing, changes { HStack { Spacer(); sendButton } }
-                    }
-                }
+                decision
             }
             if let error = model.requestError {
                 Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("thread.error")
@@ -55,12 +43,40 @@ struct ThreadDock: View {
         .overlay(alignment: .top) { Divider() }
     }
 
+    private var decision: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if showsRecipient { recipient }
+            if canWrite { ImageStrip(images: images) }
+            if wide {
+                HStack(alignment: .bottom, spacing: 10) {
+                    if canWrite {
+                        imageButton
+                        field
+                    }
+                    if writing { sendButton } else { mainButton }
+                }
+            } else {
+                if !writing { mainButton }
+                if canWrite {
+                    HStack(alignment: .bottom, spacing: 8) {
+                        imageButton
+                        field
+                        if !changes { sendButton }
+                    }
+                    if writing, changes { HStack { Spacer(); sendButton } }
+                }
+            }
+        }
+    }
+
     private var field: some View {
         TextField(prompt, text: $draft, axis: .vertical)
             .lineLimit(1...6)
             .textFieldStyle(.plain)
             .focused($focused)
             .returnSends($draft) { send() }
+            .disabled(sending || images.sending)
+            .pastesImages(into: images, focused: focused, refusal: imageRefusal)
             .padding(.horizontal, 4)
             .fieldWell(radius: 12)
             .accessibilityIdentifier("thread.field")
@@ -72,14 +88,21 @@ struct ThreadDock: View {
             }
     }
 
+    @ViewBuilder private var imageButton: some View {
+        if imageRefusal == nil { ImageButton(images: images) }
+    }
+
+    /// A card without an agent is the Bot's.
+    private var imageRefusal: String? { model.agentID(of: card) == nil ? botTakesNoImages : nil }
+
     @ViewBuilder private var sendButton: some View {
         if changes {
             Button("Request Changes") { send() }
                 .buttonStyle(FilledButtonStyle())
-                .disabled(sending)
+                .disabled(busy)
                 .accessibilityIdentifier("thread.send")
         } else {
-            SendButton(disabled: !writing || sending) { send() }.accessibilityIdentifier("thread.send")
+            SendButton(disabled: !writing || busy) { send() }.accessibilityIdentifier("thread.send")
         }
     }
 
@@ -121,7 +144,8 @@ struct ThreadDock: View {
     }
 
     private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var writing: Bool { !line.isEmpty }
+    private var writing: Bool { !line.isEmpty || !images.isEmpty }
+    private var busy: Bool { sending || images.busy }
     private var showsRecipient: Bool { canWrite && (writing || model.cards(of: thread).count > 1) }
 
     /// The text asks for changes in a review.
@@ -147,11 +171,18 @@ struct ThreadDock: View {
 
     private func send() {
         let text = line
-        guard !text.isEmpty, !sending else { return }
+        guard writing, !busy else { return }
+        // The images may have been picked for another card.
+        if !images.isEmpty, let imageRefusal { return images.error = imageRefusal }
         sending = true
         Task {
             defer { sending = false }
-            guard await model.tell(text, about: card, in: thread) else { return }
+            let went = if let agent = model.agentID(of: card), !images.isEmpty {
+                await images.send(text, to: agent, model: model) { await model.tell($0, about: card, in: thread) }
+            } else {
+                await model.tell(text, about: card, in: thread)
+            }
+            guard went else { return }
             draft = ""
             leave()
         }

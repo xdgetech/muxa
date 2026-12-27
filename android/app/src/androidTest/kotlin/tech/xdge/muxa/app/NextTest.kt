@@ -1,7 +1,12 @@
 package tech.xdge.muxa.app
 
+import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.MediaStore
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -56,6 +61,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.random.Random
 import tech.xdge.muxa.app.next.HostConnections
 
 /** The app against its in-app v2 demo server (`--ez demo true`), as the iOS `NextTests`. */
@@ -1137,6 +1143,133 @@ class NextTest {
         compose.waitUntilDoesNotExist(hasTestTag("chat.list"), TIMEOUT)
     }
 
+    /** Images show over the field until the user sends, then go with the text as one message (ADR 0132). */
+    @Test
+    fun pastedImagesGoWithTheMessage() {
+        launch()
+        openThreadChat("th1")
+        compose.onNodeWithTag("chat.field").performTextInput("The button is cut off")
+        paste(imageClip("cut off.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        // Over 10 MB, which the host refuses: it goes as a smaller JPEG.
+        paste(imageClip("noise.png", 2000))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.1"), 3 * TIMEOUT)
+        paste(imageClip("third.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.2"), TIMEOUT)
+        compose.onNodeWithTag("image.remove.2").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("image.2"), TIMEOUT)
+        compose.onAllNodesWithTag("chat.user").assertCountEquals(1)
+        compose.onNodeWithTag("chat.send").performClick()
+        val message = "The button is cut off\n\nImage: .muxa/uploads/cut-off.png\nImage: .muxa/uploads/noise.jpg"
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText(message, substring = true), 3 * TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("chat.field").assertTextEquals("Reply, or tell it what to change", includeEditableText = false)
+        // Without a text.
+        paste(imageClip("alone.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("chat.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText("Image: .muxa/uploads/alone.png"), TIMEOUT)
+    }
+
+    /** An office app puts a picture beside copied text: the text pastes, as before. */
+    @Test
+    fun textPastesOverItsPicture() {
+        launch()
+        openThreadChat("th1")
+        paste(imageClip("cell.png", 40).apply { addItem(ClipData.Item("12 passed")) })
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field") and hasText("12 passed", substring = true), TIMEOUT)
+        compose.onNodeWithTag("image.0").assertDoesNotExist()
+    }
+
+    /** The host refuses a message while the agent waits on a choice: the text and the image stay. */
+    @Test
+    fun aMessageThatDidNotGoKeepsItsImage() {
+        launch()
+        openThreadChat("th2")
+        compose.onNodeWithTag("chat.field").performTextInput("Look at this")
+        paste(imageClip("kept.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("chat.send").performClick()
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasText("waits on a choice", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("image.0").assertExists()
+        compose.onNodeWithTag("chat.field").assertTextEquals("Look at this")
+    }
+
+    /** The Bot's field says that it takes no image; a review's field takes one. */
+    @Test
+    fun anImageGoesWithRequestedChangesButNotToTheBot() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject()
+        paste(imageClip("bot.png", 40), "project")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.error") and hasText("The Bot cannot take an image yet", substring = true), TIMEOUT)
+        compose.onNodeWithTag("image.0").assertDoesNotExist()
+        openThread("th1")
+        paste(imageClip("review.png", 40), "thread")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("thread.send").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("thread.waits"), TIMEOUT)
+        compose.waitUntilDoesNotExist(hasTestTag("image.0"), TIMEOUT)
+    }
+
+    /** Images stay with the draft over a look at the terminal. */
+    @Test
+    fun anImageStaysOverALookAtTheTerminal() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        if (compose.onAllNodesWithTag("thread.opentask").fetchSemanticsNodes().isEmpty()) compose.onNodeWithTag("thread.more").performClick()
+        compose.onNodeWithTag("thread.opentask").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.chat"), TIMEOUT)
+        compose.onNodeWithTag("focus.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
+        paste(imageClip("focus.png", 40))
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("focus.terminal").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("chat.field"), TIMEOUT)
+        compose.onNodeWithTag("focus.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("chat.send").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.user") and hasText("Image: .muxa/uploads/focus.png"), TIMEOUT)
+    }
+
+    private fun openThreadChat(id: String) {
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread(id)
+        compose.onNodeWithTag("thread.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.list"), TIMEOUT)
+    }
+
+    /** As another app copies an image: its address in the device's media, and nothing of it in the clipboard. */
+    private fun imageClip(name: String, side: Int): ClipData {
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        }
+        val uri = checkNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+        media += uri
+        val pixels = IntArray(side * side) { if (side < 100) (if (it % side < side / 2) TEAL else ORANGE) else Random.nextInt() or (0xFF shl 24) }
+        resolver.openOutputStream(uri).use {
+            Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, checkNotNull(it))
+        }
+        return ClipData.newUri(resolver, "image", uri)
+    }
+
+    private val media = mutableListOf<Uri>()
+
+    @After
+    fun removeMedia() {
+        val resolver = ApplicationProvider.getApplicationContext<android.content.Context>().contentResolver
+        media.forEach { resolver.delete(it, null, null) }
+    }
+
+    private fun paste(clip: ClipData, part: String = "chat") {
+        scenario?.onActivity { it.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip) }
+        compose.onNodeWithTag("$part.field").performClick()
+        compose.onNodeWithTag("$part.field").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.V) } }
+    }
+
     /** Several things wait: each names its Task, and the picked one has its actions at the bottom. */
     @Test
     fun aThreadShowsEverythingThatWaits() {
@@ -1650,6 +1783,8 @@ class NextTest {
 
     private companion object {
         const val TIMEOUT = 10_000L
+        const val TEAL = 0xFF33B2B2.toInt()
+        const val ORANGE = 0xFFFF991A.toInt()
         const val CONNECT_TIMEOUT = 20_000L
     }
 }

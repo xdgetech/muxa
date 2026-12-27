@@ -144,6 +144,7 @@ struct TaskBody<Footer: View>: View {
     @ViewBuilder var footer: (String) -> Footer
     @State private var picked: String?
     @State private var draft = ""
+    @State private var images = ComposerImages()
 
     /// The picked shell while it lives, else the agent.
     private var shown: MuxaV2.Terminal {
@@ -166,7 +167,7 @@ struct TaskBody<Footer: View>: View {
             .accessibilityHidden(mode != .terminal)
             .ignoresSafeArea(mode == .terminal ? [] : .keyboard, edges: .bottom)
             switch mode {
-            case .chat: ChatView(terminal: terminal, chat: $chat, draft: $draft, focusesOnOpen: focusesChat)
+            case .chat: ChatView(terminal: terminal, chat: $chat, draft: $draft, images: images, focusesOnOpen: focusesChat)
             case .reader: ReaderPanel(terminal: terminal).id(terminal.id).background(Palette.ground)
             case .terminal: EmptyView()
             }

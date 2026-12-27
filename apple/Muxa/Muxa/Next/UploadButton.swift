@@ -126,17 +126,7 @@ extension View {
     func uploadsDropped(to terminal: String, model: NextModel) -> some View {
         dropDestination(for: URL.self) { urls, _ in
             guard !urls.isEmpty else { return false }
-            Task {
-                for url in urls {
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    guard let data = try? Data(contentsOf: url) else {
-                        model.requestError = "\(url.lastPathComponent) could not be read."
-                        continue
-                    }
-                    await model.upload(data, name: url.lastPathComponent, to: terminal)
-                }
-            }
+            model.upload(urls, to: terminal)
             return true
         }
     }
@@ -175,5 +165,21 @@ struct UploadPhoto {
     private init(data: Data, ext: String) {
         self.data = data
         self.ext = ext
+    }
+}
+
+extension NextModel {
+    func upload(_ urls: [URL], to terminal: String) {
+        Task {
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard let data = try? Data(contentsOf: url) else {
+                    requestError = "\(url.lastPathComponent) could not be read."
+                    continue
+                }
+                await upload(data, name: url.lastPathComponent, to: terminal)
+            }
+        }
     }
 }

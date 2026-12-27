@@ -833,7 +833,7 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
 
     /** Keeps an upload's name, as the host would write it (ADR 0081); nothing is saved. */
     private fun upload(id: Long, m: JsonObject) {
-        val t = terminals.firstOrNull { it.id == m.str("terminal") && it.labels["muxa.kind"] == "task" }
+        val t = (terminals + paused.map { it.terminal }).firstOrNull { it.id == m.str("terminal") && it.labels["muxa.kind"] == "task" }
             ?: return send(error(id, "bad-request", "files go to a Task"))
         val name = m.str("name")?.trim().orEmpty()
         if (name.isEmpty() || name.startsWith(".") || '/' in name) return send(error(id, "bad-request", "send the file name only"))

@@ -176,6 +176,7 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
     var view by rememberSaveable(terminal.id) { mutableStateOf(if (terminal.isTaskAgent) TalkView.CHAT else TalkView.TERMINAL) }
     val chat = rememberChat(model, terminal)
     var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
+    val images = remember(terminal.id) { ComposerImages() }
     val canRead = terminal.taskDir != null
     val shown = when {
         view == TalkView.CHAT && chat == null -> TalkView.TERMINAL
@@ -224,7 +225,7 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
             }
         }
         if (shown != TalkView.TERMINAL) {
-            Composer(model, terminal, draft, { draft = it }, round = phone,
+            Composer(model, terminal, draft, { draft = it }, images, round = phone,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                 takesFocus = shown == TalkView.CHAT)
         }

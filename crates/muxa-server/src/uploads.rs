@@ -8,6 +8,7 @@ use base64::Engine;
 use muxa_backend::{SessionBackend, TerminalId};
 use muxa_protocol::v2::ErrorCode;
 
+use crate::paused;
 use crate::session::{code_of, task_code};
 use crate::tasks::{DIR, Host, KIND};
 
@@ -37,7 +38,7 @@ pub(crate) async fn upload<B: SessionBackend, H: Host>(
     if bytes.len() > MAX_BYTES {
         return Err(too_big());
     }
-    let dir = task_dir(backend, terminal).await?;
+    let dir = task_dir(backend, host, terminal).await?;
     let size = bytes.len();
     let path = host
         .upload(&dir, &name, bytes)
@@ -56,11 +57,19 @@ fn too_big() -> Refusal {
 
 /// The working place of a Task's agent or shell. A Routine run's folder is
 /// not one: its output is published, not edited.
-async fn task_dir<B: SessionBackend>(backend: &B, terminal: &str) -> Result<PathBuf, Refusal> {
-    let t = backend
-        .get(&TerminalId::new(terminal.to_owned()))
-        .await
-        .map_err(|e| (code_of(&e), e.to_string()))?;
+async fn task_dir<B: SessionBackend, H: Host>(
+    backend: &B,
+    host: &H,
+    terminal: &str,
+) -> Result<PathBuf, Refusal> {
+    // A message starts a paused Task again, so its files go there first.
+    let t = match paused::find(host, terminal).await {
+        Some(p) => paused::info_of(&p),
+        None => backend
+            .get(&TerminalId::new(terminal.to_owned()))
+            .await
+            .map_err(|e| (code_of(&e), e.to_string()))?,
+    };
     match (t.labels.get(KIND).map(String::as_str), t.labels.get(DIR)) {
         (Some("task"), Some(dir)) => Ok(PathBuf::from(dir)),
         _ => Err((

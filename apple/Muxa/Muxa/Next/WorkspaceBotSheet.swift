@@ -105,6 +105,8 @@ struct WorkspaceBotTalk: View {
     var followsChat = false
     @State private var sending = false
     @State private var terminalShown = false
+    @State private var images = ComposerImages()
+    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -123,8 +125,9 @@ struct WorkspaceBotTalk: View {
     }
 
     private func view(_ bot: MuxaV2.Terminal) -> some View {
-        ChatView(terminal: bot, chat: $chat, draft: $draft, focusesOnOpen: followsChat,
+        ChatView(terminal: bot, chat: $chat, draft: $draft, images: images, focusesOnOpen: followsChat,
                  deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project) },
+                 imageRefusal: botTakesNoImages,
                  openTerminal: { terminalShown = true })
     }
 
@@ -139,13 +142,16 @@ struct WorkspaceBotTalk: View {
                 TextField("Message the Workspace Bot", text: $draft, axis: .vertical)
                     .lineLimit(2...8)
                     .textFieldStyle(.plain)
+                    .focused($focused)
                     .returnSends($draft) { send() }
+                    .pastesImages(into: images, focused: focused, refusal: botTakesNoImages)
                     .padding(.horizontal, 4)
                     .fieldWell(radius: 12)
                     .accessibilityIdentifier("workspacebot.field")
                 SendButton(disabled: line.isEmpty || sending) { send() }
                     .accessibilityIdentifier("workspacebot.send")
             }
+            ImageStrip(images: images)
             if let error = model.requestError {
                 Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure)
                     .accessibilityIdentifier("workspacebot.error")

@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed (2026-11-23). Wire: `protocol/PROTOCOL-v2.md`, `upload`.
+Proposed (2026-11-23). ADR 0132 changes §3 for images in Chat. Wire: `protocol/PROTOCOL-v2.md`, `upload`.
 
 ## Context
 
@@ -17,9 +17,9 @@ The developer wants to give a Task's agent a screenshot or a log from whichever 
    - The name is a file name only: no folder, nothing hidden, no control character.
    - The file is at most 10 MB, sent as base64 in one control frame (16 MiB).
    - The host never replaces a file: a taken name gets a number. It refuses an uploads folder that a symlink leads out of the working place.
-3. **The apps type the path into the agent, without Enter.** The user sends it on with their words, so muxa never sends anything on its own. Claude Code reads an image from a path.
+3. **Upload types the path into the agent, without Enter.** In Chat, an image goes with the message instead (ADR 0132). The user sends it on with their words, so muxa never sends anything on its own. Claude Code reads an image from a path.
    - On iOS: a photo or a file from the Task screen's paperclip button. On Android: a file.
-   - On the Mac: a file from the pane's button, or dropped on a pane.
+   - On the Mac: a file from the pane's button, or dropped on a pane. An image dropped on Chat goes to Chat's field.
 4. **The bytes never reach a log.** The host logs the terminal and the size. A malformed `upload` is refused without quoting its values.
 
 ## Consequences

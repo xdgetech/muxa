@@ -21,6 +21,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
@@ -265,27 +270,35 @@ fun Composer(
     terminal: Terminal,
     draft: String,
     onDraftChange: (String) -> Unit,
+    /** The caller keeps them with the draft, so both outlive a look at the terminal. */
+    images: ComposerImages,
     round: Boolean,
     modifier: Modifier = Modifier,
     takesFocus: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(terminal.id, takesFocus) { if (takesFocus) focus.requestFocus() }
-    fun send() {
-        val text = draft.trim()
-        if (text.isEmpty()) return
-        onDraftChange("")
-        model.sendMessage(text, terminal)
+    fun send(text: String) {
+        if (images.picked.isEmpty()) {
+            onDraftChange("")
+            return model.sendMessage(text, terminal)
+        }
+        // The text stays until the message went: an upload takes time and can fail. The host sends
+        // it, so the text and the paths are one message.
+        model.scope.launch {
+            if (images.send(text, terminal.id, model) { model.tellTask(it, terminal.id) }) onDraftChange("")
+        }
     }
     MessageField(
         draft, onDraftChange, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
-        round, ::send, modifier, focus,
+        round, ::send, images, modifier, focus, imageRefusal = "Only a Task's agent takes an image.".takeUnless { terminal.isTaskAgent },
     )
 }
 
 /**
  * A multiline message field with its Send button. A hardware keyboard's Enter sends too, and its
  * Shift+Enter adds a line. The on-screen keyboard's Enter adds a line: it has no Shift+Enter.
+ * [send] gets the text, which is empty when only [images] go.
  */
 @Composable
 fun MessageField(
@@ -293,7 +306,8 @@ fun MessageField(
     onDraftChange: (String) -> Unit,
     placeholder: String,
     round: Boolean,
-    send: () -> Unit,
+    send: (String) -> Unit,
+    images: ComposerImages,
     modifier: Modifier = Modifier,
     focus: FocusRequester = remember { FocusRequester() },
     enabled: Boolean = true,
@@ -302,25 +316,51 @@ fun MessageField(
     description: String = "Reply",
     /** False when another button sends the text. */
     sendsBeside: Boolean = true,
+    /** Why the field takes no image; null when it does. */
+    imageRefusal: String? = null,
 ) {
     val shape = RoundedCornerShape(if (round) 24.dp else 10.dp)
-    val canSend = enabled && draft.isNotBlank()
-    Column(modifier) {
+    val state = remember { TextFieldState(draft) }
+    // The last text the caller and the field agreed on: a draft that differs is the caller's change.
+    var agreed by remember { mutableStateOf(draft) }
+    fun report() {
+        val now = state.text.toString()
+        if (now == agreed) return
+        agreed = now
+        onDraftChange(now)
+    }
+    LaunchedEffect(draft, agreed) {
+        if (draft != agreed) {
+            agreed = draft
+            state.setTextAndPlaceCursorAtEnd(draft)
+        }
+    }
+    val latest by rememberUpdatedState(::report)
+    LaunchedEffect(state) { snapshotFlow { state.text.toString() }.collect { latest() } }
+    val canSend = enabled && !images.busy && (state.text.isNotBlank() || images.picked.isNotEmpty())
+    val submit = {
+        report()
+        send(state.text.trim().toString())
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ImageStrip(images)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (imageRefusal == null) ImageButton(images)
             BasicTextField(
-                draft, onDraftChange,
-                Modifier.weight(1f).focusRequester(focus).hardwareEnterSends(canSend, send)
+                state,
+                Modifier.weight(1f).receivesImages(images, imageRefusal).focusRequester(focus).hardwareEnterSends(canSend, submit)
                     .testTag("$tag.field").semantics { contentDescription = description },
+                readOnly = images.sending,
                 textStyle = TextStyle(color = Palette.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Palette.accent),
-                maxLines = 8,
-                decorationBox = { field ->
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                decorator = { field ->
                     Box(
                         Modifier.heightIn(min = 48.dp).background(Palette.ground, shape).border(1.dp, Palette.borderStrong, shape)
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                        if (draft.isEmpty()) {
+                        if (state.text.isEmpty()) {
                             Text(
                                 placeholder,
                                 color = Palette.textTertiary, fontSize = 15.sp, maxLines = 1,
@@ -330,7 +370,7 @@ fun MessageField(
                     }
                 },
             )
-            if (sendsBeside) SendButton("Send", canSend, send, Modifier.testTag("$tag.send"))
+            if (sendsBeside) SendButton("Send", canSend, submit, Modifier.testTag("$tag.send"))
         }
     }
 }

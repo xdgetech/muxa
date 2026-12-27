@@ -119,4 +119,16 @@ mod tests {
             "nothing was written outside"
         );
     }
+    /// Chat shows these words when an image cannot go (ADR 0132).
+    #[tokio::test]
+    async fn a_task_without_its_place_says_so() {
+        let dir = temp("gone");
+        fs::remove_dir(&dir).unwrap();
+        let refused = write(&dir, "x.png", b"x".to_vec()).await.unwrap_err();
+        assert!(
+            refused.to_string().contains("working place is gone"),
+            "{refused}"
+        );
+        assert!(!dir.exists(), "the folder does not come back");
+    }
 }

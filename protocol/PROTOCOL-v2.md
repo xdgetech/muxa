@@ -206,10 +206,10 @@ ADR 0079. A Task's shells are terminals beside its agent, in its working place, 
 
 ADR 0081. A client copies an image or a log from its device into a Task's working place, so the Task's agent can read it.
 
-- `terminal` is the Task's agent or one of its shells; any other terminal is `bad-request`. `data` is the file's bytes in base64, at most 10 MB before encoding.
+- `terminal` is the Task's agent, also a paused one, or one of its shells; any other terminal is `bad-request`. `data` is the file's bytes in base64, at most 10 MB before encoding.
 - `name` is a file name only: no `/` or `\`, not starting with `.`, no control character, at most 255 bytes. Anything else is `bad-request`.
 - The host writes the file to `<working place>/.muxa/uploads/<name>`. It never replaces a file: a taken name becomes `name 2.ext`, `name 3.ext`. A `.muxa/uploads` that leads out of the working place (a symlink) is `bad-request`.
-- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The apps type it into the terminal, without Enter.
+- `path` is relative to the working place, e.g. `.muxa/uploads/build.log`. The Upload button types it into the terminal, without Enter. An image in a message goes as a line `Image: <path>` after the text, in one `task-message` or `inbox-request-changes` (ADR 0132).
 - The file's bytes never reach a log, and a malformed `upload` message is refused without quoting its values.
 
 ### Notifications

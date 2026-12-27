@@ -33,9 +33,10 @@ import tech.xdge.muxa.v2.WorkThread
 class ThreadDraft {
     var text by mutableStateOf("")
     var sending by mutableStateOf(false)
+    val images = ComposerImages()
 
     companion object {
-        /** The text outlives a rotation. */
+        /** The text outlives the process; the images do not. */
         val Saver = Saver<ThreadDraft, String>({ it.text }, { ThreadDraft().apply { text = it } })
     }
 }
@@ -60,7 +61,9 @@ fun ThreadDock(
     val scope = rememberCoroutineScope()
     val actions = remember(model, scope) { ItemActionState(model, scope) }
     val agent = model.asking(topic)
-    val writing = draft.text.isNotBlank()
+    val writing = draft.text.isNotBlank() || draft.images.picked.isNotEmpty()
+    // Without an agent it is the Bot's.
+    val imageRefusal = BOT_TAKES_NO_IMAGES.takeIf { topic.agent == null }
     // Text asks for changes in a review, so it hides Approve.
     val changes = topic is ThreadTopic.Item && topic.item.kind == ItemKind.REVIEW
     val canWrite = when (topic) {
@@ -70,12 +73,19 @@ fun ThreadDock(
         ThreadTopic.Plan, ThreadTopic.Rest -> model.botPlace(thread) != null
     }
     // Not the dock's scope: the field may leave with the topic while the host answers.
-    fun send() {
-        if (draft.sending || draft.text.isBlank()) return
+    fun send(text: String) {
+        if (draft.sending) return
+        // The images may have been picked for another card.
+        if (draft.images.picked.isNotEmpty() && imageRefusal != null) {
+            draft.images.error = imageRefusal
+            return
+        }
         draft.sending = true
         model.scope.launch {
             try {
-                if (model.tell(draft.text.trim(), topic, thread)) {
+                val agentID = topic.agent
+                val sent = if (agentID != null) draft.images.send(text, agentID, model) { model.tell(it, topic, thread) } else model.tell(text, topic, thread)
+                if (sent) {
                     draft.text = ""
                     leave()
                 }
@@ -91,12 +101,12 @@ fun ThreadDock(
         val main: @Composable (Modifier) -> Unit = { m -> MainButton(model, thread, topic, actions, m, leave) }
         val field: @Composable (Modifier) -> Unit = { m ->
             MessageField(
-                draft.text, { draft.text = it }, prompt(thread, topic), round = false, ::send, m,
-                enabled = !draft.sending, tag = "thread", description = "Message", sendsBeside = !changes,
+                draft.text, { draft.text = it }, prompt(thread, topic), round = false, ::send, draft.images, m,
+                enabled = !draft.sending, tag = "thread", description = "Message", sendsBeside = !changes, imageRefusal = imageRefusal,
             )
         }
         val request: @Composable () -> Unit = {
-            PrimaryButton("Request Changes", ::send, Modifier.testTag("thread.send"), enabled = !draft.sending)
+            PrimaryButton("Request Changes", { send(draft.text.trim()) }, Modifier.testTag("thread.send"), enabled = !draft.sending && !draft.images.busy)
         }
         when {
             agent != null -> Column(Modifier.testTag("thread.asks.${agent.id}")) { AgentPrompt(model, agent, open) {} }

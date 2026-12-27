@@ -202,13 +202,18 @@ extension NextModel {
     /// Copies a file into the Task's working place (ADR 0081), then types its
     /// path into `terminal`, without Enter, for the user to send on.
     func upload(_ data: Data, name: String, to terminal: String) async {
+        if let path = await uploadFile(data, name: name, to: terminal) { await send(Self.typed(path) + " ", to: terminal) }
+    }
+
+    /// Copies a file into the Task's folder and types nothing; nil when it did not go, with `requestError` set.
+    func uploadFile(_ data: Data, name: String, to terminal: String) async -> String? {
         guard data.count <= V2Client.maxUpload else {
             requestError = "\(name) is larger than \(V2Client.maxUpload / 1024 / 1024) MB."
-            return
+            return nil
         }
         var path: String?
         await run(on: terminal) { _, client, raw in path = try await client.upload(data, name: name, to: raw) }
-        if let path { await send(Self.typed(path) + " ", to: terminal) }
+        return path
     }
 
     /// A path a shell and an agent both read as one word.

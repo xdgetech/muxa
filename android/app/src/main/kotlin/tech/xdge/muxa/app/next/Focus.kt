@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +89,7 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
     val pane = shells.firstOrNull { it.id == picked }?.id ?: terminal.id
     val chat = rememberChat(model, terminal)
     var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
+    val images = remember(terminal.id) { ComposerImages() }
     val canRead = terminal.taskDir != null
     val shown = when {
         view == View.CHAT && chat == null -> View.TERMINAL
@@ -157,7 +159,7 @@ private fun TaskView(model: NextModel, terminal: Terminal, modifier: Modifier, b
             ) {
                 if (!phone) needsYou(Modifier)
                 if (shown != View.TERMINAL) {
-                    Composer(model, terminal, draft, { draft = it }, round = phone)
+                    Composer(model, terminal, draft, { draft = it }, images, round = phone)
                 }
             }
         }

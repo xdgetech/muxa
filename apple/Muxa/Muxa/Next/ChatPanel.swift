@@ -37,10 +37,11 @@ struct ChatPanel: View {
     var focusesOnOpen = false
     @State private var chat: UInt32?
     @State private var draft = ""
+    @State private var images = ComposerImages()
 
     var body: some View {
         if visible {
-            ChatView(terminal: terminal, chat: $chat, draft: $draft, focusesOnOpen: focusesOnOpen)
+            ChatView(terminal: terminal, chat: $chat, draft: $draft, images: images, focusesOnOpen: focusesOnOpen)
                 .chatLink(terminal.id, chat: $chat)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Palette.surface)
@@ -56,11 +57,15 @@ struct ChatView: View {
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
     @Binding var draft: String
+    /// The caller keeps them with the draft, so both outlive a look at the terminal.
+    let images: ComposerImages
     /// A Bot chat takes the keyboard when it opens, so the user types at once.
     var focusesOnOpen = false
     /// Sends a message another way than as terminal input, and says whether it
     /// went; the terminal need not be on screen then (the Workspace Bot).
     var deliver: ((String) async -> Bool)?
+    /// Why this chat takes no image; nil when it does.
+    var imageRefusal: String?
     /// Shows the terminal; nil switches the Task screen to it.
     var openTerminal: (() -> Void)?
     @FocusState private var fieldFocused: Bool
@@ -90,6 +95,7 @@ struct ChatView: View {
             }
         }
         .background(Palette.ground)
+        .dropsImages(into: images, refusal: imageRefusal, others: typesFiles)
     }
 
     private func conversation(_ entries: [ChatEntry], prompt: ChatPrompt?) -> some View {
@@ -134,43 +140,60 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        HStack(spacing: 8) {
-            TextEditor(text: $draft)
-                .font(.body)
-                .scrollContentBackground(.hidden)
-                .frame(height: 72)
-                .focused($fieldFocused)
-                .editorReturnSends(sendDraft)
-                // Once per appearance, so a growing transcript never takes focus back.
-                .onAppear { if focusesOnOpen { fieldFocused = true } }
-                .accessibilityLabel("Message the agent")
-                .onChange(of: draft) { _, typed in
-                    guard let sent else { return }
-                    let again = typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text
-                    if again, Date.now.timeIntervalSince(sent.at) < Self.commitWindow { draft = "" } else if !typed.isEmpty { self.sent = nil }
-                }
-                .padding(.horizontal, 4)
-                .fieldWell(radius: 12)
-                .overlay(alignment: .topLeading) {
-                    if draft.isEmpty {
-                        Text("Message the agent")
-                            .foregroundStyle(Palette.textTertiary)
-                            .padding(.leading, 9)
-                            .padding(.top, 8)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .accessibilityIdentifier("chat.field")
-            SendButton(disabled: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: sendDraft)
-                .accessibilityIdentifier("chat.send")
+        VStack(alignment: .leading, spacing: 6) {
+            ImageStrip(images: images)
+            HStack(spacing: 8) {
+                if imageRefusal == nil { ImageButton(images: images) }
+                field
+                SendButton(disabled: (line.isEmpty && images.isEmpty) || images.busy, action: sendDraft)
+                    .accessibilityIdentifier("chat.send")
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
     }
 
+    /// In Focus, a dropped file that is no image goes as from the Upload button.
+    private var typesFiles: (([URL]) -> Void)? { deliver == nil ? { model.upload($0, to: terminal.id) } : nil }
+
+    private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var field: some View {
+        TextEditor(text: $draft)
+            .font(.body)
+            .scrollContentBackground(.hidden)
+            .frame(height: 72)
+            .focused($fieldFocused)
+            .editorReturnSends(sendDraft)
+            // Once per appearance, so a growing transcript never takes focus back.
+            .onAppear { if focusesOnOpen { fieldFocused = true } }
+            .accessibilityLabel("Message the agent")
+            .onChange(of: draft) { _, typed in
+                guard let sent else { return }
+                let again = typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text
+                if again, Date.now.timeIntervalSince(sent.at) < Self.commitWindow { draft = "" } else if !typed.isEmpty { self.sent = nil }
+            }
+            .padding(.horizontal, 4)
+            .fieldWell(radius: 12)
+            .overlay(alignment: .topLeading) {
+                if draft.isEmpty {
+                    Text("Message the agent")
+                        .foregroundStyle(Palette.textTertiary)
+                        .padding(.leading, 9)
+                        .padding(.top, 8)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .disabled(images.sending)
+            .pastesImages(into: images, focused: fieldFocused, refusal: imageRefusal, others: typesFiles)
+            .accessibilityIdentifier("chat.field")
+    }
+
     private func sendDraft() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !images.busy else { return }
+        guard images.isEmpty else { return sendImages() }
+        let text = line
         guard !text.isEmpty else { return }
         // A field still composing (Japanese input) writes its marked text back
         // after a clear. Leaving the field makes it commit now; the clear then
@@ -186,6 +209,24 @@ struct ChatView: View {
             guard let deliver, await !deliver(text), draft.isEmpty else { return }
             sent = nil
             draft = text
+        }
+    }
+
+    /// The text stays until the message went, unlike `sendDraft`: an upload takes
+    /// time and can fail. The host sends it, so the text and paths are one message.
+    private func sendImages() {
+        fieldFocused = false
+        atEnd = true
+        Task { @MainActor in
+            let text = line
+            let went = await images.send(text, to: terminal.id, model: model) { message in
+                if let deliver { await deliver(message) } else { await model.tellTask(message, terminal.id) }
+            }
+            if went {
+                sent = (text, .now)
+                draft = ""
+            }
+            fieldFocused = true
         }
     }
 

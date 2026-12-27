@@ -21,6 +21,7 @@ struct BotMessageField: View {
     @State private var sending = false
     @State private var sent = false
     @State private var error: String?
+    @State private var images = ComposerImages()
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -33,11 +34,13 @@ struct BotMessageField: View {
                         .textFieldStyle(.plain)
                         .focused($focused)
                         .returnSends($text) { send() }
+                        .pastesImages(into: images, focused: focused, refusal: botTakesNoImages)
                         .padding(.horizontal, 4)
                         .fieldWell(radius: 12)
                         .accessibilityIdentifier("\(part).field")
                     SendButton(disabled: line.isEmpty || sending, action: send).accessibilityIdentifier("\(part).send")
                 }
+                ImageStrip(images: images)
                 if target == .anywhere, model.writableHosts.count > 1 { hosts }
                 if sent, showsSent {
                     Text("The Bot has your message.").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
@@ -142,6 +145,7 @@ struct BotMessageField: View {
         guard !message.isEmpty, !sending else { return }
         sending = true
         error = nil
+        images.error = nil
         Task {
             defer { sending = false }
             sent = await deliver(message)

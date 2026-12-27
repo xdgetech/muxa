@@ -9,6 +9,7 @@ struct ThreadPage: View {
     @State private var record: ThreadRecord?
     @State private var pickedID: String?
     @State private var draft = ""
+    @State private var images = ComposerImages()
     @State private var chatShown = false
     @State private var width: CGFloat = 0
     #if os(iOS)
@@ -40,7 +41,7 @@ struct ThreadPage: View {
             // Not a safe area inset: accessibility would hit the text that scrolls under it.
             VStack(spacing: 0) {
                 ScrollView { content(thread, cards, card) }
-                ThreadDock(thread: thread, card: card, draft: $draft, wide: wide)
+                ThreadDock(thread: thread, card: card, draft: $draft, images: images, wide: wide)
             }
             if chatShown, hasColumn {
                 Divider()
@@ -61,7 +62,7 @@ struct ThreadPage: View {
             ThreadHeading(thread: thread, card: card, wide: wide, chatShown: $chatShown)
             ThreadCards(thread: thread, cards: cards, record: record, picked: card,
                         waits: model.waits(of: thread).count) { pickedID = $0.id }
-            ThreadOutputs(thread: thread, card: card, record: record, draft: $draft, wide: wide)
+            ThreadOutputs(thread: thread, card: card, record: record, draft: $draft, images: images, wide: wide)
             if let plan = thread.plan, plan.answer == nil || thread.isDone { planSection(plan, of: thread) }
             if !thread.tasks.isEmpty {
                 section("Tasks") {
