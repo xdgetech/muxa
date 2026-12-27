@@ -102,10 +102,15 @@ impl FakeBackend {
 
     /// The program reports an OSC 7501 state.
     pub fn set_status(&self, id: &TerminalId, state: &str) {
+        self.report(id, state, "fake");
+    }
+
+    /// `app` reports an OSC 7501 state.
+    pub fn report(&self, id: &TerminalId, state: &str, app: &str) {
         let mut s = lock(&self.state);
         let status = Some(ProgramStatus {
             state: state.to_owned(),
-            app: Some("fake".to_owned()),
+            app: Some(app.to_owned()),
         });
         let Some(t) = s.terms.get_mut(id) else { return };
         t.info.status = status.clone();

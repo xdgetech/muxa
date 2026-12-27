@@ -2170,6 +2170,20 @@ async fn request_changes_types_the_comment_into_the_agent() {
         writes[writes.len() - 2..],
         [b"One more".to_vec(), b"\r".to_vec()]
     );
+
+    backend.report(&agent, "done", "codex");
+    let item = review_item(&mut client, &agent).await;
+    request(
+        &mut client,
+        json!({"type": "inbox-request-changes", "id": 4, "item": item, "comment": "One more"}),
+    )
+    .await;
+    let writes = backend.inputs(&agent);
+    assert_eq!(
+        writes[writes.len() - 2..],
+        [b"\x1b[200~One more\x1b[201~".to_vec(), b"\r".to_vec()],
+        "Codex gets one line as a marked paste"
+    );
 }
 
 #[tokio::test]

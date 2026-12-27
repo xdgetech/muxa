@@ -277,6 +277,7 @@ fn launch(
     // The user's part of the Library only: the assistant has no Workspace.
     let library = crate::library::deliver::prepare(config, None, None);
     let command = crate::library::deliver::command(command, &dir, library.as_ref(), None)?;
+    let command = crate::launch::keep_return(command);
     let mut labels = Labels::from([
         ("muxa.kind".to_owned(), KIND.to_owned()),
         ("muxa.role".to_owned(), "agent".to_owned()),

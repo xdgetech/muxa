@@ -7,10 +7,19 @@ public enum KeyBytes {
     /// more as a paste, and a Return inside a paste is a new line, not a send
     /// (docs/findings/claude-code-input.md). Several lines go as one
     /// bracketed paste, as the server types a comment (ADR 0072), so the agent
-    /// does not send each line on its own.
-    public static func message(_ text: String) -> (text: String, submit: String) {
-        guard text.contains("\n") else { return (text, "\r") }
+    /// does not send each line on its own. Codex (`app`, as it reports itself)
+    /// gets every message so: it guesses a paste from how fast it handles the
+    /// characters, and no pause is long enough for a long line
+    /// (docs/findings/codex-input.md).
+    public static func message(_ text: String, app: String? = nil) -> (text: String, submit: String) {
+        guard app == AgentKind.codex.rawValue || text.contains("\n") else { return (text, "\r") }
         return ("\u{1b}[200~" + text + "\u{1b}[201~", "\r")
+    }
+
+    /// Pasted text as a pane sends it. A CR would be the Return key, which
+    /// sends the first line alone.
+    public static func paste(_ text: String) -> [UInt8] {
+        Array(text.replacing("\r\n", with: "\n").replacing("\r", with: "\n").utf8)
     }
 
     /// The wait between a message and its Return; the server waits as long.

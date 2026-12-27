@@ -234,7 +234,9 @@ impl BridgeHost {
     ) -> Result<String, TaskError> {
         let (dir, delivery) = (dir.to_owned(), delivery.cloned());
         let extra = talk.then_some(super::talk_check::START_PROMPT);
-        blocking(move || deliver::line(line, &dir, delivery.as_ref(), extra)).await
+        blocking(move || deliver::line(line, &dir, delivery.as_ref(), extra))
+            .await
+            .map(|line| crate::launch::keep_return_line(&line))
     }
 
     /// The login an agent started with `line` runs on (ADR 0103): a talk's

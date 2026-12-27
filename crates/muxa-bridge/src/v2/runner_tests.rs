@@ -759,6 +759,7 @@ async fn a_scheduled_bot_run_falls_back_in_both_directions() {
         "{line}"
     );
     assert!(line.contains("exclude_tmpdir_env_var=true"), "{line}");
+    assert!(line.contains(" -c tui.disable_paste_burst=true"), "{line}");
     assert!(!line.contains("dontAsk"), "{line}");
     let terminal = backend.list().await.unwrap().pop().unwrap();
     write_output(&terminal, good());

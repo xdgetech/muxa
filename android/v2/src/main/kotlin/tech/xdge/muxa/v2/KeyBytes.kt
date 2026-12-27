@@ -14,10 +14,16 @@ object KeyBytes {
      * own after [SUBMIT_PAUSE_MS]. Claude Code reads a burst of about 65 bytes
      * or more as a paste, and a Return inside a paste is a new line, not a
      * send (docs/findings/claude-code-input.md). Several lines go as one
-     * bracketed paste (ADR 0072).
+     * bracketed paste (ADR 0072). Codex ([app], as it reports itself) gets
+     * every message so: it guesses a paste from how fast it handles the
+     * characters, and no pause is long enough for a long line
+     * (docs/findings/codex-input.md).
      */
-    fun message(text: String): Pair<String, String> =
-        if ('\n' in text) "\u001b[200~$text\u001b[201~" to "\r" else text to "\r"
+    fun message(text: String, app: String? = null): Pair<String, String> =
+        if (app == Terminal.CODEX || '\n' in text) "\u001b[200~$text\u001b[201~" to "\r" else text to "\r"
+
+    /** Pasted text as a pane sends it. A CR would be the Return key, which sends the first line alone. */
+    fun paste(text: String): ByteArray = text.replace("\r\n", "\n").replace('\r', '\n').toByteArray()
 
     /** The bytes for one key name; null for a name no terminal sends. */
     fun bytes(name: String): ByteArray? {

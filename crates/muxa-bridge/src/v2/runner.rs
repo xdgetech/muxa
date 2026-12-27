@@ -876,6 +876,7 @@ fn agent_with(
         None => command,
     };
     let command = crate::library::deliver::command(command, dir, library, None)?;
+    let command = crate::launch::keep_return(command);
     let mut env = crate::connections::env(ws)?;
     env.extend(library.map(|d| d.env(&command)).unwrap_or_default());
     Ok(Agent {
@@ -1025,11 +1026,12 @@ pub(crate) async fn type_line<B: SessionBackend>(
     id: &TerminalId,
     line: &str,
 ) -> Result<(), String> {
+    let agent = backend.get(id).await.map_err(|e| e.to_string())?;
     let stream = backend
         .attach(id, SIZE, 0)
         .await
         .map_err(|e| e.to_string())?;
-    muxa_server::typing::type_message(stream, line)
+    muxa_server::typing::type_message(stream, agent.status.as_ref(), line)
         .await
         .map_err(|e| e.to_string())
 }

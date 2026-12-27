@@ -34,6 +34,16 @@ struct KeyBytesTests {
         #expect(KeyBytes.submitPause >= .milliseconds(50))
     }
 
+    @Test func codexGetsOneLineAsAMarkedPaste() {
+        let codex = KeyBytes.message("直して", app: "codex")
+        #expect(codex.text == "\u{1b}[200~直して\u{1b}[201~" && codex.submit == "\r")
+        #expect(KeyBytes.message("Fix it.", app: "claude-code").text == "Fix it.")
+    }
+
+    @Test func aPasteHasNoReturn() {
+        #expect(KeyBytes.paste("a\r\nb\rc\nd") == b("a\nb\nc\nd"))
+    }
+
     @Test func controlAndMetaCharacters() {
         #expect(KeyBytes.bytes("C-c") == [3])
         #expect(KeyBytes.bytes("C-Space") == [0])

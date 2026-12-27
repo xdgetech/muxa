@@ -266,7 +266,7 @@ fun Composer(
         val text = draft.trim()
         if (text.isEmpty()) return
         onDraftChange("")
-        model.sendMessage(text, terminal.id)
+        model.sendMessage(text, terminal)
     }
     MessageField(
         draft, onDraftChange, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",

@@ -175,7 +175,7 @@ struct ChatView: View {
         sent = text
         draft = ""
         atEnd = true
-        if deliver == nil { Task { await model.sendMessage(text, to: terminal.id) } }
+        if deliver == nil { Task { await model.sendMessage(text, to: terminal) } }
         Task { @MainActor in
             draft = ""
             fieldFocused = true

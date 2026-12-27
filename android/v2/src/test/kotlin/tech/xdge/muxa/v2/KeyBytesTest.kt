@@ -19,6 +19,15 @@ class KeyBytesTest {
     }
 
     @Test
+    fun codexGetsOneLineAsAMarkedPaste() {
+        assertEquals("\u001b[200~直して\u001b[201~" to "\r", KeyBytes.message("直して", "codex"))
+        assertEquals("Fix it." to "\r", KeyBytes.message("Fix it.", "claude-code"))
+    }
+
+    @Test
+    fun aPasteHasNoReturn() = assertArrayEquals("a\nb\nc\nd".toByteArray(), KeyBytes.paste("a\r\nb\rc\nd"))
+
+    @Test
     fun namedKeysAreXtermSequences() {
         check("Up", "\u001b[A")
         check("S-Up", "\u001b[1;2A")
