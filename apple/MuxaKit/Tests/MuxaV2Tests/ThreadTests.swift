@@ -117,6 +117,65 @@ struct ThreadTests {
         }
     }
 
+    /// The Bot's answer is unread where the user wrote until they open that place (ADR 0141).
+    @Test(.timeLimit(.minutes(1)))
+    func anAnswerIsUnreadUntilItsPlaceIsOpened() async throws {
+        var content = DemoContent.standard
+        content.botThinks = .milliseconds(50)
+        let c = try await V2Client.open(DemoChannel(content: content), name: "test")
+        func talks() async throws -> [BotTalk] { try await c.workspaceBots().first?.talks ?? [] }
+        func wait(for want: [BotTalk]) async throws {
+            while try await talks() != want { try await Task.sleep(for: .milliseconds(5)) }
+        }
+        _ = try await c.workspaceMessage("What is left?", to: "app", project: "Launch")
+        _ = try await c.workspaceMessage("And here?", to: "app", thread: "th1", project: "Launch")
+        #expect(try await talks() == [BotTalk(project: "Launch", state: "working"), BotTalk(thread: "th1", state: "queued")])
+        try await wait(for: [BotTalk(project: "Launch", state: "unread"), BotTalk(thread: "th1", state: "unread")])
+        try await c.workspaceRead("app", project: "Launch", thread: nil)
+        #expect(try await talks() == [BotTalk(thread: "th1", state: "unread")])
+        try await c.workspaceRead("app", project: nil, thread: "th1")
+        #expect(try await talks().isEmpty)
+        await c.close()
+    }
+
+    /// A Project's Chat shows only its own actions, also when newer ones are elsewhere (ADR 0141).
+    @Test
+    func aProjectShowsItsOwnActions() {
+        func thread(_ id: String, _ project: String?) -> WorkThread {
+            var new = WorkThread(id: id, workspace: "app", title: id, created: 0)
+            new.project = project
+            return new
+        }
+        func act(_ title: String, thread: String? = nil, project: String? = nil) -> WorkspaceBotAction {
+            WorkspaceBotAction(at: 0, kind: "start-task", title: title, thread: thread, project: project)
+        }
+        let actions = [
+            act("m1", thread: "m"), act("m2", thread: "m"), act("refused", project: "muxa"), act("m3", thread: "m"), act("free", thread: "f"),
+            act("j1", thread: "j"), act("j2", thread: "j"), act("j3", thread: "j"), act("unknown"),
+        ]
+        var threads = [thread("m", "muxa"), thread("j", "Jewelry"), thread("f", nil)]
+        func titles(_ scope: BotScope) -> [String] { actions.newest(3, in: scope, threads: threads).map(\.title) }
+        #expect(titles(.project("muxa")) == ["m3", "refused", "m2"])
+        #expect(titles(.project("Jewelry")) == ["j3", "j2", "j1"])
+        #expect(titles(.project(nil)) == ["free"])
+        #expect(titles(.thread("m")) == ["m3", "m2", "m1"])
+        #expect(titles(.workspace) == ["unknown", "j3", "j2"])
+        // Moved to another Project, its actions move with it.
+        threads[0].project = "Jewelry"
+        #expect(titles(.project("muxa")) == ["refused"])
+        #expect(titles(.project("Jewelry")) == ["j3", "j2", "j1"])
+    }
+
+    @Test
+    func aHostBeforeTalksAndAStateFromANewerOneStillDecode() throws {
+        func bot(_ json: String) throws -> WorkspaceBot { try JSONDecoder().decode(WorkspaceBot.self, from: Data(json.utf8)) }
+        #expect(try bot(#"{"workspace":"app","actions":[]}"#).talks == nil)
+        let newer = try bot(#"{"workspace":"app","actions":[],"talks":[{"state":"dreaming"},{"project":"P","state":"waiting"}]}"#)
+        #expect(newer.talks?.map(\.known) == [nil, .waiting])
+        #expect([.unread, .working].mostUrgent == .working)
+        #expect([BotTalk.State]().mostUrgent == nil)
+    }
+
     /// A message without a place (ADR 0128): the host sends it, or the user picks.
     @Test(.timeLimit(.minutes(1)))
     func aMessageFindsItsPlace() async throws {

@@ -1077,6 +1077,43 @@ class NextTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("chat.user"), TIMEOUT)
     }
 
+    /** The list says that the Bot works on a Project's message, then that the answer waits, until the user reads it (ADR 0141). */
+    @Test
+    fun aProjectShowsTheBotsAnswerUntilItIsRead() {
+        launch(MainActivity.EXTRA_DEMO_SLOW_BOT)
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject("Launch")
+        write("What is left to do?", "project")
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.answer"), TIMEOUT)
+        compose.onNodeWithTag("work.back").performClick()
+        val row = hasTestTag("work.project.Launch")
+        compose.waitUntilAtLeastOneExists(row and hasText("Bot working"), TIMEOUT)
+        compose.onNode(hasTestTag("work.project.none.app") and hasText("Bot working")).assertDoesNotExist()
+        compose.waitUntilAtLeastOneExists(row and hasText("New reply"), TIMEOUT)
+        openProject("Launch")
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.answer") and hasText("Two letters", substring = true), TIMEOUT)
+        compose.onNodeWithTag("work.back").performClick()
+        compose.waitUntilAtLeastOneExists(row, TIMEOUT)
+        compose.waitUntilDoesNotExist(hasText("New reply"), TIMEOUT)
+    }
+
+    /** The Bot's actions of one Project do not show in another one's Chat (ADR 0141). */
+    @Test
+    fun aProjectsChatShowsItsOwnActions() {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject()
+        write("Tidy the login page", "project")
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.answer"), TIMEOUT)
+        compose.onNodeWithTag("project.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("workspacebot.action.start-task"), TIMEOUT)
+        compose.onNodeWithTag("work.back").performClick()
+        openProject("Launch")
+        compose.onNodeWithTag("project.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.chat.note"), TIMEOUT)
+        compose.onNodeWithTag("workspacebot.action.start-task").assertDoesNotExist()
+    }
+
     /** New Project and a Project's settings open its Workspace in Settings. */
     @Test
     fun aProjectsSettingsOpenItsWorkspace() {

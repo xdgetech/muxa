@@ -72,6 +72,12 @@ pub enum Cmd {
     Bots {
         json: bool,
     },
+    /// ADR 0141.
+    Read {
+        workspace: String,
+        thread: Option<String>,
+        project: Option<String>,
+    },
     /// ADR 0127.
     Stats {
         json: bool,
@@ -272,10 +278,32 @@ pub async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
                 for a in b["actions"].as_array().into_iter().flatten() {
                     println!("{}", action(b, a));
                 }
+                for t in b["talks"].as_array().into_iter().flatten() {
+                    println!("{}", talk(b, t));
+                }
             }
+        }
+        Cmd::Read {
+            workspace,
+            thread,
+            project,
+        } => {
+            let msg = json!({"type": "workspace-read", "workspace": workspace,
+                             "thread": thread, "project": project});
+            c.request(msg).await?;
+            println!("read {workspace}");
         }
     }
     Ok(())
+}
+
+/// Where the user's last message from one place stands, as a row of [`action`].
+fn talk(bot: &Value, t: &Value) -> String {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    let place = [&t["thread"], &t["project"]].into_iter().map(text);
+    let place = place.collect::<String>();
+    let (workspace, state) = (text(&bot["workspace"]), text(&t["state"]));
+    format!("{workspace}\ttalk\t{place}\t{state}")
 }
 
 fn stats(s: &Value) -> String {
@@ -351,6 +379,21 @@ mod tests {
         assert_eq!(row(&t), "th1\topen\t0\tLogin");
         t["agent"] = json!("codex");
         assert_eq!(row(&t), "th1\topen\t0\tLogin\ton codex");
+    }
+
+    #[test]
+    fn a_talk_names_its_place() {
+        let bot = json!({"workspace": "app"});
+        let row = |t: Value| talk(&bot, &t);
+        assert_eq!(
+            row(json!({"project": "Shop", "state": "working"})),
+            "app\ttalk\tShop\tworking"
+        );
+        assert_eq!(
+            row(json!({"thread": "th1", "state": "unread"})),
+            "app\ttalk\tth1\tunread"
+        );
+        assert_eq!(row(json!({"state": "queued"})), "app\ttalk\t\tqueued");
     }
 
     #[test]

@@ -1,11 +1,14 @@
 package tech.xdge.muxa.v2
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** Threads (ADR 0123) on the demo server. */
@@ -143,6 +146,52 @@ class ThreadTest {
                 host.close()
             }
         }
+    }
+
+    /** The Bot's answer is unread where the user wrote until they open that place (ADR 0141). */
+    @Test
+    fun anAnswerIsUnreadUntilItsPlaceIsOpened() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.STANDARD.copy(botThinks = 50.milliseconds)), "test")
+            suspend fun talks() = c.workspaceBots(5.seconds)!!.firstOrNull()?.talks.orEmpty()
+            c.workspaceMessage("What is left?", "app", project = "Launch")
+            c.workspaceMessage("And here?", "app", thread = "th1", project = "Launch")
+            assertEquals(listOf(BotTalk("Launch", state = "working"), BotTalk(thread = "th1", state = "queued")), talks())
+            val answered = listOf(BotTalk("Launch", state = "unread"), BotTalk(thread = "th1", state = "unread"))
+            while (talks() != answered) delay(5)
+            c.workspaceRead("app", project = "Launch")
+            assertEquals(answered.drop(1), talks())
+            c.workspaceRead("app", thread = "th1")
+            assertEquals(emptyList<BotTalk>(), talks())
+            c.close()
+        }
+    }
+
+    @Test
+    fun aHostBeforeTalksAndAStateFromANewerOneStillDecode() {
+        assertEquals(emptyList<BotTalk>(), Json.decodeFromString<WorkspaceBot>("""{"workspace":"app","actions":[]}""").talks)
+        val newer = Json.decodeFromString<WorkspaceBot>("""{"workspace":"app","talks":[{"state":"dreaming"},{"project":"P","state":"waiting"}]}""")
+        assertEquals(listOf(null, BotTalkState.WAITING), newer.talks.map { it.known })
+    }
+
+    /** A Project's Chat shows only its own actions, also when newer ones are elsewhere (ADR 0141). */
+    @Test
+    fun aProjectShowsItsOwnActions() {
+        fun act(title: String, thread: String? = null, project: String? = null) =
+            WorkspaceBotAction(0, "start-task", title, thread, project = project)
+        val actions = listOf(
+            act("m1", "m"), act("m2", "m"), act("refused", project = "muxa"), act("m3", "m"), act("free", "f"),
+            act("j1", "j"), act("j2", "j"), act("j3", "j"), act("unknown"),
+        )
+        fun threads(m: String) = listOf("m" to m, "j" to "Jewelry", "f" to null).map { (id, project) -> WorkThread(id, "app", id, created = 0, project = project) }
+        fun titles(scope: BotScope, m: String = "muxa") = actions.newest(3, scope, threads(m)).map { it.title }
+        assertEquals(listOf("m3", "refused", "m2"), titles(BotScope.Project("muxa")))
+        assertEquals(listOf("j3", "j2", "j1"), titles(BotScope.Project("Jewelry")))
+        assertEquals(listOf("free"), titles(BotScope.Project(null)))
+        assertEquals(listOf("m3", "m2", "m1"), titles(BotScope.Thread("m")))
+        assertEquals(listOf("unknown", "j3", "j2"), titles(BotScope.Workspace))
+        // Moved to another Project, its actions move with it.
+        assertEquals(listOf("refused"), titles(BotScope.Project("muxa"), m = "Jewelry"))
     }
 
     /** A message without a place (ADR 0128): the host sends it, or the user picks. */

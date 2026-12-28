@@ -14,6 +14,22 @@ internal class DemoWorkspaceBot {
         bots = bots.filter { it.workspace != workspace } + before.copy(actions = before.actions + action)
     }
 
+    /** Sets where the message from one place stands; null takes its mark away. */
+    fun talk(workspace: String, project: String?, thread: String?, state: BotTalkState?) {
+        // A Thread wins over its Project.
+        val talk = BotTalk(project.takeIf { thread == null }, thread, state?.id.orEmpty())
+        fun after(talks: List<BotTalk>) =
+            talks.filterNot { it.project == talk.project && it.thread == talk.thread } + listOfNotNull(talk.takeIf { state != null })
+        if (bots.none { it.workspace == workspace }) bots = bots + WorkspaceBot(workspace)
+        bots = bots.map { if (it.workspace == workspace) it.copy(talks = after(it.talks)) else it }
+    }
+
+    /** The user saw the answer; a message without one keeps its mark. */
+    fun read(workspace: String, project: String?, thread: String?) {
+        val talk = bots.firstOrNull { it.workspace == workspace }?.talks?.firstOrNull { it.project == project && it.thread == thread }
+        if (talk?.known == BotTalkState.UNREAD) talk(workspace, project, thread, null)
+    }
+
     fun entry(kind: String, text: String) = ChatEntry("wb${++entries}", kind, text)
 
     companion object {

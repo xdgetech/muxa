@@ -54,8 +54,8 @@ extension NextModel {
         var groups = specs.map { ProjectGroup(place: ProjectPlace(at: at, project: $0.name), spec: $0, threads: urgentFirst(open[$0.name] ?? [])) }
         groups += removed.map { ProjectGroup(place: ProjectPlace(at: at, project: $0), spec: nil, threads: urgentFirst(open[$0] ?? [])) }
         let none = ProjectPlace(at: at, project: nil)
-        // The only way to a Workspace's work when it has no Projects.
-        if open[nil] != nil || groups.isEmpty || !doneThreads(in: none).isEmpty {
+        // The only way to a Workspace's work when it has no Projects, and to a talk about no Project.
+        if open[nil] != nil || groups.isEmpty || !doneThreads(in: none).isEmpty || talk(at: none) != nil {
             groups.append(ProjectGroup(place: none, spec: nil, threads: urgentFirst(open[nil] ?? [])))
         }
         return groups

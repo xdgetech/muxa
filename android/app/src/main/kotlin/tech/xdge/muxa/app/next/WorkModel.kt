@@ -31,6 +31,13 @@ fun waitReason(thread: WorkThread, inbox: List<InboxItem>, groups: TerminalGroup
     }
 }
 
+/** The Thread's Tasks that work while something else in it waits for the user. */
+fun workingBeside(thread: WorkThread, groups: TerminalGroups): String? = when (val n = thread.openStates(groups).count { it == TaskState.WORKING }) {
+    0 -> null
+    1 -> "1 Task working"
+    else -> "$n Tasks working"
+}
+
 /** What waits for the user in a Thread. Each thing is here once. */
 data class ThreadWaits(
     val items: List<InboxItem> = emptyList(),
@@ -78,13 +85,14 @@ data class ProjectGroup(val place: ProjectPlace, val spec: ProjectSpec?, val thr
     companion object {
         /**
          * In the order of [specs], the work without a Project last. That is left out while it has no
-         * Threads, unless the Workspace has no Projects: then it is the only way in.
+         * Threads, unless the Workspace has no Projects: then it is the only way in. [needsWithout]
+         * is for its Done Threads and for a talk about no Project.
          */
         fun of(
             at: WorkspaceBotPlace,
             specs: List<ProjectSpec>,
             open: List<WorkThread>,
-            hasDoneWithout: Boolean,
+            needsWithout: Boolean,
             stateOf: (WorkThread) -> TaskState,
         ): List<ProjectGroup> {
             val byProject = open.groupBy { it.project }
@@ -92,7 +100,7 @@ data class ProjectGroup(val place: ProjectPlace, val spec: ProjectSpec?, val thr
             // A Thread keeps the name of a Project that was removed.
             val removed = byProject.keys.filterNotNull().filter { name -> specs.none { it.name == name } }.sorted()
             val named = specs.map { group(it.name, it) } + removed.map { group(it, null) }
-            return if (named.isEmpty() || hasDoneWithout || null in byProject) named + group(null, null) else named
+            return if (named.isEmpty() || needsWithout || null in byProject) named + group(null, null) else named
         }
 
         private val ORDER = listOf(TaskState.NEEDS_YOU, TaskState.WORKING, TaskState.IDLE, TaskState.PAUSED)
@@ -122,11 +130,13 @@ fun NextModel.titleOf(p: ProjectPlace): String =
 /** The Projects of every Workspace, then the work without one (ADR 0128). */
 fun NextModel.projectGroups(stateOf: (WorkThread) -> TaskState): List<ProjectGroup> {
     val all = workPlaces.flatMap { at ->
-        ProjectGroup.of(at, projectSpecs(at), openThreads(at), doneThreads(ProjectPlace(at, null)).isNotEmpty(), stateOf)
+        ProjectGroup.of(at, projectSpecs(at), openThreads(at), needsWithout(ProjectPlace(at, null)), stateOf)
     }
     val (named, without) = all.partition { it.place.project != null }
     return named + without
 }
+
+private fun NextModel.needsWithout(p: ProjectPlace): Boolean = doneThreads(p).isNotEmpty() || talkAt(p) != null
 
 fun NextModel.openThreads(p: ProjectPlace, stateOf: (WorkThread) -> TaskState): List<WorkThread> =
     ProjectGroup.urgentFirst(openThreads(p.at).filter { it.project == p.project }, stateOf)

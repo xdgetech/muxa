@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Debug builds only: with `-demo`, `MUXA_SNAPSHOT=<png>` and optionally
 /// `MUXA_THEME=<theme id>` and
-/// `MUXA_SCREEN=home|focus|projects|project|project-thread|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
+/// `MUXA_SCREEN=home|focus|projects|project|project-talk|project-thread|routines|shortcuts|palette|reader|settings[-tab]|settings-terminal|settings-assistant|bots[-chat|-chats|-run|-routines|-files|-settings|-new|-routine-edit|-soul-edit|-landing-chat|-landing-done|-landing-left-home|-landing-run]|focus-select|focus-link` in the environment, the app
 /// draws its main window into the PNG and quits, so a change can be compared
 /// with the mocks without screen-recording permission. `focus-select` and
 /// `focus-link` Option-drag over, or ⌘-hover, the URL in `MUXA_TERMINAL`
@@ -25,6 +25,15 @@ enum Snapshot {
         case "projects": nav.tab = .tasks
         case "project":
             nav.openProject(ProjectPlace(at: WorkspaceBotPlace(host: .demo(1), workspace: "app"), project: nil))
+        case "project-talk":
+            // A Project without a Thread, right after a message to the Bot; another one stays picked.
+            // Needs `-demo-slow-bot`. One Thread waits for a review while another Task of it works.
+            let at = WorkspaceBotPlace(host: .demo(HostRef.slowBotDemo), workspace: "app")
+            for _ in 0..<30 where !model.workspaceBotPlaces.contains(at) { try? await Task.sleep(for: .milliseconds(100)) }
+            nav.openProject(ProjectPlace(at: at, project: nil))
+            _ = await model.tellWorkspaceBot("What is left to do?", in: WorkspaceBotPlace(host: at.host, workspace: "Personal"),
+                                              thread: nil, project: "Launch")
+            _ = try? await model.startTask(TaskRequest(workspace: "app", title: "Test the login", places: [], plan: false, thread: "th1", host: at.host))
         case "project-thread":
             nav.tab = .tasks
             nav.openThread("th1")

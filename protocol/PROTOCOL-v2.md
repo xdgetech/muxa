@@ -105,6 +105,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"task-message","terminal","text"}` | `{"terminal":Terminal}`: the Task's agent, which got the message. See Threads |
 | `{"type":"workspace-message","workspace","text","images"?,"thread"?,"project"?}` | `{"terminal":Terminal}`: the agent of the Workspace Bot, which got the message. See Workspace Bot |
 | `{"type":"message-image","name","data"}` | `{"image"}`: the host keeps an image or another file for a message to a Workspace Bot, under this name. See Images for the Bot |
+| `{"type":"workspace-read","workspace","thread"?,"project"?}` | `{}`: the user saw the Bot's answer to what they wrote there. See Workspace Bot |
 | `{"type":"workspace-bots"}` | `{"bots":[WorkspaceBot...],"images":true,"files":true}`: what each Workspace Bot did last. `images`: the host takes images for a Bot; a host before ADR 0134 leaves it out. `files`: it takes files of any type; a host before ADR 0136 leaves it out, and a client gives it only images |
 | `{"type":"message-file","text","images"?}` | `{"filing":Filing}`: a message without a place. See Messages without a place |
 | `{"type":"filings"}` | `{"filings":[Filing...]}`, the oldest first |
@@ -236,7 +237,7 @@ ADR 0081. A client copies an image or a log from its device into a Task's workin
 | `{"type":"resync"}` | After `watch`: changes were lost. The client sends `terminals` again |
 | `{"type":"loops","loops":[Loop...]}` | After `watch`: a Task Loop changed. It carries every loop |
 | `{"type":"threads","threads":[Thread...]}` | After `watch`: a Thread changed. It carries every Thread |
-| `{"type":"workspace-bots","bots":[WorkspaceBot...]}` | After `watch`: a Workspace Bot acted. It carries every Workspace Bot |
+| `{"type":"workspace-bots","bots":[WorkspaceBot...]}` | After `watch`: a Workspace Bot acted, or one of its `talks` changed. It carries every Workspace Bot |
 | `{"type":"filings","filings":[Filing...]}` | After `watch`: a message without a place changed. It carries every one |
 | `{"type":"paused","paused":[Paused...]}` | After `watch`: a Task was paused, resumed or closed. It carries every paused Task |
 | `{"type":"chat","chat","update":ChatUpdate}` | A followed conversation changed |
@@ -287,7 +288,14 @@ ADR 0124. Each Workspace has one built-in Bot: a talk with `muxa.bot` = `@worksp
   - `{"op":"start-task","title","goal","place":Place,"thread"?,"project"?,"images"?,"agent"?}`: starts a Task, in a new Thread when `thread` is absent. `place` is a new `branch` or `read` of a repo of the Workspace, or `all-read`. `agent` is as in `start-task` above.
   - `{"op":"reply","task","text","images"?}`: gives `text` to an open Task of the Workspace, as the user's reply. Its open Review item is Done.
 - The host refuses `start-task` and `reply` when no message came since the Bot's last actions. A message sent while the Bot works counts for its next actions. It also refuses a branch that exists, another Thread than the one the user picked, and a start while 3 Tasks the Bot started still work.
-- The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"terminal"?,"error"?}]}`, the last 20, the oldest first. `kind` is the `op` of the action, `terminal` the Task's agent, `error` why the host refused. The host keeps them in memory; a restart forgets them.
+- The result of each action goes to `.muxa/CHECK.md` for the Bot, and to the clients as `WorkspaceBot`: `{"workspace","actions":[{"at","kind","title","thread"?,"project"?,"terminal"?,"error"?}],"talks"?:[BotTalk...]}`, the last 20 actions, the oldest first. `kind` is the `op` of the action, `terminal` the Task's agent, `error` why the host refused. A refused action has the `thread` it named, else the one the user picked; without a `thread` it has the `project` the user wrote in, when the host knows it. The host keeps them in memory; a restart forgets them.
+- `BotTalk` (ADR 0141): `{"project"?,"thread"?,"state"}`, where the user's last messages from one place stand. With a `thread` there is no `project`; with neither, the user wrote in no Project. There is at most one for each place, and none when there is nothing to show. A client shows nothing for a `state` it does not know.
+  - `queued`: the Bot works on an earlier message first.
+  - `working`: the Bot works on the message.
+  - `waiting`: the Bot asks the user something while it works on the message.
+  - `unread`: the Bot answered, and the user has not seen it.
+- `workspace-read` removes the place's `unread` talk on every device; another state stays. A client sends it when the answer is on screen, and only for a talk that is `unread`: a host before ADR 0141 sends no `talks` and does not know the request.
+- The host follows the states the Bot's agent reports, and keeps talks in memory. After a restart it marks nothing until the next message. A turn it cannot match to a message marks nothing.
 - A client sends the user's text with `workspace-message`, not as terminal input: typed text does not count as a message.
 
 ### Images for the Bot

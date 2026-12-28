@@ -37,7 +37,7 @@ struct ProjectPage: View {
                     .padding(.horizontal, 18)
                     .padding(.bottom, 10)
                     .accessibilityIdentifier("project.chat.note")
-                WorkspaceBotTalk(place: place.at, thread: nil, project: place.project, chat: $chat, draft: $draft)
+                WorkspaceBotTalk(place: place.at, scope: model.botScope(of: place), chat: $chat, draft: $draft)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -107,34 +107,21 @@ struct ProjectPage: View {
         .overlay(alignment: .top) { Rectangle().fill(Palette.border).frame(height: 1) }
     }
 
-    /// What was last sent from here, and what the Bot said to it.
+    /// What was last sent from here, and what the Bot said to it. After a
+    /// restart of the app, or from another device, only where it stands.
     @ViewBuilder private var answer: some View {
-        if let said = model.said[place] {
-            let reply = chat.flatMap { model.chats[$0] }.flatMap { ChatEntry.answer(to: said, in: $0) }
-            Button { nav.projectPart = .chat } label: {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("You: \(said)").font(.system(size: 12.5)).foregroundStyle(Palette.textSecondary).lineLimit(1)
-                        Text(reply ?? waiting).font(.system(size: 14))
-                            .foregroundStyle(reply == nil ? Palette.textSecondary : Palette.text)
-                            .lineLimit(4)
-                            .multilineTextAlignment(.leading)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.textTertiary)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .contentShape(Rectangle())
+        let said = model.said[place], talk = model.talk(at: place)
+        if said != nil || talk != nil {
+            let entries = chat.flatMap { model.chats[$0] }
+            let reply = said.flatMap { said in entries.flatMap { ChatEntry.answer(to: said, in: $0) } }
+            BotAnswerCard(said: said, reply: reply, standing: talk?.sentence ?? waiting, id: "project.answer") {
+                nav.projectPart = .chat
             }
-            .buttonStyle(.plain)
-            .card(radius: 12, border: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint("Opens the chat")
-            .accessibilityIdentifier("project.answer")
+            .readsBotTalk(in: place.at, project: place.project, thread: nil, shown: reply != nil)
         }
     }
 
+    /// For a host that does not say where a message stands.
     private var waiting: String {
         let bot = model.workspaceBot(in: place.at)
         return bot.map(model.taskState) == .needsYou ? "The Bot waits for you in Chat." : "The Bot has your message."

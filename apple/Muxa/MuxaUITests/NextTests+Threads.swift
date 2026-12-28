@@ -261,6 +261,26 @@ extension NextTests {
         XCTAssertTrue(app.staticTexts["chat.user"].waitForExistence(timeout: 10))
     }
 
+    /// The list says that the Bot works on a Project's message, then that the answer waits (ADR 0141).
+    @MainActor
+    func testAProjectShowsTheBotsAnswerUntilItIsRead() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo-slow-bot"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["item.d1"].waitForExistence(timeout: 10))
+        showWork(app)
+        openProject(app, "Launch")
+        write("What is left to do?", in: "project", app)
+        XCTAssertTrue(app.buttons["project.answer"].waitForExistence(timeout: 10))
+        let row = app.buttons["work.project.Launch"]
+        // A phone shows the page alone.
+        if row.exists, row.isHittable { openProject(app) } else { app.navigationBars.buttons.firstMatch.tap() }
+        XCTAssertTrue(waitFor(row, labelContaining: "New reply"))
+        XCTAssertFalse(app.buttons["work.project.none.app"].label.contains("New reply"))
+        row.tap()
+        XCTAssertTrue(waitFor(app.buttons["project.answer"], labelContaining: "Two letters"))
+    }
+
     @MainActor
     private func threadField(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["thread.field"].firstMatch

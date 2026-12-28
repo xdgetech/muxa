@@ -44,6 +44,8 @@ impl World {
         let host = host.with_settings(Arc::clone(&settings));
         let (h, i, b) = (host.clone(), Arc::clone(&inbox), backend.clone());
         tokio::spawn(async move { workspace_talk::watch(&b, &h, &i, &records, &settings).await });
+        let (h, b) = (host.clone(), backend.clone());
+        tokio::spawn(async move { muxa_server::bot_talks::watch(&b, &h).await });
         let client = connect(host.clone(), Arc::clone(&inbox), backend.clone()).await;
         World {
             f,

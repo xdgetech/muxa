@@ -233,6 +233,21 @@ class ServerTest {
         }
     }
 
+    /** The host says where each message to a Bot stands (ADR 0141). */
+    @Test
+    fun aMessageMarksItsProject() = runBlocking {
+        withTimeout(10_000) {
+            val c = connect()
+            c.workspaceMessage("What is left?", "Personal", project = "Shop")
+            val working = listOf(BotTalk("Shop", state = "working"))
+            assertEquals(working, c.workspaceBots(5.seconds)!!.first().talks)
+            // Only an answer can be read.
+            c.workspaceRead("Personal", project = "Shop")
+            assertEquals(working, c.workspaceBots(5.seconds)!!.first().talks)
+            c.close()
+        }
+    }
+
     /** An image goes to the Bot, also without a text and before its place is known (ADR 0134). */
     @Test
     fun anImageGoesToTheBot() = runBlocking {

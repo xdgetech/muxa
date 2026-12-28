@@ -30,6 +30,8 @@ public enum V2Request: Sendable {
     case threadOutput(thread: String, terminal: String, path: String)
     /// The user's message to the Workspace's Bot (ADR 0124); `thread`: the one it is about.
     case workspaceMessage(workspace: String, text: String, thread: String?, project: String?, images: [String] = [])
+    /// The user saw the Bot's answer to what they wrote there (ADR 0141).
+    case workspaceRead(workspace: String, project: String?, thread: String?)
     case messageImage(name: String, data: Data)
     case messageFile(text: String, images: [String] = [])
     case filings
@@ -149,6 +151,8 @@ public enum V2Request: Sendable {
         case let .workspaceMessage(workspace, text, thread, project, images):
             set("workspace-message", ["workspace": workspace, "text": text, "thread": thread, "project": project,
                                       "images": images.isEmpty ? nil : images])
+        case let .workspaceRead(workspace, project, thread):
+            set("workspace-read", ["workspace": workspace, "project": project, "thread": thread])
         case let .messageImage(name, data): set("message-image", ["name": name, "data": data.base64EncodedString()])
         case let .messageFile(text, images):
             set("message-file", ["text": text, "images": images.isEmpty ? nil : images])

@@ -119,8 +119,9 @@ struct ProjectSidebar: View {
     }
 }
 
-/// A Project: the mark opens and closes it, its name picks it. Closed, it says
-/// how many of its Threads wait for the user.
+/// A Project: the mark opens and closes it, its name picks it. It says where a
+/// message to the Bot from it stands. Closed, it also stands for its Threads:
+/// their messages, and how many wait for the user.
 private struct ProjectTreeRow: View {
     @Environment(NextModel.self) private var model
     let group: ProjectGroup
@@ -153,7 +154,12 @@ private struct ProjectTreeRow: View {
                         Text(workspace).font(.system(size: 11)).foregroundStyle(Palette.textTertiary)
                     }
                     Spacer(minLength: 0)
-                    count.font(.system(size: 11)).fixedSize()
+                    HStack(spacing: 8) {
+                        if let talk { BotTalkMark(state: talk) }
+                        count
+                    }
+                    .font(.system(size: 11))
+                    .fixedSize()
                 }
                 .lineLimit(1)
                 .padding(.trailing, 10)
@@ -169,6 +175,11 @@ private struct ProjectTreeRow: View {
         .fixedSize(horizontal: false, vertical: true)
         .selectableRow(selected)
         .opacity(model.isStaleHost(group.place.at.host) ? 0.55 : 1)
+    }
+
+    private var talk: BotTalk.State? {
+        let own = model.talk(at: group.place)
+        return open ? own : ([own] + group.threads.map(model.talk(about:))).compactMap { $0 }.mostUrgent
     }
 
     @ViewBuilder private var count: some View {
@@ -203,11 +214,15 @@ private struct ThreadTreeRow: View {
                 StateDot(color: state.color, size: 8)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(thread.title)
-                    if waits { Text(model.waitReason(thread)).font(.system(size: 11)).foregroundStyle(state.color) }
+                    if waits { ThreadWaitLine(thread: thread).font(.system(size: 11)) }
                 }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !waits { Text(state.title.lowercased()).font(.system(size: 11)).foregroundStyle(state.color) }
+                if let talk = model.talk(about: thread) {
+                    BotTalkMark(state: talk).font(.system(size: 11))
+                } else if !waits {
+                    Text(state.title.lowercased()).font(.system(size: 11)).foregroundStyle(state.color)
+                }
             }
             .font(.system(size: 13))
             .foregroundStyle(selected || waits ? Palette.text : Palette.textMid)

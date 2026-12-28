@@ -231,6 +231,19 @@ struct ServerTests {
         await c.close()
     }
 
+    /// The host says where each message to a Bot stands (ADR 0141).
+    @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
+    func aMessageMarksItsProject() async throws {
+        let server = try Server()
+        let c = try await server.connect()
+        _ = try await c.workspaceMessage("What is left?", to: "Personal", project: "Shop")
+        #expect(try await c.workspaceBots().first?.talks == [BotTalk(project: "Shop", state: "working")])
+        // Only an answer can be read.
+        try await c.workspaceRead("Personal", project: "Shop", thread: nil)
+        #expect(try await c.workspaceBots().first?.talks == [BotTalk(project: "Shop", state: "working")])
+        await c.close()
+    }
+
     /// The host keeps an image until the message with its name goes (ADR 0134).
     @Test(.enabled(if: program != nil), .timeLimit(.minutes(1)))
     func anImageGoesToTheBot() async throws {

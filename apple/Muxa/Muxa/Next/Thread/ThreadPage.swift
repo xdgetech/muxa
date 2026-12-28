@@ -5,6 +5,7 @@ import SwiftUI
 /// at the bottom; then the plan, the Tasks and what was said.
 struct ThreadPage: View {
     @Environment(NextModel.self) private var model
+    @Environment(NextNavigation.self) private var nav
     let id: String
     @State private var record: ThreadRecord?
     @State private var pickedID: String?
@@ -41,6 +42,7 @@ struct ThreadPage: View {
             // Not a safe area inset: accessibility would hit the text that scrolls under it.
             VStack(spacing: 0) {
                 ScrollView { content(thread, cards, card) }
+                botTalk(thread)
                 ThreadDock(thread: thread, card: card, draft: $draft, images: images, wide: wide)
             }
             if chatShown, hasColumn {
@@ -54,6 +56,17 @@ struct ThreadPage: View {
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 560)
                 #endif
+        }
+    }
+
+    /// Where a message to the Bot about this Thread stands (ADR 0141); its Chat has the answer.
+    @ViewBuilder private func botTalk(_ thread: WorkThread) -> some View {
+        if let talk = model.talk(about: thread), let place = model.botPlace(of: thread) {
+            BotAnswerCard(said: nil, reply: nil, standing: talk.sentence, id: "thread.answer") {
+                nav.leaveThread(.workspaceBot(WorkspaceBotLink(place: place, thread: thread.id)))
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8)
         }
     }
 

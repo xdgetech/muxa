@@ -16,7 +16,9 @@ use muxa_protocol::v2::{
 };
 use serde_json::{Value, json};
 use tokio::sync::watch;
+use tokio::time::Instant;
 
+use crate::bot_talks::{Place, Talks};
 use crate::message_images::{self, FromBot, with_images};
 use crate::paused;
 use crate::plan_runner;
@@ -146,6 +148,8 @@ pub struct WorkspaceBots {
     /// that comes meanwhile is not what it acts on.
     woken: Mutex<BTreeSet<String>>,
     actions: Mutex<BTreeMap<String, Vec<BotAction>>>,
+    /// Where the user's messages stand (ADR 0141).
+    talks: Mutex<BTreeMap<String, Talks>>,
     changes: watch::Sender<u64>,
 }
 
@@ -154,15 +158,56 @@ impl WorkspaceBots {
         self.changes.subscribe()
     }
 
-    /// The last actions of each Workspace's Bot, the oldest first.
+    /// The last actions of each Workspace's Bot, the oldest first, and where
+    /// the user's messages to it stand.
     pub fn list(&self) -> Vec<WorkspaceBot> {
-        locked(&self.actions)
-            .iter()
-            .map(|(workspace, actions)| WorkspaceBot {
+        let actions = locked(&self.actions).clone();
+        let talks = locked(&self.talks);
+        let names: BTreeSet<&String> = actions.keys().chain(talks.keys()).collect();
+        names
+            .into_iter()
+            .map(|workspace| WorkspaceBot {
                 workspace: workspace.clone(),
-                actions: actions.clone(),
+                actions: actions.get(workspace).cloned().unwrap_or_default(),
+                talks: talks.get(workspace).map(Talks::list).unwrap_or_default(),
             })
+            .filter(|b| !b.actions.is_empty() || !b.talks.is_empty())
             .collect()
+    }
+
+    /// Changes the talks of `workspace` and tells the clients when they show
+    /// something else.
+    pub(crate) fn change_talks<T>(&self, workspace: &str, f: impl FnOnce(&mut Talks) -> T) -> T {
+        let mut all = locked(&self.talks);
+        let talks = all.entry(workspace.to_owned()).or_default();
+        let before = talks.list();
+        let result = f(talks);
+        let changed = talks.list() != before;
+        drop(all);
+        if changed {
+            self.changes.send_modify(|r| *r += 1);
+        }
+        result
+    }
+
+    pub(crate) fn each_talks(&self, f: impl Fn(&mut Talks)) {
+        for workspace in self.talking() {
+            self.change_talks(&workspace, &f);
+        }
+    }
+
+    /// The Workspaces with talks.
+    pub(crate) fn talking(&self) -> Vec<String> {
+        locked(&self.talks).keys().cloned().collect()
+    }
+
+    /// Held while a message goes to a Bot, which may start its agent.
+    pub(crate) async fn delivery(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.delivery.lock().await
+    }
+
+    pub(crate) fn has_agent(&self, all: &[TerminalInfo], workspace: &str) -> bool {
+        all.iter().any(|t| t.live && is_bot_of(t, workspace))
     }
 
     /// Adds the message to the turn the Bot has not acted on, or, when the
@@ -278,6 +323,14 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
     let before = bots.turns(workspace);
     // Before it is sent: a quick Bot may act before the send returns.
     bots.said(to, &text, busy);
+    let place = Place::new(to.project, thread);
+    let runs = bots.has_agent(&live, workspace);
+    let talk = bots.change_talks(workspace, |talks| {
+        if !runs {
+            talks.gone();
+        }
+        talks.said(place, busy, Instant::now())
+    });
     let brings = Brings {
         told: turn_notes(&live, threads, to, &listed(host, workspace).await),
         images,
@@ -296,8 +349,17 @@ pub(crate) async fn message<B: SessionBackend, H: Host>(
         }
         Err(e) => {
             bots.put_back(workspace, before);
+            bots.change_talks(workspace, |talks| talks.not_sent(talk));
             Err(e)
         }
+    }
+}
+
+/// `workspace-read`: the user saw the answer to what they wrote there.
+pub(crate) fn read<H: Host>(host: &H, to: &To<'_>) {
+    if let Some(bots) = host.workspace_bots() {
+        let place = Place::new(to.project, to.thread);
+        bots.change_talks(to.workspace, |talks| talks.read(&place));
     }
 }
 
@@ -608,6 +670,7 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
             kind: kind.to_owned(),
             title,
             thread: None,
+            project: None,
             terminal: None,
             error: None,
         };
@@ -639,6 +702,12 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
             Err((_, why)) => {
                 tracing::info!(workspace, kind, "Workspace Bot action refused");
                 result.error = Some(why);
+                let turn = turns.first();
+                result.thread = named_thread(threads, workspace, &action)
+                    .or_else(|| turn.and_then(|t| t.thread.clone()));
+                if result.thread.is_none() {
+                    result.project = turn.and_then(|t| t.project.clone());
+                }
             }
         }
         bots.acted(workspace, result.clone());
@@ -648,6 +717,19 @@ pub async fn run_actions<B: SessionBackend, H: Host>(
         bots.answered(workspace);
     }
     results
+}
+
+/// The Thread of the Workspace the action is about, by its own words.
+fn named_thread(threads: &Threads, workspace: &str, action: &Action) -> Option<String> {
+    let named = match action {
+        Action::StartTask { thread, .. } | Action::Plan { thread, .. } => thread.clone(),
+        Action::Reply { task, .. } => threads.of(task),
+        Action::Accept { thread, .. }
+        | Action::Change { thread, .. }
+        | Action::Ask { thread, .. }
+        | Action::Report { thread, .. } => Some(thread.clone()),
+    };
+    named.filter(|id| in_workspace(threads, id, workspace).is_ok())
 }
 
 #[allow(clippy::too_many_arguments)]

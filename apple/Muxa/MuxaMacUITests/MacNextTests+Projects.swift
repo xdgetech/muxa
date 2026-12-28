@@ -101,6 +101,50 @@ extension MacNextTests {
         XCTAssertTrue(any["focus.pane"].waitForExistence(timeout: 10))
     }
 
+    /// A Project without a Thread says that the Bot works on its message, then that the answer waits (ADR 0141).
+    @MainActor
+    func testAProjectShowsTheBotsAnswerUntilItIsRead() throws {
+        let app = launch("-demo-slow-bot")
+        showProjects(app)
+        let launchRow = app.buttons["work.project.Launch"], other = app.buttons["work.project.none.app"]
+        write("What is left to do?", in: launchRow, app)
+        other.click()
+        XCTAssertTrue(waitFor(launchRow, labelContaining: "Bot working"))
+        XCTAssertFalse(other.label.contains("Bot"), "only where the user wrote")
+        XCTAssertTrue(waitFor(launchRow, labelContaining: "New reply"))
+        launchRow.click()
+        XCTAssertTrue(waitFor(app.buttons["project.answer"], labelContaining: "Two letters"))
+        let gone = NSPredicate(format: "NOT label CONTAINS 'New reply'")
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: gone, evaluatedWith: launchRow)], timeout: 5), .completed)
+    }
+
+    /// The Bot's actions of one Project do not show in another one's Chat (ADR 0141).
+    @MainActor
+    func testAProjectsChatShowsItsOwnActions() throws {
+        let app = launch()
+        showProjects(app)
+        let action = app.descendants(matching: .any)["workspacebot.action.start-task"]
+        write("Tidy the login page", in: app.buttons["work.project.none.app"], app)
+        app.descendants(matching: .any)["project.chat"].firstMatch.click()
+        XCTAssertTrue(action.waitForExistence(timeout: 10))
+        app.buttons["work.project.Launch"].click()
+        app.descendants(matching: .any)["project.chat"].firstMatch.click()
+        XCTAssertTrue(app.descendants(matching: .any)["project.chat.note"].waitForExistence(timeout: 5))
+        XCTAssertFalse(action.exists)
+    }
+
+    /// Sends `text` from the page of the Project whose row this is.
+    @MainActor
+    private func write(_ text: String, in row: XCUIElement, _ app: XCUIApplication) {
+        row.click()
+        let field = app.descendants(matching: .any)["project.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText(text)
+        app.buttons["project.send"].click()
+        XCTAssertTrue(app.buttons["project.answer"].waitForExistence(timeout: 10))
+    }
+
     /// Shows Projects with `app` open: a run that broke off can have left it closed.
     @MainActor
     private func showProjects(_ app: XCUIApplication) {

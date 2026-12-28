@@ -53,6 +53,8 @@ sealed interface V2Request {
     data class ThreadOutput(val thread: String, val terminal: String, val path: String) : V2Request
 
     /** The user's message to the Workspace's Bot (ADR 0124); [thread]: the one it is about. A new Thread goes into [project], where the user wrote it. */
+    /** The user saw the Bot's answer to what they wrote there (ADR 0141). */
+    data class WorkspaceRead(val workspace: String, val project: String? = null, val thread: String? = null) : V2Request
     data class WorkspaceMessage(val workspace: String, val text: String, val thread: String? = null, val project: String? = null, val images: List<String> = emptyList()) : V2Request
 
     /** Keeps an image on the host for a message to a Workspace Bot (ADR 0134). */
@@ -230,6 +232,7 @@ sealed interface V2Request {
             is Thread -> { type("thread"); put("thread", r.thread) }
             is TaskMessage -> { type("task-message"); put("terminal", r.terminal); put("text", r.text) }
             is ThreadOutput -> { type("thread-output"); put("thread", r.thread); put("terminal", r.terminal); put("path", r.path) }
+            is WorkspaceRead -> { type("workspace-read"); put("workspace", r.workspace); opt("project", r.project); opt("thread", r.thread) }
             is WorkspaceMessage -> { type("workspace-message"); put("workspace", r.workspace); put("text", r.text); opt("thread", r.thread); opt("project", r.project); images(r.images) }
             is MessageImage -> { type("message-image"); put("name", r.name); put("data", java.util.Base64.getEncoder().encodeToString(r.data)) }
             is MessageFile -> { type("message-file"); put("text", r.text); images(r.images) }

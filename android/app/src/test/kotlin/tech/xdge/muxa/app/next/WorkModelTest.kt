@@ -53,6 +53,18 @@ class WorkModelTest {
         assertEquals("A plan waits for your approval", reason(thread("a").copy(plan = plan)))
     }
 
+    /** A Thread that waits for the user hid the Tasks that still work (ADR 0141). */
+    @Test
+    fun aWaitingThreadSaysWhichTasksWork() {
+        val groups = TerminalGroups.of(listOf(task("t1", "done"), task("t2", "working"), task("t3", "working"), task("t4", "working")))
+        assertEquals(TaskState.NEEDS_YOU, workState(thread("a", "t1", "t2"), listOf(item("t1")), groups))
+        assertEquals("1 Task working", workingBeside(thread("a", "t1", "t2"), groups))
+        assertEquals("2 Tasks working", workingBeside(thread("a", "t1", "t2", "t3"), groups))
+        assertEquals(null, workingBeside(thread("a", "t1"), groups))
+        val closed = thread("a").copy(tasks = listOf(ThreadTask("t4", "t4", closed = true)))
+        assertEquals("a closed Task does not count", null, workingBeside(closed, groups))
+    }
+
     @Test
     fun aWaitingThreadHasEachThingToActOnOnce() {
         val groups = TerminalGroups.of(listOf(task("t1", "blocked"), task("t2", "blocked"), task("t3", "done")))
@@ -76,7 +88,7 @@ class WorkModelTest {
         val states = mapOf("b" to TaskState.NEEDS_YOU, "a" to TaskState.WORKING)
         val threads = listOf(thread("x"), thread("a", project = "login"), thread("b", project = "login"), thread("c", project = "gone"))
         val specs = listOf(ProjectSpec("docs"), ProjectSpec("login"))
-        val groups = ProjectGroup.of(at, specs, threads, hasDoneWithout = false) { states[it.id] ?: TaskState.IDLE }
+        val groups = ProjectGroup.of(at, specs, threads, needsWithout = false) { states[it.id] ?: TaskState.IDLE }
         assertEquals(
             listOf("docs" to emptyList(), "login" to listOf("b", "a"), "gone" to listOf("c"), null to listOf("x")),
             groups.map { g -> g.place.project to g.threads.map { it.id } },

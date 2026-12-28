@@ -1,11 +1,13 @@
 package tech.xdge.muxa.app.next
 
+import tech.xdge.muxa.v2.BotScope
 import tech.xdge.muxa.v2.BotTakes
 import tech.xdge.muxa.v2.MessageImages
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
 import tech.xdge.muxa.v2.WorkspaceBotAction
 import tech.xdge.muxa.v2.isWorkspaceBot
+import tech.xdge.muxa.v2.newest
 
 /** A Workspace on its host: whose Bot the user writes to (ADR 0124). [host] is a connection's key. */
 data class WorkspaceBotPlace(val host: String, val workspace: String)
@@ -28,11 +30,16 @@ fun NextModel.workspaceBot(place: WorkspaceBotPlace): Terminal? = terminals.firs
     it.live && it.isWorkspaceBot && it.labels["muxa.workspace"] == place.workspace && hostOf(it.id)?.key == place.host
 }
 
-/** What the Bot did last, the newest first, with qualified ids. */
-fun NextModel.workspaceBotActions(place: WorkspaceBotPlace): List<WorkspaceBotAction> {
+/** What a Project's page shows of the Bot. In a Workspace without Projects the only page stands for all of it. */
+fun NextModel.botScope(p: ProjectPlace): BotScope =
+    if (p.project == null && projectSpecs(p.at).isEmpty()) BotScope.Workspace else BotScope.Project(p.project)
+
+/** The last [count] things the Bot did in the scope, the newest first, with qualified ids. */
+fun NextModel.workspaceBotActions(place: WorkspaceBotPlace, scope: BotScope, count: Int): List<WorkspaceBotAction> {
     val c = connections.connection(place.host) ?: return emptyList()
     val actions = c.workspaceBots?.firstOrNull { it.workspace == place.workspace }?.actions.orEmpty()
-    return actions.reversed().map { it.copy(thread = it.thread?.let(c::qualify), terminal = it.terminal?.let(c::qualify)) }
+    val own = if (scope is BotScope.Thread) BotScope.Thread(connections.route(scope.id)?.second ?: scope.id) else scope
+    return actions.newest(count, own, c.threads).map { it.copy(thread = it.thread?.let(c::qualify), terminal = it.terminal?.let(c::qualify)) }
 }
 
 /** The open Threads a message can be about, the newest first. */

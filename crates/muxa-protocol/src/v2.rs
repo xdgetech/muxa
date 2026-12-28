@@ -390,6 +390,22 @@ pub struct WorkspaceBot {
     pub workspace: String,
     #[serde(default)]
     pub actions: Vec<BotAction>,
+    /// Where the user's messages stand (ADR 0141), one for each place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub talks: Vec<BotTalk>,
+}
+
+/// The user's last messages to a Workspace Bot from one place (ADR 0141): a
+/// Thread, a Project, or the Workspace when it names neither.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotTalk {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<String>,
+    /// `queued`, `working`, `waiting` (the Bot asks the user) or `unread`; a
+    /// client shows no mark for another value.
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -401,8 +417,12 @@ pub struct BotAction {
     pub kind: String,
     /// The Task's title.
     pub title: String,
+    /// Of a refused action: the one it named, else the one the user picked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
+    /// Only without a `thread`: the Project the user wrote in (ADR 0141).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terminal: Option<String>,
     /// Why the host refused it.
@@ -683,6 +703,15 @@ pub enum ClientMsg {
         /// Names from `message-image`, in order (ADR 0134).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         images: Vec<String>,
+    },
+    /// The user saw the Bot's answer to what they wrote in this place (ADR 0141).
+    WorkspaceRead {
+        id: u64,
+        workspace: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thread: Option<String>,
     },
     /// Keeps an image on the host for a `workspace-message` or a
     /// `message-file` (ADR 0134). `data` is base64.
@@ -2018,7 +2047,8 @@ pub enum ServerMsg {
     Threads {
         threads: Vec<Thread>,
     },
-    /// After `watch`: a Workspace Bot acted. Every Workspace Bot.
+    /// After `watch`: a Workspace Bot acted, or a talk with one changed.
+    /// Every Workspace Bot.
     WorkspaceBots {
         bots: Vec<WorkspaceBot>,
     },
