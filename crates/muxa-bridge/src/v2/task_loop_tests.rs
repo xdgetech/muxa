@@ -162,6 +162,30 @@ async fn a_pass_takes_the_agents_review_file() {
 }
 
 #[tokio::test]
+async fn a_pass_keeps_a_review_file_muxa_cannot_read() {
+    let h = Host::new("unread").await;
+    let t = h.agent().await;
+    std::fs::write(h.task.join("ok"), "").unwrap();
+    h.loops
+        .start(&t, &v2::LoopSpec::default(), false)
+        .await
+        .unwrap();
+    let file = h.task.join(".muxa/review.json");
+    std::fs::write(&file, "{").unwrap();
+    h.backend.set_status(&t.id, "done");
+    h.until("passed", 0).await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.items().is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let note = h.inbox.view().items[0].note.clone().unwrap();
+    assert!(note.contains("could not read its summary"), "{note}");
+    assert!(!file.exists());
+    let kept = std::fs::read_to_string(h.task.join(".muxa/review-unread.json"));
+    assert_eq!(kept.unwrap(), "{");
+}
+
+#[tokio::test]
 async fn a_pass_copies_the_files_of_the_review() {
     let h = Host::new("copies").await;
     let state = h.base.join("state");

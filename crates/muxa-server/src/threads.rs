@@ -279,6 +279,14 @@ impl Threads {
         })
     }
 
+    /// What the last review of the Task of `terminal` named.
+    pub fn last_outputs(&self, terminal: &str) -> Option<TaskOutputs> {
+        let list = self.lock();
+        let (r, _) = find_task(&list, terminal)?;
+        let mut outputs = list[r].outputs.iter();
+        outputs.find(|o| o.terminal == terminal).cloned()
+    }
+
     /// Where a file of the Thread's outputs is. None for a path no review named.
     pub fn output(&self, id: &str, terminal: &str, path: &str) -> Option<OutputPlace> {
         let record = self.get(id)?;

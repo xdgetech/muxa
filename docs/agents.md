@@ -67,7 +67,7 @@ A Routine (ADR 0026, 0036, `src/routines/`) is a `[[routine]]` in a workspace's 
 - `version` is 1. `items` holds at most the Routine's item limit (default 10, at most 50).
 - `key`: 1 to 200 bytes, no control character, unique in the file. A key the Routine already stored is skipped, so a retry stores nothing twice.
 - `title`: 1 to 200 characters, one line. `body`: at most 4096 bytes; line breaks and tabs are the only control characters.
-- `links`: at most 10. `url` is `https` or `http`, at most 2048 bytes, without spaces; `title` at most 200 characters.
+- `links`: at most 10, each `{"url", "title"?}` or the URL alone. `url` is `https` or `http`, at most 2048 bytes, without spaces; `title` at most 200 characters.
 - `kind` is `briefing` (or `read`), `proposal` (or `decide`), `reply` or `todo` (ADR 0082). Any item may have `due`, a date `YYYY-MM-DD`.
 - A proposal also has `action` (1 to 200 characters, one line), `target` (1 to 500 bytes, one line) and `content` (at most 8192 bytes). Other kinds have none of them.
 - `memory` is only for a Bot's Routine: the Bot's whole new `memory.md`, at most 16 KiB. The daemon writes it after the publish and keeps the five before it in `.muxa/bots/<name>/history/`. Absent keeps the memory.

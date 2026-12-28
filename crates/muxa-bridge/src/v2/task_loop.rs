@@ -299,15 +299,17 @@ impl TaskLoops {
                 // Before the loop reads as passed: then the review watch
                 // takes the file itself (ADR 0120).
                 let dir = agent.dir.clone();
-                let asked = blocking(move || Ok(super::review_file::take(&dir)))
+                let mut asked = blocking(move || Ok(super::review_file::take(&dir)))
                     .await
                     .unwrap_or_else(|e| {
                         tracing::warn!(terminal = %id, error = %e, "no review file read");
                         None
                     });
                 if let Some((threads, copies)) = self.threads.get() {
-                    let files = asked.as_ref().map_or(&[][..], |a| &a.files);
-                    copies.replace(threads, id.as_str(), files).await;
+                    match &mut asked {
+                        Some(a) => a.settle(threads, copies, id.as_str()).await,
+                        None => copies.replace(threads, id.as_str(), &[]).await,
+                    }
                 }
                 self.finish(id, &agent, pass, Some(review(id, &agent, asked)))
                     .await;

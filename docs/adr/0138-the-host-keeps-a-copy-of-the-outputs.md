@@ -15,7 +15,7 @@ Proposed (2026-12-28), built. Replaces "the host copies nothing" of ADR 0128 B3 
 1. **When a review comes, the host copies the files it names** to `<state dir>/thread-outputs/<thread>/<task>/`, with their relative paths. This happens before the Inbox item, so Approve cannot be faster. Nothing is written to the repo.
 2. **Only a file that `thread-output` opens is copied:** a document, an image, or a file that git tracks, inside the working place. The file a symlink leads to must pass the same check. So `notes.md` that leads to an ignored `.env` is refused, for a copy and for `thread-output`.
 3. **`thread-output` reads the copy first.** Without one, it reads the working place or the default branch, as before. The wire does not change.
-4. **The copies follow the Thread's record.** A new review of a Task replaces all copies of that Task, and an agent that starts again keeps them. They go when the host drops the Thread. When `threads.json` cannot be read, nothing is removed.
+4. **The copies follow the Thread's record.** A new review of a Task replaces all copies of that Task, except one whose files muxa cannot use (ADR 0120 §4), and an agent that starts again keeps them. They go when the host drops the Thread. When `threads.json` cannot be read, nothing is removed.
 5. **Two limits:**
    - **One file: 11 MiB for an image, 2 MiB for any other file.** `thread-output` sends no larger file, so a larger copy could not be opened.
    - **One Thread: 128 MiB.** A review names at most 10 files, so the largest review (110 MiB) fits when the other Tasks have little. The limit is for all Tasks of the Thread together. The files are taken in the order of the review, and one that does not fit is skipped.

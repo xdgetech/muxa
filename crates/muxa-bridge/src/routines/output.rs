@@ -75,11 +75,16 @@ struct RawItem {
     due: Option<String>,
 }
 
+/// Agents also write the URL alone.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawLink {
-    url: String,
-    title: Option<String>,
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "a link must be a URL or {\"url\", \"title\"}"
+)]
+enum RawLink {
+    Url(String),
+    Titled { url: String, title: Option<String> },
 }
 
 /// One validated item.
@@ -278,18 +283,19 @@ fn check_item(raw: RawItem) -> Result<Item, Vec<String>> {
     }
     let mut links = Vec::new();
     for (j, link) in raw.links.into_iter().enumerate() {
-        if !valid_url(&link.url) {
+        let (url, title) = match link {
+            RawLink::Url(url) => (url, None),
+            RawLink::Titled { url, title } => (url, title),
+        };
+        if !valid_url(&url) {
             reasons.push(format!(
                 "links[{j}].url must be an http or https URL of at most {MAX_URL} bytes, without spaces."
             ));
         }
-        if let Some(title) = &link.title {
+        if let Some(title) = &title {
             chars_line(&format!("links[{j}].title"), title, MAX_TITLE, &mut reasons);
         }
-        links.push(SourceLink {
-            url: link.url,
-            title: link.title,
-        });
+        links.push(SourceLink { url, title });
     }
     let fields = (raw.action, raw.target, raw.content);
     let proposal = match (kind, fields) {

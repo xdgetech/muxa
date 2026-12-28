@@ -98,6 +98,26 @@ fn every_rule_is_checked_and_no_reason_quotes_the_source() {
 }
 
 #[test]
+fn a_link_may_be_a_plain_url_and_keeps_its_rules() {
+    let item = |links: serde_json::Value| {
+        let mut item = briefing("a");
+        item["links"] = links;
+        item
+    };
+    let good = item(json!(["https://example.com/1", {"url": "https://example.com/2"}]));
+    let out = validate(&stage(json!([good])), 10).unwrap();
+    let urls: Vec<_> = out.items[0].links.iter().map(|l| l.url.as_str()).collect();
+    assert_eq!(urls, ["https://example.com/1", "https://example.com/2"]);
+    assert_eq!(talk_items(vec![good]).unwrap()[0].links.len(), 2);
+
+    assert!(talk_items(vec![item(json!([format!("file:///{SECRET}")]))]).is_err());
+    let unknown = item(json!([{"url": "https://example.com", "name": SECRET}]));
+    let why = talk_items(vec![unknown]).unwrap_err();
+    assert!(why[0].contains("a link must be a URL or"), "{why:?}");
+    assert!(!why[0].contains(SECRET));
+}
+
+#[test]
 fn publish_stores_new_keys_commits_state_and_closes_the_run() {
     let mut s = state_with_run("t-000001");
     let out = validate(&stage(json!([briefing("a"), proposal("b")])), 10).unwrap();
