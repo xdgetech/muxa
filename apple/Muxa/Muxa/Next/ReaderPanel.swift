@@ -8,6 +8,17 @@ struct ReaderTarget: Hashable {
     var scope: DiffScope = .uncommitted
 }
 
+private extension ReaderKind {
+    /// One file of the kind, for VoiceOver.
+    var noun: String {
+        switch self {
+        case .docs: "Document"
+        case .changes: "Change"
+        case .images: "Image"
+        }
+    }
+}
+
 /// The Reader beside a terminal (plan F2): the documents, changed files and
 /// images of a Task's or a Routine run's folder.
 struct ReaderPanel: View {
@@ -49,6 +60,7 @@ struct ReaderPanel: View {
                         .simultaneousGesture(target.kind == .images ? swipe : nil)
                         #endif
                 }
+                .arrowSteps(step)
             } else {
                 files
             }
@@ -79,7 +91,10 @@ struct ReaderPanel: View {
             .contentShape(Rectangle())
             .readerFileDrag(export(of: target))
             Spacer()
-            if target.kind == .images, let at = imageIndex(target) { imageSteps(at) }
+            let files = siblings(of: target)
+            if let at = files.firstIndex(where: { $0.path == target.path }) {
+                FileSteps(at: at, count: files.count, noun: target.kind.noun, step: step)
+            }
             if let export = export(of: target) { ReaderFileActions(export: export) }
         }
         .padding(.horizontal)
@@ -245,31 +260,10 @@ struct ReaderPanel: View {
         }
     }
 
-    private var images: [ReaderEntry] { kind == .images ? list?.entries ?? [] : [] }
-
-    private func imageIndex(_ target: ReaderTarget) -> Int? {
-        images.firstIndex { $0.path == target.path }
-    }
-
-    /// `←` and `→`, or the buttons, show the previous and next image.
-    private func imageSteps(_ at: Int) -> some View {
-        HStack(spacing: 4) {
-            Button("Previous Image", systemImage: "chevron.left") { stepImage(-1) }
-                .keyboardShortcut(.leftArrow, modifiers: [])
-                .disabled(at == 0)
-                .accessibilityIdentifier("reader.previous")
-            Text("\(at + 1) of \(images.count)")
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(Palette.textSecondary)
-                .accessibilityIdentifier("reader.position")
-            Button("Next Image", systemImage: "chevron.right") { stepImage(1) }
-                .keyboardShortcut(.rightArrow, modifiers: [])
-                .disabled(at + 1 >= images.count)
-                .accessibilityIdentifier("reader.next")
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+    /// The files beside `target`, in the order of their rows.
+    private func siblings(of target: ReaderTarget) -> [ReaderEntry] {
+        guard kind == target.kind, let list else { return [] }
+        return ReaderFolder.group(target.scope == .branch ? list.branch?.entries ?? [] : list.entries).flatMap(\.entries)
     }
 
     /// A horizontal swipe moves through the images, as in Photos.
@@ -277,15 +271,16 @@ struct ReaderPanel: View {
         DragGesture(minimumDistance: 40).onEnded { drag in
             let (dx, dy) = (drag.translation.width, drag.translation.height)
             guard abs(dx) > abs(dy) * 2 else { return }
-            stepImage(dx < 0 ? 1 : -1)
+            step(dx < 0 ? 1 : -1)
         }
     }
 
-    /// Replaces the shown image, so Back still leads to the list.
-    private func stepImage(_ by: Int) {
-        guard let target = path.last, target.kind == .images, let at = imageIndex(target),
-              images.indices.contains(at + by) else { return }
-        path[path.count - 1] = ReaderTarget(kind: .images, path: images[at + by].path)
+    /// Replaces the shown file, so Back still leads to the list.
+    private func step(_ by: Int) {
+        guard let target = path.last else { return }
+        let files = siblings(of: target)
+        guard let at = files.firstIndex(where: { $0.path == target.path }), files.indices.contains(at + by) else { return }
+        path[path.count - 1] = ReaderTarget(kind: target.kind, path: files[at + by].path, scope: target.scope)
     }
 
     /// A Markdown document's relative link to another listed document opens it here.
@@ -406,7 +401,10 @@ struct ReaderDocument: View {
 
     private func open() async {
         close()
-        reader = await model.openReader(terminal, kind: target.kind, path: target.path, scope: target.scope)
+        let opened = await model.openReader(terminal, kind: target.kind, path: target.path, scope: target.scope)
+        // The file left the screen while the host opened it.
+        if Task.isCancelled, let opened { return await model.closeReader(opened) }
+        reader = opened
     }
 
     private func close() {

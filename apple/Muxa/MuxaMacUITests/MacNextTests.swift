@@ -344,16 +344,17 @@ final class MacNextTests: XCTestCase {
         kind.radioButtons["Images"].click()
         let folder = app.descendants(matching: .any)["reader.folder.screenshots"]
         XCTAssertTrue(folder.waitForExistence(timeout: 10))
-        folder.disclosureTriangles.firstMatch.click()
-        let first = app.descendants(matching: .any)["reader.file.screenshots/login.png"]
+        app.outlines.containing(.any, identifier: "reader.folder.screenshots").firstMatch.disclosureTriangles.firstMatch.click()
+        // By its name: the row has the identifier of its folder.
+        let first = app.buttons["login.png"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         first.click()
         let title = app.staticTexts["reader.title"]
-        XCTAssertTrue(waitFor(title, labelContaining: "login.png"))
+        XCTAssertTrue(waitFor(title, valueContaining: "login.png"))
         app.typeKey(.rightArrow, modifierFlags: [])
-        XCTAssertTrue(waitFor(title, labelContaining: "session.png"))
+        XCTAssertTrue(waitFor(title, valueContaining: "session.png"))
         app.typeKey(.leftArrow, modifierFlags: [])
-        XCTAssertTrue(waitFor(title, labelContaining: "login.png"))
+        XCTAssertTrue(waitFor(title, valueContaining: "login.png"))
     }
 
     @MainActor

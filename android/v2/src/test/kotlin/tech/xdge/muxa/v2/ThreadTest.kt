@@ -252,7 +252,7 @@ class ThreadTest {
             assertEquals("review", record.lastWord()?.kind)
             assertEquals(null, record.lastWord("t9"))
             c.inbox(V2Request.InboxApprove("d1"))
-            assertEquals(3, outputs.files.size)
+            assertEquals(4, outputs.files.size)
             outputs.files.forEach { path ->
                 val file = c.threadOutput("th1", "t1", path)
                 assertTrue(if (OutputKind.of(path) == OutputKind.IMAGE) file.bytes != null else file.text != null)

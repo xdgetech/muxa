@@ -125,12 +125,12 @@ struct OutputZipTests {
         let record = try await c.thread("th1")
         let zip = OutputZip(title: record.thread.title, tasks: record.thread.tasks, outputs: record.newestOutputs)
         #expect(zip.name == "fix-login.zip")
-        #expect(zip.entries.map(\.inside) == ["fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html"])
+        #expect(zip.entries.map(\.inside) == ["fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html", "fix-login/test-results.txt"])
         try await inFolder { folder in
             let written = try await zip.write(to: folder.appendingPathComponent(zip.name)) {
                 try await c.threadOutput("th1", terminal: $0.terminal, path: $0.path)
             }
-            #expect(written == .init(saved: 3, missing: []))
+            #expect(written == .init(saved: 4, missing: []))
         }
     }
 

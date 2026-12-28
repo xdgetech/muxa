@@ -127,9 +127,9 @@ class OutputZipTest {
             val record = c.thread("th1")
             val zip = OutputZip(record.thread.title, record.thread.tasks, record.newestOutputs)
             assertEquals("fix-login.zip", zip.name)
-            assertEquals(listOf("fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html"), zip.entries.map { it.inside })
+            assertEquals(listOf("fix-login/PLAN.md", "fix-login/screenshots/login.png", "fix-login/design/login.html", "fix-login/test-results.txt"), zip.entries.map { it.inside })
             val file = File(folder, zip.name)
-            assertEquals(OutputZip.Written(3, emptyList()), zip.write(file, { c.threadOutput("th1", it.terminal, it.path) }))
+            assertEquals(OutputZip.Written(4, emptyList()), zip.write(file, { c.threadOutput("th1", it.terminal, it.path) }))
             assertTrue(unzip(file).getValue("fix-login/screenshots/login.png").size > 100)
         }
     }

@@ -6,7 +6,9 @@ import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -1277,6 +1280,102 @@ class NextTest {
         write("Add a test too", "thread")
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasTestTag("thread.field") and hasText("Add a test too")).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("thread.error").assertDoesNotExist()
+    }
+
+    /** A keyboard's arrows show every kind of output, there and back, without a tap; each press moves once. */
+    @Test
+    fun theArrowKeysMoveThroughTheOutputs() {
+        openOutput("PLAN.md")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        for (name in listOf("login.png", "login.html", "test-results.txt", "test-results.txt")) {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            showsOutput(name)
+        }
+        for (name in listOf("login.html", "login.png", "PLAN.md")) {
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            showsOutput(name)
+        }
+    }
+
+    /** A tap gives the page the keyboard; its input keeps the arrows, the rest of it does not. */
+    @Test
+    fun theArrowKeysMoveAfterATapInThePage() {
+        openOutput("design/login.html")
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        checkNotNull(device.wait(Until.findObject(By.clazz("android.widget.EditText").textContains("anna@")), TIMEOUT)).click()
+        device.waitForIdle()
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        showsOutput("login.html")
+        checkNotNull(device.wait(Until.findObject(By.text("Stay signed in")), TIMEOUT)).click()
+        device.waitForIdle()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        showsOutput("test-results.txt")
+    }
+
+    /** The field under the output keeps the arrows. */
+    @Test
+    fun theArrowKeysStayInTheFieldUnderAnOutput() {
+        openOutput("screenshots/login.png")
+        val field = compose.onNode(hasTestTag("thread.field") and hasAnyAncestor(isDialog()))
+        field.performClick()
+        field.performTextInput("ac")
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        field.performTextInput("b")
+        field.assertTextContains("abc")
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        showsOutput("login.png")
+    }
+
+    /** Documents step in the list's order; a page with its own arrow keys keeps them once tapped. */
+    @Test
+    fun theArrowKeysMoveThroughTheReadersDocuments() {
+        launch()
+        compose.onNodeWithTag("needsyou.t2").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("focus.reader"), TIMEOUT)
+        compose.onNodeWithTag("focus.reader").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("reader.file.PLAN.md"), TIMEOUT)
+        compose.onNodeWithTag("reader.file.PLAN.md").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("reader.position") and hasText("1 of 5"), TIMEOUT)
+        for (name in listOf("TASK.md", "report.md", "login.html", "slides.html")) {
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            compose.waitUntilAtLeastOneExists(hasTestTag("reader.path") and hasText(name), TIMEOUT)
+        }
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        checkNotNull(device.wait(Until.findObject(By.text("Slide 1")), TIMEOUT)).click()
+        device.waitForIdle()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(device.wait(Until.hasObject(By.text("Slide 2")), TIMEOUT))
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(device.wait(Until.hasObject(By.text("Slide 1")), TIMEOUT))
+        compose.onNodeWithTag("reader.path").assertTextEquals("slides.html")
+        compose.onNodeWithTag("reader.previous").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("reader.path") and hasText("login.html"), TIMEOUT)
+    }
+
+    private fun openOutput(path: String) {
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openThread("th1")
+        compose.waitUntilAtLeastOneExists(hasTestTag("thread.output.$path"), TIMEOUT)
+        compose.onNodeWithTag("thread.output.$path").performScrollTo().performClick()
+        showsOutput(path.substringAfterLast('/'))
+    }
+
+    /** The name stays: a key that counted twice has had the time to. */
+    private fun showsOutput(name: String) {
+        compose.waitUntilAtLeastOneExists(hasTestTag("output.title") and hasText(name), TIMEOUT)
+        SystemClock.sleep(400)
+        compose.onNodeWithTag("output.title").assertTextEquals(name)
+        compose.onNodeWithTag("output.error").assertDoesNotExist()
+    }
+
+    /** Through the window, as a keyboard's press comes. */
+    private fun press(key: Int) {
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
+        SystemClock.sleep(300)
     }
 
     /** Chat writes to the agent without its terminal. */

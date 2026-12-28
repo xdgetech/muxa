@@ -211,6 +211,9 @@
     post({ type: "link", href, from: current });
   });
 
+  // The app asks at a press of the left or right arrow, and moves to another file on false.
+  window.ownsArrows = () => takesArrows(document.activeElement);
+
   // A new theme from the app: the colors change at once, and diagrams are drawn again in them.
   window.setTheme = function (theme) {
     window.muxaTheme = theme;

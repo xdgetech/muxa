@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,7 +42,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.xdge.muxa.app.reader.HtmlWebView
 import tech.xdge.muxa.app.reader.ReaderWebView
 import tech.xdge.muxa.app.ui.Icons
@@ -88,21 +93,45 @@ internal fun ReaderPanel(model: NextModel, terminal: Terminal, modifier: Modifie
         }
     }
     val target = opened.lastOrNull()
+    var shownList by remember(terminal.id, kind) { mutableStateOf<ReaderList?>(null) }
+    var loading by remember(terminal.id, kind) { mutableStateOf(true) }
+    LaunchedEffect(terminal.id, kind, target == null) {
+        // Read again after Back; an open file needs it only for the files beside it.
+        if (terminal.taskDir == null || (target != null && shownList != null)) return@LaunchedEffect
+        shownList = model.readerList(terminal.id, kind)
+        loading = false
+    }
+    val files = target?.takeIf { it.kind == kind }?.let { t ->
+        shownList?.let { if (t.scope == DiffScope.BRANCH) it.branch?.entries else it.entries }
+    }.orEmpty()
+    val at = files.indexOfFirst { it.path == target?.path }
+
+    // Replaces the shown file, so Back still leads to the list.
+    fun moved(by: Int): Boolean {
+        val next = files.getOrNull(at + by)
+        if (at < 0 || target == null || next == null) return false
+        opened = opened.dropLast(1) + target.copy(path = next.path)
+        linkNote = null
+        return true
+    }
     Column(modifier.testTag("focus.readerpanel")) {
         when {
             terminal.taskDir == null -> Empty("Only a Task's agent or a Routine run has files to read.")
             target != null -> {
                 BackHandler { back() }
+                // Not `::moved`: two references to it are equal, so the one of an earlier file would stay.
+                val step = arrowSteps { moved(it) }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton({ back() }, Modifier.testTag("reader.back")) { Icon(Icons.back, "Back") }
-                    Text(target.path.substringAfterLast('/'), Modifier.testTag("reader.path"), style = MaterialTheme.typography.titleSmall,
+                    Text(target.path.substringAfterLast('/'), Modifier.weight(1f).testTag("reader.path"), style = MaterialTheme.typography.titleSmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (at >= 0) FileSteps(at, files.size, step)
                 }
                 linkNote?.let {
                     Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.error)
                 }
-                ReaderDocument(model, terminal.id, target, ::follow, Modifier.weight(1f))
+                key(target) { ReaderDocument(model, terminal.id, target, ::follow, Modifier.weight(1f)) }
             }
             else -> {
                 Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,21 +139,23 @@ internal fun ReaderPanel(model: NextModel, terminal: Terminal, modifier: Modifie
                         FilterChip(kind == k, { kind = k }, { Text(label) }, Modifier.testTag("reader.kind.${k.wire}"))
                     }
                 }
-                ReaderFiles(model, terminal.id, kind, Modifier.weight(1f)) { path, diff -> opened = listOf(ReaderTarget(kind, path, diff)) }
+                ReaderFiles(shownList, loading, kind, Modifier.weight(1f)) { path, diff -> opened = listOf(ReaderTarget(kind, path, diff)) }
             }
         }
     }
 }
 
+/** The previous and next file, and where the shown one is among them. */
 @Composable
-private fun ReaderFiles(model: NextModel, terminal: String, kind: ReaderKind, modifier: Modifier, open: (String, DiffScope) -> Unit) {
-    var list by remember(terminal, kind) { mutableStateOf<ReaderList?>(null) }
-    var loading by remember(terminal, kind) { mutableStateOf(true) }
-    LaunchedEffect(terminal, kind) {
-        list = model.readerList(terminal, kind)
-        loading = false
-    }
-    val shown = list
+private fun FileSteps(at: Int, count: Int, step: (Int) -> Unit) {
+    IconButton({ step(-1) }, Modifier.testTag("reader.previous"), enabled = at > 0) { Icon(Icons.backChevron, "Previous File", Modifier.size(18.dp)) }
+    Text("${at + 1} of $count", Modifier.testTag("reader.position"), style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    IconButton({ step(1) }, Modifier.testTag("reader.next"), enabled = at < count - 1) { Icon(Icons.chevron, "Next File") }
+}
+
+@Composable
+private fun ReaderFiles(shown: ReaderList?, loading: Boolean, kind: ReaderKind, modifier: Modifier, open: (String, DiffScope) -> Unit) {
     if (shown == null) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (loading) CircularProgressIndicator() else Text("No files.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -192,7 +223,12 @@ private fun ReaderDocument(model: NextModel, terminal: String, target: ReaderTar
     var attempt by remember(target) { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(target, attempt) {
-        reader = model.openReader(terminal, target.kind, target.path, target.scope)
+        val job = coroutineContext.job
+        // Not cancelled half way: a file that left the screen while the host opened it is closed.
+        withContext(NonCancellable) {
+            val n = model.openReader(terminal, target.kind, target.path, target.scope)
+            if (job.isActive) reader = n else n?.let(model::closeReader)
+        }
     }
     DisposableEffect(target) {
         onDispose { reader?.let(model::closeReader) }

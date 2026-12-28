@@ -10,6 +10,8 @@ final class ReaderPageView: WKWebView {
     private static let line: CGFloat = 40
     /// What a page step keeps of the previous screen, in points.
     private static let overlap: CGFloat = 40
+    /// Shows the previous (-1) or next (1) file.
+    var arrowStep: ((Int) -> Void)?
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
@@ -17,10 +19,22 @@ final class ReaderPageView: WKWebView {
             if let key = press.key, let target = offset(for: key) {
                 scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
             } else {
+                if let key = press.key, let by = Self.direction(key), let arrowStep {
+                    stepUnlessOwned { arrowStep(by) }
+                }
                 unhandled.insert(press)
             }
         }
         if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
+    }
+
+    private static func direction(_ key: UIKey) -> Int? {
+        guard key.modifierFlags.isDisjoint(with: [.shift, .command, .control, .alternate]) else { return nil }
+        switch key.keyCode {
+        case .keyboardLeftArrow: return -1
+        case .keyboardRightArrow: return 1
+        default: return nil
+        }
     }
 
     /// Where `key` scrolls to, or nil for a key that does not scroll.

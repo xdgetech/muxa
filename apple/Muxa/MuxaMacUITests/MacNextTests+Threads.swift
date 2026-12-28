@@ -18,7 +18,9 @@ extension MacNextTests {
         XCTAssertTrue(threadField(app).waitForExistence(timeout: 5))
         XCTAssertTrue(threadField(app).isHittable)
         XCTAssertTrue(app.buttons["thread.output.screenshots/login.png"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["thread.link.0"].exists)
+        // A second row of tiles is made when it scrolls in.
+        app.scrollViews.containing(.any, identifier: "thread.title").firstMatch.scroll(byDeltaX: 0, deltaY: -200)
+        XCTAssertTrue(app.buttons["thread.link.0"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["thread.changes"].waitForExistence(timeout: 10))
         attachScreenshot(app, "thread-review")
         approve.click()
@@ -251,7 +253,7 @@ extension MacNextTests {
     }
 
     @MainActor
-    private func openThread(_ id: String, in app: XCUIApplication) {
+    func openThread(_ id: String, in app: XCUIApplication) {
         app.buttons["mode.work"].click()
         let row = app.buttons["work.thread.\(id)"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
@@ -260,7 +262,7 @@ extension MacNextTests {
     }
 
     @MainActor
-    private func attachScreenshot(_ app: XCUIApplication, _ name: String) {
+    func attachScreenshot(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

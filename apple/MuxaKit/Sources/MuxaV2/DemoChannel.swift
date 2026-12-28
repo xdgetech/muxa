@@ -1124,9 +1124,15 @@ actor DemoServer {
         reply(id, ["zip": zip.base64EncodedString()])
     }
 
-    /// HTML documents only for a client that asks, as the host lists them.
+    /// HTML documents only for a client that asks, and no plain text, as the host lists them.
     private func listed(_ kind: ReaderKind, html: Bool) -> [ReaderEntry] {
-        content.files[kind, default: []].map(\.entry).filter { html || OutputKind(path: $0.path) != .html }
+        content.files[kind, default: []].map(\.entry).filter {
+            switch OutputKind(path: $0.path) {
+            case .html: html
+            case .text: kind != .docs
+            case .image, .markdown: true
+            }
+        }
     }
 
     private func readerKind(_ id: UInt64, _ m: [String: Any]) -> ReaderKind? {

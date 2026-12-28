@@ -13,8 +13,9 @@ struct OutputViewer: View {
     let wide: Bool
     let pickedCard: ThreadTopic
     @State private var at: Int
-    @State private var content: Result<ReaderContent, ReaderFolderError>?
-    @State private var export: ReaderExport?
+    /// With the file it is of: the view shows a new file before its content is read.
+    @State private var read: (file: String, content: Result<ReaderContent, ReaderFolderError>)?
+    @State private var exported: (file: String, export: ReaderExport)?
 
     init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: Binding<String>, images: ComposerImages, wide: Bool, pickedCard: ThreadTopic) {
         self.thread = thread
@@ -34,13 +35,19 @@ struct OutputViewer: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 #if os(iOS)
                 .simultaneousGesture(file.kind == .image ? swipe : nil)
+                #else
+                // A click on an image takes the keyboard from the field.
+                .focusable()
+                .focusEffectDisabled()
                 #endif
             if let now = model.thread(thread.id) {
                 ThreadDock(thread: now, card: card(in: now), draft: $draft, images: images, wide: wide) { dismiss() }
             }
         }
         .background(Palette.ground)
+        .arrowSteps(step)
         #if os(macOS)
+        .background(OpensWithoutField())
         .frame(minWidth: 760, idealWidth: 900, minHeight: 560, idealHeight: 760)
         #endif
         .task(id: file.id) { await load() }
@@ -48,6 +55,8 @@ struct OutputViewer: View {
     }
 
     private var file: ThreadOutput { files[at] }
+    private var content: Result<ReaderContent, ReaderFolderError>? { read?.file == file.id ? read?.content : nil }
+    private var export: ReaderExport? { exported?.file == file.id ? exported?.export : nil }
 
     /// The file's own Task when it waits: Approve must be about what is on screen.
     private func card(in thread: WorkThread) -> ThreadTopic {
@@ -147,13 +156,12 @@ struct OutputViewer: View {
     #endif
 
     private func load() async {
-        content = nil
         setExport(nil)
         let file = file
-        let read = await model.threadOutput(thread.id, terminal: file.terminal, path: file.path)
+        let answer = await model.threadOutput(thread.id, terminal: file.terminal, path: file.path)
         guard !Task.isCancelled else { return }
-        content = read
-        guard let c = try? read.get() else { return }
+        read = (file.id, answer)
+        guard let c = try? answer.get() else { return }
         // An image's base64 decodes off the main thread. Without a copy Share stays hidden.
         let next = try? await Task.detached { () throws -> ReaderExport? in
             guard let f = ReaderFile(kind: file.kind == .image ? .images : .docs, content: c) else { return nil }
@@ -162,12 +170,30 @@ struct OutputViewer: View {
         if Task.isCancelled {
             if let next { ReaderFile.removeCopy(next.copy) }
         } else {
-            setExport(next)
+            setExport(next.map { (file.id, $0) })
         }
     }
 
-    private func setExport(_ next: ReaderExport?) {
-        if let old = export { ReaderFile.removeCopy(old.copy) }
-        export = next
+    private func setExport(_ next: (file: String, export: ReaderExport)?) {
+        if let old = exported { ReaderFile.removeCopy(old.export.copy) }
+        exported = next
     }
 }
+
+#if os(macOS)
+/// Takes the keyboard of a new sheet. The Mac would give it to the first field,
+/// and the arrow keys with it.
+private struct OpensWithoutField: NSViewRepresentable {
+    func makeNSView(context: Context) -> Holder { Holder() }
+    func updateNSView(_ view: Holder, context: Context) {}
+
+    final class Holder: NSView {
+        override var acceptsFirstResponder: Bool { true }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.initialFirstResponder = self
+        }
+    }
+}
+#endif

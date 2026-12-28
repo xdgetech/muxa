@@ -518,7 +518,13 @@ private class DemoServer(
     /** The kind of a Reader request on a terminal with a folder, or null after an error. */
     /** HTML documents only for a client that asks, as the host lists them. */
     private fun listed(kind: ReaderKind, html: Boolean): List<ReaderEntry> =
-        files[kind].orEmpty().map { it.entry }.filter { html || OutputKind.of(it.path) != OutputKind.HTML }
+        files[kind].orEmpty().map { it.entry }.filter {
+            when (OutputKind.of(it.path)) {
+                OutputKind.HTML -> html
+                OutputKind.TEXT -> kind != ReaderKind.DOCS
+                OutputKind.IMAGE, OutputKind.MARKDOWN -> true
+            }
+        }
 
     private fun threadOutput(id: Long, m: JsonObject) {
         val path = m.str("path").orEmpty()
@@ -1529,7 +1535,7 @@ private fun standardContent(): DemoContent {
         inbox = listOf(
             item("d1", ItemKind.REVIEW, "Review fix-login", note = "Draft PR #42: refresh the session before it expires.", source = "task", terminal = "t1")
                 .copy(
-                    files = listOf("PLAN.md", "screenshots/login.png", "design/login.html"),
+                    files = listOf("PLAN.md", "screenshots/login.png", "design/login.html", "test-results.txt"),
                     links = listOf(ItemLink("https://github.com/example/app/pull/42", "PR 42")),
                 ),
             item("d2", ItemKind.REPLY, "Reply to Anna about the launch date", workspace = "Personal", due = "2026-11-27", source = "capture"),
@@ -1620,6 +1626,9 @@ private fun standardContent(): DemoContent {
                     ReaderContent("output/qa/report.md", text = DEMO_QA_REPORT),
                 ),
                 DemoFile(ReaderEntry("design/login.html"), ReaderContent("design/login.html", text = DEMO_LOGIN_DESIGN)),
+                DemoFile(ReaderEntry("design/slides.html"), ReaderContent("design/slides.html", text = DEMO_SLIDES)),
+                // An output, not a listed document.
+                DemoFile(ReaderEntry("test-results.txt"), ReaderContent("test-results.txt", text = "12 passed\n0 failed\n")),
             ),
             ReaderKind.CHANGES to listOf(
                 DemoFile(
@@ -1789,7 +1798,11 @@ private val DEMO_DIFF = """
 private const val DEMO_LOGIN_SHOT =
     "iVBORw0KGgoAAAANSUhEUgAAAHgAAADIAgMAAABewM00AAAADFBMVEX////o7PJAbtyMlqVyrGceAAAAYUlEQVR42u3WKw7AIBBFUUxNDVur6f6qZ3XsABxJG4KD+fQee93kiUn3VCKby8B+0pHJZHKMDFdyfSmGMkw5xu/z5SH3jSlkr1djqYpLVcks9U9OGXrC5M/DujWHOyqAdRrz3PyDeYNMhAAAAABJRU5ErkJggg=="
 private const val DEMO_LOGIN_DESIGN =
-    "<!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><button>Continue</button>"
+    "<!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><p><label>Email <input value=\"anna@example.com\"></label></p><button>Continue</button>"
+
+/** A page with its own use of the arrow keys. */
+private const val DEMO_SLIDES =
+    "<!doctype html><title>Slides</title><style>body{font:24px system-ui;margin:24px;color:#1d2433}</style><h1>Slide 1</h1><p>Sign in once, stay signed in.</p><script>let n=1;addEventListener(\"keydown\",e=>{n+=e.key===\"ArrowRight\"?1:e.key===\"ArrowLeft\"&&n>1?-1:0;document.querySelector(\"h1\").textContent=\"Slide \"+n})</script>"
 
 /** The limits the demo's agents last reported (ADR 0103): one near its 5-hour limit, one never used yet. */
 private fun demoUsage(now: Long): List<SubscriptionUsage> {

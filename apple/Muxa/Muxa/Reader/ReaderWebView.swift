@@ -37,6 +37,9 @@ struct ReaderWebView: WebRepresentable {
     }
 
     func updateWebView(_ view: WKWebView, context: Context) {
+        #if canImport(UIKit)
+        (view as? ReaderPageView)?.arrowStep = context.environment.arrowStep
+        #endif
         context.coordinator.onLink = onLink
         context.coordinator.show(Shown(text: text, path: path, kind: kind))
         context.coordinator.apply(ThemeStore.shared.theme)

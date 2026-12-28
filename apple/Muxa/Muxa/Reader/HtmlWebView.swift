@@ -21,6 +21,9 @@ struct HtmlWebView: WebRepresentable {
     }
 
     func updateWebView(_ view: WKWebView, context: Context) {
+        #if canImport(UIKit)
+        (view as? ReaderPageView)?.arrowStep = context.environment.arrowStep
+        #endif
         context.coordinator.show(Shown(text: text, path: path))
     }
 

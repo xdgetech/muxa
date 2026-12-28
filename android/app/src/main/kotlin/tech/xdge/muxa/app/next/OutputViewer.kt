@@ -57,14 +57,18 @@ fun OutputViewer(
 ) {
     var at by remember { mutableIntStateOf(files.indexOf(first).coerceAtLeast(0)) }
     val file = files.getOrNull(at) ?: return
-    val content by produceState<Result<ReaderContent>?>(null, file) {
-        value = null
-        value = model.threadOutput(thread.id, file.terminal, file.path)
+    // With the file it is of: a new file shows before its content is read.
+    val read by produceState<Pair<ThreadOutput, Result<ReaderContent>>?>(null, file) {
+        value = file to model.threadOutput(thread.id, file.terminal, file.path)
     }
-    fun step(by: Int) {
-        if (at + by in files.indices) at += by
+    val content = read?.takeIf { it.first == file }?.second
+    fun moved(by: Int): Boolean {
+        if (at + by !in files.indices) return false
+        at += by
+        return true
     }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val step = arrowSteps { moved(it) }
         Surface(Modifier.fillMaxSize(), color = Palette.ground) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -80,13 +84,12 @@ fun OutputViewer(
                     IconButton({ step(1) }, Modifier.testTag("output.next"), enabled = at < files.lastIndex) { Icon(Icons.chevron, "Next Output") }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    val read = content
                     when {
-                        read == null -> CircularProgressIndicator()
-                        read.isFailure -> Text(
-                            read.exceptionOrNull()?.message ?: "Cannot open the file.", Modifier.padding(24.dp).testTag("output.error"), color = Palette.textSecondary,
+                        content == null -> CircularProgressIndicator()
+                        content.isFailure -> Text(
+                            content.exceptionOrNull()?.message ?: "Cannot open the file.", Modifier.padding(24.dp).testTag("output.error"), color = Palette.textSecondary,
                         )
-                        else -> key(file) { Shown(file, read.getOrThrow(), ::step) }
+                        else -> key(file) { Shown(file, content.getOrThrow(), step) }
                     }
                 }
                 dock(file)

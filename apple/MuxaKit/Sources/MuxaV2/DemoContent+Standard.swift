@@ -119,7 +119,7 @@ extension DemoContent {
             ],
             inbox: [
                 linked(files(item("d1", .review, "Review fix-login", note: "Draft PR #42: refresh the session before it expires.", source: "task",
-                           terminal: "t1"), ["PLAN.md", "screenshots/login.png", "design/login.html"]),
+                           terminal: "t1"), ["PLAN.md", "screenshots/login.png", "design/login.html", "test-results.txt"]),
                        ItemLink(url: "https://github.com/example/app/pull/42", title: "PR 42")),
                 item("d2", .reply, "Reply to Anna about the launch date", workspace: "Personal", due: "2026-11-27", source: "capture"),
                 item("d3", .decide, "Upgrade the database to Postgres 17?",
@@ -191,6 +191,11 @@ extension DemoContent {
                              content: ReaderContent(path: "output/qa/report.md", text: qaReport)),
                     DemoFile(entry: ReaderEntry(path: "design/login.html"),
                              content: ReaderContent(path: "design/login.html", text: loginDesign)),
+                    DemoFile(entry: ReaderEntry(path: "design/slides.html"),
+                             content: ReaderContent(path: "design/slides.html", text: slides)),
+                    // An output, not a listed document.
+                    DemoFile(entry: ReaderEntry(path: "test-results.txt"),
+                             content: ReaderContent(path: "test-results.txt", text: "12 passed\n0 failed\n")),
                 ],
                 .changes: [
                     DemoFile(entry: ReaderEntry(path: "src/auth/session.ts", status: "modified", added: 2, removed: 1),
@@ -473,7 +478,11 @@ extension DemoContent {
     /// A login screen, 120 x 200.
     private static let loginShot = "iVBORw0KGgoAAAANSUhEUgAAAHgAAADIAgMAAABewM00AAAADFBMVEX////o7PJAbtyMlqVyrGceAAAAYUlEQVR42u3WKw7AIBBFUUxNDVur6f6qZ3XsABxJG4KD+fQee93kiUn3VCKby8B+0pHJZHKMDFdyfSmGMkw5xu/z5SH3jSlkr1djqYpLVcks9U9OGXrC5M/DujWHOyqAdRrz3PyDeYNMhAAAAABJRU5ErkJggg=="
     private static let loginDesign = """
-        <!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><button>Continue</button>
+        <!doctype html><title>Login</title><style>body{font:16px system-ui;margin:24px;color:#1d2433}button{background:#406edc;color:#fff;border:0;border-radius:8px;padding:12px 20px}</style><h1>Stay signed in</h1><p>The session refreshes 60 s early. The user sees no dialog.</p><p><label>Email <input value="anna@example.com"></label></p><button>Continue</button>
+        """
+    /// A page with its own use of the arrow keys.
+    private static let slides = """
+        <!doctype html><title>Slides</title><style>body{font:24px system-ui;margin:24px;color:#1d2433}</style><h1>Slide 1</h1><p>Sign in once, stay signed in.</p><script>let n=1;addEventListener("keydown",e=>{n+=e.key==="ArrowRight"?1:e.key==="ArrowLeft"&&n>1?-1:0;document.querySelector("h1").textContent="Slide "+n})</script>
         """
     private static let pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
 }
