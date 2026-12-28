@@ -138,6 +138,7 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"workspaces"}` | `{"workspaces":[Workspace...]}`: what a Task may use. See Task actions |
 | `{"type":"disk"}` | `{"rows":[DiskRow...]}`: the disk use of Task places and leftovers. See Disk |
 | `{"type":"disk-clean","paths"?,"force"?,"dry_run"?}` | `{"dry_run","removed":[path...],"kept":[{"path","why"}...]}`. See Disk |
+| `{"type":"disk-unused","worktrees"?,"simulators"?,"force"?,"dry_run"?}` | `{"dry_run","worktrees":[UnusedWorktree...],"simulators":[UnusedSimulator...],"simulators_off"?}`. See Disk |
 | `{"type":"host"}` | `{"host":HostReport}`: the host's CPU, memory, disks and what uses them. See Host |
 | `{"type":"host-watch"}`, `host-unwatch` | `{}`. `host` notifications start or stop. See Host |
 | `{"type":"host-check"}` | `{"host_check":HostCheck}`: what the host still needs before its first Task. See Host check |
@@ -543,7 +544,7 @@ ADR 0102. `disk` lists, with sizes in bytes (`du -sk`, links not followed):
 - every other worktree of the Workspaces' repos: `claude-worktree` under `<repo>/.claude/worktrees`, else `worktree`;
 - folders under `<root>/tasks` with no record (`task-folder`), and folders on the build disk no record names (`build-folder`).
 
-`DiskRow`: `{"path","kind","workspace"?,"branch"?,"bytes"?,"build_bytes"?,"held"?,"clean"?,"merged"?,"cleanable"}`. `held` is `live` (a live terminal names the place in `muxa.places` or `muxa.dir`), `paused` (a paused Task does) or `ended` (only an open Inbox item, or an ended agent with one, does). A place inside a Task's own folder or worktree is held with it (ADR 0141). `cleanable` is true for an unheld row with nothing to lose: a worktree that is clean and merged, its submodules too (no change, no commit that no remote has), (one muxa did not make must also be unchanged for a day; a Task worktree must be older than 10 minutes), or a build folder. A Task folder is never cleanable: it holds the user's files.
+`DiskRow`: `{"path","kind","workspace"?,"branch"?,"bytes"?,"build_bytes"?,"held"?,"clean"?,"merged"?,"cleanable","why"?}`. `why` says why a row that nothing holds is not cleanable. `held` is `live` (a live terminal names the place in `muxa.places` or `muxa.dir`), `paused` (a paused Task does) or `ended` (only an open Inbox item, or an ended agent with one, does). A place inside a Task's own folder or worktree is held with it (ADR 0141). `cleanable` is true for an unheld row with nothing to lose: a worktree that is clean and merged, its submodules too (no change, no commit that no remote has), (one muxa did not make must also be unchanged for a day; a Task worktree must be older than 10 minutes), or a build folder. A Task folder is never cleanable: it holds the user's files.
 
 `disk-clean` scans again and acts on that scan:
 1. `dry_run` defaults to true: the reply says what it would remove, and nothing changes.
@@ -551,6 +552,14 @@ ADR 0102. `disk` lists, with sizes in bytes (`du -sk`, links not followed):
 3. Without `force`, a named row that is not cleanable is kept, with why. `force` needs `paths`, and removes them with their branch.
 4. A held row is always kept, and so is a worktree locked with `git worktree lock`.
 5. A removed worktree is gone from its path and from git when the reply comes. Its files go in the background (ADR 0141).
+
+`disk-unused` (ADR 0142) lists every worktree and iOS Simulator of the host and says which ones nothing uses:
+1. `worktrees` and `simulators` pick what to look at; both default to false. `dry_run` defaults to true. With `false` the host lists, checks each row again, and removes those that still go.
+2. `force` also takes worktrees with uncommitted changes or unmerged commits. A worktree in use always stays, and so does every branch.
+3. `UnusedWorktree` is a `DiskRow` with `remove` and `losses`?. `remove` is true for a row that goes, or that went. `why` says why the others stay, or what failed.
+4. `losses`: `{"files","deleted","commits"}`: changed and new files that no commit has, files only deleted, and commits that no remote has. It is absent when the host did not have to look.
+5. `UnusedSimulator`: `{"udid","name","runtime","available","bytes","remove","why"}`. `runtime` is like `iOS 27.2`; `available` is false when that version is not installed. `simulators_off` says why the host cannot list them, for example without Xcode.
+6. An older host answers `bad-request`, and nothing changes. A client must not try `disk-clean` instead.
 
 ### Host
 

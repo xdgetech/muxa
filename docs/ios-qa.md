@@ -65,3 +65,5 @@ script booted are shut down. Already-booted devices are left running.
 
 Simulator deletion and data erasure are separate, explicitly reviewed host
 operations. No task here performs either operation or removes previous outputs.
+`muxa-cli disk clean --simulators` deletes leftover test simulators when the user
+asks. It keeps the ones this configuration names (ADR 0142).

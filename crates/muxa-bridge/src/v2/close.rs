@@ -175,7 +175,7 @@ pub(crate) async fn losses_of(t: &Tree) -> Result<Vec<String>, TaskError> {
                 t.path.display()
             ));
         }
-        if let Some(base) = unmerged(t).await? {
+        if let Some(base) = unmerged(&t.main, &t.branch).await? {
             out.push(format!("{} has commits that are not in {base}", t.branch));
         }
         return Ok(out);
@@ -217,9 +217,11 @@ pub(crate) async fn work_state(t: &Tree) -> Result<WorkState, TaskError> {
             t.path.display()
         )));
     }
-    let unmerged = match unmerged(t).await? {
+    let unmerged = match unmerged(&t.main, &t.branch).await? {
         Some(base) => Some(base),
-        None => unpushed_submodule(t).await?,
+        None => unpushed_submodule(&t.path)
+            .await?
+            .map(|sub| format!("the remote of submodule {sub}")),
     };
     Ok(WorkState {
         clean: status.stdout.is_empty(),
@@ -227,15 +229,124 @@ pub(crate) async fn work_state(t: &Tree) -> Result<WorkState, TaskError> {
     })
 }
 
+/// What `git status` shows in a worktree.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Work {
+    /// Changed and new files, whose content no commit has.
+    pub files: u64,
+    /// Files only deleted: the last commit still has them.
+    pub deleted: u64,
+    /// A submodule with changes, or a repo inside that this one does not
+    /// know. Their files are not counted.
+    pub other_repo: Option<String>,
+}
+
+pub(super) async fn work_in(path: &Path) -> Result<Work, TaskError> {
+    let out = git::run(
+        git::git(path).env("GIT_OPTIONAL_LOCKS", "0").args([
+            "status",
+            "--porcelain=v2",
+            "-z",
+            "--untracked-files=all",
+            "--ignore-submodules=none",
+        ]),
+        "git status",
+    )
+    .await
+    .map_err(failed)?;
+    if !out.status.success() {
+        return Err(TaskError::Failed(format!(
+            "cannot read the status of {}",
+            path.display()
+        )));
+    }
+    Ok(parse_work(&String::from_utf8_lossy(&out.stdout)))
+}
+
+fn parse_work(status: &str) -> Work {
+    let mut work = Work::default();
+    let mut entries = status.split('\0');
+    while let Some(e) = entries.next() {
+        if let Some(new) = e.strip_prefix("? ") {
+            // git shows a repo it does not know as one folder.
+            if new.ends_with('/') {
+                work.other_repo.get_or_insert(new.to_owned());
+            }
+            work.files += 1;
+            continue;
+        }
+        let mut fields = e.split(' ');
+        let kind = fields.next();
+        if !matches!(kind, Some("1" | "2" | "u")) {
+            continue;
+        }
+        let xy = fields.next().unwrap_or_default();
+        let sub = fields.next().unwrap_or_default();
+        if kind == Some("2") {
+            // A renamed file's old name follows as an entry of its own.
+            entries.next();
+        }
+        if sub.starts_with('S') && sub != "S..." {
+            work.other_repo.get_or_insert("a submodule".to_owned());
+        }
+        if matches!(xy, ".D" | "D.") {
+            work.deleted += 1;
+        } else {
+            work.files += 1;
+        }
+    }
+    work
+}
+
+/// How many commits of the worktree's HEAD none of `refs` has.
+pub(super) async fn commits_not_in(path: &Path, refs: &[&str]) -> Result<u64, TaskError> {
+    let out = git::run(
+        git::git(path)
+            .args(["rev-list", "--count", "HEAD", "--not"])
+            .args(refs),
+        "git rev-list",
+    )
+    .await
+    .map_err(failed)?;
+    git::last_line(&out.stdout)
+        .filter(|_| out.status.success())
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| TaskError::Failed(format!("cannot count the commits of {}", path.display())))
+}
+
+/// A worktree as git has it now.
+pub(super) struct Listed {
+    pub main: PathBuf,
+    /// None when its HEAD is on no branch.
+    pub branch: Option<String>,
+}
+
+/// The worktree at `path`; None for a main checkout, a folder git does not
+/// list, and one git can no longer check.
+pub(super) async fn whole_worktree(path: &Path) -> Result<Option<Listed>, TaskError> {
+    if !is_toplevel(path).await {
+        return Ok(None);
+    }
+    let main = git::main_checkout(path).await.map_err(failed)?;
+    if same(Some(&main), path) {
+        return Ok(None);
+    }
+    let all = git::worktrees(&main).await.map_err(failed)?;
+    Ok(all
+        .into_iter()
+        .find(|(p, _)| same(Some(p), path))
+        .map(|(_, branch)| Listed { main, branch }))
+}
+
 /// A submodule of the worktree with commits on no remote, which removing
 /// the worktree would lose: its modules live in the worktree's git dir.
-async fn unpushed_submodule(t: &Tree) -> Result<Option<String>, TaskError> {
+pub(super) async fn unpushed_submodule(path: &Path) -> Result<Option<String>, TaskError> {
     // `$sm_path` is git's, set per submodule; nothing here comes from input.
     // A failed `git log` fails the whole check, so the worktree stays.
     let script = "c=$(git log -1 --format=%H HEAD --branches --not --remotes) || exit 1; \
                   test -z \"$c\" || echo \"$sm_path\"";
     let out = git::run(
-        git::git(&t.path).args(["submodule", "foreach", "--quiet", "--recursive", script]),
+        git::git(path).args(["submodule", "foreach", "--quiet", "--recursive", script]),
         "git submodule foreach",
     )
     .await
@@ -243,31 +354,31 @@ async fn unpushed_submodule(t: &Tree) -> Result<Option<String>, TaskError> {
     if !out.status.success() {
         return Err(TaskError::Failed(format!(
             "cannot read the submodules of {}",
-            t.path.display()
+            path.display()
         )));
     }
     let text = String::from_utf8_lossy(&out.stdout);
     Ok(text
         .lines()
         .find(|l| !l.trim().is_empty())
-        .map(|sub| format!("the remote of submodule {}", sub.trim())))
+        .map(|sub| sub.trim().to_owned()))
 }
 
 /// None when the branch is in the default base, the main checkout's
 /// branch or origin's copy of it (ADR 0043 §2); else the base it was
 /// compared with. A local base can be far behind origin's.
-async fn unmerged(t: &Tree) -> Result<Option<String>, TaskError> {
-    let mut bases = vec![git::default_base(&t.main).await.map_err(failed)?];
-    if let Some(current) = git::current_branch(&t.main).await {
+pub(super) async fn unmerged(main: &Path, branch: &str) -> Result<Option<String>, TaskError> {
+    let mut bases = vec![git::default_base(main).await.map_err(failed)?];
+    if let Some(current) = git::current_branch(main).await {
         bases.push(format!("origin/{current}"));
         bases.push(current);
     }
     let mut seen = std::collections::HashSet::new();
     bases.retain(|b| seen.insert(b.clone()));
-    let tip = format!("refs/heads/{}", t.branch);
+    let tip = format!("refs/heads/{branch}");
     for base in &bases {
         let out = git::run(
-            git::git(&t.main).args(["merge-base", "--is-ancestor", &tip, base]),
+            git::git(main).args(["merge-base", "--is-ancestor", &tip, base]),
             "git merge-base",
         )
         .await

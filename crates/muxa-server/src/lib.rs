@@ -42,4 +42,6 @@ pub use reader::ReaderOpen;
 pub use session::{Config, PARK, ServeError, Services, serve};
 pub use sessions::Sessions;
 pub use task_items::watch_tasks;
-pub use tasks::{DiskClean, DiskCleaned, Host, Prepared, RoutineList, TaskError, TaskSpec};
+pub use tasks::{
+    DiskClean, DiskCleaned, DiskUnused, Host, Prepared, RoutineList, TaskError, TaskSpec, UnusedAsk,
+};

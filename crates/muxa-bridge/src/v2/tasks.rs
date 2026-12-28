@@ -1286,6 +1286,22 @@ impl Host for BridgeHost {
         super::disk::clean(&self.records, holds, clean).await
     }
 
+    async fn disk_unused(
+        &self,
+        holds: &muxa_server::holds::Holds,
+        ask: muxa_server::UnusedAsk,
+        plan: Option<muxa_server::DiskUnused>,
+    ) -> Result<muxa_server::DiskUnused, TaskError> {
+        self.known_paused()?;
+        let state = self.records.state_dir.clone();
+        blocking(move || super::thread_store::known(state.as_deref())).await?;
+        let simctl = super::simulators::Simctl::default();
+        match plan {
+            None => super::unused::plan(&self.records, holds, &simctl, ask).await,
+            Some(plan) => super::unused::remove(&self.records, holds, &simctl, ask, plan).await,
+        }
+    }
+
     async fn check_close(
         &self,
         places: &[muxa_protocol::v2::Place],

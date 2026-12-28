@@ -77,6 +77,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] token-usage [--day YYYY-MM-DD] [--json]
        muxa-cli v2 [--bridge CMD] disk [--json]
        muxa-cli v2 [--bridge CMD] disk clean [PATH]... [--force] [--yes] [--json]
+       muxa-cli v2 [--bridge CMD] disk clean [--unused] [--simulators] [--force] [--yes] [--json]
        muxa-cli v2 [--bridge CMD] host [--json]
        muxa-cli v2 [--bridge CMD] host watch [--seconds N] [--json]
        muxa-cli v2 [--bridge CMD] routines [--json]
@@ -347,6 +348,7 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
     let mut words = Vec::new();
     let mut note: Option<String> = None;
     let (mut force, mut dry_run, mut yes) = (false, false, false);
+    let (mut unused, mut simulators) = (false, false);
     let mut revision: Option<String> = None;
     let mut day: Option<String> = None;
     while let Some(arg) = p.next()? {
@@ -411,6 +413,8 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             Long("force") => force = true,
             Long("dry-run") => dry_run = true,
             Long("yes") => yes = true,
+            Long("unused") => unused = true,
+            Long("simulators") => simulators = true,
             Long("existing") => places.push(PlaceSpec::Existing {
                 path: p.value()?.string()?,
             }),
@@ -426,7 +430,17 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
         }
     }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    if (unused || simulators) && words != ["disk", "clean"] {
+        return Err("--unused and --simulators go with `disk clean` and no paths".into());
+    }
     let cmd = match words.as_slice() {
+        ["disk", "clean"] if unused || simulators => Cmd::Disk(disk::Disk::Unused {
+            worktrees: unused,
+            simulators,
+            yes,
+            force,
+            json,
+        }),
         ["terminals"] => Cmd::Terminals { json },
         ["workspaces"] => Cmd::Workspaces { json },
         ["subscriptions"] => Cmd::Subscriptions { json },
@@ -1485,6 +1499,21 @@ mod tests {
                 })
             ))
         );
+        assert_eq!(
+            parse(args(&["disk", "clean", "--unused", "--simulators"])).unwrap(),
+            Some((
+                "muxa-bridge connect".into(),
+                Cmd::Disk(disk::Disk::Unused {
+                    worktrees: true,
+                    simulators: true,
+                    yes: false,
+                    force: false,
+                    json: false,
+                })
+            ))
+        );
+        assert!(parse(args(&["disk", "clean", "/w/r-x", "--unused", "--yes"])).is_err());
+        assert!(parse(args(&["disk", "--unused"])).is_err());
     }
 
     #[test]

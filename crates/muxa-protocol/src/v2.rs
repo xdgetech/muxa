@@ -978,6 +978,20 @@ pub enum ClientMsg {
         #[serde(default = "yes")]
         dry_run: bool,
     },
+    /// Lists the worktrees and iOS Simulators that nothing uses (ADR 0142),
+    /// and removes them unless `dry_run`. `force` also takes worktrees with
+    /// uncommitted or unmerged work, never one in use.
+    DiskUnused {
+        id: u64,
+        #[serde(default)]
+        worktrees: bool,
+        #[serde(default)]
+        simulators: bool,
+        #[serde(default)]
+        force: bool,
+        #[serde(default = "yes")]
+        dry_run: bool,
+    },
     /// Approves a Review item: closes its Task (ADR 0068 §7, ADR 0043).
     InboxApprove {
         id: u64,
@@ -1087,6 +1101,47 @@ pub struct DiskRow {
     pub merged: Option<bool>,
     /// `disk-clean` without `force` removes it.
     pub cleanable: bool,
+    /// Why it is not cleanable, for a row that nothing holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// One worktree of `disk-unused`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnusedWorktree {
+    #[serde(flatten)]
+    pub row: DiskRow,
+    /// It goes, or went when this was not a dry run.
+    pub remove: bool,
+    /// What removing it loses; absent when the host did not have to look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub losses: Option<WorkLosses>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkLosses {
+    /// Changed and new files that no commit has.
+    pub files: u64,
+    /// Files only deleted: the last commit has them.
+    pub deleted: u64,
+    /// Commits that no remote has. The branch keeps them.
+    pub commits: u64,
+}
+
+/// One iOS Simulator of `disk-unused`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnusedSimulator {
+    pub udid: String,
+    pub name: String,
+    /// `iOS 27.2`.
+    pub runtime: String,
+    /// Its runtime is installed.
+    pub available: bool,
+    pub bytes: u64,
+    /// It goes, or went when this was not a dry run.
+    pub remove: bool,
+    /// Why it goes or stays.
+    pub why: String,
 }
 
 /// A sample of the host's resources (ADR 0105). Sizes are bytes; CPU is a
@@ -2051,6 +2106,13 @@ pub enum Reply {
         dry_run: bool,
         removed: Vec<String>,
         kept: Vec<DiskKept>,
+    },
+    DiskUnused {
+        dry_run: bool,
+        worktrees: Vec<UnusedWorktree>,
+        simulators: Vec<UnusedSimulator>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        simulators_off: Option<String>,
     },
     Settings {
         settings: Box<Settings>,

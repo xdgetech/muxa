@@ -55,6 +55,15 @@ pub fn open(state_dir: Option<&Path>, copies: &Arc<OutputCopies>) -> Threads {
     }
 }
 
+/// Blocking. An error when the Threads are off, so that nothing takes the
+/// empty list for the truth.
+pub(super) fn known(state_dir: Option<&Path>) -> Result<(), String> {
+    match state_dir {
+        Some(dir) => read(dir).map(drop).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn read(dir: &Path) -> Result<Vec<ThreadRecord>, StateError> {
     let file: Option<ThreadFile> = read_json(&dir.join(format!("{ID}.json")), ID, MAX_FILE)?;
     Ok(file.map(|f| f.threads).unwrap_or_default())

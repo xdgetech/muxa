@@ -70,7 +70,7 @@ On the Mac: the Go, Pane and Host menus, a Task's agent with up to three shells 
 
 On Android with a keyboard: `Ctrl+N` Capture, `Ctrl+Shift+N` a new Task (`Ctrl+Enter` starts it), `Ctrl+Enter` the item's main action (Approve, Retry or Done), `Ctrl+R` Request changes on a Review or Retry on a Failed item, `Ctrl+L` Later, `Ctrl+Backspace` Done, `Alt+↑↓` to reorder, and `Ctrl+Shift+H`, `Ctrl+Shift+F` for the Inbox and Focus.
 
-From a terminal: `muxa-cli --bridge 'ssh host ~/.local/bin/muxa-bridge connect' terminals`, then `inbox`, `capture`, `start-task`, `attach`, `reader`, `chat`, `loops` and the rest (`muxa-cli --help`).
+From a terminal: `muxa-cli --bridge 'ssh host ~/.local/bin/muxa-bridge connect' terminals`, then `inbox`, `capture`, `start-task`, `attach`, `reader`, `chat`, `loops` and the rest (`muxa-cli --help`). `muxa-cli disk` shows what worktrees and builds use, and `muxa-cli disk clean --unused --simulators` lists what nothing uses any more (`--yes` removes it).
 
 ## The daemon
 

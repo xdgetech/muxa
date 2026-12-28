@@ -248,3 +248,22 @@ async fn a_branch_merged_into_origins_base_closes_without_force() {
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
 }
+
+#[test]
+fn a_status_counts_files_deletions_and_other_repos() {
+    let status = "1 .M N... 100644 100644 100644 a a changed.txt\0\
+                  1 .D N... 100644 100644 000000 a a gone.txt\0\
+                  2 R. N... 100644 100644 100644 a a R100 new name.txt\0old name.txt\0\
+                  ? added.txt\0";
+    assert_eq!(
+        parse_work(status),
+        Work {
+            files: 3,
+            deleted: 1,
+            other_repo: None
+        }
+    );
+    let sub = "1 .M S.M. 160000 160000 160000 a a lib\0";
+    assert_eq!(parse_work(sub).other_repo.as_deref(), Some("a submodule"));
+    assert_eq!(parse_work("? tool/\0").other_repo.as_deref(), Some("tool/"));
+}

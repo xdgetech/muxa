@@ -296,3 +296,43 @@ async fn a_build_disk_muxa_may_not_write_to_is_not_read() {
     std::fs::set_permissions(&ssd, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert!(!listed(&rows));
 }
+
+#[tokio::test]
+async fn a_mistyped_path_names_the_near_row_and_removes_nothing() {
+    let h = host("typo");
+    let task = h.task_worktree("fix");
+    let typed = PathBuf::from(format!("{}.", task.display()));
+    let Err(TaskError::Invalid(why)) = h.clean(&[&typed], true, false).await else {
+        panic!("a path that is not a row was accepted");
+    };
+    let near = format!("did you mean {} ?", task.display());
+    assert!(
+        why.contains(&near) && why.contains("Nothing was removed"),
+        "{why}"
+    );
+    let far = h.root.join("something/else/entirely");
+    let Err(TaskError::Invalid(why)) = h.clean(&[&far], true, false).await else {
+        panic!("a path that is not a row was accepted");
+    };
+    assert!(!why.contains("did you mean"), "{why}");
+    assert!(task.exists());
+}
+
+#[tokio::test]
+async fn a_worktree_moved_to_another_branch_goes_only_by_name_and_keeps_it() {
+    let h = host("moved");
+    let task = h.task_worktree("fix");
+    git(&task, &["checkout", "-q", "-b", "by-hand"]);
+    let rows = h.rows().await;
+    let r = row(&rows, &task);
+    assert_eq!(r.branch.as_deref(), Some("by-hand"));
+    assert!(!r.cleanable && r.why.as_deref().unwrap().contains("from fix to by-hand"));
+    assert!(h.clean(&[], false, false).await.unwrap().removed.is_empty());
+    let done = h.clean(&[&task], true, false).await.unwrap();
+    assert_eq!(done.removed.len(), 1);
+    assert!(!task.exists());
+    git(
+        &h.main,
+        &["rev-parse", "-q", "--verify", "refs/heads/by-hand"],
+    );
+}

@@ -23,10 +23,14 @@ const GRACE: u64 = 600;
 const CLAUDE_WORKTREES: &str = ".claude/worktrees";
 
 /// One row and what removing it needs.
-struct Found {
-    row: DiskRow,
+pub(super) struct Found {
+    pub row: DiskRow,
     tree: Option<Tree>,
-    build: Vec<PathBuf>,
+    pub build: Vec<PathBuf>,
+    /// Why it may be in use though nothing holds it.
+    pub fresh: Option<&'static str>,
+    /// The Task's branch, and the one its worktree is on now instead.
+    pub moved: Option<(String, String)>,
     /// Why it is not cleanable without `force`; None when it is.
     why: Option<String>,
 }
@@ -51,13 +55,16 @@ pub async fn clean(
         .filter(|p| !found.iter().any(|f| &f.row.path == *p))
         .collect();
     if !unknown.is_empty() {
+        let named: Vec<String> = unknown
+            .iter()
+            .map(|p| match near(p, &found) {
+                Some(like) => format!("{p} (did you mean {like} ?)"),
+                None => (*p).clone(),
+            })
+            .collect();
         return Err(TaskError::Invalid(format!(
-            "not in the disk list: {}. Run disk first and name its rows",
-            unknown
-                .iter()
-                .map(|p| p.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
+            "not in the disk list: {}. Nothing was removed. Run disk first and name its rows",
+            named.join(", ")
         )));
     }
     let chosen: Vec<Found> = found
@@ -101,7 +108,40 @@ pub async fn clean(
     Ok(done)
 }
 
-fn held_by(held: Option<Hold>) -> String {
+/// The row whose path is most like `wrong`, if one is close: a typing
+/// mistake, never a guess to act on.
+fn near<'a>(wrong: &str, found: &'a [Found]) -> Option<&'a str> {
+    const MOST: usize = 3;
+    let bare = wrong.trim().trim_end_matches(['.', '/', ',']);
+    found
+        .iter()
+        .map(|f| (edits(bare, &f.row.path, MOST), f.row.path.as_str()))
+        .filter(|(n, _)| *n <= MOST)
+        .min_by_key(|(n, _)| *n)
+        .map(|(_, path)| path)
+}
+
+/// How many characters to add, drop or change to make `b` of `a`; more
+/// than `most` when their lengths alone differ by more.
+fn edits(a: &str, b: &str, most: usize) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().abs_diff(b.len()) > most {
+        return most + 1;
+    }
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let change = before + usize::from(x != y);
+            before = row[j + 1];
+            row[j + 1] = change.min(before + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()]
+}
+
+pub(super) fn held_by(held: Option<Hold>) -> String {
     match held {
         Some(Hold::Paused) => "a paused Task works there",
         Some(Hold::Ended) => "an open Inbox item needs it",
@@ -121,6 +161,10 @@ async fn remove(f: &Found, force: bool, state_dir: Option<&Path>) -> Result<(), 
             } else {
                 WorktreeMode::Remove
             };
+            if f.moved.is_some() {
+                // muxa did not make the branch that is there now.
+                return super::removal::remove(state_dir, &tree.main, &tree.path, None).await;
+            }
             close::remove_tree(tree, mode, state_dir).await
         }
         DiskKind::TaskFolder | DiskKind::BuildFolder => {
@@ -135,7 +179,7 @@ async fn remove(f: &Found, force: bool, state_dir: Option<&Path>) -> Result<(), 
 }
 
 /// Drops the record of a removed place and its build folders.
-async fn forget(config: &Config, path: &Path, build: Vec<PathBuf>) {
+pub(super) async fn forget(config: &Config, path: &Path, build: Vec<PathBuf>) {
     let (state, path) = (config.state_dir.clone(), path.to_owned());
     let _ = blocking(move || {
         place_records::note(state.as_deref(), |l| l.drop_path(&path));
@@ -147,13 +191,13 @@ async fn forget(config: &Config, path: &Path, build: Vec<PathBuf>) {
     .await;
 }
 
-struct Scan {
-    found: Vec<Found>,
+pub(super) struct Scan {
+    pub found: Vec<Found>,
     /// Build disks the daemon cannot use now; nothing under them was read.
-    blocked: Vec<PathBuf>,
+    pub blocked: Vec<PathBuf>,
 }
 
-async fn scan(config: &Config, holds: &Holds) -> Result<Scan, TaskError> {
+pub(super) async fn scan(config: &Config, holds: &Holds) -> Result<Scan, TaskError> {
     let (c, state) = (config.clone(), config.state_dir.clone());
     let (all, records, blocked) = blocking(move || {
         let records = match state.as_deref() {
@@ -229,22 +273,40 @@ async fn recorded(r: &PlaceRecord, holds: &Holds, now: u64) -> Found {
             r.build.clone(),
         );
     }
-    let (tree, state, mut why) = check(&r.path, r.branch.as_deref()).await;
-    if young && why.is_none() {
-        why = Some("the Task is starting".into());
+    let moved = moved(r).await;
+    let branch = match &moved {
+        Some((_, now)) => Some(now.clone()),
+        None => r.branch.clone(),
+    };
+    let (tree, state, mut why) = check(&r.path, branch.as_deref()).await;
+    let fresh = young.then_some("the Task is starting");
+    if why.is_none() {
+        why = fresh.map(str::to_owned);
+    }
+    if let Some((from, to)) = &moved {
+        why = Some(format!("it moved from {from} to {to} after its Task"));
     }
     let mut f = found(
         DiskKind::TaskWorktree,
         r.path.clone(),
         Some(r.workspace.clone()),
-        r.branch.clone(),
+        branch,
         held,
         state,
         why,
         r.build.clone(),
     );
     f.tree = tree;
+    f.fresh = fresh;
+    f.moved = moved;
     f
+}
+
+/// The record's branch and the worktree's own, when they differ.
+async fn moved(r: &PlaceRecord) -> Option<(String, String)> {
+    let from = r.branch.clone()?;
+    let now = close::whole_worktree(&r.path).await.ok()??.branch?;
+    (now != from).then_some((from, now))
 }
 
 async fn other(path: PathBuf, branch: Option<String>, main: &Path, holds: &Holds) -> Found {
@@ -254,8 +316,9 @@ async fn other(path: PathBuf, branch: Option<String>, main: &Path, holds: &Holds
         DiskKind::Worktree
     };
     let (tree, state, mut why) = check(&path, branch.as_deref()).await;
-    if why.is_none() && !idle(&path).await {
-        why = Some("changed in the last day".into());
+    let fresh = (!idle(&path).await).then_some("changed in the last day");
+    if why.is_none() {
+        why = fresh.map(str::to_owned);
     }
     let mut f = found(
         kind,
@@ -268,6 +331,7 @@ async fn other(path: PathBuf, branch: Option<String>, main: &Path, holds: &Holds
         Vec::new(),
     );
     f.tree = tree;
+    f.fresh = fresh;
     f
 }
 
@@ -320,8 +384,11 @@ fn found(
             clean: state.as_ref().map(|s| s.clean),
             merged: state.as_ref().map(|s| s.unmerged.is_none()),
             cleanable: held.is_none() && why.is_none(),
+            why: why.clone().filter(|_| held.is_none()),
         },
         tree: None,
+        fresh: None,
+        moved: None,
         build,
         why,
     }
@@ -409,7 +476,7 @@ async fn idle(path: &Path) -> bool {
 }
 
 /// `du -sk` of each row and of its build folders. Links are not followed.
-async fn sizes(found: &mut [Found], blocked: Vec<PathBuf>) {
+pub(super) async fn sizes(found: &mut [Found], blocked: Vec<PathBuf>) {
     let mut paths: Vec<PathBuf> = found.iter().map(|f| PathBuf::from(&f.row.path)).collect();
     paths.extend(found.iter().flat_map(|f| f.build.iter().cloned()));
     paths.retain(|p| !blocked.iter().any(|b| p.starts_with(b)));

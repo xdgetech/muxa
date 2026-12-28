@@ -19,6 +19,8 @@ data class DiskRow(
     val merged: Boolean? = null,
     /** `diskClean` without `force` removes it. */
     val cleanable: Boolean = false,
+    /** Why it is not, for a row that nothing holds. */
+    val why: String? = null,
 )
 
 /** A row `diskClean` did not remove, and why. */

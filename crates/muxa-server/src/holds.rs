@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use muxa_backend::{BackendError, SessionBackend, TerminalId, TerminalInfo};
 use muxa_inbox::Inbox;
-use muxa_protocol::v2::{Hold, Paused, Place, PlaceKind};
+use muxa_protocol::v2::{Hold, Paused, Place, PlaceKind, Thread};
 
 use crate::tasks::{DIR, PLACES};
 
@@ -16,6 +16,10 @@ pub struct Holds {
     by_path: HashMap<PathBuf, Hold>,
     /// The folders and worktrees of a Task: what is inside is held too.
     owned: HashMap<PathBuf, Hold>,
+    /// The places of open Threads' Tasks, with the Thread's title.
+    threads: Vec<(PathBuf, String)>,
+    /// Ended agents that an open Inbox item names and the backend forgot.
+    forgotten: Vec<String>,
     pub terminals: Vec<TerminalInfo>,
 }
 
@@ -26,6 +30,55 @@ impl Holds {
         let inside = self.by_path.iter().filter(|(p, _)| p.starts_with(path));
         let around = self.owned.iter().filter(|(p, _)| path.starts_with(p));
         inside.chain(around).map(|(_, h)| *h).min_by_key(rank)
+    }
+
+    /// The title of an open Thread with a Task at, in or around `path` that
+    /// is not closed. Only [`Holds::add_threads`] fills it.
+    pub fn thread_of(&self, path: &Path) -> Option<&str> {
+        self.threads
+            .iter()
+            .find(|(p, _)| p.starts_with(path) || path.starts_with(p))
+            .map(|(_, title)| title.as_str())
+    }
+
+    /// Adds the Tasks of open Threads. A Thread also knows where an agent
+    /// worked that the backend forgot.
+    pub async fn add_threads<B: SessionBackend>(
+        &mut self,
+        backend: &B,
+        threads: &[Thread],
+    ) -> Result<(), String> {
+        for thread in threads {
+            for task in &thread.tasks {
+                if let Some(dir) = &task.dir
+                    && self.forgotten.contains(&task.terminal)
+                {
+                    put(&mut self.by_path, dir, Hold::Ended);
+                }
+                if thread.done || task.closed {
+                    continue;
+                }
+                let mut paths: Vec<PathBuf> = task.dir.iter().map(PathBuf::from).collect();
+                match backend.get(&TerminalId::new(task.terminal.clone())).await {
+                    // What a Task only reads does not tie it to the Thread.
+                    Ok(t) => paths.extend(
+                        places_of(&t)
+                            .into_iter()
+                            .filter(|p| p.kind != PlaceKind::Read)
+                            .map(|p| PathBuf::from(p.path)),
+                    ),
+                    Err(BackendError::NotFound(_)) => {}
+                    Err(e) => return Err(e.to_string()),
+                }
+                for p in paths {
+                    let real = p.canonicalize().ok().filter(|r| *r != p);
+                    for p in real.into_iter().chain([p]) {
+                        self.threads.push((p, thread.title.clone()));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn add(&mut self, labels: &BTreeMap<String, String>, hold: Hold) {
@@ -91,9 +144,12 @@ pub async fn holds<B: SessionBackend>(
         if out.terminals.iter().any(|t| t.id.as_str() == id) {
             continue;
         }
-        let ended = match backend.get(&TerminalId::new(id)).await {
+        let ended = match backend.get(&TerminalId::new(id.clone())).await {
             Ok(t) => t,
-            Err(BackendError::NotFound(_)) => continue,
+            Err(BackendError::NotFound(_)) => {
+                out.forgotten.push(id);
+                continue;
+            }
             // Its places are not known, so none can be shown free.
             Err(e) => return Err(e.to_string()),
         };

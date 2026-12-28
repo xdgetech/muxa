@@ -818,6 +818,31 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 };
                 self.disk_clean(id, clean).await
             }
+            ClientMsg::DiskUnused {
+                id,
+                worktrees,
+                simulators,
+                force,
+                dry_run,
+            } => {
+                let ask = crate::tasks::UnusedAsk {
+                    worktrees,
+                    simulators,
+                    force,
+                };
+                match self.disk_unused(ask, dry_run).await {
+                    Ok(done) => self.reply(
+                        id,
+                        Reply::DiskUnused {
+                            dry_run,
+                            worktrees: done.worktrees,
+                            simulators: done.simulators,
+                            simulators_off: done.simulators_off,
+                        },
+                    ),
+                    Err((code, message)) => self.error(Some(id), code, message),
+                }
+            }
             ClientMsg::InboxApprove { id, item, worktree } => {
                 let mode = worktree.unwrap_or_default();
                 let done = task_actions::approve(
@@ -1156,6 +1181,39 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
             ),
             Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
         }
+    }
+
+    /// Lists first, also when it removes: sizes take a while, so what holds
+    /// a place is read again just before.
+    async fn disk_unused(
+        &self,
+        ask: crate::tasks::UnusedAsk,
+        dry_run: bool,
+    ) -> Result<crate::tasks::DiskUnused, (ErrorCode, String)> {
+        let refused = |e: TaskError| (task_code(&e), e.to_string());
+        let holds = self.all_holds().await?;
+        let plan = self.host.disk_unused(&holds, ask, None).await;
+        let plan = plan.map_err(refused)?;
+        if dry_run {
+            return Ok(plan);
+        }
+        let holds = self.all_holds().await?;
+        let done = self.host.disk_unused(&holds, ask, Some(plan)).await;
+        done.map_err(refused)
+    }
+
+    async fn all_holds(&self) -> Result<crate::holds::Holds, (ErrorCode, String)> {
+        let failed = |e: String| (ErrorCode::Backend, e);
+        let paused = self.host.paused().await;
+        let mut holds = crate::holds::holds(self.backend, self.inbox, &paused)
+            .await
+            .map_err(failed)?;
+        let threads = self.host.threads().map(|t| t.list()).unwrap_or_default();
+        holds
+            .add_threads(self.backend, &threads)
+            .await
+            .map_err(failed)?;
+        Ok(holds)
     }
 
     async fn migrate_v1(&mut self, id: u64, dry_run: bool) {

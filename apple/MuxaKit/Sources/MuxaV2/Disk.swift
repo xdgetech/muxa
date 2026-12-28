@@ -16,6 +16,8 @@ public struct DiskRow: Codable, Equatable, Sendable, Identifiable {
     public var merged: Bool?
     /// `diskClean` without `force` removes it.
     public var cleanable: Bool
+    /// Why it is not, for a row that nothing holds.
+    public var why: String?
 
     public var id: String { path }
 }

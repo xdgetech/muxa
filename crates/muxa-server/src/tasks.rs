@@ -181,6 +181,23 @@ pub struct DiskCleaned {
     pub kept: Vec<muxa_protocol::v2::DiskKept>,
 }
 
+/// A `disk-unused` request.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnusedAsk {
+    pub worktrees: bool,
+    pub simulators: bool,
+    pub force: bool,
+}
+
+/// What `disk-unused` found, or removed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DiskUnused {
+    pub worktrees: Vec<muxa_protocol::v2::UnusedWorktree>,
+    pub simulators: Vec<muxa_protocol::v2::UnusedSimulator>,
+    /// Why the host cannot list Simulators.
+    pub simulators_off: Option<String>,
+}
+
 /// The host's Routines, and the Workspaces whose Routines cannot be read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RoutineList {
@@ -328,6 +345,17 @@ pub trait Host: Send + Sync {
         _holds: &crate::holds::Holds,
         _clean: DiskClean,
     ) -> impl Future<Output = Result<DiskCleaned, TaskError>> + Send {
+        async { Err(TaskError::Invalid("this host cannot clean its disk".into())) }
+    }
+
+    /// Lists the worktrees and Simulators nothing uses (ADR 0142). With
+    /// `plan`, an earlier answer, removes what it chose and still goes.
+    fn disk_unused(
+        &self,
+        _holds: &crate::holds::Holds,
+        _ask: UnusedAsk,
+        _plan: Option<DiskUnused>,
+    ) -> impl Future<Output = Result<DiskUnused, TaskError>> + Send {
         async { Err(TaskError::Invalid("this host cannot clean its disk".into())) }
     }
 

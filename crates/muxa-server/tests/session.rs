@@ -2103,6 +2103,14 @@ async fn disk_asks_the_host_and_force_needs_named_paths() {
     );
     let refused = request(&mut client, json!({"type": "disk-clean", "id": 3})).await;
     assert_eq!(refused["code"], "bad-request");
+    // This host lists nothing, so the request reached it.
+    let unused = request(
+        &mut client,
+        json!({"type": "disk-unused", "id": 4, "worktrees": true}),
+    )
+    .await;
+    assert_eq!(unused["code"], "bad-request");
+    assert_eq!(unused["message"], "this host cannot clean its disk");
 }
 
 #[tokio::test]

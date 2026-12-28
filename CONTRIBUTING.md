@@ -34,8 +34,19 @@ muxa finds each repo's build folders from its build files (`target`, `.build`, G
 
 `muxa-cli disk` shows what the Task places, other worktrees and build folders use; `muxa-cli disk clean` says what it would remove, and `--yes` removes it. `cargo clean` in a worktree replaces the `target` link with a real folder; start the Task again, or remove the folder, to get the link back.
 
+To remove every worktree and iOS Simulator that nothing uses:
+
+```sh
+muxa-cli disk clean --unused --simulators          # only lists
+muxa-cli disk clean --unused --simulators --yes    # removes
+```
+
+- `--force` also takes worktrees with uncommitted or unmerged work. Look at the list with `--force` first: each row says how many files are lost and how many commits are not pushed. The branch always stays.
+- What a Task, an open Thread, an open Inbox item or a process uses always stays. The list says why (ADR 0142).
+- A Simulator goes when its iOS version is not installed, or when its name says a test or QA run made it. Those with an Apple name stay.
+
 muxa does not manage tool caches. They can be large on a machine that runs the app tests:
-- iOS simulators (`~/Library/Developer/CoreSimulator`): `xcrun simctl delete unavailable`, and `xcrun simctl erase all` while no simulator runs.
+- The data of the iOS simulators you keep (`~/Library/Developer/CoreSimulator`): `xcrun simctl erase all` while no simulator runs.
 - Xcode's DerivedData, `~/.gradle`, Android emulators and package caches: move them to the other disk with each tool's own setting.
 
 ## Changes
