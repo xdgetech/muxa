@@ -38,14 +38,16 @@ class MainActivity : ComponentActivity() {
         model = app.windows.model(windowId)
         // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
         // hosts, `demo_twice` for one host reached two ways, `demo-empty` for a host just set up,
-        // `demo-asking` for agents waiting on questions, or `demo-old` for a host before images for the Bot.
+        // `demo-asking` for agents waiting on questions, `demo-old` for a host before images for the Bot,
+        // or `demo-slow-bot` for a Bot that takes 4 s to answer.
         val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
         val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
         val empty = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)
         val asking = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_ASKING, false)
         val old = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_OLD, false)
-        if (demo2 || twice || empty || asking || old || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
-            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking, old = old)
+        val slowBot = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_SLOW_BOT, false)
+        if (demo2 || slowBot || twice || empty || asking || old || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking, old = old, slowBot = slowBot)
         } else {
             // The app's start or a new window: every host with its flag (ADR 0109).
             app.connections.connectAll()
@@ -118,5 +120,6 @@ class MainActivity : ComponentActivity() {
 
         /** The demo as a host before images for the Bot (ADR 0134). */
         const val EXTRA_DEMO_OLD = "demo-old"
+        const val EXTRA_DEMO_SLOW_BOT = "demo-slow-bot"
     }
 }

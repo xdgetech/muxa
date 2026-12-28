@@ -73,6 +73,14 @@ fun ThreadPage(model: NextModel, id: String, modifier: Modifier, newTask: (TaskS
                 if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }
                 ThreadHistory(id, thread, record?.log.orEmpty())
             }
+            // Where a message to the Bot about this Thread stands (ADR 0141); its Chat has the answer.
+            val talk = model.talkAbout(thread)
+            val bot = model.botPlace(thread)
+            if (talk != null && bot != null) {
+                BotAnswerCard(null, null, talk.sentence, "thread.answer", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    model.openWorkspaceBot = WorkspaceBotLink(bot, thread.id)
+                }
+            }
             ThreadDock(model, thread, picked, topics.size > 1, draft, wide, newTask, open)
         }
         output?.let { (files, first) ->

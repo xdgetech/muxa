@@ -42,6 +42,7 @@ import tech.xdge.muxa.app.ui.LocalPhoneLayout
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.SecondaryButton
 import tech.xdge.muxa.app.ui.Theme
+import tech.xdge.muxa.v2.BotScope
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkspaceBotAction
 
@@ -86,7 +87,7 @@ fun WorkspaceBotSheet(model: NextModel, link: WorkspaceBotLink, close: () -> Uni
                 }
                 val chat = model.workspaceBot(at)?.let { key(it.id) { rememberChat(model, it) } }
                 key(at) {
-                    WorkspaceBotTalk(model, at, thread, chat, open = {
+                    WorkspaceBotTalk(model, at, thread?.let { BotScope.Thread(it) } ?: BotScope.Workspace, chat, open = {
                         close()
                         open(it)
                     })
@@ -114,20 +115,22 @@ private fun <T> Pick(shown: String, tag: String, choices: List<Pair<T, String>>,
 
 /**
  * What the Bot did, then the conversation, or a first message when its agent does not run. The
- * caller follows [chat]; [project] is the Project the user writes in (ADR 0128).
+ * caller follows [chat]; [scope] is where the user writes (ADR 0128), and whose actions show.
  */
 @Composable
 fun ColumnScope.WorkspaceBotTalk(
     model: NextModel,
     place: WorkspaceBotPlace,
-    thread: String?,
+    scope: BotScope,
     chat: ChatLink?,
     open: (Terminal) -> Unit,
-    project: String? = null,
 ) {
-    for (a in model.workspaceBotActions(place).take(SHOWN_ACTIONS).reversed()) ActionRow(model, a, open)
+    val thread = (scope as? BotScope.Thread)?.id
+    val project = (scope as? BotScope.Project)?.name
+    for (a in model.workspaceBotActions(place, scope, SHOWN_ACTIONS).reversed()) ActionRow(model, a, open)
     val bot = model.workspaceBot(place)
-    val scope = rememberCoroutineScope()
+    ReadsBotTalk(model, place, project, thread, shown = bot == null || chat?.entries != null)
+    val sends = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
     val images = remember { ComposerImages() }
     var sending by remember { mutableStateOf(false) }
@@ -156,7 +159,7 @@ fun ColumnScope.WorkspaceBotTalk(
         send = { text ->
             images.error = null
             sending = true
-            scope.launch {
+            sends.launch {
                 val went = images.send(text, ImageRecipient.Bot(place.host), model) { message, kept ->
                     model.tellWorkspaceBot(message, place, thread, project, kept)
                 }

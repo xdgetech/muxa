@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -101,12 +102,15 @@ class HostConnections(
      * host just set up, for Get started (ADR 0111); [asking] has agents waiting on questions. Each start
      * begins afresh.
      */
-    fun startDemo(second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false, old: Boolean = false) {
+    fun startDemo(
+        second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false, old: Boolean = false, slowBot: Boolean = false,
+    ) {
         list.forEach(::remove)
         val first = when {
             empty -> DemoContent.EMPTY_HOST
             asking -> DemoContent.ASKING
             old -> DemoContent.STANDARD.copy(botTakes = BotTakes.NOTHING)
+            slowBot -> DemoContent.STANDARD.copy(botThinks = 4.seconds)
             else -> DemoContent.STANDARD
         }
         val demos = listOf(DEMO to first) +

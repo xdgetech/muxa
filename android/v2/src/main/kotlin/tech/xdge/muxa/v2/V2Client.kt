@@ -228,6 +228,14 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     suspend fun workspaceMessage(text: String, workspace: String, thread: String? = null, project: String? = null, images: List<String> = emptyList()): Terminal =
         field("terminal", request(V2Request.WorkspaceMessage(workspace, text, thread, project, images)))
 
+    /**
+     * The user saw the Bot's answer to what they wrote in the [thread], the [project], or neither.
+     * Only for a host that sends `talks` (ADR 0141): an older one never answers.
+     */
+    suspend fun workspaceRead(workspace: String, project: String? = null, thread: String? = null) {
+        request(V2Request.WorkspaceRead(workspace, project, thread))
+    }
+
     /** Keeps an image on the host for a message to a Workspace Bot (ADR 0134); its name for the message. */
     suspend fun messageImage(data: ByteArray, name: String): String = field("image", request(V2Request.MessageImage(name, data)))
 

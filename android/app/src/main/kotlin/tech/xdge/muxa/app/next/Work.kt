@@ -120,7 +120,7 @@ private fun Detail(model: NextModel, nav: Nav, modifier: Modifier) {
     }
 }
 
-/** The Projects, each with the Threads that wait for the user, and a message whose place the host finds. */
+/** The Projects, each with the Threads that wait for the user or for the Bot, and a message whose place the host finds. */
 @Composable
 private fun WorkList(model: NextModel, nav: Nav, showsPicked: Boolean) {
     val groups = TerminalGroups.of(model.terminals, model.paused)
@@ -134,7 +134,7 @@ private fun WorkList(model: NextModel, nav: Nav, showsPicked: Boolean) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (places.isEmpty()) Text("This host has no Workspace yet. Add one in Settings.", color = Palette.textSecondary)
-            for (g in model.projectGroups(stateOf)) ProjectCard(model, nav, g, groups, showsPicked, g.threads.filter { stateOf(it) == TaskState.NEEDS_YOU })
+            for (g in model.projectGroups(stateOf)) ProjectCard(model, nav, g, groups, showsPicked, g.threads.filter { stateOf(it) == TaskState.NEEDS_YOU || model.talkAbout(it) != null })
             if (places.isNotEmpty()) NewProject(model, places, nav.workspaceSettings)
             val outside = model.tasksOutsideWork(groups)
             if (outside.isNotEmpty()) Section("Other Tasks", outside.size) { TerminalCard(model, outside, groups, nav.open) }
@@ -189,11 +189,12 @@ private fun ProjectCard(model: NextModel, nav: Nav, group: ProjectGroup, groups:
                 if (about.isNotEmpty()) Text(about, fontSize = 13.sp, color = Palette.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(if (group.threads.isEmpty()) "Nothing open" else "${group.threads.size} open", fontSize = 13.sp, color = Palette.textSecondary)
             }
+            model.talkAt(group.place)?.let { BotTalkMark(it) }
             Icon(Icons.chevron, null, Modifier.size(16.dp), tint = Palette.textTertiary)
         }
         for (t in waiting) {
             HorizontalDivider(color = Palette.divider)
-            ThreadRow(model, t, "work.thread.${t.id}", TaskState.NEEDS_YOU, groups, showsPicked && t.id == nav.work.thread) {
+            ThreadRow(model, t, "work.thread.${t.id}", workState(t, model.inbox.items, groups), groups, showsPicked && t.id == nav.work.thread) {
                 nav.closeTask()
                 nav.work.openThread(t.id)
             }
@@ -268,11 +269,17 @@ private fun ThreadRow(model: NextModel, thread: WorkThread, tag: String, state: 
         Dot(state.color)
         Column(Modifier.weight(1f)) {
             Text(thread.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (state == TaskState.NEEDS_YOU) Text(waitReason(thread, model.inbox.items, groups), fontSize = 12.5.sp, color = state.color)
+            if (state == TaskState.NEEDS_YOU) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(waitReason(thread, model.inbox.items, groups), fontSize = 12.5.sp, color = state.color)
+                    workingBeside(thread, groups)?.let { Text("· $it", fontSize = 12.5.sp, color = TaskState.WORKING.color) }
+                }
+            }
             detail?.let { Text(it, fontSize = 12.sp, color = Palette.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        // The reason says it already.
-        if (state != TaskState.NEEDS_YOU) Text(state.title.lowercase(), fontSize = 12.5.sp, color = state.color)
+        val talk = model.talkAbout(thread)
+        // Needs you: the reason says it already.
+        if (talk != null) BotTalkMark(talk) else if (state != TaskState.NEEDS_YOU) Text(state.title.lowercase(), fontSize = 12.5.sp, color = state.color)
     }
 }
 

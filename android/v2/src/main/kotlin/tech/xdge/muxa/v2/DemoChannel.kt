@@ -1,7 +1,12 @@
 package tech.xdge.muxa.v2
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -20,6 +25,7 @@ import kotlinx.serialization.json.put
 import tech.xdge.muxa.transport.ByteChannel
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
+import kotlin.time.Duration
 
 /**
  * Protocol v2 served in memory with fixed content, for Try the Demo, the UI
@@ -30,7 +36,8 @@ import java.time.format.DateTimeParseException
 class DemoChannel(content: DemoContent = DemoContent.STANDARD) : ByteChannel {
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
     private val lock = Mutex()
-    private val server = DemoServer(content) { out.trySend(it.encode()) }
+    private val scope = CoroutineScope(Dispatchers.Default)
+    private val server = DemoServer(content, ::later) { out.trySend(it.encode()) }
     private val reader = FrameReader()
 
     override val bytes: ReceiveChannel<ByteArray> = out
@@ -45,7 +52,15 @@ class DemoChannel(content: DemoContent = DemoContent.STANDARD) : ByteChannel {
     }
 
     override suspend fun close() {
+        scope.cancel()
         out.close()
+    }
+
+    private fun later(wait: Duration, act: () -> Unit) {
+        scope.launch {
+            delay(wait)
+            lock.withLock { act() }
+        }
     }
 }
 
@@ -81,6 +96,11 @@ data class DemoContent(
     val host: HostInfo? = null,
     /** Less than [BotTakes.FILES] is an older host. */
     val botTakes: BotTakes = BotTakes.FILES,
+    /**
+     * How long the Workspace Bot works on a message, which it then answers in words only.
+     * Zero: it answers at once and starts or changes a Task.
+     */
+    val botThinks: Duration = Duration.ZERO,
 ) {
     companion object {
         /**
@@ -154,7 +174,18 @@ private fun askingContent(): DemoContent {
 /** A Reader file of the demo: its list entry and its content. */
 data class DemoFile(val entry: ReaderEntry, val content: ReaderContent)
 
-private class DemoServer(content: DemoContent, private val write: (Frame) -> Unit) {
+private class DemoServer(
+    content: DemoContent,
+    private val later: (Duration, () -> Unit) -> Unit,
+    private val write: (Frame) -> Unit,
+) {
+    private val botThinks = content.botThinks
+
+    /** The messages the Bot takes its time for, in order; the first is the one it works on. */
+    private val thinking = ArrayDeque<Thought>()
+
+    private class Thought(val text: String, val bot: String, val workspace: String, val project: String?, val thread: String?)
+
     private val terminals = content.terminals.toMutableList()
     private val screens = content.screens.toMutableMap()
     private val routines = content.routines.toMutableList()
@@ -366,6 +397,11 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             "plan-stop" -> stopPlan(id, m.str("thread"))
             "task-message" -> messageTask(id, m.str("terminal").orEmpty(), m.str("text").orEmpty())
             "workspace-message" -> messageWorkspaceBot(id, m.str("workspace"), m.str("text"), m.str("thread"), m.str("project"), m.images())
+            "workspace-read" -> {
+                workspaceBot.read(m.str("workspace").orEmpty(), m.str("project"), m.str("thread"))
+                reply(id)
+                sendBots()
+            }
             "message-image" -> keepImage(id, m)
             "message-file" -> fileMessage(id, m.str("text"), m.images())
             "filings" -> reply(id, "filings" to enc(filings.list))
@@ -713,6 +749,10 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
             reply(id, "terminal" to enc(bot))
         }
         picked?.let { threads.note(it, "message", text) }
+        if (botThinks > Duration.ZERO && !answersItem) {
+            thinking += Thought(text, bot.id, workspace.name, writtenIn, picked)
+            return if (thinking.size == 1) think() else showTalk(thinking.last(), BotTalkState.QUEUED)
+        }
 
         val open = picked?.let { threads.record(it) }?.thread?.tasks?.lastOrNull { t ->
             !t.closed && terminals.any { it.id == t.terminal && it.live }
@@ -750,12 +790,40 @@ private class DemoServer(content: DemoContent, private val write: (Frame) -> Uni
         say(bot.id, listOf(workspaceBot.entry("user", text), workspaceBot.entry("assistant", answer)))
         val at = terminals.indexOfFirst { it.id == bot.id }
         terminals[at] = terminals[at].copy(status = TerminalStatus("done", CLAUDE))
-        if (watching) {
-            send(buildJsonObject { put("type", "changed"); put("terminal", enc(terminals[at])) })
-            send(buildJsonObject { put("type", "workspace-bots"); put("bots", enc(workspaceBot.bots)) })
-        }
+        if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(terminals[at])) })
+        workspaceBot.talk(workspace.name, writtenIn, picked, BotTalkState.UNREAD)
+        sendBots()
         if (answersItem) reply(id, "inbox" to enc(inbox))
         sendThreads()
+    }
+
+    private fun sendBots() {
+        if (watching) send(buildJsonObject { put("type", "workspace-bots"); put("bots", enc(workspaceBot.bots)) })
+    }
+
+    private fun showTalk(t: Thought, state: BotTalkState) {
+        workspaceBot.talk(t.workspace, t.project, t.thread, state)
+        sendBots()
+    }
+
+    /** Works on the first message of [thinking], then on the next. */
+    private fun think() {
+        val t = thinking.firstOrNull() ?: return
+        showStatus(t.bot, "working")
+        showTalk(t, BotTalkState.WORKING)
+        later(botThinks) {
+            thinking.removeFirst()
+            say(t.bot, listOf(workspaceBot.entry("user", t.text), workspaceBot.entry("assistant", "Two letters and the checklist are left.")))
+            showStatus(t.bot, "done")
+            showTalk(t, BotTalkState.UNREAD)
+            think()
+        }
+    }
+
+    private fun showStatus(terminal: String, state: String) {
+        val at = terminals.indexOfFirst { it.id == terminal }.takeIf { it >= 0 } ?: return
+        terminals[at] = terminals[at].copy(status = TerminalStatus(state, CLAUDE))
+        if (watching) send(buildJsonObject { put("type", "changed"); put("terminal", enc(terminals[at])) })
     }
 
     /** Adds [entries] to the terminal's conversation, also where it is open. */

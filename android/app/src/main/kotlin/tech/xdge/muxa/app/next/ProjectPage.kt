@@ -61,12 +61,12 @@ fun ProjectPage(model: NextModel, nav: Nav, place: ProjectPlace, modifier: Modif
                     "The Bot's conversation for ${place.at.workspace}. It covers all of the Workspace's Projects.",
                     Modifier.testTag("project.chat.note"), fontSize = 12.5.sp, color = Palette.textTertiary,
                 )
-                WorkspaceBotTalk(model, place.at, null, chat, nav.open, place.project)
+                WorkspaceBotTalk(model, place.at, model.botScope(place), chat, nav.open)
             }
         } else {
             Threads(model, nav, place)
             Column(Modifier.fillMaxWidth().topBorder().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                model.said[place]?.let { said -> Answer(model, place, said, chat) { nav.work.chat = true } }
+                Answer(model, place, chat) { nav.work.chat = true }
                 BotMessageField(model, MessageTarget.InProject(place), nav.newTask, openChat = { nav.work.chat = true })
             }
         }
@@ -114,26 +114,19 @@ private fun ColumnScope.Threads(model: NextModel, nav: Nav, place: ProjectPlace)
     }
 }
 
-/** What was last sent from here, and what the Bot said to it. */
+/**
+ * What was last sent from here, and what the Bot said to it. After a restart of the app, or from
+ * another device, only where it stands.
+ */
 @Composable
-private fun Answer(model: NextModel, place: ProjectPlace, said: String, chat: ChatLink?, open: () -> Unit) {
-    val reply = chat?.entries?.answerTo(said)
-    val shape = RoundedCornerShape(12.dp)
+private fun Answer(model: NextModel, place: ProjectPlace, chat: ChatLink?, open: () -> Unit) {
+    val said = model.said[place]
+    val talk = model.talkAt(place)
+    if (said == null && talk == null) return
+    val reply = said?.let { chat?.entries?.answerTo(it) }
+    ReadsBotTalk(model, place.at, place.project, null, shown = reply != null)
+    // For a host that does not say where a message stands.
     val waits = model.workspaceBot(place.at)?.status?.state in setOf("blocked", "waiting")
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Palette.raised).border(1.dp, Palette.border, shape)
-            .clickable(role = Role.Button, onClickLabel = "Open the chat", onClick = open)
-            .padding(horizontal = 14.dp, vertical = 10.dp).testTag("project.answer"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("You: $said", fontSize = 12.5.sp, color = Palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                reply ?: if (waits) "The Bot waits for you in Chat." else "The Bot has your message.",
-                fontSize = 14.sp, color = if (reply == null) Palette.textSecondary else Palette.text, maxLines = 4, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(Icons.chevron, null, Modifier.size(16.dp), tint = Palette.textTertiary)
-    }
+    val waiting = if (waits) "The Bot waits for you in Chat." else "The Bot has your message."
+    BotAnswerCard(said, reply, talk?.sentence ?: waiting, "project.answer", open = open)
 }
