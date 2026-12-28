@@ -168,8 +168,9 @@ private final class MainThreadBusy: Sendable {
         try? await Task.sleep(for: time)
         return state.withLock {
             $0.count(Self.now)
-            defer { $0.worst = 0 }
-            return $0.worst
+            let worst = $0.worst
+            $0.worst = 0
+            return worst
         }
     }
 }
