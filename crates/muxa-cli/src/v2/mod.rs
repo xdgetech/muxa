@@ -67,6 +67,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] filing-send FILING WORKSPACE [PROJECT]
        muxa-cli v2 [--bridge CMD] filing-drop FILING
        muxa-cli v2 [--bridge CMD] workspace-bots [--json]
+       muxa-cli v2 [--bridge CMD] workspace-read WORKSPACE [--thread THREAD | --project PROJECT]
        muxa-cli v2 [--bridge CMD] stats [--json]
        muxa-cli v2 [--bridge CMD] opened TERMINAL
        muxa-cli v2 [--bridge CMD] shell TERMINAL
@@ -142,7 +143,9 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
   filings        the messages without a place, and where each one went
   filing-send    sends a waiting message to WORKSPACE, and its PROJECT
   filing-drop    forgets a message; one that was sent stays sent
-  workspace-bots what each Workspace Bot did last
+  workspace-bots what each Workspace Bot did last, and where your messages stand
+  workspace-read tells the host the user saw the Bot's answer to what they wrote
+                 in that Thread or Project, as the apps do
   opened         tells the host the user opened this Task, as the apps do; its
                  Recent group in every app follows
   shell          starts a shell in the working place of the Task of an agent
@@ -594,6 +597,11 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
         }),
         ["stats"] => Cmd::Threads(threads::Cmd::Stats { json }),
         ["workspace-bots"] => Cmd::Threads(threads::Cmd::Bots { json }),
+        ["workspace-read", w] => Cmd::Threads(threads::Cmd::Read {
+            workspace: (*w).to_owned(),
+            thread: thread.clone(),
+            project: project.clone(),
+        }),
         ["opened", t] => Cmd::Opened {
             terminal: (*t).to_owned(),
         },

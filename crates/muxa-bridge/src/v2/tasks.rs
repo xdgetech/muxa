@@ -1591,6 +1591,9 @@ fn shell_line(line: String) -> Vec<String> {
 #[path = "agent_journey_tests.rs"]
 mod agent_journey_tests;
 #[cfg(test)]
+#[path = "bot_talks_journey_tests.rs"]
+mod bot_talks_journey_tests;
+#[cfg(test)]
 #[path = "filing_journey_tests.rs"]
 mod filing_journey_tests;
 #[cfg(test)]

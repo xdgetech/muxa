@@ -3,6 +3,7 @@
 //! [`muxa_backend::SessionBackend`]. It never logs terminal bytes.
 
 mod attachment;
+pub mod bot_talks;
 mod close_thread;
 pub mod filing;
 pub mod holds;

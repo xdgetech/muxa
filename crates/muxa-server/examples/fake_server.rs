@@ -747,6 +747,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         filings: muxa_server::filing::Filings::memory(),
         images: Default::default(),
     });
+    let (b, h) = (backend.clone(), Arc::clone(&host));
+    tokio::spawn(async move { muxa_server::bot_talks::watch(&b, h.as_ref()).await });
     println!("ready");
     loop {
         let (stream, _) = listener.accept().await?;

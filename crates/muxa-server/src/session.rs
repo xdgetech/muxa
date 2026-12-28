@@ -562,6 +562,20 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                     Err((code, message)) => self.error(Some(id), code, message),
                 }
             }
+            ClientMsg::WorkspaceRead {
+                id,
+                workspace,
+                project,
+                thread,
+            } => {
+                let to = workspace_bot::To {
+                    workspace: &workspace,
+                    thread: thread.as_deref(),
+                    project: project.as_deref(),
+                };
+                workspace_bot::read(self.host, &to);
+                self.reply(id, Reply::Empty {});
+            }
             ClientMsg::MessageImage { id, name, data } => {
                 match message_images::keep(self.host, &name, &data).await {
                     Ok(image) => self.reply(id, Reply::ImageKept { image }),

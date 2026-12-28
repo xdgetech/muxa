@@ -306,6 +306,15 @@ pub fn spawn_workspace_bots(
     });
 }
 
+/// Follows whose message each Workspace Bot answers (ADR 0141).
+pub fn spawn_bot_talks(herdr: Arc<Herdr>) {
+    let h = Arc::clone(&herdr);
+    keep_watching(herdr, "Workspace Bots' talks", move |backend| {
+        let host = h.host.clone();
+        async move { muxa_server::bot_talks::watch(&backend, &host).await }
+    });
+}
+
 /// How often due Routine runs start.
 const RUNNER_TICK: Duration = Duration::from_secs(30);
 
