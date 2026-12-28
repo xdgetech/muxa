@@ -1,6 +1,6 @@
 //! `disk` and `disk clean` (ADR 0102 §5): the host's Task places, other
 //! worktrees and build folders, and their removal; and `disk clean --unused
-//! --simulators` (ADR 0142). A dry run unless `--yes`.
+//! --simulators` (ADR 0143). A dry run unless `--yes`.
 
 use serde_json::{Value, json};
 

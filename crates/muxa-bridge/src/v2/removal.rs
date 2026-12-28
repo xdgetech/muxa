@@ -1,4 +1,4 @@
-//! Removing a worktree so that it always ends (ADR 0141). The folder is
+//! Removing a worktree so that it always ends (ADR 0142). The folder is
 //! renamed first, in one step, and its files go in the background. A record
 //! in `<state dir>/removals.json` lets the next sweep finish what a stopped
 //! host left, and shows that muxa, not the user, removed it.

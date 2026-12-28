@@ -42,7 +42,7 @@ muxa-cli disk clean --unused --simulators --yes    # removes
 ```
 
 - `--force` also takes worktrees with uncommitted or unmerged work. Look at the list with `--force` first: each row says how many files are lost and how many commits are not pushed. The branch always stays.
-- What a Task, an open Thread, an open Inbox item or a process uses always stays. The list says why (ADR 0142).
+- What a Task, an open Thread, an open Inbox item or a process uses always stays. The list says why (ADR 0143).
 - A Simulator goes when its iOS version is not installed, or when its name says a test or QA run made it. Those with an Apple name stay.
 
 muxa does not manage tool caches. They can be large on a machine that runs the app tests:

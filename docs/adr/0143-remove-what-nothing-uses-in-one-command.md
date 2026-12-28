@@ -1,8 +1,8 @@
-# 0142: Remove what nothing uses in one command
+# 0143: Remove what nothing uses in one command
 
 ## Status
 
-Proposed (2026-12-28). Extends ADR 0102 §5. Changes ADR 0102 §6 for iOS Simulators only. Uses the removal of ADR 0141.
+Proposed (2026-12-28). Extends ADR 0102 §5. Changes ADR 0102 §6 for iOS Simulators only. Uses the removal of ADR 0142.
 
 ## Context
 

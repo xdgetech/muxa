@@ -1,4 +1,4 @@
-//! `disk-unused` (ADR 0142): every worktree and iOS Simulator that no Task,
+//! `disk-unused` (ADR 0143): every worktree and iOS Simulator that no Task,
 //! Thread or Inbox item is tied to, and why each other one stays. The first
 //! pass only lists; the second removes what the first chose and that still
 //! goes. A worktree's branch always stays.

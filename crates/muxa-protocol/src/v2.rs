@@ -978,7 +978,7 @@ pub enum ClientMsg {
         #[serde(default = "yes")]
         dry_run: bool,
     },
-    /// Lists the worktrees and iOS Simulators that nothing uses (ADR 0142),
+    /// Lists the worktrees and iOS Simulators that nothing uses (ADR 0143),
     /// and removes them unless `dry_run`. `force` also takes worktrees with
     /// uncommitted or unmerged work, never one in use.
     DiskUnused {

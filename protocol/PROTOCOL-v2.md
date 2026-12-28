@@ -544,16 +544,16 @@ ADR 0102. `disk` lists, with sizes in bytes (`du -sk`, links not followed):
 - every other worktree of the Workspaces' repos: `claude-worktree` under `<repo>/.claude/worktrees`, else `worktree`;
 - folders under `<root>/tasks` with no record (`task-folder`), and folders on the build disk no record names (`build-folder`).
 
-`DiskRow`: `{"path","kind","workspace"?,"branch"?,"bytes"?,"build_bytes"?,"held"?,"clean"?,"merged"?,"cleanable","why"?}`. `why` says why a row that nothing holds is not cleanable. `held` is `live` (a live terminal names the place in `muxa.places` or `muxa.dir`), `paused` (a paused Task does) or `ended` (only an open Inbox item, or an ended agent with one, does). A place inside a Task's own folder or worktree is held with it (ADR 0141). `cleanable` is true for an unheld row with nothing to lose: a worktree that is clean and merged, its submodules too (no change, no commit that no remote has), (one muxa did not make must also be unchanged for a day; a Task worktree must be older than 10 minutes), or a build folder. A Task folder is never cleanable: it holds the user's files.
+`DiskRow`: `{"path","kind","workspace"?,"branch"?,"bytes"?,"build_bytes"?,"held"?,"clean"?,"merged"?,"cleanable","why"?}`. `why` says why a row that nothing holds is not cleanable. `held` is `live` (a live terminal names the place in `muxa.places` or `muxa.dir`), `paused` (a paused Task does) or `ended` (only an open Inbox item, or an ended agent with one, does). A place inside a Task's own folder or worktree is held with it (ADR 0142). `cleanable` is true for an unheld row with nothing to lose: a worktree that is clean and merged, its submodules too (no change, no commit that no remote has), (one muxa did not make must also be unchanged for a day; a Task worktree must be older than 10 minutes), or a build folder. A Task folder is never cleanable: it holds the user's files.
 
 `disk-clean` scans again and acts on that scan:
 1. `dry_run` defaults to true: the reply says what it would remove, and nothing changes.
 2. No `paths` means every cleanable row. A path that is not a row of the scan is `bad-request`, and nothing changes.
 3. Without `force`, a named row that is not cleanable is kept, with why. `force` needs `paths`, and removes them with their branch.
 4. A held row is always kept, and so is a worktree locked with `git worktree lock`.
-5. A removed worktree is gone from its path and from git when the reply comes. Its files go in the background (ADR 0141).
+5. A removed worktree is gone from its path and from git when the reply comes. Its files go in the background (ADR 0142).
 
-`disk-unused` (ADR 0142) lists every worktree and iOS Simulator of the host and says which ones nothing uses:
+`disk-unused` (ADR 0143) lists every worktree and iOS Simulator of the host and says which ones nothing uses:
 1. `worktrees` and `simulators` pick what to look at; both default to false. `dry_run` defaults to true. With `false` the host lists, checks each row again, and removes those that still go.
 2. `force` also takes worktrees with uncommitted changes or unmerged commits. A worktree in use always stays, and so does every branch.
 3. `UnusedWorktree` is a `DiskRow` with `remove` and `losses`?. `remove` is true for a row that goes, or that went. `why` says why the others stay, or what failed.

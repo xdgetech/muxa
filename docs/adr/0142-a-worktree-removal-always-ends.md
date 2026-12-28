@@ -1,4 +1,4 @@
-# 0141: A worktree removal always ends
+# 0142: A worktree removal always ends
 
 ## Status
 

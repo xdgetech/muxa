@@ -1,4 +1,4 @@
-//! The iOS Simulators nothing uses (ADR 0142): those whose runtime is gone,
+//! The iOS Simulators nothing uses (ADR 0143): those whose runtime is gone,
 //! and those a test or QA run made. simctl keeps no record of who made one,
 //! so the name decides, and a name that says nothing keeps the Simulator.
 

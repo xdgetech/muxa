@@ -348,7 +348,7 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host cannot clean its disk".into())) }
     }
 
-    /// Lists the worktrees and Simulators nothing uses (ADR 0142). With
+    /// Lists the worktrees and Simulators nothing uses (ADR 0143). With
     /// `plan`, an earlier answer, removes what it chose and still goes.
     fn disk_unused(
         &self,

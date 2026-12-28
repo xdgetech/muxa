@@ -61,7 +61,7 @@ async fn round<B: SessionBackend>(
     sweep(backend, config, &herdr.inbox, &paused).await
 }
 
-/// One sweep. It first finishes the removals a stopped host left (ADR 0141).
+/// One sweep. It first finishes the removals a stopped host left (ADR 0142).
 /// When the terminals cannot be listed it changes nothing: no
 /// place can be shown to be free.
 pub async fn sweep<B: SessionBackend>(
