@@ -10,8 +10,33 @@ final class ReaderPageView: WKWebView {
     private static let line: CGFloat = 40
     /// What a page step keeps of the previous screen, in points.
     private static let overlap: CGFloat = 40
+    /// In seconds.
+    private static let blurTime = 0.3
     /// Shows the previous (-1) or next (1) file.
     var arrowStep: ((Int) -> Void)?
+
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// WebKit gives a page the keyboard only for a tap on an input. Any tap must
+    /// give it: Space and the arrows arrive here.
+    @objc private func tapped() {
+        takeKeyboard()
+        // WebKit lets the keyboard go when the tap leaves an input, after a round trip to the page.
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.blurTime) { [weak self] in self?.takeKeyboard() }
+    }
+
+    private func takeKeyboard() {
+        guard let window else { return }
+        if window.firstResponder?.isDescendant(of: self) != true { becomeFirstResponder() }
+    }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var unhandled = Set<UIPress>()
@@ -19,22 +44,13 @@ final class ReaderPageView: WKWebView {
             if let key = press.key, let target = offset(for: key) {
                 scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: true)
             } else {
-                if let key = press.key, let by = Self.direction(key), let arrowStep {
+                if let key = press.key, let by = key.fileStep, let arrowStep {
                     stepUnlessOwned { arrowStep(by) }
                 }
                 unhandled.insert(press)
             }
         }
         if !unhandled.isEmpty { super.pressesBegan(unhandled, with: event) }
-    }
-
-    private static func direction(_ key: UIKey) -> Int? {
-        guard key.modifierFlags.isDisjoint(with: [.shift, .command, .control, .alternate]) else { return nil }
-        switch key.keyCode {
-        case .keyboardLeftArrow: return -1
-        case .keyboardRightArrow: return 1
-        default: return nil
-        }
     }
 
     /// Where `key` scrolls to, or nil for a key that does not scroll.
@@ -57,6 +73,10 @@ final class ReaderPageView: WKWebView {
         let bottom = max(top, scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom)
         return min(max(y + delta, top), bottom)
     }
+}
+
+extension ReaderPageView: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 #else
 import WebKit

@@ -43,7 +43,12 @@ struct FileSteps: View {
 extension WKWebView {
     /// Runs `step` unless the page uses the arrows itself. A page that has not loaded does not.
     func stepUnlessOwned(_ step: @escaping @MainActor () -> Void) {
-        evaluateJavaScript("ownsArrows()") { [weak self] owns, _ in
+        #if os(macOS)
+        let question = "ownsArrows()"
+        #else
+        let question = "ownsArrows(true)"
+        #endif
+        evaluateJavaScript(question) { [weak self] owns, _ in
             // The answer may come after the page left the screen.
             guard let self, self.window != nil, owns as? Bool != true else { return }
             step()
@@ -134,18 +139,76 @@ extension EnvironmentValues {
     @Entry var arrowStep: ((Int) -> Void)?
 }
 
-/// Shortcuts, which UIKit offers after a text being written. A page gets its keys
-/// itself, and passes the arrows on (`ReaderPageView`).
-private struct ArrowKeys: View {
+/// Has the keyboard while no text and no page does: without a first responder iOS
+/// gives the arrows to nobody. A page passes its own on (`ReaderPageView`).
+private struct ArrowKeys: UIViewRepresentable {
     let step: (Int) -> Void
 
-    var body: some View {
-        HStack {
-            Button("") { step(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
-            Button("") { step(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+    func makeUIView(context: Context) -> Catcher { Catcher() }
+
+    func updateUIView(_ view: Catcher, context: Context) {
+        view.step = step
+        // The page of the file before may have left with the keyboard.
+        view.takeFreeKeyboard()
+    }
+
+    final class Catcher: UIView {
+        var step: (Int) -> Void = { _ in }
+
+        override var canBecomeFirstResponder: Bool { true }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            // It lies behind the panel and must not take the buttons' touches.
+            isUserInteractionEnabled = false
+            for name in [UITextView.textDidEndEditingNotification, UITextField.textDidEndEditingNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(editingEnded), name: name, object: nil)
+            }
         }
-        .opacity(0)
-        .accessibilityHidden(true)
+
+        required init?(coder: NSCoder) { nil }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            takeFreeKeyboard()
+        }
+
+        @objc private func editingEnded() { takeFreeKeyboard() }
+
+        /// A moment later, when the views that leave are gone.
+        func takeFreeKeyboard() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, window.firstResponder == nil else { return }
+                self.becomeFirstResponder()
+            }
+        }
+
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let arrows = presses.filter { $0.key?.fileStep != nil }
+            for press in arrows { if let by = press.key?.fileStep { step(by) } }
+            let others = presses.subtracting(arrows)
+            if !others.isEmpty { super.pressesBegan(others, with: event) }
+        }
+    }
+}
+
+extension UIKey {
+    /// The file an arrow without modifiers goes to: -1 or 1.
+    var fileStep: Int? {
+        guard modifierFlags.isDisjoint(with: [.shift, .command, .control, .alternate]) else { return nil }
+        switch keyCode {
+        case .keyboardLeftArrow: return -1
+        case .keyboardRightArrow: return 1
+        default: return nil
+        }
+    }
+}
+
+extension UIView {
+    /// This view or the one under it with the keyboard.
+    var firstResponder: UIView? {
+        if isFirstResponder { return self }
+        return subviews.lazy.compactMap(\.firstResponder).first
     }
 }
 #endif

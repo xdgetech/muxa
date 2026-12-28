@@ -33,7 +33,8 @@ extension NextTests {
         app.typeKey(.leftArrow, modifierFlags: [])
         app.typeKey(.rightArrow, modifierFlags: [])
         XCTAssertTrue(shows("login.html", in: app))
-        app.webViews.staticTexts["Stay signed in"].firstMatch.tap()
+        // On iOS a tap on plain text leaves the cursor in the input; one on a button does not.
+        app.webViews.buttons["Continue"].firstMatch.tap()
         app.typeKey(.rightArrow, modifierFlags: [])
         XCTAssertTrue(shows("test-results.txt", in: app))
     }
@@ -54,7 +55,8 @@ extension NextTests {
         attachArrows(app, "field")
     }
 
-    /// Documents step in the list's order; a page with its own arrow keys keeps them once tapped.
+    /// Documents step in the list's order. iOS gives a page no keys outside an input, so
+    /// slides do not take the arrows there, as they do on the Mac.
     @MainActor
     func testTheArrowKeysMoveThroughTheReadersDocuments() throws {
         let app = launch()
@@ -65,6 +67,10 @@ extension NextTests {
         XCTAssertTrue(plan.waitForExistence(timeout: 10))
         plan.tap()
         let title = app.staticTexts["reader.title"]
+        app.buttons["reader.next"].tap()
+        XCTAssertTrue(waitFor(title, labelContaining: "TASK.md"))
+        app.buttons["reader.previous"].tap()
+        XCTAssertTrue(waitFor(title, labelContaining: "PLAN.md"))
         for name in ["TASK.md", "report.md", "login.html", "slides.html"] {
             app.typeKey(.rightArrow, modifierFlags: [])
             XCTAssertTrue(waitFor(title, labelContaining: name), name)
@@ -72,14 +78,11 @@ extension NextTests {
         let slide = app.webViews.staticTexts["Slide 1"].firstMatch
         XCTAssertTrue(slide.waitForExistence(timeout: 10))
         slide.tap()
-        app.typeKey(.rightArrow, modifierFlags: [])
-        XCTAssertTrue(app.webViews.staticTexts["Slide 2"].firstMatch.waitForExistence(timeout: 5))
-        app.typeKey(.leftArrow, modifierFlags: [])
-        XCTAssertTrue(slide.waitForExistence(timeout: 5))
-        XCTAssertTrue(waitFor(title, labelContaining: "slides.html"))
         attachArrows(app, "slides")
-        app.buttons["reader.previous"].tap()
+        app.typeKey(.leftArrow, modifierFlags: [])
         XCTAssertTrue(waitFor(title, labelContaining: "login.html"))
+        app.buttons["reader.previous"].tap()
+        XCTAssertTrue(waitFor(title, labelContaining: "report.md"))
     }
 
     @MainActor
