@@ -48,7 +48,7 @@ struct OutputViewer: View {
         .arrowSteps(step)
         #if os(macOS)
         .background(OpensWithoutField())
-        .frame(minWidth: 760, idealWidth: 900, minHeight: 560, idealHeight: 760)
+        .fillsWindow()
         #endif
         .task(id: file.id) { await load() }
         .onDisappear { setExport(nil) }

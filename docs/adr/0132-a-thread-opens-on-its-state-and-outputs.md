@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built. ADR 0138 replaces where §4 reads from: the host now copies the files.
+Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built. ADR 0138 replaces where §4 reads from: the host now copies the files. §7 was added on 2026-12-29.
 
 ## Context
 
@@ -19,6 +19,7 @@ Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Th
 4. **`thread-output` opens one of those files.** The path must be in the list. The host reads the working place, or the repo's default branch once the worktree is gone. It opens documents, images and tracked files only, so an ignored file with a secret stays closed, even when an agent names it.
 5. **`task-message` gives a text to a Task's agent** without its terminal on screen. It is Request Changes without an item: it answers an open review, starts an ended or paused agent again, and is refused while the agent waits on a menu.
 6. **Chat is one tap away**, in a column on a wide Mac window and in a sheet elsewhere. On a phone, Open Task and Mark Done are in the ⋯ menu.
+7. **On the Mac an open output is almost as large as the window**, and keeps that size while the window changes, also in full screen. All Files and the changed files open at the same size. It stays a sheet: the sheet already closes on Esc, keeps the page behind it as it was, and blocks its keys, clicks and VoiceOver.
 
 ## Consequences
 
@@ -29,3 +30,4 @@ Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Th
   - Chat as the main part of the page (the first proposal): it shows the work, but the user must read it to find the state and the files.
   - Copy each output to the state folder: it survives Approve, but muxa must then manage the space and old copies.
   - Labels such as "QA" or "design" on outputs: agents do not write them, and muxa would guess.
+  - An overlay for an open output, as the Reader has in Focus: muxa must then block the page behind it itself. A separate window or tab: the user must find the way back to the Thread.

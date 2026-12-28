@@ -11,7 +11,8 @@ final class MacNextTests: XCTestCase {
     @MainActor
     func launch(_ demo: String = "-demo") -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = [demo]
+        // A test that ended in full screen must not start the next one there.
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", demo]
         app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["item.d1"].waitForExistence(timeout: 10))
         return app

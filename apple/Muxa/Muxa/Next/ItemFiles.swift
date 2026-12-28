@@ -98,19 +98,44 @@ struct ItemReader: View {
     var kind: ReaderKind = .docs
 
     var body: some View {
+        #if os(macOS)
+        // Its own bar, as an open output has: a sheet's toolbar adds a second one at the bottom.
+        VStack(spacing: 0) {
+            header
+            Divider()
+            panel
+        }
+        .background(Palette.ground)
+        .fillsWindow()
+        #else
         NavigationStack {
-            ReaderPanel(terminal: terminal, start: start, kind: kind)
-                .background(Palette.ground)
+            panel
                 .navigationTitle(terminal.title)
                 .inlineTitle()
-                #if os(macOS)
-                .frame(minWidth: 760, idealWidth: 900, minHeight: 560, idealHeight: 720)
-                #endif
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }.accessibilityIdentifier("detail.reader.done")
-                    }
-                }
+                .toolbar { ToolbarItem(placement: .confirmationAction) { done } }
         }
+        #endif
     }
+
+    private var panel: some View {
+        ReaderPanel(terminal: terminal, start: start, kind: kind).background(Palette.ground)
+    }
+
+    private var done: some View {
+        Button("Done") { dismiss() }.accessibilityIdentifier("detail.reader.done")
+    }
+
+    #if os(macOS)
+    private var header: some View {
+        Text(terminal.title).font(.headline).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.horizontal, 60)
+            .frame(maxWidth: .infinity, minHeight: minTouch)
+            .overlay(alignment: .leading) {
+                done.buttonStyle(.plain).foregroundStyle(Palette.accent).keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+    }
+    #endif
 }
