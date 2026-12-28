@@ -56,6 +56,9 @@ public struct DemoContent: Sendable {
     public var host: HostInfo? = HostInfo(id: "de300000000000000000000000000001", name: "Demo")
     /// Less than `files` is an older host.
     public var botTakes = BotTakes.files
+    /// How long the Workspace Bot works on a message, which it then answers in
+    /// words only. Zero: it answers at once and starts or changes a Task.
+    public var botThinks: Duration = .zero
     /// Each Bot's count for today; the server dates them.
     public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
@@ -112,6 +115,8 @@ actor DemoServer {
     /// The open chats' terminals.
     private var chatOf: [UInt32: String] = [:]
     private var workspaceBot = DemoWorkspaceBot()
+    /// The Bot's last turn, when it takes time: the next one waits for it.
+    private var botTurn: Task<Void, Never>?
     private var filings = DemoFilings()
     private var nextTerminal = 1
     private var watching = false
@@ -127,7 +132,10 @@ actor DemoServer {
         inbox.bots = content.botCounts.map { var c = $0; c.day = today; return c }
     }
 
-    func close() { out.finish() }
+    func close() {
+        botTurn?.cancel()
+        out.finish()
+    }
 
     func receive(_ data: Data) {
         buf += data
@@ -316,6 +324,13 @@ actor DemoServer {
             messageTask(id, m["terminal"] as? String ?? "", m["text"] as? String ?? "")
         case "workspace-message":
             messageWorkspaceBot(id, m)
+        case "workspace-read":
+            let (workspace, project, thread) = (m["workspace"] as? String ?? "", m["project"] as? String, m["thread"] as? String)
+            if workspaceBot.state(workspace, project: project, thread: thread) == .unread {
+                workspaceBot.talk(workspace, project: project, thread: thread, state: nil)
+            }
+            reply(id, [:])
+            sendBots()
         case "message-image":
             keepImage(id, m)
         case "message-file":
@@ -1362,6 +1377,10 @@ actor DemoServer {
         // An item's answer gets the Inbox, once the Bot changed it.
         defer { if answersItem { reply(id, ["inbox": inbox.wireObject]) } }
         if let picked { threads.note(picked, "message", text) }
+        let writtenIn = m["project"] as? String
+        if content.botThinks > .zero, !answersItem {
+            return think(about: text, bot.id, workspace.name, project: writtenIn, thread: picked)
+        }
 
         let now = Int64(Date.now.timeIntervalSince1970)
         let answer: String
@@ -1406,8 +1425,35 @@ actor DemoServer {
             content.terminals[at].status = TerminalStatus(state: "done", app: "claude")
             if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
         }
-        if watching { send(["type": "workspace-bots", "bots": json(workspaceBot.bots)]) }
+        workspaceBot.talk(workspace.name, project: writtenIn, thread: picked, state: .unread)
+        sendBots()
         sendThreads()
+    }
+
+    private func sendBots() {
+        if watching { send(["type": "workspace-bots", "bots": json(workspaceBot.bots)]) }
+    }
+
+    /// A Bot that takes its time (`botThinks`), one message after the other.
+    private func think(about text: String, _ bot: String, _ workspace: String, project: String?, thread: String?) {
+        func show(_ state: BotTalk.State, _ status: String) {
+            workspaceBot.talk(workspace, project: project, thread: thread, state: state)
+            sendBots()
+            guard let at = content.terminals.firstIndex(where: { $0.id == bot }) else { return }
+            content.terminals[at].status = TerminalStatus(state: status, app: "claude")
+            if watching { send(["type": "changed", "terminal": json(content.terminals[at])]) }
+        }
+        let before = botTurn
+        show(before == nil ? .working : .queued, "working")
+        let time = content.botThinks
+        botTurn = Task {
+            await before?.value
+            show(.working, "working")
+            try? await Task.sleep(for: time)
+            guard !Task.isCancelled else { return }
+            say(bot, [workspaceBot.entry("user", text), workspaceBot.entry("assistant", "Two letters and the checklist are left.")])
+            show(.unread, "done")
+        }
     }
 
     /// Adds `entries` to the terminal's conversation, also where it is open.

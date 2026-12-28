@@ -433,9 +433,9 @@ final class NextTests: XCTestCase {
         show(app, tab: "Projects", segment: "mode.work")
     }
 
-    /// The page of the demo Workspace `app`, whose work has no Project.
-    func openProject(_ app: XCUIApplication) {
-        let row = app.buttons["work.project.none.app"]
+    /// The page of a Project; else of the demo Workspace `app`, whose work has none.
+    func openProject(_ app: XCUIApplication, _ project: String = "none.app") {
+        let row = app.buttons["work.project.\(project)"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts["project.title"].waitForExistence(timeout: 5))

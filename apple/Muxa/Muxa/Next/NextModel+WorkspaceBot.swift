@@ -37,10 +37,18 @@ extension NextModel {
         }
     }
 
-    /// What the Bot did last, the newest first, with qualified ids.
-    func workspaceBotActions(in place: WorkspaceBotPlace) -> [WorkspaceBotAction] {
-        let all = connections[place.host]?.workspaceBots?.first { $0.workspace == place.workspace }?.actions ?? []
-        return all.reversed().map { a in
+    /// What a Project's page shows of the Bot. In a Workspace without Projects the only page stands for all of it.
+    func botScope(of p: ProjectPlace) -> BotScope {
+        p.project == nil && projectSpecs(in: p.at).isEmpty ? .workspace : .project(p.project)
+    }
+
+    /// The last `count` things the Bot did in the scope, the newest first, with qualified ids.
+    func workspaceBotActions(in place: WorkspaceBotPlace, _ scope: BotScope, newest count: Int) -> [WorkspaceBotAction] {
+        guard let c = connections[place.host] else { return [] }
+        let all = c.workspaceBots?.first { $0.workspace == place.workspace }?.actions ?? []
+        var own = scope
+        if case let .thread(id) = scope { own = .thread(resolve(id)?.1 ?? id) }
+        return all.newest(count, in: own, threads: c.threads).map { a in
             var a = a
             a.thread = a.thread.map { qualify($0, place.host) }
             a.terminal = a.terminal.map { qualify($0, place.host) }

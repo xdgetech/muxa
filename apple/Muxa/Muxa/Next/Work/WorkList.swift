@@ -2,7 +2,7 @@ import MuxaV2
 import SwiftUI
 
 /// Projects (ADR 0128): the Projects of every Workspace, each with the Threads
-/// that wait for the user, and a message whose place the host finds. The phone
+/// that wait for the user or for the Bot, and a message whose place the host finds. The phone
 /// and the tablet show the picked Project or Thread their own way; the Mac has
 /// a tree instead (`ProjectSidebar`).
 struct WorkList: View {
@@ -96,7 +96,7 @@ private struct ProjectCard: View {
     let showsPicked: Bool
 
     var body: some View {
-        let waiting = group.threads.filter { model.workState($0) == .needsYou }
+        let waiting = group.threads.filter { model.workState($0) == .needsYou || model.talk(about: $0) != nil }
         VStack(spacing: 0) {
             Button { nav.openProject(group.place) } label: {
                 HStack(spacing: 10) {
@@ -110,6 +110,7 @@ private struct ProjectCard: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.textSecondary)
                     Spacer(minLength: 6)
+                    if let talk = model.talk(at: group.place) { BotTalkMark(state: talk).font(.system(size: 12.5)) }
                     Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.textTertiary)
                 }
                 .padding(14)
@@ -172,7 +173,7 @@ private struct WorkThreadRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(thread.title).foregroundStyle(Palette.text).lineLimit(2).multilineTextAlignment(.leading)
                     if state == .needsYou {
-                        Text(model.waitReason(thread)).font(.system(size: 12.5)).foregroundStyle(state.color)
+                        ThreadWaitLine(thread: thread).font(.system(size: 12.5))
                     }
                     if let detail {
                         Text(detail).font(.system(size: 12)).foregroundStyle(Palette.textTertiary).lineLimit(1)
@@ -180,8 +181,10 @@ private struct WorkThreadRow: View {
                 }
                 .padding(.vertical, 8)
                 Spacer(minLength: 6)
-                // The reason says it already.
-                if state != .needsYou {
+                if let talk = model.talk(about: thread) {
+                    BotTalkMark(state: talk).font(.system(size: 12.5))
+                } else if state != .needsYou {
+                    // Otherwise the reason says it already.
                     Text(state.title.lowercased()).font(.system(size: 12.5)).foregroundStyle(state.color)
                 }
             }

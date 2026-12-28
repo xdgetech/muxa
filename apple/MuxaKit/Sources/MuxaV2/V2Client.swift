@@ -376,6 +376,12 @@ public actor V2Client {
             .workspaceMessage(workspace: workspace, text: text, thread: thread, project: project, images: images)))
     }
 
+    /// The user saw the Bot's answer to what they wrote in the Thread, the Project, or neither. Only for
+    /// a host that sends `talks` (ADR 0141): an older one never answers.
+    public func workspaceRead(_ workspace: String, project: String?, thread: String?) async throws {
+        _ = try await request(.workspaceRead(workspace: workspace, project: project, thread: thread))
+    }
+
     /// Keeps an image on the host for a message to a Workspace Bot (ADR 0134); its name for the message.
     public func messageImage(_ data: Data, name: String) async throws -> String {
         try field("image", of: await request(.messageImage(name: name, data: data)))

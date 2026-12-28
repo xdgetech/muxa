@@ -25,7 +25,7 @@ struct WorkspaceBotSheet: View {
             VStack(spacing: 0) {
                 if let place {
                     pickers(place)
-                    WorkspaceBotTalk(place: place, thread: thread, chat: $chat, draft: $draft, followsChat: true)
+                    WorkspaceBotTalk(place: place, scope: thread.map(BotScope.thread) ?? .workspace, chat: $chat, draft: $draft, followsChat: true)
                 } else {
                     Text("This host has no Workspace yet.").foregroundStyle(Palette.textSecondary).padding(24)
                     Spacer()
@@ -95,9 +95,8 @@ struct WorkspaceBotSheet: View {
 struct WorkspaceBotTalk: View {
     @Environment(NextModel.self) private var model
     let place: WorkspaceBotPlace
-    let thread: String?
-    /// The Project the user writes in (ADR 0128).
-    var project: String?
+    /// Where the user writes (ADR 0128), and whose actions show.
+    let scope: BotScope
     @Binding var chat: UInt32?
     @Binding var draft: String
     /// Opens the conversation itself and takes the keyboard; false on a page,
@@ -110,7 +109,7 @@ struct WorkspaceBotTalk: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WorkspaceBotActions(place: place)
+            WorkspaceBotActions(place: place, scope: scope)
             if let bot = model.workspaceBot(in: place) {
                 if followsChat {
                     view(bot).chatLink(bot.id, chat: $chat).id(bot.id)
@@ -122,6 +121,15 @@ struct WorkspaceBotTalk: View {
             }
         }
         .sheet(isPresented: $terminalShown) { terminal }
+        .readsBotTalk(in: place, project: project, thread: thread, shown: showsAnswer)
+    }
+
+    private var project: String? { if case let .project(name) = scope { name } else { nil } }
+    private var thread: String? { if case let .thread(id) = scope { id } else { nil } }
+
+    /// The conversation is on screen, or its agent does not run and there is none to show.
+    private var showsAnswer: Bool {
+        model.workspaceBot(in: place) == nil || chat.flatMap { model.chats[$0] } != nil
     }
 
     private func view(_ bot: MuxaV2.Terminal) -> some View {
@@ -200,12 +208,13 @@ struct WorkspaceBotTalk: View {
     }
 }
 
-/// The Bot's last actions: each Task it started or replied to, with Open and
+/// The Bot's last actions in the scope: each Task it started or replied to, with Open and
 /// Close, or why the host refused.
 private struct WorkspaceBotActions: View {
     @Environment(NextModel.self) private var model
     @Environment(NextNavigation.self) private var nav
     let place: WorkspaceBotPlace
+    let scope: BotScope
     @State private var closing: MuxaV2.Terminal?
     @State private var wouldLoseWork: (task: MuxaV2.Terminal, why: String)?
 
@@ -213,7 +222,7 @@ private struct WorkspaceBotActions: View {
     private let shown = 3
 
     var body: some View {
-        let actions = Array(model.workspaceBotActions(in: place).prefix(shown).reversed())
+        let actions = Array(model.workspaceBotActions(in: place, scope, newest: shown).reversed())
         VStack(spacing: 0) {
             ForEach(Array(actions.enumerated()), id: \.offset) { row($0.element) }
         }

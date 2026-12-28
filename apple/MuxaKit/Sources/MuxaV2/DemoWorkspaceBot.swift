@@ -15,6 +15,22 @@ struct DemoWorkspaceBot {
         }
     }
 
+    /// Sets where the message from one place stands; nil takes its mark away.
+    mutating func talk(_ workspace: String, project: String?, thread: String?, state: BotTalk.State?) {
+        let at = bots.firstIndex { $0.workspace == workspace } ?? bots.endIndex
+        if at == bots.endIndex { bots.append(WorkspaceBot(workspace: workspace)) }
+        // A Thread wins over its Project.
+        let talk = BotTalk(project: thread == nil ? project : nil, thread: thread, state: state?.rawValue ?? "")
+        var talks = (bots[at].talks ?? []).filter { $0.project != talk.project || $0.thread != talk.thread }
+        if state != nil { talks.append(talk) }
+        bots[at].talks = talks
+    }
+
+    func state(_ workspace: String, project: String?, thread: String?) -> BotTalk.State? {
+        let talks = bots.first { $0.workspace == workspace }?.talks ?? []
+        return talks.first { $0.thread == thread && (thread != nil || $0.project == project) }?.known
+    }
+
     mutating func entry(_ kind: String, _ text: String) -> ChatEntry {
         entries += 1
         return ChatEntry(id: "wb\(entries)", kind: kind, text: text)
