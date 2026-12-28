@@ -16,6 +16,7 @@ struct Host {
     config: Arc<Config>,
     inbox: Inbox,
     backend: FakeBackend,
+    paused: Vec<Paused>,
 }
 
 fn host(name: &str) -> Host {
@@ -33,6 +34,7 @@ fn host(name: &str) -> Host {
         main,
         inbox: Inbox::memory(),
         backend: FakeBackend::new(),
+        paused: Vec::new(),
     }
 }
 
@@ -93,7 +95,7 @@ impl Host {
     }
 
     async fn sweep(&self) -> Swept {
-        sweep(&self.backend, &self.config, &self.inbox)
+        sweep(&self.backend, &self.config, &self.inbox, &self.paused)
             .await
             .unwrap()
     }
@@ -266,4 +268,82 @@ async fn a_place_made_just_now_is_left_alone() {
     .unwrap();
     assert_eq!(h.sweep().await, Swept::default());
     assert!(tree.exists());
+}
+
+/// A git whose `worktree remove` deletes half of the files and then takes
+/// longer than muxa waits, as on a worktree with gigabytes of build output.
+fn slow_git(root: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let program = root.join("slow-git");
+    std::fs::write(
+        &program,
+        "#!/bin/sh\n\
+         for last; do :; done\n\
+         case \" $* \" in *\" worktree remove \"*)\n\
+         if [ -d \"$last\" ]; then rm -f \"$last\"/a-*; exec sleep 30; fi;;\n\
+         esac\n\
+         exec git \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::v2::git::fake::set(program, Duration::from_secs(3));
+}
+
+#[tokio::test]
+async fn a_worktree_that_git_cannot_remove_in_time_still_goes_and_asks_nothing() {
+    let h = host("slow");
+    for i in 0..5 {
+        std::fs::write(h.main.join(format!("a-{i}")), "x\n").unwrap();
+    }
+    commit(&h.main, "z");
+    let tree = h.worktree("big");
+    h.record(&tree, "big", vec![], None);
+    slow_git(&h.root);
+    h.sweep().await;
+    h.sweep().await;
+    assert!(!tree.exists(), "the worktree is still there, half removed");
+    assert_eq!(h.decide_items(), 0);
+    assert!(h.records().places.is_empty());
+}
+
+#[tokio::test]
+async fn a_worktree_whose_files_the_user_deleted_stays() {
+    let h = host("deleted-by-hand");
+    let tree = h.worktree("mine");
+    for e in std::fs::read_dir(&tree).unwrap() {
+        let path = e.unwrap().path();
+        if path.file_name().unwrap() != ".git" {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    h.record(&tree, "mine", vec![], None);
+    let swept = h.sweep().await;
+    assert_eq!(swept.kept, vec![tree.clone()]);
+    assert!(tree.join(".git").exists());
+    assert_eq!(h.decide_items(), 1);
+}
+
+#[tokio::test]
+async fn a_paused_task_holds_its_places_and_what_is_inside_them() {
+    let mut h = host("paused");
+    let tree = h.worktree("paused");
+    h.record(&tree, "paused", vec![], None);
+    let folder = h.root.join("tasks/t-1");
+    let inside = folder.join("r-inside");
+    let at = inside.to_str().unwrap();
+    git(&h.main, &["worktree", "add", "-q", "-b", "inside", at]);
+    h.record(&inside, "inside", vec![], None);
+    let places = serde_json::json!([
+        {"kind": "folder", "path": folder},
+        {"kind": "branch", "path": tree, "branch": "paused"},
+    ]);
+    h.paused = vec![
+        serde_json::from_value(serde_json::json!({
+            "terminal": {"id": "t9", "live": false, "cols": 80, "rows": 24, "labels": {PLACES: places.to_string()}},
+            "paused_at": 1,
+        }))
+        .unwrap(),
+    ];
+    assert_eq!(h.sweep().await, Swept::default());
+    assert!(tree.exists() && inside.exists());
 }

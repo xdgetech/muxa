@@ -59,6 +59,12 @@ impl PausedStore {
         self.memory.list()
     }
 
+    /// [`Self::list`], or why the file could not be read.
+    pub fn known(&self) -> Result<Vec<Paused>, TaskError> {
+        self.writable()?;
+        Ok(self.list())
+    }
+
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.memory.changes()
     }

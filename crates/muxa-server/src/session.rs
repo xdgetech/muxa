@@ -1119,10 +1119,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
     }
 
     async fn disk(&mut self, id: u64) {
-        let holds = match crate::holds::holds(self.backend, self.inbox).await {
-            Ok(h) => h,
-            Err(e) => return self.error(Some(id), ErrorCode::Backend, e),
-        };
+        let holds =
+            match crate::holds::holds(self.backend, self.inbox, &self.host.paused().await).await {
+                Ok(h) => h,
+                Err(e) => return self.error(Some(id), ErrorCode::Backend, e),
+            };
         match self.host.disk(&holds).await {
             Ok(rows) => self.reply(id, Reply::Disk { rows }),
             Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
@@ -1138,10 +1139,11 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 "force needs the paths to remove".into(),
             );
         }
-        let holds = match crate::holds::holds(self.backend, self.inbox).await {
-            Ok(h) => h,
-            Err(e) => return self.error(Some(id), ErrorCode::Backend, e),
-        };
+        let holds =
+            match crate::holds::holds(self.backend, self.inbox, &self.host.paused().await).await {
+                Ok(h) => h,
+                Err(e) => return self.error(Some(id), ErrorCode::Backend, e),
+            };
         let dry_run = clean.dry_run;
         match self.host.disk_clean(&holds, clean).await {
             Ok(done) => self.reply(

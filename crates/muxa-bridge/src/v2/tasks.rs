@@ -164,6 +164,12 @@ impl BridgeHost {
         Arc::clone(&self.threads)
     }
 
+    /// The paused Tasks; an error when their file could not be read, so
+    /// nothing may be removed as unheld.
+    pub fn known_paused(&self) -> Result<Vec<muxa_protocol::v2::Paused>, TaskError> {
+        self.paused.known()
+    }
+
     pub fn output_copies(&self) -> Arc<OutputCopies> {
         Arc::clone(&self.output_copies)
     }
@@ -1276,6 +1282,7 @@ impl Host for BridgeHost {
         holds: &muxa_server::holds::Holds,
         clean: muxa_server::DiskClean,
     ) -> Result<muxa_server::DiskCleaned, TaskError> {
+        self.known_paused()?;
         super::disk::clean(&self.records, holds, clean).await
     }
 
@@ -1296,7 +1303,7 @@ impl Host for BridgeHost {
         places: &[muxa_protocol::v2::Place],
         mode: muxa_protocol::v2::WorktreeMode,
     ) -> Result<(), TaskError> {
-        let removed = super::close::remove(places, mode).await;
+        let removed = super::close::remove(places, mode, self.records.state_dir.as_deref()).await;
         let (records, places) = (Arc::clone(&self.records), places.to_vec());
         let build = blocking(move || {
             Ok(super::place_records::after_close(

@@ -94,12 +94,12 @@ impl Drop for Fixture {
 async fn a_clean_merged_worktree_goes_with_its_branch() {
     let f = Fixture::new("clean").await;
     check(&f.places, WorktreeMode::Remove).await.unwrap();
-    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove, None).await.unwrap();
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
     f.kept_folder_and_read_place();
     // A second close finds nothing left to remove.
-    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove, None).await.unwrap();
 }
 
 #[tokio::test]
@@ -117,7 +117,7 @@ async fn uncommitted_changes_would_be_lost_until_forced() {
     assert!(f.tree().join("notes.txt").is_file(), "nothing changed");
 
     check(&f.places, WorktreeMode::Force).await.unwrap();
-    remove(&f.places, WorktreeMode::Force).await.unwrap();
+    remove(&f.places, WorktreeMode::Force, None).await.unwrap();
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
     f.kept_folder_and_read_place();
@@ -138,7 +138,7 @@ async fn unmerged_commits_would_be_lost_until_forced() {
     );
     assert!(branch_exists(&f.main, "fix"), "nothing changed");
 
-    remove(&f.places, WorktreeMode::Force).await.unwrap();
+    remove(&f.places, WorktreeMode::Force, None).await.unwrap();
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
 }
@@ -151,7 +151,7 @@ async fn a_merged_branch_closes_without_force() {
     git_in(&f.tree(), &["commit", "-q", "-m", "fix"]);
     git_in(&f.main, &["merge", "-q", "--ff-only", "fix"]);
     check(&f.places, WorktreeMode::Remove).await.unwrap();
-    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove, None).await.unwrap();
     assert!(!branch_exists(&f.main, "fix"));
 }
 
@@ -163,7 +163,7 @@ async fn a_main_checkout_is_never_removed() {
         path: f.main.to_string_lossy().into_owned(),
         branch: Some("main".into()),
     }];
-    remove(&wrong, WorktreeMode::Force).await.unwrap();
+    remove(&wrong, WorktreeMode::Force, None).await.unwrap();
     assert!(f.main.join("README.md").is_file());
     assert!(branch_exists(&f.main, "main"));
 }
@@ -192,12 +192,12 @@ async fn a_half_removed_worktree_asks_then_goes_with_force() {
     };
     assert!(why.contains("only partly removed"), "{why}");
     assert!(f.tree().is_dir(), "nothing changed");
-    let Err(TaskError::Failed(why)) = remove(&f.places, WorktreeMode::Remove).await else {
+    let Err(TaskError::Failed(why)) = remove(&f.places, WorktreeMode::Remove, None).await else {
         panic!("remove without force keeps the leftovers");
     };
     assert!(why.contains("remove it with force"), "{why}");
 
-    remove(&f.places, WorktreeMode::Force).await.unwrap();
+    remove(&f.places, WorktreeMode::Force, None).await.unwrap();
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
     assert!(!listed(&f.main).contains("app-fix"), "pruned");
@@ -209,7 +209,7 @@ async fn a_gone_worktree_is_pruned_and_its_merged_branch_deleted() {
     let f = Fixture::new("gone").await;
     std::fs::remove_dir_all(f.tree()).unwrap();
     check(&f.places, WorktreeMode::Remove).await.unwrap();
-    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove, None).await.unwrap();
     assert!(!branch_exists(&f.main, "fix"));
     assert!(!listed(&f.main).contains("app-fix"), "pruned");
     f.kept_folder_and_read_place();
@@ -244,7 +244,7 @@ async fn a_branch_merged_into_origins_base_closes_without_force() {
         &["update-ref", "refs/remotes/origin/main", "refs/heads/fix"],
     );
     check(&f.places, WorktreeMode::Remove).await.unwrap();
-    remove(&f.places, WorktreeMode::Remove).await.unwrap();
+    remove(&f.places, WorktreeMode::Remove, None).await.unwrap();
     assert!(!f.tree().exists());
     assert!(!branch_exists(&f.main, "fix"));
 }

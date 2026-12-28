@@ -27,6 +27,7 @@ mod place_records;
 mod places;
 mod reader;
 mod reader_folder;
+mod removal;
 mod resources;
 mod review_file;
 pub mod review_runs;

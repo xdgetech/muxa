@@ -9,6 +9,7 @@ use muxa_protocol::v2::{Place, PlaceKind, WorktreeMode};
 use muxa_server::TaskError;
 
 use super::git::{self, GitError};
+use super::removal;
 
 /// A Task's branch worktree that git still lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,10 +46,14 @@ pub async fn check(places: &[Place], mode: WorktreeMode) -> Result<(), TaskError
 
 /// Removes each branch worktree and its branch. With `remove` the caller
 /// checked first, so each branch is merged by muxa's rule.
-pub async fn remove(places: &[Place], mode: WorktreeMode) -> Result<(), TaskError> {
+pub async fn remove(
+    places: &[Place],
+    mode: WorktreeMode,
+    state_dir: Option<&Path>,
+) -> Result<(), TaskError> {
     let mut problems = Vec::new();
     for t in trees(places).await? {
-        if let Err(e) = remove_tree(&t, mode).await {
+        if let Err(e) = remove_tree(&t, mode, state_dir).await {
             problems.push(e);
         }
     }
@@ -198,7 +203,10 @@ pub(crate) async fn work_state(t: &Tree) -> Result<WorkState, TaskError> {
         )));
     }
     let status = git::run(
-        git::git(&t.path).args(["status", "--porcelain", "--ignore-submodules=none"]),
+        git::git(&t.path)
+            // A check writes nothing: the index's time says when it was used.
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .args(["status", "--porcelain", "--ignore-submodules=none"]),
         "git status",
     )
     .await
@@ -271,54 +279,30 @@ async fn unmerged(t: &Tree) -> Result<Option<String>, TaskError> {
     Ok(bases.into_iter().next())
 }
 
-pub(crate) async fn remove_tree(t: &Tree, mode: WorktreeMode) -> Result<(), String> {
-    match t.health {
-        Health::Whole => remove_whole(t, mode).await?,
-        Health::Leftover => {
-            if mode != WorktreeMode::Force {
-                return Err(format!(
-                    "the worktree {} was only partly removed; remove it with force",
-                    t.path.display()
-                ));
-            }
-            remove_leftover(&t.path).await?;
-            prune(t).await?;
-        }
-        Health::Gone => prune(t).await?,
+/// Removes `t` and its branch. With `remove`, the checks run once more here:
+/// the folder goes in one step, so git does not check it again.
+pub(crate) async fn remove_tree(
+    t: &Tree,
+    mode: WorktreeMode,
+    state_dir: Option<&Path>,
+) -> Result<(), String> {
+    if t.health == Health::Gone {
+        prune(t).await?;
+        return delete_branch(t, mode).await;
     }
-    delete_branch(t, mode).await
-}
-
-async fn remove_whole(t: &Tree, mode: WorktreeMode) -> Result<(), String> {
-    match remove_worktree(t, mode == WorktreeMode::Force).await {
-        // git refuses any worktree with submodules without `--force`, even a
-        // clean one. Check it again, submodules too, before forcing.
-        Err(e) if mode == WorktreeMode::Remove && e.contains("containing submodules") => {
-            let state = work_state(t).await.map_err(|e| e.to_string())?;
-            if !state.clean || state.unmerged.is_some() {
-                return Err(e);
-            }
-            remove_worktree(t, true).await?;
+    if mode == WorktreeMode::Remove {
+        if t.health == Health::Leftover {
+            return Err(format!(
+                "the worktree {} was only partly removed; remove it with force",
+                t.path.display()
+            ));
         }
-        other => other?,
+        let losses = losses_of(t).await.map_err(|e| e.to_string())?;
+        if !losses.is_empty() {
+            return Err(losses.join("; "));
+        }
     }
-    Ok(())
-}
-
-/// Deletes what a halfway removal left. Nothing else may still write
-/// there: the caller stopped the place's processes first.
-async fn remove_leftover(path: &Path) -> Result<(), String> {
-    let path = path.to_owned();
-    tokio::task::spawn_blocking(move || {
-        std::fs::remove_dir_all(&path).map_err(|e| {
-            format!(
-                "could not remove what is left of the worktree {}: {e}",
-                path.display()
-            )
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    removal::remove(state_dir, &t.main, &t.path, Some(&t.branch)).await
 }
 
 async fn prune(t: &Tree) -> Result<(), String> {
@@ -342,20 +326,6 @@ async fn delete_branch(t: &Tree, mode: WorktreeMode) -> Result<(), String> {
         }
         other => other,
     }
-}
-
-async fn remove_worktree(t: &Tree, force: bool) -> Result<(), String> {
-    let mut rm = git::git(&t.main);
-    rm.args(["worktree", "remove"]);
-    if force {
-        rm.arg("--force");
-    }
-    rm.arg(&t.path);
-    expect_ok(
-        &mut rm,
-        &format!("remove the worktree {}", t.path.display()),
-    )
-    .await
 }
 
 async fn expect_ok(cmd: &mut tokio::process::Command, what: &str) -> Result<(), String> {

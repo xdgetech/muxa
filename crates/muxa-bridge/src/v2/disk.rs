@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use muxa_protocol::v2::{DiskKept, DiskKind, DiskRow, PlaceKind, WorktreeMode};
+use muxa_protocol::v2::{DiskKept, DiskKind, DiskRow, Hold, PlaceKind, WorktreeMode};
 use muxa_server::holds::Holds;
 use muxa_server::{DiskClean, DiskCleaned, TaskError};
 
@@ -78,7 +78,7 @@ pub async fn clean(
             why,
         };
         if f.row.held.is_some() {
-            done.kept.push(kept("a terminal still works there".into()));
+            done.kept.push(kept(held_by(f.row.held)));
             continue;
         }
         if let (Some(why), false) = (&f.why, clean.force) {
@@ -90,7 +90,7 @@ pub async fn clean(
             done.removed.push(path);
             continue;
         }
-        match remove(&f, clean.force).await {
+        match remove(&f, clean.force, config.state_dir.as_deref()).await {
             Ok(()) => {
                 forget(config, Path::new(&path), f.build).await;
                 done.removed.push(path);
@@ -101,7 +101,16 @@ pub async fn clean(
     Ok(done)
 }
 
-async fn remove(f: &Found, force: bool) -> Result<(), String> {
+fn held_by(held: Option<Hold>) -> String {
+    match held {
+        Some(Hold::Paused) => "a paused Task works there",
+        Some(Hold::Ended) => "an open Inbox item needs it",
+        Some(Hold::Live) | None => "a terminal still works there",
+    }
+    .into()
+}
+
+async fn remove(f: &Found, force: bool, state_dir: Option<&Path>) -> Result<(), String> {
     match f.row.kind {
         DiskKind::TaskWorktree | DiskKind::Worktree | DiskKind::ClaudeWorktree => {
             let Some(tree) = &f.tree else {
@@ -112,7 +121,7 @@ async fn remove(f: &Found, force: bool) -> Result<(), String> {
             } else {
                 WorktreeMode::Remove
             };
-            close::remove_tree(tree, mode).await
+            close::remove_tree(tree, mode, state_dir).await
         }
         DiskKind::TaskFolder | DiskKind::BuildFolder => {
             let path = PathBuf::from(&f.row.path);
@@ -294,7 +303,7 @@ fn found(
     path: PathBuf,
     workspace: Option<String>,
     branch: Option<String>,
-    held: Option<muxa_protocol::v2::Hold>,
+    held: Option<Hold>,
     state: Option<close::WorkState>,
     why: Option<String>,
     build: Vec<PathBuf>,

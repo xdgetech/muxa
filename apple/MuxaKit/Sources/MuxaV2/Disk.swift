@@ -10,7 +10,7 @@ public struct DiskRow: Codable, Equatable, Sendable, Identifiable {
     public var branch: String?
     public var bytes: UInt64?
     public var buildBytes: UInt64?
-    /// `live` or `ended`; nil when nothing holds it.
+    /// `live`, `paused` or `ended`; nil when nothing holds it.
     public var held: String?
     public var clean: Bool?
     public var merged: Bool?

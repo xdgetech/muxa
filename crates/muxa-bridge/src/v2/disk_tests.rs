@@ -15,6 +15,7 @@ struct Host {
     config: Arc<Config>,
     backend: FakeBackend,
     inbox: Inbox,
+    paused: Vec<muxa_protocol::v2::Paused>,
 }
 
 fn host(name: &str) -> Host {
@@ -40,6 +41,7 @@ fn host(name: &str) -> Host {
         main,
         backend: FakeBackend::new(),
         inbox: Inbox::memory(),
+        paused: Vec::new(),
     }
 }
 
@@ -70,7 +72,9 @@ impl Host {
     }
 
     async fn rows(&self) -> Vec<DiskRow> {
-        let h = holds(&self.backend, &self.inbox).await.unwrap();
+        let h = holds(&self.backend, &self.inbox, &self.paused)
+            .await
+            .unwrap();
         report(&self.config, &h).await.unwrap()
     }
 
@@ -80,7 +84,9 @@ impl Host {
         force: bool,
         dry_run: bool,
     ) -> Result<DiskCleaned, TaskError> {
-        let h = holds(&self.backend, &self.inbox).await.unwrap();
+        let h = holds(&self.backend, &self.inbox, &self.paused)
+            .await
+            .unwrap();
         let req = DiskClean {
             paths: paths.iter().map(|p| p.display().to_string()).collect(),
             force,

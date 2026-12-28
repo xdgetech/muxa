@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use muxa_backend::{SessionBackend, TerminalInfo};
 use muxa_inbox::{Inbox, NewItem};
-use muxa_protocol::v2::{Hold, ItemKind, PlaceKind, WorktreeMode};
+use muxa_protocol::v2::{Hold, ItemKind, Paused, PlaceKind, WorktreeMode};
 use muxa_server::holds::{holds, places_of};
 use muxa_server::tasks::WORKSPACE;
 
@@ -36,7 +36,7 @@ pub fn spawn(herdr: Arc<Herdr>, config: Arc<Config>) {
     tokio::spawn(async move {
         loop {
             match herdr.backend().await {
-                Ok(backend) => match sweep(&backend, &config, &herdr.inbox).await {
+                Ok(backend) => match round(&herdr, &backend, &config).await {
                     Ok(s) => tracing::info!(
                         removed = s.removed.len(),
                         kept = s.kept.len(),
@@ -52,17 +52,29 @@ pub fn spawn(herdr: Arc<Herdr>, config: Arc<Config>) {
     });
 }
 
-/// One sweep. When the terminals cannot be listed it changes nothing: no
+async fn round<B: SessionBackend>(
+    herdr: &Herdr,
+    backend: &B,
+    config: &Arc<Config>,
+) -> Result<Swept, String> {
+    let paused = herdr.host.known_paused().map_err(|e| e.to_string())?;
+    sweep(backend, config, &herdr.inbox, &paused).await
+}
+
+/// One sweep. It first finishes the removals a stopped host left (ADR 0141).
+/// When the terminals cannot be listed it changes nothing: no
 /// place can be shown to be free.
 pub async fn sweep<B: SessionBackend>(
     backend: &B,
     config: &Arc<Config>,
     inbox: &Inbox,
+    paused: &[Paused],
 ) -> Result<Swept, String> {
     let Some(state_dir) = config.state_dir.clone() else {
         return Ok(Swept::default());
     };
-    let holds = holds(backend, inbox).await?;
+    super::removal::resume(&state_dir).await;
+    let holds = holds(backend, inbox, paused).await?;
     let seeds = seeds(&holds.terminals);
     let dir = state_dir.clone();
     let places = blocking(move || {
@@ -82,10 +94,10 @@ pub async fn sweep<B: SessionBackend>(
     let mut changed: Vec<Change> = Vec::new();
     for p in places.places {
         match holds.of(&p.path) {
-            Some(Hold::Live) if p.ended_since.is_some() => {
+            Some(Hold::Live | Hold::Paused) if p.ended_since.is_some() => {
                 changed.push(Change::Ended(p.path, None))
             }
-            Some(Hold::Live) => {}
+            Some(Hold::Live | Hold::Paused) => {}
             Some(Hold::Ended) => {
                 let since = p.ended_since.unwrap_or(now);
                 if p.ended_since.is_none() {
@@ -99,7 +111,7 @@ pub async fn sweep<B: SessionBackend>(
                 }
             }
             None if now.saturating_sub(p.made) < GRACE => {}
-            None => match free(&p, inbox).await {
+            None => match free(&p, inbox, &state_dir).await {
                 Freed::Removed => {
                     changed.push(Change::Gone(p.path.clone()));
                     swept.removed.push(p.path);
@@ -143,7 +155,7 @@ enum Freed {
 
 /// A place nothing holds. A folder stays (it holds the user's files) but
 /// its build output goes; a worktree goes only when nothing can be lost.
-async fn free(p: &PlaceRecord, inbox: &Inbox) -> Freed {
+async fn free(p: &PlaceRecord, inbox: &Inbox, state_dir: &Path) -> Freed {
     if !p.path.exists() {
         remove_build(p.build.clone()).await;
         return Freed::Gone;
@@ -176,7 +188,7 @@ async fn free(p: &PlaceRecord, inbox: &Inbox) -> Freed {
         ask(inbox, p, &losses);
         return Freed::Kept;
     }
-    match close::remove_tree(&tree, WorktreeMode::Remove).await {
+    match close::remove_tree(&tree, WorktreeMode::Remove, Some(state_dir)).await {
         Ok(()) => {
             remove_build(p.build.clone()).await;
             tracing::info!(path = %p.path.display(), "a free Task worktree was removed");

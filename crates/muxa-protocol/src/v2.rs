@@ -1042,7 +1042,9 @@ fn yes() -> bool {
 pub enum Hold {
     /// A live terminal works there.
     Live,
-    /// Only an ended agent whose Inbox item is still open.
+    /// A paused Task resumes there.
+    Paused,
+    /// Only an open Inbox item needs it, mostly of an ended agent.
     Ended,
 }
 

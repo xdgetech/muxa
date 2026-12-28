@@ -13,7 +13,7 @@ data class DiskRow(
     val branch: String? = null,
     val bytes: Long? = null,
     @SerialName("build_bytes") val buildBytes: Long? = null,
-    /** `live` or `ended`; null when nothing holds it. */
+    /** `live`, `paused` or `ended`; null when nothing holds it. */
     val held: String? = null,
     val clean: Boolean? = null,
     val merged: Boolean? = null,

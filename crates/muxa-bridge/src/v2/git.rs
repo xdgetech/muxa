@@ -233,7 +233,36 @@ fn parse_worktrees(porcelain: &str, main: &Path) -> Vec<(PathBuf, Option<String>
             last.1 = Some(b.to_owned());
         }
     }
+    // git lists the main checkout first, whatever name `main` has here.
+    if !out.is_empty() {
+        out.remove(0);
+    }
     out.retain(|(p, _)| p != main);
+    out
+}
+
+/// The worktrees of `main` that `git worktree lock` protects.
+pub(super) async fn locked_worktrees(main: &Path) -> Result<Vec<PathBuf>, GitError> {
+    let out = run(
+        git(main).args(["worktree", "list", "--porcelain"]),
+        "git worktree list",
+    )
+    .await?;
+    Ok(parse_locked(&String::from_utf8_lossy(&out.stdout)))
+}
+
+fn parse_locked(porcelain: &str) -> Vec<PathBuf> {
+    let mut path = None;
+    let mut out = Vec::new();
+    for line in porcelain.lines() {
+        if let Some(p) = line.strip_prefix("worktree ") {
+            path = Some(p);
+        } else if (line == "locked" || line.starts_with("locked "))
+            && let Some(p) = path
+        {
+            out.push(PathBuf::from(p));
+        }
+    }
     out
 }
 
@@ -342,7 +371,7 @@ pub(super) async fn default_base(main: &Path) -> Result<String, GitError> {
 }
 
 pub(super) fn git(dir: &Path) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = Command::new(program());
     cmd.arg("-C")
         .arg(dir)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -354,14 +383,51 @@ pub(super) fn git(dir: &Path) -> Command {
     cmd
 }
 
+#[cfg(not(test))]
+fn program() -> PathBuf {
+    "git".into()
+}
+
+#[cfg(not(test))]
+fn limit() -> Duration {
+    GIT_TIMEOUT
+}
+
+#[cfg(test)]
+use fake::{limit, program};
+
+/// Another program for git, and a shorter limit, on this test's thread.
+#[cfg(test)]
+pub(super) mod fake {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static FAKE: RefCell<Option<(PathBuf, Duration)>> = const { RefCell::new(None) };
+    }
+
+    pub fn set(program: PathBuf, limit: Duration) {
+        FAKE.with_borrow_mut(|f| *f = Some((program, limit)));
+    }
+
+    pub(super) fn program() -> PathBuf {
+        FAKE.with_borrow(|f| f.as_ref().map_or_else(|| "git".into(), |(p, _)| p.clone()))
+    }
+
+    pub(super) fn limit() -> Duration {
+        FAKE.with_borrow(|f| f.as_ref().map_or(GIT_TIMEOUT, |(_, l)| *l))
+    }
+}
+
 /// Runs `cmd` to the end, or kills it after [`GIT_TIMEOUT`].
 pub(super) async fn run(cmd: &mut Command, what: &str) -> Result<Output, GitError> {
-    match tokio::time::timeout(GIT_TIMEOUT, cmd.output()).await {
+    let limit = limit();
+    match tokio::time::timeout(limit, cmd.output()).await {
         Ok(Ok(out)) => Ok(out),
         Ok(Err(e)) => Err(GitError::Failed(format!("cannot run {what}: {e}"))),
         Err(_) => Err(GitError::Failed(format!(
             "{what} did not finish in {} seconds",
-            GIT_TIMEOUT.as_secs()
+            limit.as_secs()
         ))),
     }
 }
@@ -472,6 +538,11 @@ mod tests {
                 (PathBuf::from("/w/r-fix"), Some("fix".into())),
                 (PathBuf::from("/w/r-x"), None)
             ]
+        );
+        let locked = format!("{porcelain}locked in use\n\nworktree /w/r-y\nHEAD 4\nlocked\n");
+        assert_eq!(
+            parse_locked(&locked),
+            vec![PathBuf::from("/w/r-fix"), PathBuf::from("/w/r-y")]
         );
         assert_eq!(
             worktree_path(Path::new("/src/app"), "fix/login"),
