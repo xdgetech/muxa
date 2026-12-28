@@ -1,3 +1,4 @@
+import MuxaSession
 import MuxaV2
 import SwiftUI
 
@@ -59,7 +60,10 @@ private struct ThreadLogRow: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textTertiary)
             if let text = entry.text, !text.isEmpty {
-                Clipped { MarkdownText(text: text, size: 14, lineBreaks: true) }
+                let head = MessageLines.fold(text, over: 30, to: 30)
+                Clipped(cut: head != nil) { open in
+                    MarkdownText(text: open ? text : head ?? text, size: 14, lineBreaks: true)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,9 +73,12 @@ private struct ThreadLogRow: View {
     }
 }
 
-/// The top of a long text, with a button for the rest.
+/// The top of a long text, with a button for the rest. A very long text is laid out
+/// only up to `cut` until the user opens it: all of it stops the app for seconds.
 private struct Clipped<Content: View>: View {
-    @ViewBuilder let content: Content
+    /// Closed, the content is not the whole text.
+    let cut: Bool
+    @ViewBuilder let content: (_ open: Bool) -> Content
     @State private var full: CGFloat = 0
     @State private var open = false
 
@@ -81,9 +88,9 @@ private struct Clipped<Content: View>: View {
     private static var slack: CGFloat { 60 }
 
     var body: some View {
-        let long = full > Self.limit + Self.slack
+        let long = cut || full > Self.limit + Self.slack
         VStack(alignment: .leading, spacing: 0) {
-            content
+            content(open)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
                 .frame(maxHeight: long && !open ? Self.limit : nil, alignment: .top)

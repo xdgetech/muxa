@@ -148,11 +148,8 @@ struct WorkspaceBotTalk: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 if takes != .nothing { ImageButton(images: images, takes: takes) }
-                TextField("Message the Workspace Bot", text: $draft, axis: .vertical)
-                    .lineLimit(2...8)
-                    .textFieldStyle(.plain)
+                MessageField("Message the Workspace Bot", text: $draft, lines: 2...8) { send() }
                     .focused($focused)
-                    .returnSends($draft) { send() }
                     .disabled(images.sending)
                     .pastesImages(into: images, focused: focused, takes)
                     .padding(.horizontal, 4)

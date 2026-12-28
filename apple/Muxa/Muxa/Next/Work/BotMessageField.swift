@@ -30,11 +30,8 @@ struct BotMessageField: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     menu
-                    TextField(prompt, text: $text, axis: .vertical)
-                        .lineLimit(1...6)
-                        .textFieldStyle(.plain)
+                    MessageField(prompt, text: $text, lines: 1...6) { send() }
                         .focused($focused)
-                        .returnSends($text) { send() }
                         .disabled(images.sending)
                         .pastesImages(into: images, focused: focused, takes)
                         .padding(.horizontal, 4)

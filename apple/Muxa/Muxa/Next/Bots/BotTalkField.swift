@@ -13,11 +13,8 @@ struct BotTalkField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("Talk to \(entry.name)…", text: $text, axis: .vertical)
-                .lineLimit(1...8)
-                .textFieldStyle(.plain)
+            MessageField("Talk to \(entry.name)…", text: $text, lines: 1...8, send: send)
                 .submitLabel(.send)
-                .returnSends($text, send: send)
                 .padding(.horizontal, 4)
                 .fieldWell(radius: 10)
                 .accessibilityIdentifier("bot.home.talk")

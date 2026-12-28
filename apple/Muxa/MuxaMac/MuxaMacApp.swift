@@ -106,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     func applicationDidFinishLaunching(_ notification: Notification) {
         ReaderCheck.runIfAsked()
+        PasteCheck.runIfAsked()
     }
     #endif
 }

@@ -259,6 +259,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | The Android client | `make test-android`, `make test-android-v2`, `make lint-android`; `make test-android-app` on a phone and a Pixel Tablet emulator, against the in-app demo server |
 | HTML documents in the Reader (ADR 0065) | `make check` (`docs::files` tests: HTML listed and opened only with `html`, its `<title>`); the demo report in `NextTests` and `NextTest` |
 | The arrow keys between files (ADR 0144) | `MacNextTests+Arrows`, `NextTests+Arrows` (on an iPad with UI automation allowed) and the `theArrowKeys…` tests of `NextTest`, against the in-app demo server |
+| A long pasted message (ADR 0145, `docs/findings/mac-text-input.md`) | `make test-apple` (`MessageLinesTests`); `MacNextTests+LongPaste` against the in-app demo server; `PasteCheck` in a debug Mac app for the times |
 | The store listings | `make lint-store` (in `make check`); no screenshot target for the v2 apps yet |
 | Android release build (full R8, ADR 0030) | `make test-android-release`: the minified app connects over SSH to a throwaway host running the v2 server on the fake backend and shows a terminal, on an emulator |
 | Try the Demo, in a release build | `NextTests` (iOS) and `NextTest` (Android) in the debug build; the release APK and a Release iOS build by hand |

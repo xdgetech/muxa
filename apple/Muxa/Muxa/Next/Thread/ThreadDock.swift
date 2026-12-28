@@ -70,11 +70,8 @@ struct ThreadDock: View {
     }
 
     private var field: some View {
-        TextField(prompt, text: $draft, axis: .vertical)
-            .lineLimit(1...6)
-            .textFieldStyle(.plain)
+        MessageField(prompt, text: $draft, lines: 1...6) { send() }
             .focused($focused)
-            .returnSends($draft) { send() }
             .disabled(sending || images.sending)
             .pastesImages(into: images, focused: focused, takes)
             .padding(.horizontal, 4)

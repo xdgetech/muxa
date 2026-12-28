@@ -199,7 +199,7 @@ extension MacNextTests {
         scout.click()
         XCTAssertTrue(app.buttons["bot.chat.t9"].waitForExistence(timeout: 5))
         app.buttons["bot.tab.home"].click()
-        XCTAssertTrue(app.textFields["bot.home.talk"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["bot.home.talk"].waitForExistence(timeout: 5))
         app.descendants(matching: .any)["bot.app.pr-watch"].click()
         XCTAssertTrue(app.buttons["bot.chat.t7"].waitForExistence(timeout: 5))
         scout.click()
@@ -234,7 +234,7 @@ extension MacNextTests {
     func testATalkStartsFromABotsHome() throws {
         let app = launch()
         openPrWatchsHome(app)
-        let field = app.textFields["bot.home.talk"]
+        let field = app.textViews["bot.home.talk"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.click()
         field.typeText("What waits for me today?\r")

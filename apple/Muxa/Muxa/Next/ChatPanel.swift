@@ -1,3 +1,4 @@
+import MuxaSession
 import MuxaV2
 import SwiftUI
 
@@ -246,14 +247,7 @@ private struct ChatRow: View {
     var body: some View {
         switch entry.kind {
         case "user":
-            Text(entry.text ?? "")
-                .foregroundStyle(Palette.text)
-                .textSelection(.enabled)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityIdentifier("chat.user")
+            UserMessage(text: entry.text ?? "")
         case "tool":
             VStack(alignment: .leading, spacing: 2) {
                 Label("\(entry.tool?.name ?? "Tool") \(entry.tool?.summary ?? "")", systemImage: "wrench.and.screwdriver")
@@ -279,6 +273,36 @@ private struct ChatRow: View {
             MarkdownText(text: entry.text ?? "")
                 .accessibilityIdentifier("chat.assistant")
         }
+    }
+}
+
+/// What the user said. A long pasted text shows its first lines and a button for the
+/// rest: all of it at once stops the app while the message appears.
+private struct UserMessage: View {
+    let text: String
+    @State private var open = false
+
+    var body: some View {
+        let head = MessageLines.fold(text, over: 40, to: 20)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(open ? text : head ?? text)
+                .foregroundStyle(Palette.text)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("chat.user")
+            if head != nil {
+                Button(open ? "Show Less" : "Show More") { open.toggle() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.accent)
+                    .frame(minHeight: minTouch)
+                    .contentShape(Rectangle())
+                    .accessibilityIdentifier("chat.user.more")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

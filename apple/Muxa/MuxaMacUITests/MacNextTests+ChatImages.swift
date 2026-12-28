@@ -306,7 +306,7 @@ extension MacNextTests {
     }
 
     /// The tests use the clipboard of whoever runs them.
-    private func keepClipboard() {
+    func keepClipboard() {
         let kept = (NSPasteboard.general.pasteboardItems ?? []).map { item in
             item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
         }

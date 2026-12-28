@@ -54,7 +54,7 @@ enum ReaderCheck {
     }
 
     /// The main window's root, as `MuxaMacApp` builds it, in an AppKit window.
-    private static func mainWindow(model: NextModel, nav: NextNavigation, chrome: MacChrome) -> NSWindow {
+    static func mainWindow(model: NextModel, nav: NextNavigation, chrome: MacChrome) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                               styleMask: [.titled, .resizable, .closable, .miniaturizable, .fullSizeContentView],
                               backing: .buffered, defer: false)

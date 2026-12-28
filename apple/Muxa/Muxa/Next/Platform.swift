@@ -98,8 +98,36 @@ extension View {
     }
 
     #if os(macOS)
+    /// The keys a field has and a text editor uses for itself: the keypad's Enter
+    /// sends, Tab and Shift+Tab move to the next and the previous field.
+    func fieldKeys(enter send: @escaping () -> Void) -> some View {
+        onKeyPress(keys: ["\u{3}", .tab, "\u{19}"], phases: .down) { press in
+            guard let editor = focusedTextView, !editor.hasMarkedText() else { return .ignored }
+            switch press.key {
+            case "\u{3}": send()
+            case .tab where !press.modifiers.contains(.shift): editor.window?.selectNextKeyView(nil)
+            default: editor.window?.selectPreviousKeyView(nil)
+            }
+            return .handled
+        }
+    }
+
+    /// A text editor turns `"` and `--` into typographic ones, which a field does
+    /// not and which break a command in a message.
+    func keepTypedCharacters() {
+        focusedTextView?.isAutomaticQuoteSubstitutionEnabled = false
+        focusedTextView?.isAutomaticDashSubstitutionEnabled = false
+    }
+
+    /// Ends an open conversion without its text, which would come back into a field just cleared.
+    func dropComposition() {
+        guard let editor = focusedTextView, editor.hasMarkedText() else { return }
+        editor.inputContext?.discardMarkedText()
+        editor.setMarkedText("", selectedRange: NSRange(), replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+
     /// The text view with the keyboard, or a field's editor; the key window first.
-    private var focusedTextView: NSTextView? {
+    var focusedTextView: NSTextView? {
         let windows = [NSApp.keyWindow].compactMap { $0 } + NSApp.windows
         return windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
     }

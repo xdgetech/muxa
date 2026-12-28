@@ -87,12 +87,27 @@ struct StartTaskSheet: View {
             }
             TextField("Title", text: $draft.title)
                 .accessibilityIdentifier("task.title")
-            TextField("Goal", text: $draft.goal, axis: .vertical)
-                .lineLimit(1...4)
-                .accessibilityIdentifier("task.goal")
+            goal
         } footer: {
             if let missing = draft.missing(in: ws) { Text(missing) }
         }
+    }
+
+    private var goal: some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 12) {
+            Text("Goal").accessibilityHidden(true)
+            // Return does nothing here, as in the Title: Start starts the Task.
+            MessageField("", text: $draft.goal, lines: 1...4) {}
+                .multilineTextAlignment(.trailing)
+                .accessibilityLabel("Goal")
+                .accessibilityIdentifier("task.goal")
+        }
+        #else
+        TextField("Goal", text: $draft.goal, axis: .vertical)
+            .lineLimit(1...4)
+            .accessibilityIdentifier("task.goal")
+        #endif
     }
 
     private var workspaceChoice: Binding<String> {
