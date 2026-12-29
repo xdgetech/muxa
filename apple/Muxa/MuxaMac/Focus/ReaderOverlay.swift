@@ -84,24 +84,15 @@ struct ReaderOverlay: View {
 
     /// The left edge: drag to resize.
     private func handle(width: CGFloat) -> some View {
-        Rectangle()
-            .fill(Color.clear)
-            .frame(width: 8)
-            .contentShape(Rectangle())
-            .onHover { inside in
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
-            }
-            .gesture(
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { drag in
-                        let start = dragStart ?? fraction
-                        dragStart = start
-                        let next = start - Double(drag.translation.width / max(width, 1))
-                        fraction = min(max(next, Self.range.lowerBound), Self.range.upperBound)
-                    }
-                    .onEnded { _ in dragStart = nil }
-            )
-            .accessibilityHidden(true)
+        WidthHandle { moved in
+            let start = dragStart ?? fraction
+            dragStart = start
+            let next = start - Double(moved / max(width, 1))
+            fraction = min(max(next, Self.range.lowerBound), Self.range.upperBound)
+        } ended: {
+            dragStart = nil
+        }
+        .accessibilityHidden(true)
     }
 }
 

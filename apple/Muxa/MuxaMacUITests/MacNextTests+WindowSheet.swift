@@ -90,7 +90,7 @@ extension MacNextTests {
 
     /// Drags the window's corners, as the user does.
     @MainActor
-    private func resize(_ window: XCUIElement, to size: CGSize) {
+    func resize(_ window: XCUIElement, to size: CGSize) {
         func corner(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
         let start = window.frame
         let topLeft = corner(0, 0).withOffset(CGVector(dx: 1, dy: 1))

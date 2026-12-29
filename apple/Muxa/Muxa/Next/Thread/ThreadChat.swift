@@ -8,8 +8,8 @@ struct ThreadChat: View {
     @Environment(NextNavigation.self) private var nav
     let thread: WorkThread
     let start: String?
+    @Binding var picked: String?
     let close: () -> Void
-    @State private var picked: String?
     @State private var chat: UInt32?
 
     var body: some View {

@@ -48,25 +48,18 @@ struct ThreadDock: View {
         VStack(alignment: .leading, spacing: 10) {
             if showsRecipient { recipient }
             if canWrite { ImageStrip(images: images) }
-            if wide {
-                HStack(alignment: .bottom, spacing: 10) {
+            if !wide, !writing { mainButton }
+            // One row for both widths: the field keeps the keyboard and a text still being composed.
+            if wide || canWrite {
+                HStack(alignment: .bottom, spacing: wide ? 10 : 8) {
                     if canWrite {
                         imageButton
                         field
                     }
-                    if writing { sendButton } else { mainButton }
-                }
-            } else {
-                if !writing { mainButton }
-                if canWrite {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        imageButton
-                        field
-                        if !changes { sendButton }
-                    }
-                    if writing, changes { HStack { Spacer(); sendButton } }
+                    if wide, !writing { mainButton } else if wide || !changes { sendButton }
                 }
             }
+            if !wide, canWrite, writing, changes { HStack { Spacer(); sendButton } }
         }
     }
 

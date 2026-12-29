@@ -10,7 +10,15 @@ struct ThreadPage: View {
     @State private var record: ThreadRecord?
     @State private var pickedID: String?
     @State private var chatShown = false
-    @State private var width: CGFloat = 0
+    /// The Task picked in Chat, also when a resize moves Chat between the column and the sheet.
+    @State private var chatTask: String?
+    /// The page, without the Chat column, has the width for the wide layout.
+    @State private var roomy = false
+    private static let wideWidth: CGFloat = 560
+    #if os(macOS)
+    /// The window has room for Chat beside the page.
+    @State private var hasColumn = false
+    #endif
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var size
     #endif
@@ -25,7 +33,9 @@ struct ThreadPage: View {
             }
         }
         .background(Palette.ground)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        #if os(macOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= ChatWidth.minTotal } action: { hasColumn = $0 }
+        #endif
         .navigationTitle("Thread")
         .inlineTitle()
         .task { await model.refreshWorkspaces() }
@@ -37,25 +47,28 @@ struct ThreadPage: View {
         // What waited is gone once it is answered; then the first of the rest is next.
         let draft = model.drafts[.thread(id)]
         let card = model.card(about: draft.topic, in: cards) ?? cards.first { $0.id == pickedID } ?? cards[0]
-        return HStack(spacing: 0) {
-            // Not a safe area inset: accessibility would hit the text that scrolls under it.
-            VStack(spacing: 0) {
-                ScrollView { content(thread, cards, card, draft) }
-                botTalk(thread)
-                ThreadDock(thread: thread, card: card, draft: draft, wide: wide)
-            }
-            if chatShown, hasColumn {
-                Divider()
-                ThreadChat(thread: thread, start: model.agentID(of: card)) { chatShown = false }
-                    .frame(width: 360)
-            }
+        // Not a safe area inset: accessibility would hit the text that scrolls under it.
+        let main = VStack(spacing: 0) {
+            ScrollView { content(thread, cards, card, draft) }
+            botTalk(thread)
+            ThreadDock(thread: thread, card: card, draft: draft, wide: wide)
+        }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Self.wideWidth } action: { roomy = $0 }
+        let chat = ThreadChat(thread: thread, start: model.agentID(of: card), picked: $chatTask) { chatShown = false }
+        return Group {
+            #if os(macOS)
+            ChatSplit(page: main, chat: chatShown && hasColumn ? chat : nil)
+            #else
+            main
+            #endif
         }
         .sheet(isPresented: Binding(get: { chatShown && !hasColumn }, set: { if !$0 { chatShown = false } })) {
-            ThreadChat(thread: thread, start: model.agentID(of: card)) { chatShown = false }
+            chat
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 560)
                 #endif
         }
+        .onChange(of: chatShown) { if !chatShown { chatTask = nil } }
     }
 
     /// Where a message to the Bot about this Thread stands (ADR 0141); its Chat has the answer.
@@ -78,7 +91,7 @@ struct ThreadPage: View {
                 // The text goes with the pick.
                 if draft.topic != nil { draft.topic = model.topic(of: picked) }
             }
-            ThreadOutputs(thread: thread, card: card, record: record, draft: draft, wide: wide)
+            ThreadOutputs(thread: thread, card: card, record: record, draft: draft, wide: wideOutput)
                 .id(id)
             if let plan = thread.plan, plan.answer == nil || thread.isDone { planSection(plan, of: thread) }
             if !thread.tasks.isEmpty {
@@ -96,21 +109,25 @@ struct ThreadPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The Mac shows Chat beside the page when both fit.
-    private var hasColumn: Bool {
-        #if os(macOS)
-        width >= 820
-        #else
-        false
-        #endif
-    }
+    #if os(iOS)
+    private let hasColumn = false
+    #endif
 
     /// Room for the header's buttons and for the main button beside the field.
     private var wide: Bool {
         #if os(macOS)
+        roomy
+        #else
+        size == .regular && roomy
+        #endif
+    }
+
+    /// An open output has a sheet of its own: on the Mac as large as the window, whatever Chat leaves the page.
+    private var wideOutput: Bool {
+        #if os(macOS)
         true
         #else
-        size == .regular && width >= 560
+        wide
         #endif
     }
 

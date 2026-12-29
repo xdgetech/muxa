@@ -118,6 +118,9 @@ struct ChatView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                #if os(macOS)
+                .keepsListPlace()
+                #endif
                 .accessibilityIdentifier("chat.list")
                 .sheet(item: $selecting) { SelectTextSheet(title: $0.title, text: $0.text) }
                 .onAppear { proxy.scrollTo("end", anchor: .bottom) }

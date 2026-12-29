@@ -3,7 +3,7 @@ import Foundation
 extension DemoContent {
     /// The standard demo whose fix-login (t1) has a History of long reports
     /// (`-demo-history`): most entries fold, and one click does not
-    /// show them all.
+    /// show them all. Its Chat is as long.
     public static let longHistory: DemoContent = {
         var content = DemoContent.standard
         content.said["t1"] = (1...14).flatMap { n in
@@ -12,6 +12,14 @@ extension DemoContent {
                 ThreadEntry(at: 0, kind: "review", text: report(n)),
             ]
         }
+        content.chats["t1"] = ChatUpdate(reset: true, entries: (1...30).flatMap { n in
+            [
+                ChatEntry(id: "u\(n)", kind: "user", text: request(n)),
+                ChatEntry(id: "t:\(n)", kind: "tool",
+                          tool: ChatTool(name: "Edit", summary: "src/auth/step\(n).ts", result: "Updated.")),
+                ChatEntry(id: "a\(n)", kind: "assistant", text: report(n)),
+            ]
+        })
         return content
     }()
 
