@@ -17,8 +17,8 @@ extension NextTests {
         app.buttons["image.remove.1"].tap()
         XCTAssertTrue(waitForGone(image(1, app)))
         app.buttons["chat.send"].tap()
-        let sent = app.staticTexts.matching(NSPredicate(
-            format: "identifier == 'chat.user' AND label CONTAINS %@", "The button is cut off\n\nImage: .muxa/uploads/"))
+        let sent = app.textViews.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND value CONTAINS %@", "The button is cut off\n\nImage: .muxa/uploads/"))
         XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(waitForGone(image(0, app)))
         XCTAssertEqual(sent.count, 1)
@@ -44,8 +44,8 @@ extension NextTests {
         XCTAssertTrue(image(0, app).label.contains(".pdf, "), image(0, app).label)
         keep(app, "chat-file")
         app.buttons["chat.send"].tap()
-        let sent = app.staticTexts.matching(NSPredicate(
-            format: "identifier == 'chat.user' AND label CONTAINS %@", "Read this\n\nFile: .muxa/uploads/")).firstMatch
+        let sent = app.textViews.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND value CONTAINS %@", "Read this\n\nFile: .muxa/uploads/")).firstMatch
         XCTAssertTrue(sent.waitForExistence(timeout: 10))
         XCTAssertTrue(sent.label.hasSuffix(".pdf"), sent.label)
         XCTAssertTrue(waitForGone(image(0, app)))
@@ -118,8 +118,8 @@ extension NextTests {
         let open = app.buttons["work.chat"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
-        let sent = app.staticTexts.matching(NSPredicate(
-            format: "identifier == 'chat.user' AND label CONTAINS %@", "Tidy up somewhere\n\nImage: .muxa/uploads/"))
+        let sent = app.textViews.matching(NSPredicate(
+            format: "identifier == 'chat.user' AND value CONTAINS %@", "Tidy up somewhere\n\nImage: .muxa/uploads/"))
         XCTAssertTrue(sent.firstMatch.waitForExistence(timeout: 10))
         keep(app, "bot-image-sent")
     }

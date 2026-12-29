@@ -457,7 +457,14 @@ data class ChatEntry(
     val kind: String,
     val text: String? = null,
     val tool: ChatTool? = null,
-)
+) {
+    /** The entry as plain text: a message's own Markdown, a tool's line and all of its result. */
+    val copyText: String
+        get() = if (kind != "tool") text.orEmpty() else {
+            val line = listOfNotNull(tool?.name ?: "Tool", tool?.summary).joinToString(" ")
+            listOfNotNull(line, tool?.result).joinToString("\n")
+        }
+}
 
 @Serializable
 data class ChatTool(val name: String, val summary: String, val result: String? = null, val error: Boolean = false)

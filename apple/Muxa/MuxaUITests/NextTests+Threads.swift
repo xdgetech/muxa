@@ -138,7 +138,7 @@ extension NextTests {
         field.tap()
         field.typeText("Keep one timer")
         app.buttons["chat.send"].tap()
-        let said = app.staticTexts.matching(NSPredicate(format: "identifier == 'chat.user' AND label CONTAINS 'Keep one timer'"))
+        let said = app.textViews.matching(NSPredicate(format: "identifier == 'chat.user' AND value CONTAINS 'Keep one timer'"))
         XCTAssertTrue(said.firstMatch.waitForExistence(timeout: 10))
         app.buttons["thread.chat.close"].tap()
         XCTAssertTrue(waitForGone(field))
@@ -258,7 +258,7 @@ extension NextTests {
         XCTAssertTrue(waitFor(answer, labelContaining: "I started a Task for this"))
         answer.tap()
         XCTAssertTrue(app.descendants(matching: .any)["project.chat.note"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["chat.user"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textViews["chat.user"].waitForExistence(timeout: 10))
     }
 
     /// The list says that the Bot works on a Project's message, then that the answer waits (ADR 0141).

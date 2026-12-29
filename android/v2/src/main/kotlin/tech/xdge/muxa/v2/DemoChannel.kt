@@ -128,6 +128,9 @@ data class DemoContent(
          * after a long conversation, and Codex's fix-login (`t1`) asks one muxa cannot answer by key.
          */
         val ASKING: DemoContent = askingContent()
+
+        /** [STANDARD] whose fix-login (`t1`) has a Chat with every kind of text: lists, code, a table and Japanese. */
+        val CHAT_TEXT: DemoContent = chatTextContent()
     }
 }
 

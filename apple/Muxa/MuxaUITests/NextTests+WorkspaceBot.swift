@@ -16,7 +16,7 @@ extension NextTests {
         // The talk opens with what the user wrote, and the started Task above it.
         let started = app.descendants(matching: .any)["workspacebot.action.start-task"]
         XCTAssertTrue(started.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["chat.user"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.textViews["chat.user"].waitForExistence(timeout: 10))
         let close = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workspacebot.closetask.'")).firstMatch
         XCTAssertTrue(close.exists)
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workspacebot.open.'")).firstMatch.tap()

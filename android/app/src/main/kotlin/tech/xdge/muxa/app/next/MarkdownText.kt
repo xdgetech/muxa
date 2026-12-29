@@ -3,8 +3,14 @@ package tech.xdge.muxa.app.next
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,14 +21,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownColor
@@ -40,7 +50,8 @@ import tech.xdge.muxa.app.ui.Palette
  * An agent's or the user's Markdown (an Inbox item's note, a Chat reply) in the
  * app's palette. Web links open in the browser; other links do nothing, and
  * images are never loaded. HTML shows as its source. [lineBreaks] shows a
- * single line break as written; Markdown joins the lines.
+ * single line break as written; Markdown joins the lines. [copiesCode] puts
+ * a copy button on each code block.
  */
 @Composable
 fun MarkdownText(
@@ -49,6 +60,7 @@ fun MarkdownText(
     fontSize: TextUnit = 15.sp,
     color: Color = Palette.text,
     lineBreaks: Boolean = false,
+    copiesCode: Boolean = false,
 ) {
     val context = LocalContext.current
     val webOnly = remember(context) {
@@ -58,8 +70,9 @@ fun MarkdownText(
     }
     val body = TextStyle(color = color, fontSize = fontSize, lineHeight = fontSize * LINE_HEIGHT)
     fun heading(scale: Float) = body.copy(fontSize = fontSize * scale, lineHeight = fontSize * scale * LINE_HEIGHT, fontWeight = FontWeight.SemiBold)
+    val inlineCode = SpanStyle(color = color, fontFamily = MonoFont.family, fontSize = fontSize * CODE_SCALE, background = Palette.control)
     CompositionLocalProvider(LocalUriHandler provides webOnly) {
-        SelectionContainer(modifier) {
+        CopiesListMarkers { SelectionContainer(modifier) {
             Markdown(
                 content = text,
                 modifier = Modifier.fillMaxWidth(),
@@ -88,20 +101,48 @@ fun MarkdownText(
                 // The renderer drops HTML, so `Vec<String>` would lose a word.
                 annotator = markdownAnnotator(
                     annotate = { content, child ->
-                        val tag = child.type == MarkdownTokenTypes.HTML_TAG
-                        if (tag) append(child.getTextInNode(content).toString())
-                        tag
+                        when (child.type) {
+                            MarkdownTokenTypes.HTML_TAG -> append(child.getTextInNode(content).toString())
+                            // The renderer puts spaces around it, which a selection copies.
+                            MarkdownElementTypes.CODE_SPAN -> withStyle(inlineCode) { append(codeSpanText(child.getTextInNode(content).toString())) }
+                            else -> return@markdownAnnotator false
+                        }
+                        true
                     },
                     config = markdownAnnotatorConfig(eolAsNewLine = lineBreaks),
                 ),
                 components = markdownComponents(
+                    codeFence = {
+                        if (copiesCode) MarkdownCodeFence(it.content, it.node, it.typography.code) { code, _, style -> CopiedCode(code, style) }
+                        else MarkdownCodeFence(it.content, it.node, it.typography.code)
+                    },
+                    codeBlock = {
+                        if (copiesCode) MarkdownCodeBlock(it.content, it.node, it.typography.code) { code, _, style -> CopiedCode(code, style) }
+                        else MarkdownCodeBlock(it.content, it.node, it.typography.code)
+                    },
                     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
                     custom = { type, model ->
                         if (type == MarkdownElementTypes.HTML_BLOCK) Text(model.node.getTextInNode(model.content).toString(), style = body)
                     },
                 ),
             )
-        }
+        } }
+    }
+}
+
+/** What is between the backticks of a code span; one space at both ends belongs to them. */
+internal fun codeSpanText(source: String): String {
+    val ticks = source.takeWhile { it == '`' }.length
+    val code = source.drop(ticks).dropLast(ticks).replace('\n', ' ')
+    return if (code.isNotBlank() && code.startsWith(' ') && code.endsWith(' ')) code.substring(1, code.length - 1) else code
+}
+
+/** A code block with a button that copies only it. */
+@Composable
+private fun CopiedCode(code: String, style: TextStyle) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(Palette.terminal, RoundedCornerShape(8.dp)).testTag("chat.code")) {
+        Text(code, Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(12.dp), style = style)
+        CopyButton("Copy code", "chat.copy.code", { code })
     }
 }
 

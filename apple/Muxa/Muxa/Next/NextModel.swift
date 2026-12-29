@@ -123,13 +123,15 @@ final class NextModel {
     /// `-demo-empty` is a host just set up, for Get started (ADR 0111),
     /// `-demo-asking` has agents waiting on questions, `-demo-old` is a host
     /// before images for the Bot (ADR 0134), `-demo-history` has a Thread of
-    /// long reports, and `-demo-slow-bot` has a Bot that takes 4 s to answer.
+    /// long reports, `-demo-slow-bot` has a Bot that takes 4 s to answer, and
+    /// `-demo-text` has a Chat with every kind of text.
     static func demoHosts(_ args: [String]) -> [Int]? {
         if args.contains("-demo-empty") { return [HostRef.emptyDemo] }
         if args.contains("-demo-asking") { return [HostRef.askingDemo] }
         if args.contains("-demo-history") { return [HostRef.historyDemo] }
         if args.contains("-demo-old") { return [HostRef.oldDemo] }
         if args.contains("-demo-slow-bot") { return [HostRef.slowBotDemo] }
+        if args.contains("-demo-text") { return [HostRef.textDemo] }
         if args.contains("-demo-twice") { return [1, 3] }
         if args.contains("-demo2") { return [1, 2] }
         if args.contains("-demo") { return [1] }
@@ -232,6 +234,7 @@ final class NextModel {
             case HostRef.emptyDemo: return DemoChannel(content: .emptyHost)
             case HostRef.askingDemo: return DemoChannel(content: .asking)
             case HostRef.historyDemo: return DemoChannel(content: .longHistory)
+            case HostRef.textDemo: return DemoChannel(content: .chatText)
             case HostRef.oldDemo:
                 var content = DemoContent.standard
                 content.botTakes = .nothing

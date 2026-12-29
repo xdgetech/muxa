@@ -24,6 +24,8 @@ enum HostRef: Hashable, Sendable {
     static let historyDemo = 7
     /// The standard demo whose Bot takes some seconds to answer.
     static let slowBotDemo = 8
+    /// The standard demo with a Chat of every kind of text.
+    static let textDemo = 9
 
     var stable: String {
         switch self {

@@ -106,15 +106,13 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(entries) { entry in
-                        ChatRow(entry: entry)
-                            .contextMenu {
-                                Button("Copy Message") { Clipboard.copy(entry.copyText) }
-                                    .accessibilityIdentifier("chat.copy.message")
-                                Button("Select Text") { selecting = SelectableNote(title: "Message", text: entry.copyText) }
-                                    .accessibilityIdentifier("chat.select")
-                                Button("Copy Chat") { Clipboard.copy(ChatEntry.transcript(entries)) }
-                                    .accessibilityIdentifier("chat.copy.chat")
-                            }
+                        ChatRow(entry: entry, actions: MessageActions(
+                            copyMessage: { Clipboard.copy(entry.copyText) },
+                            selectText: { selecting = SelectableNote(title: "Message", text: entry.copyText) },
+                            // Read when it copies: rows are compared by their entry alone.
+                            copyChat: { Clipboard.copy(ChatEntry.transcript(chat.flatMap { model.chats[$0] } ?? [])) }
+                        ))
+                            .equatable()
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
@@ -239,71 +237,6 @@ struct ChatView: View {
     private func reopen() async {
         if let n = chat { await model.closeChat(n) }
         chat = await model.openChat(terminal.id)
-    }
-}
-
-private struct ChatRow: View {
-    let entry: ChatEntry
-
-    var body: some View {
-        switch entry.kind {
-        case "user":
-            UserMessage(text: entry.text ?? "")
-        case "tool":
-            VStack(alignment: .leading, spacing: 2) {
-                Label("\(entry.tool?.name ?? "Tool") \(entry.tool?.summary ?? "")", systemImage: "wrench.and.screwdriver")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                if let result = entry.tool?.result {
-                    Text(result).font(.caption2.monospaced())
-                        .foregroundStyle(entry.tool?.error == true ? Palette.late : Palette.textTertiary)
-                        .lineLimit(4)
-                        .textSelection(.enabled)
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(radius: 10, border: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("chat.tool")
-        case "notice":
-            Text(entry.text ?? "").font(.caption).foregroundStyle(Palette.textTertiary).textSelection(.enabled)
-        default:
-            MarkdownText(text: entry.text ?? "")
-                .accessibilityIdentifier("chat.assistant")
-        }
-    }
-}
-
-/// What the user said. A long pasted text shows its first lines and a button for the
-/// rest: all of it at once stops the app while the message appears.
-private struct UserMessage: View {
-    let text: String
-    @State private var open = false
-
-    var body: some View {
-        let head = MessageLines.fold(text, over: 40, to: 20)
-        VStack(alignment: .leading, spacing: 0) {
-            Text(open ? text : head ?? text)
-                .foregroundStyle(Palette.text)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("chat.user")
-            if head != nil {
-                Button(open ? "Show Less" : "Show More") { open.toggle() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.accent)
-                    .frame(minHeight: minTouch)
-                    .contentShape(Rectangle())
-                    .accessibilityIdentifier("chat.user.more")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: 12))
-        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

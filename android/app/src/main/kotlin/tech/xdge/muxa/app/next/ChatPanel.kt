@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.LinkButton
-import tech.xdge.muxa.app.ui.MonoFont
 import tech.xdge.muxa.app.ui.Palette
 import tech.xdge.muxa.app.ui.PrimaryButton
 import tech.xdge.muxa.app.ui.SecondaryButton
@@ -142,36 +140,6 @@ private fun Conversation(entries: List<ChatEntry>, modifier: Modifier) {
     }
     LazyColumn(modifier.testTag("chat.list"), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
         items(entries, key = { it.id }) { ChatRow(it) }
-    }
-}
-
-@Composable
-private fun ChatRow(e: ChatEntry) {
-    val pad = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
-    when (e.kind) {
-        "user" -> Box(pad, contentAlignment = Alignment.CenterEnd) {
-            Text(
-                e.text.orEmpty(),
-                Modifier
-                    .widthIn(max = 520.dp)
-                    .background(Theme.userBubble, RoundedCornerShape(14.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("chat.user"),
-            )
-        }
-        "tool" -> Column(
-            pad.background(Theme.toolCard, RoundedCornerShape(10.dp)).border(1.dp, Palette.border, RoundedCornerShape(10.dp))
-                .padding(10.dp).testTag("chat.tool"),
-        ) {
-            Text("${e.tool?.name ?: "Tool"} ${e.tool?.summary.orEmpty()}", fontSize = 12.5.sp, color = Palette.text,
-                fontFamily = MonoFont.family, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            e.tool?.result?.let {
-                Text(it, fontSize = 11.5.sp, fontFamily = MonoFont.family, maxLines = 4,
-                    color = if (e.tool?.error == true) Theme.failure else Palette.textSecondary)
-            }
-        }
-        "notice" -> Text(e.text.orEmpty(), pad, fontSize = 12.sp, color = Palette.textTertiary)
-        else -> MarkdownText(e.text.orEmpty(), pad.testTag("chat.assistant"))
     }
 }
 

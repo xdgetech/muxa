@@ -137,7 +137,7 @@ enum PasteCheck {
 }
 
 /// How long the main thread takes to answer: a thread of its own asks again and again.
-private final class MainThreadBusy: Sendable {
+final class MainThreadBusy: Sendable {
     private struct State {
         var worst: TimeInterval = 0
         /// When the question without an answer yet was asked.

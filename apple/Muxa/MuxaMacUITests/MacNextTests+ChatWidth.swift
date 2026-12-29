@@ -173,9 +173,10 @@ extension MacNextTests {
 
     @MainActor
     private func shown(_ e: XCUIElement, _ app: XCUIApplication) -> Bool {
-        guard e.exists else { return false }
+        // One read: a row off the screen can go between `exists` and `frame`.
+        guard e.exists, let f = try? e.snapshot().frame else { return false }
         // Between Chat's heading and its field.
-        let f = e.frame, window = app.windows.firstMatch.frame
+        let window = app.windows.firstMatch.frame
         return f.maxY > window.minY + 100 && f.minY < window.maxY - 90
     }
 
