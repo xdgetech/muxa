@@ -12,7 +12,6 @@ struct WorkspaceBotSheet: View {
     /// Stays picked until the user changes it: an answer to the Bot's question is about the same Thread.
     @State private var thread: String?
     @State private var chat: UInt32?
-    @State private var draft = ""
     @AppStorage("workspacebot.last") private var last = ""
 
     init(link: WorkspaceBotLink) {
@@ -25,7 +24,7 @@ struct WorkspaceBotSheet: View {
             VStack(spacing: 0) {
                 if let place {
                     pickers(place)
-                    WorkspaceBotTalk(place: place, scope: thread.map(BotScope.thread) ?? .workspace, chat: $chat, draft: $draft, followsChat: true)
+                    WorkspaceBotTalk(place: place, scope: thread.map(BotScope.thread) ?? .workspace, chat: $chat, draft: model.drafts[.bot(place, thread: thread)], followsChat: true)
                 } else {
                     Text("This host has no Workspace yet.").foregroundStyle(Palette.textSecondary).padding(24)
                     Spacer()
@@ -67,7 +66,10 @@ struct WorkspaceBotSheet: View {
             Menu {
                 Button("Let the Bot pick") { thread = nil }
                 ForEach(model.openThreads(in: place)) { t in
-                    Button(t.title) { thread = t.id }
+                    Button(t.title) {
+                        if thread == nil { model.drafts.move(.bot(place, thread: nil), to: .bot(place, thread: t.id)) }
+                        thread = t.id
+                    }
                 }
             } label: { chip(thread.flatMap { model.thread($0)?.title } ?? "Any Thread", "text.bubble") }
                 .accessibilityIdentifier("workspacebot.thread")
@@ -98,13 +100,11 @@ struct WorkspaceBotTalk: View {
     /// Where the user writes (ADR 0128), and whose actions show.
     let scope: BotScope
     @Binding var chat: UInt32?
-    @Binding var draft: String
+    let draft: MessageDraft
     /// Opens the conversation itself and takes the keyboard; false on a page,
     /// which has the conversation already and tabs the keyboard would cover.
     var followsChat = false
-    @State private var sending = false
     @State private var terminalShown = false
-    @State private var images = ComposerImages()
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -133,7 +133,7 @@ struct WorkspaceBotTalk: View {
     }
 
     private func view(_ bot: MuxaV2.Terminal) -> some View {
-        ChatView(terminal: bot, chat: $chat, draft: $draft, images: images, focusesOnOpen: followsChat,
+        ChatView(terminal: bot, chat: $chat, draft: draft, focusesOnOpen: followsChat,
                  deliver: { await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1) },
                  botHost: place.host, takes: takes,
                  openTerminal: { terminalShown = true })
@@ -148,14 +148,14 @@ struct WorkspaceBotTalk: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 if takes != .nothing { ImageButton(images: images, takes: takes) }
-                MessageField("Message the Workspace Bot", text: $draft, lines: 2...8) { send() }
+                MessageField("Message the Workspace Bot", text: Bindable(draft).text, lines: 2...8) { send() }
                     .focused($focused)
                     .disabled(images.sending)
                     .pastesImages(into: images, focused: focused, takes)
                     .padding(.horizontal, 4)
                     .fieldWell(radius: 12)
                     .accessibilityIdentifier("workspacebot.field")
-                SendButton(disabled: !writing || sending || images.busy) { send() }
+                SendButton(disabled: draft.isEmpty || draft.sending || images.busy) { send() }
                     .accessibilityIdentifier("workspacebot.send")
             }
             ImageStrip(images: images)
@@ -171,19 +171,17 @@ struct WorkspaceBotTalk: View {
     }
 
     private var takes: BotTakes { model.botTakes(on: place.host) }
-    private var writing: Bool { !line.isEmpty || !images.isEmpty }
-    private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var images: ComposerImages { draft.images }
 
     private func send() {
-        let text = line
-        guard writing, !sending, !images.busy else { return }
-        sending = true
+        let text = draft.line
+        guard !draft.isEmpty, !draft.sending, !images.busy else { return }
         Task {
-            defer { sending = false }
-            let went = await images.send(text, to: .bot(place.host), model: model) {
-                await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1)
+            _ = await draft.send {
+                await images.send(text, to: .bot(place.host), model: model) {
+                    await model.tellWorkspaceBot($0, in: place, thread: thread, project: project, images: $1)
+                }
             }
-            if went { draft = "" }
         }
     }
 

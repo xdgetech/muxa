@@ -9,7 +9,6 @@ struct ItemTaskActions: View {
     let item: InboxItem
     var onDone: () -> Void
     @State private var requesting = false
-    @State private var comment = ""
     @FocusState private var commentFocused: Bool
 
     var body: some View {
@@ -22,6 +21,8 @@ struct ItemTaskActions: View {
             .buttonStyle(QuietButtonStyle())
             if requesting { commentField }
         }
+        // An unsent comment shows again.
+        .onChange(of: item.id, initial: true) { requesting = item.canReply && !line.isEmpty }
     }
 
     @ViewBuilder
@@ -72,7 +73,7 @@ struct ItemTaskActions: View {
     /// confirmed for the agents yet (ADR 0072 decision 3).
     private var commentField: some View {
         HStack {
-            TextField(item.replyPrompt, text: $comment)
+            TextField(item.replyPrompt, text: Bindable(draft).text)
                 .focused($commentFocused)
                 .submitOnReturn { Task { await requestChanges() } }
                 .fieldWell(radius: 10)
@@ -84,17 +85,19 @@ struct ItemTaskActions: View {
         }
     }
 
+    private var draft: MessageDraft { model.drafts[.item(item.id)] }
+
     private var line: String {
-        comment.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        draft.text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
 
     private func requestChanges() async {
         guard !line.isEmpty else { return }
-        await act(.inboxRequestChanges(item: item.id, comment: line))
-        if model.requestError == nil {
-            comment = ""
-            requesting = false
+        let went = await draft.send {
+            await act(.inboxRequestChanges(item: item.id, comment: line))
+            return model.requestError == nil
         }
+        if went { requesting = false }
     }
 
     private func resume() async {

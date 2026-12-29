@@ -89,6 +89,7 @@ class NextTest {
     @After
     fun close() {
         scenario?.close()
+        ApplicationProvider.getApplicationContext<MuxaApplication>().windows.main.drafts.clear()
     }
 
     private fun launch(demo: String = MainActivity.EXTRA_DEMO) {
@@ -1098,6 +1099,40 @@ class NextTest {
         compose.onNodeWithTag("work.back").performClick()
         compose.waitUntilAtLeastOneExists(row, TIMEOUT)
         compose.waitUntilDoesNotExist(hasText("New reply"), TIMEOUT)
+    }
+
+    /** Unsent text and files stay with their Project, and its Chat has its own (ADR 0146). */
+    @Test
+    fun anUnsentMessageStaysWithItsProject() {
+        fun back() {
+            backFromProject()
+            compose.waitUntilAtLeastOneExists(hasTestTag("work.project.Launch"), TIMEOUT)
+        }
+        launch()
+        compose.onNodeWithTag("mode.work").performClick()
+        openProject()
+        compose.onNodeWithTag("project.field").performTextInput("Half a sentence")
+        paste(imageClip("draft.png", 40), "project")
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("project.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field"), TIMEOUT)
+        compose.onNode(hasTestTag("chat.field") and hasText("Half a sentence")).assertDoesNotExist()
+        compose.onNodeWithTag("chat.field").performTextInput("In Chat")
+        compose.onNodeWithTag("project.threads").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.field") and hasText("Half a sentence"), TIMEOUT)
+        back()
+        openProject("Launch")
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.field"), TIMEOUT)
+        compose.onNode(hasTestTag("project.field") and hasText("Half a sentence")).assertDoesNotExist()
+        compose.onNodeWithTag("image.0").assertDoesNotExist()
+        back()
+        openProject()
+        compose.waitUntilAtLeastOneExists(hasTestTag("project.field") and hasText("Half a sentence"), TIMEOUT)
+        compose.waitUntilAtLeastOneExists(hasTestTag("image.0"), TIMEOUT)
+        compose.onNodeWithTag("project.send").performClick()
+        compose.waitUntilDoesNotExist(hasTestTag("project.field") and hasText("Half a sentence"), TIMEOUT)
+        compose.onNodeWithTag("project.chat").performClick()
+        compose.waitUntilAtLeastOneExists(hasTestTag("chat.field") and hasText("In Chat"), TIMEOUT)
     }
 
     /** The Bot's actions of one Project do not show in another one's Chat (ADR 0141). */

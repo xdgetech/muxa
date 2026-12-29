@@ -61,7 +61,7 @@ fun ProjectPage(model: NextModel, nav: Nav, place: ProjectPlace, modifier: Modif
                     "The Bot's conversation for ${place.at.workspace}. It covers all of the Workspace's Projects.",
                     Modifier.testTag("project.chat.note"), fontSize = 12.5.sp, color = Palette.textTertiary,
                 )
-                WorkspaceBotTalk(model, place.at, model.botScope(place), chat, nav.open)
+                WorkspaceBotTalk(model, place.at, model.botScope(place), chat, model.draft(DraftTarget.ProjectChat(place)), nav.open)
             }
         } else {
             Threads(model, nav, place)

@@ -14,7 +14,6 @@ struct ProjectPage: View {
     let place: ProjectPlace
     /// One conversation for the Chat and the answer above the field.
     @State private var chat: UInt32?
-    @State private var draft = ""
     @State private var showDone = false
 
     var body: some View {
@@ -37,7 +36,7 @@ struct ProjectPage: View {
                     .padding(.horizontal, 18)
                     .padding(.bottom, 10)
                     .accessibilityIdentifier("project.chat.note")
-                WorkspaceBotTalk(place: place.at, scope: model.botScope(of: place), chat: $chat, draft: $draft)
+                WorkspaceBotTalk(place: place.at, scope: model.botScope(of: place), chat: $chat, draft: model.drafts[.projectChat(place)])
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

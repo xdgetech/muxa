@@ -268,29 +268,27 @@ private const val SHORT_LABEL = 14
 fun Composer(
     model: NextModel,
     terminal: Terminal,
-    draft: String,
-    onDraftChange: (String) -> Unit,
-    /** The caller keeps them with the draft, so both outlive a look at the terminal. */
-    images: ComposerImages,
     round: Boolean,
     modifier: Modifier = Modifier,
     takesFocus: Boolean = false,
 ) {
+    val draft = model.draft(DraftTarget.Task(terminal.id))
+    val images = draft.images
     val focus = remember { FocusRequester() }
     LaunchedEffect(terminal.id, takesFocus) { if (takesFocus) focus.requestFocus() }
     fun send(text: String) {
         if (images.picked.isEmpty()) {
-            onDraftChange("")
-            return model.sendMessage(text, terminal)
+            draft.text = ""
+            return model.sendMessage(text, terminal) { draft.restore(text) }
         }
         // The text stays until the message went: an upload takes time and can fail. The host sends
         // it, so the text and the paths are one message.
         model.scope.launch {
-            if (images.send(text, ImageRecipient.Task(terminal.id), model) { message, _ -> model.tellTask(message, terminal.id) }) onDraftChange("")
+            draft.send { images.send(text, ImageRecipient.Task(terminal.id), model) { message, _ -> model.tellTask(message, terminal.id) } }
         }
     }
     MessageField(
-        draft, onDraftChange, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
+        draft.text, { draft.text = it }, if (terminal.isTaskAgent) "Reply, or tell it what to change" else "Type into the terminal",
         round, ::send, images, modifier, focus, refusal = { "Only a Task's agent takes a file.".takeUnless { terminal.isTaskAgent } },
     )
 }

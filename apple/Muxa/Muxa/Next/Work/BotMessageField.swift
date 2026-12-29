@@ -17,11 +17,7 @@ struct BotMessageField: View {
     let target: MessageTarget
     /// The host that finds the place, when several can.
     @AppStorage("projects.host") private var lastHost = ""
-    @State private var text = ""
-    @State private var sending = false
     @State private var sent = false
-    @State private var error: String?
-    @State private var images = ComposerImages()
     @State private var pick: ImagePick?
     @FocusState private var focused: Bool
 
@@ -30,21 +26,21 @@ struct BotMessageField: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     menu
-                    MessageField(prompt, text: $text, lines: 1...6) { send() }
+                    MessageField(prompt, text: Bindable(draft).text, lines: 1...6) { send() }
                         .focused($focused)
                         .disabled(images.sending)
                         .pastesImages(into: images, focused: focused, takes)
                         .padding(.horizontal, 4)
                         .fieldWell(radius: 12)
                         .accessibilityIdentifier("\(part).field")
-                    SendButton(disabled: !writing || sending || images.busy, action: send).accessibilityIdentifier("\(part).send")
+                    SendButton(disabled: draft.isEmpty || draft.sending || images.busy, action: send).accessibilityIdentifier("\(part).send")
                 }
                 ImageStrip(images: images)
                 if target == .anywhere, model.writableHosts.count > 1 { hosts }
                 if sent, showsSent {
                     Text("The Bot has your message.").font(.system(size: 13)).foregroundStyle(Palette.textSecondary)
                 }
-                if let error {
+                if let error = draft.error {
                     Text(error).font(.system(size: 13)).foregroundStyle(Theme.failure).accessibilityIdentifier("\(part).error")
                 }
             }
@@ -134,9 +130,14 @@ struct BotMessageField: View {
         }
     }
     private var newTaskID: String { target == .anywhere ? "home.newtask" : "\(part).newtask" }
-    private var writing: Bool { !line.isEmpty || !images.isEmpty }
     private var takes: BotTakes { model.botTakes(on: place?.host ?? host) }
-    private var line: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var images: ComposerImages { draft.images }
+    private var draft: MessageDraft {
+        switch target {
+        case .anywhere: model.drafts[.anywhere]
+        case .project(let p): model.drafts[.project(p)]
+        }
+    }
 
     private func newTask() {
         var seed = TaskSeed(workspace: place?.workspace, host: place?.host)
@@ -152,22 +153,19 @@ struct BotMessageField: View {
     }
 
     private func send() {
-        let message = line
-        guard writing, !sending, !images.busy else { return }
+        let (draft, images, message) = (draft, images, draft.line)
+        guard !draft.isEmpty, !draft.sending, !images.busy else { return }
         // The host may have changed since the files were picked.
         if let refusal = images.refusal(by: takes) { return images.error = refusal }
-        sending = true
-        error = nil
+        draft.error = nil
         images.error = nil
         Task {
-            defer { sending = false }
-            sent = await deliver(message)
+            sent = await draft.send { await deliver(message) }
             if sent {
-                text = ""
                 // Where it went shows above the field, where the keyboard leaves little room.
                 if target == .anywhere { focused = false }
             } else if images.error == nil {
-                error = model.requestError ?? "The message was not sent."
+                draft.error = model.requestError ?? "The message was not sent."
             }
         }
     }

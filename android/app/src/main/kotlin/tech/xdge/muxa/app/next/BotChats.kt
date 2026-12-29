@@ -108,22 +108,24 @@ fun BotChats(model: NextModel, e: BotEntry, bots: BotNav) {
  */
 @Composable
 fun TalkField(model: NextModel, e: BotEntry, bots: BotNav) {
-    val scope = rememberCoroutineScope()
-    var text by rememberSaveable(e.pick) { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    val unsent = model.draft(DraftTarget.Talk(e.host, e.workspace.name, e.name))
+    val text = unsent.text
+    val busy = unsent.sending
     var error by remember { mutableStateOf<String?>(null) }
     // Every value it uses is a parameter: Compose remembers a lambda by what it captures.
-    fun send(draft: TaskDraft) = scope.launch {
-        busy = true
-        val t = model.startTask(draft, e.host)
-        busy = false
+    fun send(draft: TaskDraft, unsent: MessageDraft) = model.scope.launch {
+        var started: Terminal? = null
+        unsent.send { model.startTask(draft, e.host).also { started = it } != null }
+        val t = started
         if (t == null) {
             error = model.requestError
         } else {
-            text = ""
             error = null
-            bots.terminal = t.id
-            bots.selectTab(BotTab.CHATS)
+            // The user may look at another Bot by now.
+            if (bots.pick == e.pick) {
+                bots.terminal = t.id
+                bots.selectTab(BotTab.CHATS)
+            }
         }
     }
     val draft = TaskDraft.talk(e.workspace.name, e.name).copy(title = newChatTitle(e.name), goal = text.trim())
@@ -132,14 +134,14 @@ fun TalkField(model: NextModel, e: BotEntry, bots: BotNav) {
     val canSend = text.isNotBlank() && !busy && live
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            text, { text = it }, Modifier.weight(1f).testTag("bot.home.talk"),
+            text, { unsent.text = it }, Modifier.weight(1f).testTag("bot.home.talk"),
             placeholder = { Text("Talk to ${e.name}…") },
             singleLine = true,
             enabled = !busy && live,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) send(draft) }),
+            keyboardActions = KeyboardActions(onSend = { if (canSend) send(draft, unsent) }),
         )
-        SendButton("Send", canSend, { send(draft) }, Modifier.testTag("bot.home.talk.send"))
+        SendButton("Send", canSend, { send(draft, unsent) }, Modifier.testTag("bot.home.talk.send"))
     }
     error?.let { Text(it, Modifier.testTag("bot.home.talk.error"), color = Theme.failure, fontSize = 13.sp) }
 }
@@ -175,8 +177,6 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
     val phone = LocalPhoneLayout.current
     var view by rememberSaveable(terminal.id) { mutableStateOf(if (terminal.isTaskAgent) TalkView.CHAT else TalkView.TERMINAL) }
     val chat = rememberChat(model, terminal)
-    var draft by rememberSaveable(terminal.id) { mutableStateOf("") }
-    val images = remember(terminal.id) { ComposerImages() }
     val canRead = terminal.taskDir != null
     val shown = when {
         view == TalkView.CHAT && chat == null -> TalkView.TERMINAL
@@ -225,7 +225,7 @@ fun BotConversation(model: NextModel, bot: BotPick, terminal: Terminal, back: ()
             }
         }
         if (shown != TalkView.TERMINAL) {
-            Composer(model, terminal, draft, { draft = it }, images, round = phone,
+            Composer(model, terminal, round = phone,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                 takesFocus = shown == TalkView.CHAT)
         }

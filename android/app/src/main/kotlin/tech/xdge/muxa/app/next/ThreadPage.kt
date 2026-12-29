@@ -55,8 +55,10 @@ fun ThreadPage(model: NextModel, id: String, modifier: Modifier, newTask: (TaskS
     val topics = ThreadTopic.of(thread, waits, groups)
     var pickedId by rememberSaveable(id) { mutableStateOf<String?>(null) }
     // What waited is gone once it is answered; then the first of the rest is next.
-    val picked = topics.firstOrNull { it.id == pickedId } ?: topics.first()
-    val draft = rememberSaveable(id, saver = ThreadDraft.Saver) { ThreadDraft() }
+    val draft = model.draft(DraftTarget.Thread(id))
+    // An unsent text stays with the card it is about, or with another one of the same agent.
+    val about = draft.topic?.let { t -> topics.firstOrNull { it.id == t.card } ?: topics.firstOrNull { it.agent != null && it.agent == t.agent } }
+    val picked = about ?: topics.firstOrNull { it.id == pickedId } ?: topics.first()
     var output by remember(id) { mutableStateOf<Pair<List<ThreadOutput>, ThreadOutput>?>(null) }
     var chat by remember(id) { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
@@ -67,7 +69,11 @@ fun ThreadPage(model: NextModel, id: String, modifier: Modifier, newTask: (TaskS
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Heading(model, thread, picked, groups, wide, newTask, open) { chat = true }
-                ThreadCards(model, thread, topics, picked, waits.count, record, open) { pickedId = it.id }
+                ThreadCards(model, thread, topics, picked, waits.count, record, open) {
+                    pickedId = it.id
+                    // The text goes with the pick.
+                    if (draft.topic != null) draft.topic = DraftTopic(it.id, it.agent)
+                }
                 key(id) { ThreadOutputs(model, thread, picked, record) { files, first -> output = files to first } }
                 thread.plan?.takeIf { it.answer == null || thread.done }?.let { PlanBox(model, thread, it) }
                 if (thread.tasks.isNotEmpty()) ItemBox("Tasks", Modifier) { for (t in thread.tasks) ThreadTaskRow(model, t, open) }

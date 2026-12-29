@@ -472,12 +472,14 @@ extension NextModel {
 
     /// Types a message and sends it: the text, then Return on its own
     /// after a pause, so the agent never reads the Return as pasted text.
-    func sendMessage(_ text: String, to terminal: Terminal) async {
+    /// False when the text did not reach it, with `requestError` set.
+    func sendMessage(_ text: String, to terminal: Terminal) async -> Bool {
         let message = KeyBytes.message(text, app: terminal.status?.app)
         await send(message.text, to: terminal.id)
-        guard requestError == nil else { return }
+        guard requestError == nil else { return false }
         try? await Task.sleep(for: KeyBytes.submitPause)
         await send(message.submit, to: terminal.id)
+        return true
     }
 
     // MARK: Task Loop

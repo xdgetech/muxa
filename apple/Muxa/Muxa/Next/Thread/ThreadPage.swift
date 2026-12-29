@@ -9,8 +9,6 @@ struct ThreadPage: View {
     let id: String
     @State private var record: ThreadRecord?
     @State private var pickedID: String?
-    @State private var draft = ""
-    @State private var images = ComposerImages()
     @State private var chatShown = false
     @State private var width: CGFloat = 0
     #if os(iOS)
@@ -37,13 +35,14 @@ struct ThreadPage: View {
     private func page(_ thread: WorkThread) -> some View {
         let cards = model.cards(of: thread)
         // What waited is gone once it is answered; then the first of the rest is next.
-        let card = cards.first { $0.id == pickedID } ?? cards[0]
+        let draft = model.drafts[.thread(id)]
+        let card = model.card(about: draft.topic, in: cards) ?? cards.first { $0.id == pickedID } ?? cards[0]
         return HStack(spacing: 0) {
             // Not a safe area inset: accessibility would hit the text that scrolls under it.
             VStack(spacing: 0) {
-                ScrollView { content(thread, cards, card) }
+                ScrollView { content(thread, cards, card, draft) }
                 botTalk(thread)
-                ThreadDock(thread: thread, card: card, draft: $draft, images: images, wide: wide)
+                ThreadDock(thread: thread, card: card, draft: draft, wide: wide)
             }
             if chatShown, hasColumn {
                 Divider()
@@ -70,12 +69,16 @@ struct ThreadPage: View {
         }
     }
 
-    private func content(_ thread: WorkThread, _ cards: [ThreadTopic], _ card: ThreadTopic) -> some View {
+    private func content(_ thread: WorkThread, _ cards: [ThreadTopic], _ card: ThreadTopic, _ draft: MessageDraft) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             ThreadHeading(thread: thread, card: card, wide: wide, chatShown: $chatShown)
             ThreadCards(thread: thread, cards: cards, record: record, picked: card,
-                        waits: model.waits(of: thread).count) { pickedID = $0.id }
-            ThreadOutputs(thread: thread, card: card, record: record, draft: $draft, images: images, wide: wide)
+                        waits: model.waits(of: thread).count) { picked in
+                pickedID = picked.id
+                // The text goes with the pick.
+                if draft.topic != nil { draft.topic = model.topic(of: picked) }
+            }
+            ThreadOutputs(thread: thread, card: card, record: record, draft: draft, wide: wide)
                 .id(id)
             if let plan = thread.plan, plan.answer == nil || thread.isDone { planSection(plan, of: thread) }
             if !thread.tasks.isEmpty {

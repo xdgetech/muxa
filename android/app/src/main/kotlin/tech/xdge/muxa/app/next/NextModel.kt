@@ -89,6 +89,9 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
     /** The last message sent from each Project's page. */
     var said by mutableStateOf(emptyMap<ProjectPlace, String>())
 
+    /** What the user wrote and did not send. */
+    val drafts = MessageDrafts()
+
     /** The Workspace of the scope host that Settings opens on next. */
     var settingsRequest by mutableStateOf<String?>(null)
 
@@ -598,16 +601,28 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         }
     }
 
-    /** Types a message and sends it: the text, then Return on its own after a pause. */
-    fun sendMessage(text: String, terminal: Terminal) {
-        val (c, ch) = shownChannel(terminal.id) ?: return
+    /** Types a message and sends it: the text, then Return on its own after a pause. [lost] runs when the text did not reach it. */
+    fun sendMessage(text: String, terminal: Terminal, lost: () -> Unit) {
+        val (c, ch) = shownChannel(terminal.id) ?: return lost()
+        val client = c.client
+        if (client == null) {
+            requestError = "Not connected. Try again when the host is back."
+            return lost()
+        }
         requestError = null
         val (body, submit) = KeyBytes.message(text, terminal.status?.app)
         scope.launch {
+            try {
+                client.input(ch, body.toByteArray())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                requestError = "Not sent: ${e.message ?: "try again"}"
+                return@launch lost()
+            }
             runCatching {
-                c.client?.input(ch, body.toByteArray())
                 delay(KeyBytes.SUBMIT_PAUSE_MS)
-                c.client?.input(ch, submit.toByteArray())
+                client.input(ch, submit.toByteArray())
             }
         }
     }

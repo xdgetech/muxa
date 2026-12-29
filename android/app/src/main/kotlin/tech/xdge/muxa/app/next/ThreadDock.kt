@@ -8,12 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,18 +27,6 @@ import tech.xdge.muxa.v2.ItemKind
 import tech.xdge.muxa.v2.Terminal
 import tech.xdge.muxa.v2.WorkThread
 
-/** What the user writes about a Thread: the page and an open output share it. */
-class ThreadDraft {
-    var text by mutableStateOf("")
-    var sending by mutableStateOf(false)
-    val images = ComposerImages()
-
-    companion object {
-        /** The text outlives the process; the images do not. */
-        val Saver = Saver<ThreadDraft, String>({ it.text }, { ThreadDraft().apply { text = it } })
-    }
-}
-
 /**
  * How the user decides, at the bottom of a Thread's page and of an open output: the main button of
  * [topic], and one field whose text goes where the topic says (ADR 0132). [wide] has room for both
@@ -53,7 +38,7 @@ fun ThreadDock(
     thread: WorkThread,
     topic: ThreadTopic,
     several: Boolean,
-    draft: ThreadDraft,
+    draft: MessageDraft,
     wide: Boolean,
     newTask: (TaskSeed) -> Unit,
     open: (Terminal) -> Unit,
@@ -62,7 +47,10 @@ fun ThreadDock(
     val scope = rememberCoroutineScope()
     val actions = remember(model, scope) { ItemActionState(model, scope) }
     val agent = model.asking(topic)
-    val writing = draft.text.isNotBlank() || draft.images.picked.isNotEmpty()
+    val writing = !draft.isEmpty
+    LaunchedEffect(writing) {
+        if (!writing) draft.topic = null else if (draft.topic == null) draft.topic = DraftTopic(topic.id, topic.agent)
+    }
     // Without an agent it is the Bot's.
     val host = model.botPlace(thread)?.host
     val takes = if (topic.agent == null) model.botTakes(host) else BotTakes.FILES
@@ -82,18 +70,10 @@ fun ThreadDock(
             draft.images.error = it
             return
         }
-        draft.sending = true
         model.scope.launch {
-            try {
-                val to = topic.agent?.let(ImageRecipient::Task) ?: host?.let(ImageRecipient::Bot)
-                val sent = to != null && draft.images.send(text, to, model) { message, kept -> model.tell(message, topic, thread, kept) }
-                if (sent) {
-                    draft.text = ""
-                    leave()
-                }
-            } finally {
-                draft.sending = false
-            }
+            val to = topic.agent?.let(ImageRecipient::Task) ?: host?.let(ImageRecipient::Bot)
+            val sent = draft.send { to != null && draft.images.send(text, to, model) { message, kept -> model.tell(message, topic, thread, kept) } }
+            if (sent) leave()
         }
     }
     Column(

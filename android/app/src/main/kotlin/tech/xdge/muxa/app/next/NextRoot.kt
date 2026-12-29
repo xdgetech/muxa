@@ -66,6 +66,7 @@ fun NextRoot(model: NextModel) {
     var focus by rememberSaveable { mutableStateOf(false) }
     var started by remember { mutableStateOf<Terminal?>(null) }
     val places = rememberSaveableStateHolder()
+    rememberSaveable(saver = model.drafts.saver()) { model.drafts }
     var newTask by remember { mutableStateOf<TaskSeed?>(null) }
     // The phone's Settings tab shows Host resources; leaving the tab closes it.
     var hostPage by remember { mutableStateOf(false) }

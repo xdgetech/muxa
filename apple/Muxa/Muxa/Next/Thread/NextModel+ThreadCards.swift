@@ -57,6 +57,14 @@ extension NextModel {
         }
     }
 
+    func topic(of card: ThreadTopic) -> MessageDraft.Topic { .init(card: card.id, agent: agentID(of: card)) }
+
+    /// The card an unsent text is about; when it is gone, another one of the same agent.
+    func card(about topic: MessageDraft.Topic?, in cards: [ThreadTopic]) -> ThreadTopic? {
+        guard let topic else { return nil }
+        return cards.first { $0.id == topic.card } ?? cards.first { topic.agent != nil && agentID(of: $0) == topic.agent }
+    }
+
     func title(of card: ThreadTopic, in thread: WorkThread) -> String {
         agentID(of: card).flatMap { id in thread.tasks.first { $0.terminal == id }?.title } ?? "Workspace Bot"
     }

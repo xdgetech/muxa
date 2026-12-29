@@ -38,7 +38,8 @@ private struct ImagePaste: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay { FileDropCover { images.drop($0, takes) } }
-            .onAppear { keys.start(images) }
+            .onAppear { keys.start() }
+            .onChange(of: ObjectIdentifier(images), initial: true) { keys.images = images }
             .onDisappear { keys.stop() }
             .onChange(of: focused, initial: true) { _, now in keys.focused = now }
             .onChange(of: takes, initial: true) { _, now in keys.takes = now }
@@ -52,13 +53,14 @@ private struct ImagePaste: ViewModifier {
 private final class PasteKeys {
     var focused = false
     var takes = BotTakes.nothing
+    weak var images: ComposerImages?
     private var monitor: Any?
 
-    func start(_ images: ComposerImages) {
+    func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = MainActor.assumeIsolated { () -> Bool in
-                guard let self, self.focused, Self.isPaste(event), event.window?.firstResponder is NSTextView,
+                guard let self, let images = self.images, self.focused, Self.isPaste(event), event.window?.firstResponder is NSTextView,
                       let sources = NSPasteboard.general.imageSources else { return false }
                 images.take(self.takes) { sources }
                 return true
@@ -138,10 +140,8 @@ private struct ImagePaste: ViewModifier {
                 paste.focused = now
                 if now { paste.attach() }
             }
-            .onChange(of: takes, initial: true) { _, now in
-                paste.images = images
-                paste.takes = now
-            }
+            .onChange(of: ObjectIdentifier(images), initial: true) { paste.images = images }
+            .onChange(of: takes, initial: true) { _, now in paste.takes = now }
     }
 }
 

@@ -8,8 +8,7 @@ struct OutputViewer: View {
     @Environment(\.dismiss) private var dismiss
     let thread: WorkThread
     let files: [ThreadOutput]
-    @Binding var draft: String
-    let images: ComposerImages
+    let draft: MessageDraft
     let wide: Bool
     let pickedCard: ThreadTopic
     @State private var at: Int
@@ -17,11 +16,10 @@ struct OutputViewer: View {
     @State private var read: (file: String, content: Result<ReaderContent, ReaderFolderError>)?
     @State private var exported: (file: String, export: ReaderExport)?
 
-    init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: Binding<String>, images: ComposerImages, wide: Bool, pickedCard: ThreadTopic) {
+    init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: MessageDraft, wide: Bool, pickedCard: ThreadTopic) {
         self.thread = thread
         self.files = files
-        _draft = draft
-        self.images = images
+        self.draft = draft
         self.wide = wide
         self.pickedCard = pickedCard
         _at = State(initialValue: files.firstIndex(of: first) ?? 0)
@@ -41,7 +39,7 @@ struct OutputViewer: View {
                 .focusEffectDisabled()
                 #endif
             if let now = model.thread(thread.id) {
-                ThreadDock(thread: now, card: card(in: now), draft: $draft, images: images, wide: wide) { dismiss() }
+                ThreadDock(thread: now, card: card(in: now), draft: draft, wide: wide) { dismiss() }
             }
         }
         .background(Palette.ground)

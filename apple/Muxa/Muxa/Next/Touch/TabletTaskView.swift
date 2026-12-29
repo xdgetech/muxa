@@ -10,7 +10,6 @@ struct TabletTaskView: View {
     @State private var chat: UInt32?
     @State private var showLoop = false
     @State private var showInbox = false
-    @State private var reply = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,7 +22,7 @@ struct TabletTaskView: View {
             case .terminal:
                 NeedsYouBar(terminal: terminal, prompt: prompt)
                     .padding(.horizontal, 24)
-            case .reader: ReplyBar(terminal: terminal, prompt: prompt, text: $reply)
+            case .reader: ReplyBar(terminal: terminal, prompt: prompt, draft: model.drafts[.line(terminal.id)])
             }
         }
         .background(Palette.ground)
@@ -76,13 +75,13 @@ private struct ReplyBar: View {
     @Environment(NextNavigation.self) private var nav
     let terminal: MuxaV2.Terminal
     let prompt: ChatPrompt?
-    @Binding var text: String
+    let draft: MessageDraft
 
     var body: some View {
         VStack(spacing: 10) {
             if let prompt { promptLine(prompt) }
             HStack(spacing: 10) {
-                TextField(prompt == nil ? "Type a line for the terminal" : "Reply, or tell it what to change", text: $text)
+                TextField(prompt == nil ? "Type a line for the terminal" : "Reply, or tell it what to change", text: Bindable(draft).text)
                     .submitLabel(.send)
                     .submitOnReturn(send)
                     .fieldWell(radius: 10, ground: Palette.ground)
@@ -90,7 +89,7 @@ private struct ReplyBar: View {
                 if let option = prompt?.approve {
                     ApproveButton(option: option, terminal: terminal.id)
                 } else {
-                    SendButton(disabled: text.isEmpty, action: send).accessibilityIdentifier("focus.send")
+                    SendButton(disabled: draft.text.isEmpty, action: send).accessibilityIdentifier("focus.send")
                 }
             }
         }
@@ -132,15 +131,16 @@ private struct ReplyBar: View {
     }
 
     private func send() {
-        guard !text.isEmpty else { return }
-        let line = text
-        text = ""
+        guard !draft.text.isEmpty else { return }
+        let line = draft.text
+        draft.text = ""
         Task {
             // A menu reads keys, so its answer goes as typed.
             if prompt == nil {
-                await model.sendMessage(line, to: terminal)
+                if await !model.sendMessage(line, to: terminal) { draft.restore(line) }
             } else {
                 await model.send(line + "\r", to: terminal.id)
+                if model.requestError != nil { draft.restore(line) }
             }
         }
     }

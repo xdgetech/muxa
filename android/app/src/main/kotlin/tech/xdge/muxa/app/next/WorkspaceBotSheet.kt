@@ -83,11 +83,16 @@ fun WorkspaceBotSheet(model: NextModel, link: WorkspaceBotLink, close: () -> Uni
                         place = it
                     }
                     val threads = listOf<Pair<String?, String>>(null to "Let the Bot pick") + model.openThreads(at).map { it.id to it.title }
-                    Pick(thread?.let(model::threadById)?.title ?: "Any Thread", "workspacebot.thread", threads) { thread = it }
+                    Pick(thread?.let(model::threadById)?.title ?: "Any Thread", "workspacebot.thread", threads) {
+                        if (thread == null && it != null) {
+                            model.drafts.move(model.draft(DraftTarget.Bot(at, null)), model.draft(DraftTarget.Bot(at, it)))
+                        }
+                        thread = it
+                    }
                 }
                 val chat = model.workspaceBot(at)?.let { key(it.id) { rememberChat(model, it) } }
                 key(at) {
-                    WorkspaceBotTalk(model, at, thread?.let { BotScope.Thread(it) } ?: BotScope.Workspace, chat, open = {
+                    WorkspaceBotTalk(model, at, thread?.let { BotScope.Thread(it) } ?: BotScope.Workspace, chat, model.draft(DraftTarget.Bot(at, thread)), open = {
                         close()
                         open(it)
                     })
@@ -123,6 +128,7 @@ fun ColumnScope.WorkspaceBotTalk(
     place: WorkspaceBotPlace,
     scope: BotScope,
     chat: ChatLink?,
+    draft: MessageDraft,
     open: (Terminal) -> Unit,
 ) {
     val thread = (scope as? BotScope.Thread)?.id
@@ -130,10 +136,7 @@ fun ColumnScope.WorkspaceBotTalk(
     for (a in model.workspaceBotActions(place, scope, SHOWN_ACTIONS).reversed()) ActionRow(model, a, open)
     val bot = model.workspaceBot(place)
     ReadsBotTalk(model, place, project, thread, shown = bot == null || chat?.entries != null)
-    val sends = rememberCoroutineScope()
-    var draft by remember { mutableStateOf("") }
-    val images = remember { ComposerImages() }
-    var sending by remember { mutableStateOf(false) }
+    val images = draft.images
     var terminal by remember { mutableStateOf(false) }
     if (bot != null && terminal) {
         BackHandler { terminal = false }
@@ -154,20 +157,23 @@ fun ColumnScope.WorkspaceBotTalk(
             Modifier.weight(1f), fontSize = 14.sp, color = Palette.textSecondary,
         )
     }
-    MessageField(
-        draft, { draft = it }, "Message the Workspace Bot", round = false, enabled = !sending, images = images, refusal = model.botTakes(place.host)::refusal,
-        send = { text ->
-            images.error = null
-            sending = true
-            sends.launch {
-                val went = images.send(text, ImageRecipient.Bot(place.host), model) { message, kept ->
-                    model.tellWorkspaceBot(message, place, thread, project, kept)
+    key(draft) {
+        MessageField(
+            draft.text, { draft.text = it }, "Message the Workspace Bot", round = false, enabled = !draft.sending, images = images,
+            refusal = model.botTakes(place.host)::refusal,
+            send = { text ->
+                images.error = null
+                // Not the field's scope: the user may leave while the host answers.
+                model.scope.launch {
+                    draft.send {
+                        images.send(text, ImageRecipient.Bot(place.host), model) { message, kept ->
+                            model.tellWorkspaceBot(message, place, thread, project, kept)
+                        }
+                    }
                 }
-                if (went) draft = ""
-                sending = false
-            }
-        },
-    )
+            },
+        )
+    }
     TaskRequestError(model)
 }
 

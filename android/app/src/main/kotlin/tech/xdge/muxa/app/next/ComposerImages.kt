@@ -77,6 +77,15 @@ class ComposerImages {
         }
     }
 
+    /** Moves the files of another field here. */
+    fun takeFrom(other: ComposerImages) {
+        list += other.list
+        uploaded += other.uploaded
+        other.list.clear()
+        other.uploaded.clear()
+        other.error = null
+    }
+
     fun remove(image: PickedImage) {
         if (sending) return
         list -= image

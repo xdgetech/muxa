@@ -74,6 +74,12 @@ final class ComposerImages {
         }
     }
 
+    /// Moves the files of another field here.
+    func take(from other: ComposerImages) {
+        (picked, uploaded, error) = (other.picked, other.uploaded, nil)
+        (other.picked, other.uploaded, other.error) = ([], [:], nil)
+    }
+
     func remove(_ id: UUID) {
         guard !sending else { return }
         picked.removeAll { $0.id == id }

@@ -11,8 +11,6 @@ struct ThreadChat: View {
     let close: () -> Void
     @State private var picked: String?
     @State private var chat: UInt32?
-    @State private var draft = ""
-    @State private var images = ComposerImages()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,7 +25,7 @@ struct ThreadChat: View {
             .padding(.horizontal, 14)
             Divider()
             if let agent {
-                ChatView(terminal: agent, chat: $chat, draft: $draft, images: images,
+                ChatView(terminal: agent, chat: $chat, draft: model.drafts[.task(agent.id)],
                          deliver: { text, _ in await model.tellTask(text, agent.id) },
                          openTerminal: {
                              close()

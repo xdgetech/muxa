@@ -46,6 +46,7 @@ final class NextModel {
     var filedHere: Set<String> = []
     /// The last message sent from each Project's page.
     var said: [ProjectPlace: String] = [:]
+    let drafts = MessageDrafts()
     /// Why the last Reader folder could not be saved, shared or dragged.
     var readerFolderFailure: String?
     /// The order of the merged Inbox on this device (ADR 0109), by stable item key.

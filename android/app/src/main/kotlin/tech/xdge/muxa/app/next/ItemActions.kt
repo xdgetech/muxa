@@ -173,7 +173,7 @@ fun ItemActions(
             }
             ItemMoreMenu(model, item, inThread = false, openTerminal, onDone)
         }
-        if (actions.commenting == item.id) CommentField(item, actions, onDone)
+        if (actions.commenting == item.id) CommentField(model, item, actions, onDone)
     }
     actions.loss?.takeIf { it.first == item.id }?.let { (_, message) -> LoseWorkDialog(item, message, actions, onDone) }
 }
@@ -234,23 +234,30 @@ fun ItemMoreMenu(model: NextModel, item: InboxItem, inThread: Boolean, open: (Te
  * paste, which no finding confirms yet (ADR 0072 §3).
  */
 @Composable
-private fun CommentField(item: InboxItem, actions: ItemActionState, onDone: () -> Unit) {
-    var comment by remember(item.id) { mutableStateOf("") }
+private fun CommentField(model: NextModel, item: InboxItem, actions: ItemActionState, onDone: () -> Unit) {
+    val draft = model.draft(DraftTarget.Item(item.id))
+    val comment = draft.text
     val focus = remember { FocusRequester() }
     LaunchedEffect(item.id) { focus.requestFocus() }
     fun send() {
-        if (comment.isNotBlank()) actions.requestChanges(item.id, comment.trim(), onDone)
+        if (comment.isNotBlank()) actions.requestChanges(item.id, comment.trim()) {
+            draft.text = UnsentText.left(draft.text, comment)
+            onDone()
+        }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
-            comment, { comment = it.replace(LINE_BREAK, " ") },
+            comment, { draft.text = it.replace(LINE_BREAK, " ") },
             Modifier.weight(1f).focusRequester(focus).testTag("detail.comment"),
             placeholder = { Text(item.replyPrompt) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { send() }),
         )
-        LinkButton("Cancel", { actions.commenting = null })
+        LinkButton("Cancel", {
+            draft.text = ""
+            actions.commenting = null
+        })
         PrimaryButton("Send", ::send, Modifier.testTag("detail.comment.send"), enabled = comment.isNotBlank() && !actions.busy)
     }
 }

@@ -33,16 +33,15 @@ extension View {
 
 /// Chat with its own conversation: the Mac's panel beside Focus.
 struct ChatPanel: View {
+    @Environment(NextModel.self) private var model
     let terminal: MuxaV2.Terminal
     let visible: Bool
     var focusesOnOpen = false
     @State private var chat: UInt32?
-    @State private var draft = ""
-    @State private var images = ComposerImages()
 
     var body: some View {
         if visible {
-            ChatView(terminal: terminal, chat: $chat, draft: $draft, images: images, focusesOnOpen: focusesOnOpen)
+            ChatView(terminal: terminal, chat: $chat, draft: model.drafts[.task(terminal.id)], focusesOnOpen: focusesOnOpen)
                 .chatLink(terminal.id, chat: $chat)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Palette.surface)
@@ -57,9 +56,7 @@ struct ChatView: View {
     @Environment(NextModel.self) private var model
     let terminal: MuxaV2.Terminal
     @Binding var chat: UInt32?
-    @Binding var draft: String
-    /// The caller keeps them with the draft, so both outlive a look at the terminal.
-    let images: ComposerImages
+    let draft: MessageDraft
     /// A Bot chat takes the keyboard when it opens, so the user types at once.
     var focusesOnOpen = false
     /// Sends a message another way than as terminal input, and says whether it
@@ -71,9 +68,7 @@ struct ChatView: View {
     /// Shows the terminal; nil switches the Task screen to it.
     var openTerminal: (() -> Void)?
     @FocusState private var fieldFocused: Bool
-    /// The text just sent: an input method that commits it again after the clear is undone.
-    /// It does so at once; the same text later is the user's.
-    @State private var sent: (text: String, at: Date)?
+    /// An input method commits a sent text again at once; the same text later is the user's.
     private static let commitWindow: TimeInterval = 0.3
     @State private var selecting: SelectableNote?
     /// The last entry is on screen. A reader of older entries keeps their place
@@ -147,7 +142,7 @@ struct ChatView: View {
             HStack(spacing: 8) {
                 if takes != .nothing { ImageButton(images: images, takes: takes) }
                 field
-                SendButton(disabled: (line.isEmpty && images.isEmpty) || images.busy, action: sendDraft)
+                SendButton(disabled: draft.isEmpty || images.busy, action: sendDraft)
                     .accessibilityIdentifier("chat.send")
             }
         }
@@ -155,10 +150,10 @@ struct ChatView: View {
         .padding(.vertical, 8)
     }
 
-    private var line: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var images: ComposerImages { draft.images }
 
     private var field: some View {
-        TextEditor(text: $draft)
+        TextEditor(text: Bindable(draft).text)
             .font(.body)
             .scrollContentBackground(.hidden)
             .frame(height: 72)
@@ -167,15 +162,15 @@ struct ChatView: View {
             // Once per appearance, so a growing transcript never takes focus back.
             .onAppear { if focusesOnOpen { fieldFocused = true } }
             .accessibilityLabel("Message the agent")
-            .onChange(of: draft) { _, typed in
-                guard let sent else { return }
+            .onChange(of: draft.text) { _, typed in
+                guard let sent = draft.committed else { return }
                 let again = typed.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text
-                if again, Date.now.timeIntervalSince(sent.at) < Self.commitWindow { draft = "" } else if !typed.isEmpty { self.sent = nil }
+                if again, Date.now.timeIntervalSince(sent.at) < Self.commitWindow { draft.text = "" } else if !typed.isEmpty { draft.committed = nil }
             }
             .padding(.horizontal, 4)
             .fieldWell(radius: 12)
             .overlay(alignment: .topLeading) {
-                if draft.isEmpty {
+                if draft.text.isEmpty {
                     Text("Message the agent")
                         .foregroundStyle(Palette.textTertiary)
                         .padding(.leading, 9)
@@ -192,22 +187,20 @@ struct ChatView: View {
     private func sendDraft() {
         guard !images.busy else { return }
         guard images.isEmpty else { return sendImages() }
-        let text = line
+        let text = draft.line
         guard !text.isEmpty else { return }
         // A field still composing (Japanese input) writes its marked text back
         // after a clear. Leaving the field makes it commit now; the clear then
         // comes on the next turn, after the commit, and the field takes focus again.
         fieldFocused = false
-        sent = (text, .now)
-        draft = ""
+        draft.committed = (text, .now)
+        draft.text = ""
         atEnd = true
-        if deliver == nil { Task { await model.sendMessage(text, to: terminal) } }
         Task { @MainActor in
-            draft = ""
+            draft.text = ""
             fieldFocused = true
-            guard let deliver, await !deliver(text, []), draft.isEmpty else { return }
-            sent = nil
-            draft = text
+            let went = if let deliver { await deliver(text, []) } else { await model.sendMessage(text, to: terminal) }
+            if !went { draft.restore(text) }
         }
     }
 
@@ -216,15 +209,14 @@ struct ChatView: View {
     private func sendImages() {
         fieldFocused = false
         atEnd = true
+        let text = draft.line
         Task { @MainActor in
-            let text = line
-            let went = await images.send(text, to: botHost.map(ImageRecipient.bot) ?? .task(terminal.id), model: model) { message, images in
-                if let deliver { await deliver(message, images) } else { await model.tellTask(message, terminal.id) }
+            let went = await draft.send {
+                await images.send(text, to: botHost.map(ImageRecipient.bot) ?? .task(terminal.id), model: model) { message, images in
+                    if let deliver { await deliver(message, images) } else { await model.tellTask(message, terminal.id) }
+                }
             }
-            if went {
-                sent = (text, .now)
-                draft = ""
-            }
+            if went { draft.committed = (text, .now) }
             fieldFocused = true
         }
     }

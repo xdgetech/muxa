@@ -12,8 +12,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +56,6 @@ fun BotMessageField(
     takesFocus: Boolean = false,
     written: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     val part = target.part
     val newTaskTag = if (target == MessageTarget.Anywhere) "home.newtask" else "$part.newtask"
     val seed = when (target) {
@@ -75,9 +72,8 @@ fun BotMessageField(
         SecondaryButton("New Task", { newTask(seed) }, Modifier.testTag(newTaskTag), enabled = model.isConnected)
         return
     }
-    var draft by rememberSaveable { mutableStateOf("") }
-    val images = remember { ComposerImages() }
-    var sending by remember { mutableStateOf(false) }
+    val draft = model.draft(if (target is MessageTarget.InProject) DraftTarget.Project(target.place) else DraftTarget.Anywhere)
+    val images = draft.images
     var sent by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -103,7 +99,7 @@ fun BotMessageField(
     val compact = target == MessageTarget.Anywhere && !LocalPhoneLayout.current
     var focused by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    val showsHost = !compact || focused || picking || draft.isNotBlank() || images.picked.isNotEmpty()
+    val showsHost = !compact || focused || picking || !draft.isEmpty
     Column(Modifier.onFocusChanged { focused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (target == MessageTarget.Anywhere && host != null && hosts.size > 1 && showsHost) {
             HostPick(host, hosts, picking, { picking = it }) { model.lastFilingHost = it.key }
@@ -119,7 +115,7 @@ fun BotMessageField(
                 }
             }
             MessageField(
-                draft, { draft = it },
+                draft.text, { draft.text = it },
                 when (target) {
                     MessageTarget.Anywhere -> "Write what you want done"
                     is MessageTarget.InProject -> "Write what you want done in ${model.titleOf(target.place)}"
@@ -132,16 +128,15 @@ fun BotMessageField(
                         return@send
                     }
                     images.error = null
-                    sending = true
                     failed = false
                     sent = false
-                    scope.launch {
-                        sent = deliver(text)
-                        if (sent) draft = "" else failed = images.error == null
-                        sending = false
+                    // Not the field's scope: the user may leave while the host answers.
+                    model.scope.launch {
+                        sent = draft.send { deliver(text) }
+                        if (!sent) failed = images.error == null
                     }
                 },
-                images, Modifier.weight(1f), focus, enabled = !sending, tag = part, description = "Message the Workspace Bot",
+                images, Modifier.weight(1f), focus, enabled = !draft.sending, tag = part, description = "Message the Workspace Bot",
                 compact = compact, refusal = takes::refusal,
             )
         }

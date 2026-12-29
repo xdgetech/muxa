@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,21 +71,15 @@ fun ThreadChat(model: NextModel, thread: WorkThread, start: String?, open: (Term
 @Composable
 private fun Talk(model: NextModel, agent: Terminal, open: (Terminal) -> Unit, modifier: Modifier) {
     val chat = rememberChat(model, agent) ?: return
-    val draft = rememberSaveable(saver = ThreadDraft.Saver) { ThreadDraft() }
+    val draft = model.draft(DraftTarget.Task(agent.id))
     ChatView(chat, modifier)
     val groups = TerminalGroups.of(model.terminals, model.paused)
     if (chat.prompt != null || groups.stateOf(agent) == TaskState.NEEDS_YOU) {
         NeedsYouBar(chat.prompt, { model.answer(it, agent) {} }, Modifier.padding(horizontal = 12.dp), openTerminal = { open(agent) })
     }
     fun send(text: String) {
-        if (draft.sending) return
-        draft.sending = true
         model.scope.launch {
-            try {
-                if (draft.images.send(text, ImageRecipient.Task(agent.id), model) { message, _ -> model.tellTask(message, agent.id) }) draft.text = ""
-            } finally {
-                draft.sending = false
-            }
+            draft.send { draft.images.send(text, ImageRecipient.Task(agent.id), model) { message, _ -> model.tellTask(message, agent.id) } }
         }
     }
     MessageField(
