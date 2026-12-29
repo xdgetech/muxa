@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built. ADR 0138 replaces where §4 reads from: the host now copies the files. §7 was added on 2026-12-29.
+Accepted by the developer (2026-12-27). Replaces ADR 0127 §3: the field of a Thread no longer writes only to the Bot. Builds ADR 0128 B for a Thread; the list on a Project's page is not built. ADR 0138 replaces where §4 reads from: the host now copies the files. §7 was added on 2026-12-29. ADR 0147 and 0148 change §6 and §7 on a wide Mac window.
 
 ## Context
 

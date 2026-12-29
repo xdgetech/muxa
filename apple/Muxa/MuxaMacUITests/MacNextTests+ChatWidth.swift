@@ -17,7 +17,7 @@ extension MacNextTests {
         XCTAssertGreaterThan(wide, 0.6)
         attachScreenshot(app, "chat-wide")
         app.buttons["thread.chat.close"].click()
-        openChat("th3", in: app)
+        openChat("th2", in: app)
         XCTAssertTrue(waitForShare(wide, app), "another Thread has the same width")
 
         app.terminate()
@@ -47,7 +47,7 @@ extension MacNextTests {
         XCTAssertTrue(poll { abs(chatWidth(app) - small) < 3 })
     }
 
-    /// The text stays while the edge moves, and when a smaller window turns the column into a sheet.
+    /// The text stays while the edge moves, and in the sheet of a smaller window.
     @MainActor
     func testUnsentTextStaysWhileChatChangesItsWidth() throws {
         let app = launch()
@@ -76,6 +76,9 @@ extension MacNextTests {
         assertWhole(app)
         attachScreenshot(app, "chat-1100")
         resizeWindow(app, to: CGSize(width: 900, height: 700))
+        XCTAssertTrue(waitForGone(edge(app)))
+        XCTAssertFalse(app.sheets.firstMatch.exists, "no sheet the user did not ask for")
+        app.buttons["thread.chat"].click()
         XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(app.sheets.descendants(matching: .any)["chat.field"].firstMatch.value as? String, "To its agent, whole")
         attachScreenshot(app, "chat-sheet")
@@ -119,7 +122,7 @@ extension MacNextTests {
     @MainActor
     private func openChat(_ thread: String, in app: XCUIApplication) {
         openThread(thread, in: app)
-        app.buttons["thread.chat"].click()
+        showChat(app)
         XCTAssertTrue(edge(app).waitForExistence(timeout: 10))
     }
 

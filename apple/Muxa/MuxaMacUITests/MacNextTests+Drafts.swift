@@ -71,7 +71,7 @@ extension MacNextTests {
         one.click()
         let field = element("thread.field", app)
         enter("About the first", into: field)
-        app.buttons["thread.chat"].click()
+        showChat(app)
         let chat = element("chat.field", app)
         enter("To its agent", into: chat)
 
@@ -86,7 +86,7 @@ extension MacNextTests {
 
         one.click()
         XCTAssertTrue(waitFor(field, valueContaining: "About the first"))
-        app.buttons["thread.chat"].click()
+        showChat(app)
         XCTAssertTrue(waitFor(chat, valueContaining: "To its agent"))
     }
 
@@ -96,7 +96,7 @@ extension MacNextTests {
         let app = launch()
         showWork(app)
         app.buttons["work.thread.th2"].click()
-        app.buttons["thread.chat"].click()
+        showChat(app)
         let chat = element("chat.field", app)
         enter("Look at this", into: chat)
         app.buttons["chat.send"].click()
@@ -105,11 +105,11 @@ extension MacNextTests {
         app.buttons["thread.chat.close"].click()
         XCTAssertTrue(waitForGone(chat))
         app.buttons["work.thread.th1"].click()
-        app.buttons["thread.chat"].click()
+        showChat(app)
         XCTAssertTrue(waitForNoText(chat), "another Task's Chat is empty")
         app.buttons["thread.chat.close"].click()
         app.buttons["work.thread.th2"].click()
-        app.buttons["thread.chat"].click()
+        showChat(app)
         XCTAssertTrue(waitFor(chat, valueContaining: "Look at this"))
     }
 

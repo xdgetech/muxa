@@ -429,6 +429,8 @@ extension NextModel {
                 break
             }
         }
+        // The user left: no second try, and no error on the next page.
+        if Task.isCancelled { return nil }
         return await openChat(terminal)
     }
 

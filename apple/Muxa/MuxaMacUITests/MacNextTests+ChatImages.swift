@@ -260,7 +260,7 @@ extension MacNextTests {
     @MainActor
     private func openThreadChat(_ id: String, in app: XCUIApplication) -> XCUIElement {
         openThreadPage(id, in: app)
-        app.buttons["thread.chat"].click()
+        showChat(app)
         let field = app.descendants(matching: .any)["chat.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.click()

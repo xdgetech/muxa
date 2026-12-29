@@ -1,29 +1,22 @@
 import MuxaV2
 import SwiftUI
 
-/// One output of a Thread, large, with the Thread's buttons under it, so the user
-/// decides while they look (ADR 0132).
+/// One output of a Thread with the Thread's buttons under it, so the user decides
+/// while they look (ADR 0132): in the place of the page beside Chat, or in a sheet.
 struct OutputViewer: View {
     @Environment(NextModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let thread: WorkThread
-    let files: [ThreadOutput]
+    /// All files of the Thread's last reviews. A new review can replace them while one is open.
+    let all: [ThreadOutput]
+    @Binding var file: ThreadOutput
     let draft: MessageDraft
     let wide: Bool
     let pickedCard: ThreadTopic
-    @State private var at: Int
+    var place = OpenedPlace.sheet
+    let close: () -> Void
     /// With the file it is of: the view shows a new file before its content is read.
     @State private var read: (file: String, content: Result<ReaderContent, ReaderFolderError>)?
     @State private var exported: (file: String, export: ReaderExport)?
-
-    init(thread: WorkThread, files: [ThreadOutput], first: ThreadOutput, draft: MessageDraft, wide: Bool, pickedCard: ThreadTopic) {
-        self.thread = thread
-        self.files = files
-        self.draft = draft
-        self.wide = wide
-        self.pickedCard = pickedCard
-        _at = State(initialValue: files.firstIndex(of: first) ?? 0)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,20 +32,24 @@ struct OutputViewer: View {
                 .focusEffectDisabled()
                 #endif
             if let now = model.thread(thread.id) {
-                ThreadDock(thread: now, card: card(in: now), draft: draft, wide: wide) { dismiss() }
+                ThreadDock(thread: now, card: card(in: now), draft: draft, wide: wide, leave: close)
             }
         }
         .background(Palette.ground)
         .arrowSteps(step)
         #if os(macOS)
-        .background(OpensWithoutField())
-        .fillsWindow()
+        .opened(in: place, close: close)
         #endif
+        // The agent made it again: the new one shows, so the user sees the change they asked for in Chat.
+        .onChange(of: all) {
+            if !all.contains(file), let new = all.first(where: { $0.terminal == file.terminal && $0.path == file.path }) { file = new }
+        }
         .task(id: file.id) { await load() }
         .onDisappear { setExport(nil) }
     }
 
-    private var file: ThreadOutput { files[at] }
+    private var files: [ThreadOutput] { all.contains(file) ? all : [file] }
+    private var at: Int { files.firstIndex(of: file) ?? 0 }
     private var content: Result<ReaderContent, ReaderFolderError>? { read?.file == file.id ? read?.content : nil }
     private var export: ReaderExport? { exported?.file == file.id ? exported?.export : nil }
 
@@ -64,7 +61,7 @@ struct OutputViewer: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Button("Done") { dismiss() }
+            Button("Done", action: close)
                 .buttonStyle(.plain)
                 .foregroundStyle(Palette.accent)
                 .frame(minHeight: minTouch)
@@ -86,6 +83,7 @@ struct OutputViewer: View {
                 .disabled(at + 1 >= files.count)
                 .accessibilityIdentifier("output.next")
             if let export { ReaderFileActions(export: export) }
+            FillButton(place: place)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -141,7 +139,7 @@ struct OutputViewer: View {
     }
 
     private func step(_ by: Int) {
-        if files.indices.contains(at + by) { at += by }
+        if files.indices.contains(at + by) { file = files[at + by] }
     }
 
     #if os(iOS)
@@ -177,21 +175,3 @@ struct OutputViewer: View {
         exported = next
     }
 }
-
-#if os(macOS)
-/// Takes the keyboard of a new sheet. The Mac would give it to the first field,
-/// and the arrow keys with it.
-private struct OpensWithoutField: NSViewRepresentable {
-    func makeNSView(context: Context) -> Holder { Holder() }
-    func updateNSView(_ view: Holder, context: Context) {}
-
-    final class Holder: NSView {
-        override var acceptsFirstResponder: Bool { true }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            window?.initialFirstResponder = self
-        }
-    }
-}
-#endif

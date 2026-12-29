@@ -71,13 +71,13 @@ extension MacNextTests {
         app.buttons["output.next"].firstMatch.click()
         XCTAssertTrue(waitFor(app.staticTexts["output.title"], text: "login.html"))
         attachScreenshot(app, "output-html")
-        let field = app.sheets.descendants(matching: .any)["thread.field"].firstMatch
+        let field = app.descendants(matching: .any)["thread.field"].firstMatch
         field.click()
         field.typeText("Use a 30 s margin")
-        let send = app.sheets.buttons["thread.send"].firstMatch
+        let send = app.buttons["thread.send"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.sheets.buttons["detail.main"].exists, "text and Approve do not mix")
-        XCTAssertTrue(waitFor(app.sheets.staticTexts["thread.to"], text: "To: fix-login"))
+        XCTAssertFalse(app.buttons["detail.main"].exists, "text and Approve do not mix")
+        XCTAssertTrue(waitFor(app.staticTexts["thread.to"], text: "To: fix-login"))
         attachScreenshot(app, "output-request-changes")
         send.click()
         XCTAssertTrue(waitForGone(app.staticTexts["output.title"]))
@@ -96,7 +96,7 @@ extension MacNextTests {
     func testAThreadsChatOpensBesideIt() throws {
         let app = launch()
         openThread("th1", in: app)
-        app.buttons["thread.chat"].click()
+        showChat(app)
         let chat = app.descendants(matching: .any)["chat.field"].firstMatch
         XCTAssertTrue(chat.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["thread.title"].isHittable)
@@ -108,6 +108,48 @@ extension MacNextTests {
         attachScreenshot(app, "thread-chat")
         app.buttons["thread.chat.close"].click()
         XCTAssertTrue(waitForGone(chat))
+        showChat(app)
+    }
+
+    /// Chat stays open, or closed, from Thread to Thread and over a restart.
+    @MainActor
+    func testChatStaysOpenBesideEveryThread() throws {
+        var app = launch()
+        openThread("th1", in: app)
+        showChat(app)
+        let close = app.buttons["thread.chat.close"]
+        openThread("th2", in: app)
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "open beside the next Thread")
+        attachScreenshot(app, "chat-open-th2")
+        // Leaving through Open Task does not close it.
+        app.buttons["thread.opentask"].click()
+        XCTAssertTrue(app.descendants(matching: .any)["focus.pane"].firstMatch.waitForExistence(timeout: 10))
+        openThread("th1", in: app)
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+
+        close.click()
+        XCTAssertTrue(waitForGone(close))
+        openThread("th2", in: app)
+        XCTAssertFalse(close.waitForExistence(timeout: 2), "closed beside the next Thread")
+        app.terminate()
+        app = launch()
+        openThread("th1", in: app)
+        XCTAssertFalse(app.buttons["thread.chat.close"].waitForExistence(timeout: 2), "and after a restart")
+        showChat(app)
+    }
+
+    /// A Thread without a running agent has no conversation: its page keeps the whole width.
+    @MainActor
+    func testAThreadWithoutAnAgentHasNoChat() throws {
+        let app = launch()
+        openThread("th1", in: app)
+        showChat(app)
+        openThread("th3", in: app)
+        XCTAssertTrue(waitForGone(app.buttons["thread.chat.close"]))
+        XCTAssertFalse(app.buttons["thread.chat"].isEnabled)
+        attachScreenshot(app, "chat-no-agent")
+        openThread("th1", in: app)
+        XCTAssertTrue(app.buttons["thread.chat.close"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -145,6 +187,9 @@ extension MacNextTests {
     func testALongHistoryKeepsItsHeightWhileItScrolls() throws {
         let app = launch("-demo-history")
         openThread("th1", in: app)
+        // Each look at the page takes seconds with the long Chat beside it.
+        let chat = app.buttons["thread.chat.close"]
+        if chat.waitForExistence(timeout: 5) { chat.click() }
         let page = app.scrollViews.containing(.any, identifier: "thread.title").firstMatch
         let title = app.staticTexts["thread.title"]
         let rows = app.descendants(matching: .any).matching(identifier: "thread.log.review")
@@ -250,6 +295,14 @@ extension MacNextTests {
         let seen = page.frame.insetBy(dx: 0, dy: 30)
         for _ in 0..<60 where !seen.contains(CGPoint(x: button.frame.midX, y: button.frame.midY)) { page.scroll(byDeltaX: 0, deltaY: -100) }
         button.click()
+    }
+
+    /// The app remembers whether Chat is open, so a test may start either way.
+    @MainActor
+    func showChat(_ app: XCUIApplication) {
+        let close = app.buttons["thread.chat.close"]
+        if !close.waitForExistence(timeout: 2) { app.buttons["thread.chat"].click() }
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
     }
 
     @MainActor

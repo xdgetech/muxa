@@ -1,8 +1,8 @@
-# 0147: The user sets the width of Chat beside a Thread
+# 0147: Chat is open beside every Thread, at the width the user sets
 
 ## Status
 
-Proposed (2026-12-29). Extends ADR 0132 §6. Mac only.
+Accepted by the developer (2026-12-29). Extends ADR 0132 §6. Mac only.
 
 ## Context
 
@@ -17,7 +17,9 @@ Proposed (2026-12-29). Extends ADR 0132 §6. Mac only.
 3. **Chat keeps at least 360 points and the page 400.** Chat is a sheet when the page and Chat together have less than 760 points. A window too small for the share does not change it.
 4. **Only a line follows the drag.** The columns change once, when the user lets go.
 5. **A conversation keeps its place when its width changes**: its end, or the message at the top. SwiftUI has no way to ask for this, so the app moves the `NSTableView` under the `List`. This is true for every Chat on the Mac.
-6. **The page picks its layout by its own width.** Below 560 points, as on the iPad, Open Task and Mark Done are in the ⋯ menu and the main button is above the field.
+6. **The page picks its layout by its own width.** Below 560 points, Open Task and Mark Done are icons and the main button is above the field.
+7. **Chat is open from the start, and stays as the user left it**: open or closed beside every Thread, also after a restart. A Thread without a running agent has no conversation, so its page keeps the whole width.
+8. **The sheet of a small window opens only on a click.** A window that gets too small hides Chat; a window that grows under the sheet shows the column.
 
 ## Alternatives
 
@@ -27,5 +29,6 @@ Proposed (2026-12-29). Extends ADR 0132 §6. Mac only.
 
 ## Consequences
 
-- On a 1440 point window at half, the page has 550 points, so Open Task and Mark Done are in the ⋯ menu while Chat is open.
+- On a 1440 point window at half, the page has 550 points, so Open Task and Mark Done are icons while Chat is open.
+- The app reads the conversation of each Thread the user opens, not only when they ask for Chat.
 - If a later macOS builds `List` without `NSTableView`, a conversation loses its place on a resize, as before.

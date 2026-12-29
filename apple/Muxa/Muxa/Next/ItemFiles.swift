@@ -90,12 +90,15 @@ struct ItemFiles: View {
     }
 }
 
-/// The Reader as a sheet over the Inbox or a Thread.
+/// The Reader over the Inbox, or in the place of a Thread's page.
 struct ItemReader: View {
     @Environment(\.dismiss) private var dismiss
     let terminal: MuxaV2.Terminal
     var start: ReaderTarget?
     var kind: ReaderKind = .docs
+    var place = OpenedPlace.sheet
+    /// Nil closes the sheet it is in.
+    var close: (() -> Void)?
 
     var body: some View {
         #if os(macOS)
@@ -106,7 +109,7 @@ struct ItemReader: View {
             panel
         }
         .background(Palette.ground)
-        .fillsWindow()
+        .opened(in: place, close: leave)
         #else
         NavigationStack {
             panel
@@ -122,18 +125,24 @@ struct ItemReader: View {
     }
 
     private var done: some View {
-        Button("Done") { dismiss() }.accessibilityIdentifier("detail.reader.done")
+        Button("Done", action: leave).accessibilityIdentifier("detail.reader.done")
     }
 
+    private func leave() { if let close { close() } else { dismiss() } }
+
     #if os(macOS)
+    /// Return closes the sheet. On the page it belongs to the message field of Chat.
+    private var closesOnReturn: Bool { if case .sheet = place { true } else { false } }
+
     private var header: some View {
         Text(terminal.title).font(.headline).foregroundStyle(Palette.text).lineLimit(1).truncationMode(.middle)
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, 60)
             .frame(maxWidth: .infinity, minHeight: minTouch)
             .overlay(alignment: .leading) {
-                done.buttonStyle(.plain).foregroundStyle(Palette.accent).keyboardShortcut(.defaultAction)
+                done.buttonStyle(.plain).foregroundStyle(Palette.accent).keyboardShortcut(closesOnReturn ? .defaultAction : nil)
             }
+            .overlay(alignment: .trailing) { FillButton(place: place).buttonStyle(.borderless) }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
     }

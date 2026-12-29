@@ -70,7 +70,7 @@ extension MacNextTests {
     @MainActor
     func testTheArrowKeysStayInTheFieldUnderAnOutput() throws {
         let app = openOutput("screenshots/login.png")
-        let field = app.sheets.descendants(matching: .any)["thread.field"].firstMatch
+        let field = app.descendants(matching: .any)["thread.field"].firstMatch
         field.click()
         app.typeText("ac")
         app.typeKey(.leftArrow, modifierFlags: [])

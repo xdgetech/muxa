@@ -1,6 +1,7 @@
 import XCTest
 
-/// An open output and the Reader over a Thread are almost as large as the window (ADR 0132).
+/// In a window without room for Chat beside it, an open output and the Reader of a Thread are a sheet
+/// almost as large as the window (ADR 0132); else they take the place of the page (ADR 0148).
 extension MacNextTests {
     /// At the smallest window, and larger and smaller again while the output is open.
     @MainActor
@@ -17,8 +18,13 @@ extension MacNextTests {
         let place = tile.frame
         tile.click()
         assertSheetFills(window, in: app, with: ["output.close", "output.next", "thread.field", "detail.main"])
+        app.sheets.buttons["output.next"].firstMatch.click()
+        resize(window, to: CGSize(width: 1300, height: 850))
+        XCTAssertTrue(waitForGone(app.sheets.firstMatch), "with room for Chat it is on the page")
+        XCTAssertEqual(app.staticTexts["output.title"].value as? String, "login.png", "on the same file")
+        attachScreenshot(app, "output-1300")
         // 720×480 is the smallest main window.
-        for size in [CGSize(width: 1300, height: 850), CGSize(width: 720, height: 480), CGSize(width: 960, height: 600)] {
+        for size in [CGSize(width: 720, height: 480), CGSize(width: 960, height: 600)] {
             resize(window, to: size)
             XCTAssertEqual(window.frame.width, size.width, accuracy: 4)
             assertSheetFills(window, in: app, with: ["output.close", "output.next", "thread.field", "detail.main"])
@@ -38,29 +44,11 @@ extension MacNextTests {
         openThread("th1", in: app)
         app.buttons["thread.files.all"].click()
         assertSheetFills(window, in: app, with: ["detail.reader.done", "reader.file.PLAN.md"])
-        resize(window, to: CGSize(width: 1300, height: 850))
+        resize(window, to: CGSize(width: 1080, height: 700))
         assertSheetFills(window, in: app, with: ["detail.reader.done", "reader.file.PLAN.md"])
-        attachScreenshot(app, "reader-1300")
+        attachScreenshot(app, "reader-1080")
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(waitForGone(app.buttons["detail.reader.done"]))
-    }
-
-    @MainActor
-    func testAnOutputFillsAFullScreenWindow() throws {
-        let app = launch()
-        let window = app.windows.firstMatch
-        let before = window.frame.width
-        app.typeKey("f", modifierFlags: .function)
-        let grown = NSPredicate { _, _ in window.frame.width > before }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: grown, evaluatedWith: nil)], timeout: 10), .completed)
-        openThread("th1", in: app)
-        app.buttons["thread.output.PLAN.md"].click()
-        assertSheetFills(window, in: app, with: ["output.close", "thread.field", "detail.main"])
-        app.buttons["output.close"].click()
-        XCTAssertTrue(waitForGone(app.staticTexts["output.title"]))
-        app.typeKey("f", modifierFlags: .function)
-        let back = NSPredicate { _, _ in window.frame.width == before }
-        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: back, evaluatedWith: nil)], timeout: 10), .completed)
     }
 
     /// The sheet leaves a thin edge of the window, and the controls are whole inside it.

@@ -105,6 +105,9 @@ private struct ArrowKeys: NSViewRepresentable {
             guard event.timestamp != given else { return true }
             let focused = window.firstResponder
             if let text = focused as? NSTextView, text.isEditable { return false }
+            // The list of Projects beside the file folds with the same keys.
+            if let other = focused as? NSView, let view,
+               !other.convert(other.bounds, to: nil).intersects(view.convert(view.bounds, to: nil)) { return false }
             if let page = Self.page(around: focused) {
                 // The page gets the key too: only it knows what it does with it.
                 given = event.timestamp

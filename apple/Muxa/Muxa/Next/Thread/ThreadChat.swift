@@ -9,6 +9,8 @@ struct ThreadChat: View {
     let thread: WorkThread
     let start: String?
     @Binding var picked: String?
+    /// The column stays open for the next Thread when the user leaves this one.
+    var inColumn = false
     let close: () -> Void
     @State private var chat: UInt32?
 
@@ -28,7 +30,7 @@ struct ThreadChat: View {
                 ChatView(terminal: agent, chat: $chat, draft: model.drafts[.task(agent.id)],
                          deliver: { text, _ in await model.tellTask(text, agent.id) },
                          openTerminal: {
-                             close()
+                             if !inColumn { close() }
                              nav.taskView = .terminal
                              nav.leaveThread(.open(agent))
                          })
@@ -42,10 +44,7 @@ struct ThreadChat: View {
         .background(Palette.ground)
     }
 
-    /// The host reads a conversation only while its agent runs.
-    private var agents: [MuxaV2.Terminal] {
-        thread.tasks.compactMap { t in model.terminals.first { $0.id == t.terminal && $0.live } }
-    }
+    private var agents: [MuxaV2.Terminal] { model.chatAgents(of: thread) }
 
     private var agent: MuxaV2.Terminal? {
         agents.first { $0.id == picked } ?? agents.first { $0.id == start } ?? agents.last
@@ -63,5 +62,12 @@ struct ThreadChat: View {
 
     private func title(_ a: MuxaV2.Terminal) -> String {
         thread.tasks.first { $0.terminal == a.id }?.title ?? a.title
+    }
+}
+
+extension NextModel {
+    /// The agents of a Thread with a conversation: the host reads one only while its agent runs.
+    func chatAgents(of thread: WorkThread) -> [MuxaV2.Terminal] {
+        thread.tasks.compactMap { t in terminals.first { $0.id == t.terminal && $0.live } }
     }
 }

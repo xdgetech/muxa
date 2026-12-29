@@ -13,7 +13,13 @@ private struct ChatLink: ViewModifier {
         content
             .task(id: terminal) {
                 close()
-                chat = await model.openChatWhenReady(terminal)
+                let opened = await model.openChatWhenReady(terminal)
+                // The user left while it opened, so nothing else would close it.
+                if Task.isCancelled {
+                    if let opened { Task { await model.closeChat(opened) } }
+                } else {
+                    chat = opened
+                }
             }
             .onDisappear { close() }
     }

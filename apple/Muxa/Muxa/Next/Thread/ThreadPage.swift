@@ -9,15 +9,22 @@ struct ThreadPage: View {
     let id: String
     @State private var record: ThreadRecord?
     @State private var pickedID: String?
-    @State private var chatShown = false
+    /// Chat as a sheet: always on iOS, and on the Mac in a window without room for the column.
+    @State private var chatSheet = false
     /// The Task picked in Chat, also when a resize moves Chat between the column and the sheet.
     @State private var chatTask: String?
+    /// An open output or the Reader.
+    @State private var opened: ThreadOpened?
     /// The page, without the Chat column, has the width for the wide layout.
     @State private var roomy = false
     private static let wideWidth: CGFloat = 560
     #if os(macOS)
     /// The window has room for Chat beside the page.
     @State private var hasColumn = false
+    /// The column shows beside every Thread until the user closes it, also after a restart.
+    @AppStorage("thread.chat.open") private var columnOpen = true
+    /// What is open covers Chat.
+    @State private var fills = false
     #endif
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var size
@@ -54,21 +61,84 @@ struct ThreadPage: View {
             ThreadDock(thread: thread, card: card, draft: draft, wide: wide)
         }
         .onGeometryChange(for: Bool.self) { $0.size.width >= Self.wideWidth } action: { roomy = $0 }
-        let chat = ThreadChat(thread: thread, start: model.agentID(of: card), picked: $chatTask) { chatShown = false }
+        let start = model.agentID(of: card)
         return Group {
             #if os(macOS)
-            ChatSplit(page: main, chat: chatShown && hasColumn ? chat : nil)
+            // Without an agent there is no conversation, and the page takes the room.
+            let canChat = hasColumn && !model.chatAgents(of: thread).isEmpty
+            let onPage = hasColumn ? opened : nil
+            ChatSplit(page: ZStack {
+                // It stays under what is open, at the place the user scrolled to.
+                // `accessibilityHidden(false)` would show what a view in it hides, such as a field's prompt.
+                main.opacity(onPage == nil ? 1 : 0).disabled(onPage != nil).accessibilityHidden(true, isEnabled: onPage != nil)
+                if let onPage {
+                    show(onPage, thread, card, draft, in: .page(fills: canChat ? coversChat : nil)).id(onPage.id)
+                }
+            }, chat: canChat && columnOpen && !(onPage != nil && fills)
+                ? ThreadChat(thread: thread, start: start, picked: $chatTask, inColumn: true) { columnOpen = false } : nil)
             #else
             main
             #endif
         }
-        .sheet(isPresented: Binding(get: { chatShown && !hasColumn }, set: { if !$0 { chatShown = false } })) {
-            chat
+        .sheet(isPresented: $chatSheet) {
+            ThreadChat(thread: thread, start: start, picked: $chatTask) { chatSheet = false }
                 #if os(macOS)
                 .frame(minWidth: 480, minHeight: 560)
                 #endif
         }
-        .onChange(of: chatShown) { if !chatShown { chatTask = nil } }
+        .sheet(item: Binding(get: { hasColumn ? nil : opened }, set: { if $0 == nil { opened = nil } })) {
+            show($0, thread, card, draft, in: .sheet)
+        }
+        #if os(macOS)
+        .onChange(of: opened?.id) { fills = false }
+        .onChange(of: hasColumn) {
+            // The window grew under the sheet: the conversation goes on in the column.
+            if hasColumn, chatSheet { (chatSheet, columnOpen) = (false, true) }
+        }
+        #endif
+        .onChange(of: chatShown.wrappedValue) { _, shown in if !shown { chatTask = nil } }
+    }
+
+    #if os(macOS)
+    /// To cover Chat is for the open file only; to show it also opens a closed column.
+    private var coversChat: Binding<Bool> {
+        Binding(get: { fills || !columnOpen }, set: { covers in
+            fills = covers
+            if !covers { columnOpen = true }
+        })
+    }
+    #endif
+
+    @ViewBuilder private func show(_ o: ThreadOpened, _ thread: WorkThread, _ card: ThreadTopic, _ draft: MessageDraft,
+                                   in place: OpenedPlace) -> some View {
+        switch o.what {
+        case .output(let file):
+            OutputViewer(thread: thread, all: record?.outputFiles ?? [],
+                         file: Binding(get: { file }, set: { opened?.what = .output($0) }),
+                         draft: draft, wide: isWide(in: place), pickedCard: card, place: place) { opened = nil }
+        case .files(let terminal, let kind):
+            ItemReader(terminal: terminal, kind: kind, place: place) { opened = nil }
+        }
+    }
+
+    /// A sheet on the Mac is as large as the window.
+    private func isWide(in place: OpenedPlace) -> Bool {
+        #if os(macOS)
+        if case .sheet = place { return true }
+        #endif
+        return wide
+    }
+
+    #if os(iOS)
+    private let hasColumn = false
+    #endif
+
+    private var chatShown: Binding<Bool> {
+        #if os(macOS)
+        hasColumn ? $columnOpen : $chatSheet
+        #else
+        $chatSheet
+        #endif
     }
 
     /// Where a message to the Bot about this Thread stands (ADR 0141); its Chat has the answer.
@@ -84,14 +154,14 @@ struct ThreadPage: View {
 
     private func content(_ thread: WorkThread, _ cards: [ThreadTopic], _ card: ThreadTopic, _ draft: MessageDraft) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            ThreadHeading(thread: thread, card: card, wide: wide, chatShown: $chatShown)
+            ThreadHeading(thread: thread, card: card, wide: wide, chatShown: chatShown)
             ThreadCards(thread: thread, cards: cards, record: record, picked: card,
                         waits: model.waits(of: thread).count) { picked in
                 pickedID = picked.id
                 // The text goes with the pick.
                 if draft.topic != nil { draft.topic = model.topic(of: picked) }
             }
-            ThreadOutputs(thread: thread, card: card, record: record, draft: draft, wide: wideOutput)
+            ThreadOutputs(thread: thread, card: card, record: record) { opened = ThreadOpened(what: $0) }
                 .id(id)
             if let plan = thread.plan, plan.answer == nil || thread.isDone { planSection(plan, of: thread) }
             if !thread.tasks.isEmpty {
@@ -109,25 +179,12 @@ struct ThreadPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    #if os(iOS)
-    private let hasColumn = false
-    #endif
-
     /// Room for the header's buttons and for the main button beside the field.
     private var wide: Bool {
         #if os(macOS)
         roomy
         #else
         size == .regular && roomy
-        #endif
-    }
-
-    /// An open output has a sheet of its own: on the Mac as large as the window, whatever Chat leaves the page.
-    private var wideOutput: Bool {
-        #if os(macOS)
-        true
-        #else
-        wide
         #endif
     }
 
@@ -180,9 +237,19 @@ private struct ThreadHeading: View {
                 if wide {
                     openTask.buttonStyle(QuietButtonStyle())
                     if !thread.isDone { markDone.buttonStyle(QuietButtonStyle()) }
+                } else {
+                    #if os(macOS)
+                    // Chat is open by default, so the narrow page keeps them in reach.
+                    openTask.labelStyle(.iconOnly).buttonStyle(RaisedIconStyle()).help("Open Task")
+                    if !thread.isDone { markDone.labelStyle(.iconOnly).buttonStyle(RaisedIconStyle()).help("Mark Done") }
+                    #endif
                 }
                 Button("Chat") { chatShown.toggle() }
                     .buttonStyle(QuietButtonStyle())
+                    #if os(macOS)
+                    .disabled(model.chatAgents(of: thread).isEmpty)
+                    .help(model.chatAgents(of: thread).isEmpty ? "No agent runs in this Thread" : chatShown ? "Close Chat" : "Open Chat")
+                    #endif
                     .accessibilityIdentifier("thread.chat")
                 more
             }
@@ -198,10 +265,12 @@ private struct ThreadHeading: View {
 
     private var more: some View {
         Menu {
+            #if os(iOS)
             if !wide {
                 openTask
                 if !thread.isDone { markDone }
             }
+            #endif
             if let place = model.botPlace(of: thread) {
                 Button("Open the Bot's Chat", systemImage: "bubble.left.and.text.bubble.right") {
                     nav.leaveThread(.workspaceBot(WorkspaceBotLink(place: place, thread: thread.id)))

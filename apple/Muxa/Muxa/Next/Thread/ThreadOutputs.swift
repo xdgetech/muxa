@@ -14,27 +14,35 @@ struct ThreadOutput: Identifiable, Equatable {
     var kind: OutputKind { OutputKind(path: path) }
 }
 
+/// What a tile or All Files opened. The page shows it, so it can be beside Chat (ADR 0148).
+struct ThreadOpened: Identifiable {
+    enum What {
+        case output(ThreadOutput)
+        case files(MuxaV2.Terminal, ReaderKind)
+    }
+
+    /// Of one opening: a step to the next file is still the same one.
+    let id = UUID()
+    var what: What
+}
+
+extension ThreadRecord {
+    var outputFiles: [ThreadOutput] {
+        newestOutputs.flatMap { o in (o.files ?? []).map { ThreadOutput(terminal: o.terminal, at: o.at, path: $0) } }
+    }
+}
+
 /// What the Thread's Tasks made, as tiles (ADR 0132): the files and links their
-/// last reviews named, and the changes. A file opens large, with the page's
-/// buttons under it.
+/// last reviews named, and the changes.
 struct ThreadOutputs: View {
     @Environment(NextModel.self) private var model
     @Environment(\.openURL) private var openURL
     let thread: WorkThread
     let card: ThreadTopic
     let record: ThreadRecord?
-    let draft: MessageDraft
-    let wide: Bool
+    let open: (ThreadOpened.What) -> Void
     @State private var changes: ReaderList?
-    @State private var shown: ThreadOutput?
-    @State private var reader: Reader?
     @State private var download = OutputDownload()
-
-    private struct Reader: Identifiable {
-        var terminal: MuxaV2.Terminal
-        var kind: ReaderKind
-        var id: String { "\(terminal.id)/\(kind.rawValue)" }
-    }
 
     var body: some View {
         // A stack, not a Group: an empty Group never runs its task.
@@ -47,7 +55,7 @@ struct ThreadOutputs: View {
                         OutputDownloadButton(download: download) { startDownload() }
                     }
                     if let place {
-                        Button("All Files") { reader = Reader(terminal: place, kind: .docs) }
+                        Button("All Files") { open(.files(place, .docs)) }
                             .buttonStyle(.plain)
                             .foregroundStyle(Palette.accent)
                             .font(.system(size: 13))
@@ -57,7 +65,7 @@ struct ThreadOutputs: View {
                 OutputDownloadResult(download: download)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 10)], alignment: .leading, spacing: 10) {
                     ForEach(files) { f in
-                        tile(f.name, detail: f.kind.title, id: "thread.output.\(f.path)") { shown = f } preview: { OutputPreview(thread: thread.id, output: f) }
+                        tile(f.name, detail: f.kind.title, id: "thread.output.\(f.path)") { open(.output(f)) } preview: { OutputPreview(thread: thread.id, output: f) }
                     }
                     ForEach(Array(links.enumerated()), id: \.offset) { n, link in
                         tile(link.title ?? link.url, detail: "Link", id: "thread.link.\(n)") {
@@ -66,17 +74,13 @@ struct ThreadOutputs: View {
                     }
                     if let place, let changed, !changed.isEmpty {
                         tile(changed.count == 1 ? "1 changed file" : "\(changed.count) changed files", detail: sum(changed), id: "thread.changes") {
-                            reader = Reader(terminal: place, kind: .changes)
+                            open(.files(place, .changes))
                         } preview: { OutputSymbol(name: "plus.forwardslash.minus") }
                     }
                 }
             }
         }
         .task(id: [place?.id, place?.status?.state, "\(record?.log.count ?? 0)"]) { await loadChanges() }
-        .sheet(item: $shown) { first in
-            OutputViewer(thread: thread, files: files.contains(first) ? files : [first], first: first, draft: draft, wide: wide, pickedCard: card)
-        }
-        .sheet(item: $reader) { ItemReader(terminal: $0.terminal, kind: $0.kind) }
     }
 
     private func startDownload() {
@@ -85,9 +89,7 @@ struct ThreadOutputs: View {
         download.start(zip) { try await model.threadOutput(id, terminal: $0.terminal, path: $0.path).get() }
     }
 
-    private var files: [ThreadOutput] {
-        (record?.newestOutputs ?? []).flatMap { o in (o.files ?? []).map { ThreadOutput(terminal: o.terminal, at: o.at, path: $0) } }
-    }
+    private var files: [ThreadOutput] { record?.outputFiles ?? [] }
 
     private var links: [ItemLink] { (record?.newestOutputs ?? []).flatMap { $0.links ?? [] } }
 
