@@ -99,12 +99,14 @@ trait ChatSource: Send {
     fn poll(&mut self) -> Result<Vec<ChatEvent>, Error>; // first call: a Reset
     fn entries(&self) -> Vec<ChatEntry>;  // everything current
     fn status(&self) -> Option<Agent>;    // None when unknown
+    fn has_record(&self) -> bool;         // the agent's record was found
     fn prompt(&self) -> Option<ChatPrompt>; // what the agent waits on, with its keys
 }
 ```
 
 - **`open_folder`** returns a source for the adapter's agent working in a Task's working place, or `None`. The registry (`Registry::standard`) asks the adapters in order; the first source wins.
 - **`poll`** runs about every 0.7 s on the blocking pool. It returns `Reset` (replace everything) or `Upsert` (add an entry, or replace the one with its id). `Error::Gone` ends the chat, for example when the agent exited.
+- **`has_record`** picks the notice of an empty Chat: “No messages yet.”, or that muxa found no record and the terminal shows the conversation (ADR 0149).
 - **`prompt`** names what the agent waits on and the keys that pick each choice (ADR 0009). The daemon turns the keys into the terminal input each option sends; an unknown key drops the whole prompt.
 - **Data directories.** An adapter searches a list of directories (ADR 0016): every `--agent-dir <id>=PATH`, else its default, then each workspace's value of the adapter's variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) from `[workspace.agent]`. The daemon reads them when it starts.
 
@@ -113,7 +115,7 @@ Rules for an adapter:
 2. **Skip what you don't understand.** Agent formats are private and change. An unknown line or field is dropped, never turned into a made-up entry.
 3. **Report state only when the agent records it.**
 4. **Never log content.** Log ids, sizes and errors.
-5. **Bound everything.** Use `tail::JsonlTail` for append-only JSONL files: it starts from the last 1 MiB, skips lines over 8 MiB, and reports a rewritten file. Cap entry text and tool results.
+5. **Bound everything.** Use `tail::JsonlTail` for append-only JSONL files: it starts from the last 1 MiB, or up to 16 MiB when that part holds no message, skips lines over 8 MiB, and reports a rewritten file. Cap entry text and tool results.
 6. **Values that become paths are validated**, for example a session id.
 7. **Pin the format.** Check in a sanitized sample of the agent's files under `crates/muxa-bridge/tests/data/<agent>/`, with the agent version it came from, and test against it.
 
@@ -142,7 +144,7 @@ Checked with Codex CLI 0.160.0 and 0.172.0. Codex runs as a Task's agent, a Rout
 
 - `CODEX_HOME` (default `~/.codex`) moves `sessions/`.
 - `~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`: one conversation. The first line, `session_meta`, holds its `cwd`. `response_item` lines hold the messages and tool calls; `event_msg` lines `task_started` and `task_complete` give the state.
-- Codex records no process id. The adapter takes the `codex` processes whose working directory is the folder: `ps` cannot show it, so it reads `/proc/<pid>/cwd` on Linux and asks `/usr/sbin/lsof` on macOS. With none, there is no Chat. The conversation is the newest rollout whose `cwd` is the folder, changed since the oldest such process started. Only the newest 7 day directories and the newest 64 rollouts are read. A Chat opened before the first prompt picks up the rollout when Codex writes it, and follows `/new`. The Chat ends when no `codex` runs in the folder. Not checked with a real Codex yet: that its process keeps the folder as its working directory.
+- Codex records no process id. The adapter takes the `codex` processes whose working directory is the folder: `ps` cannot show it, so it reads `/proc/<pid>/cwd` on Linux and asks `/usr/sbin/lsof` on macOS. With none, there is no Chat. The conversation is the rollout written last whose `cwd` is the folder, changed since the oldest such process started. Every day directory is searched (`codex/rollouts.rs`): Codex files a rollout by the day it started and appends to it for weeks. Each first line is read once and remembered (ADR 0149). A Chat opened before the first prompt picks up the rollout when Codex writes it, and follows `/new`. The Chat ends when no `codex` runs in the folder. Not checked with a real Codex yet: that its process keeps the folder as its working directory.
 - The state comes only from `task_started` (working) and `task_complete` or `turn_aborted` (idle).
 - Codex's own subagents (the approval reviewer, `thread_spawn`, `review`) write their own rollouts with the same `cwd`. Their `session_meta` has `source: {"subagent": …}` and `parent_thread_id`, and the adapter skips them. Otherwise the reviewer's newer rollout became the Chat, with a log of the session as its prompt and a JSON verdict as its reply.
 - Codex does not record an approval prompt, so its Chat offers none.

@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
 use super::question;
-use super::tail::{INITIAL_TAIL, JsonlTail, Poll};
+use super::tail::{JsonlTail, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, Error, Processes};
 
 pub(crate) mod prompt;
@@ -239,11 +239,19 @@ impl ClaudeSource {
             // A new session writes its transcript with the first prompt.
             return Ok(self.mark_reset(Vec::new(), false));
         };
-        let (tail, lines, cut) = JsonlTail::open(&path, INITIAL_TAIL)?;
+        let (tail, conv, cut) = JsonlTail::open_far_enough(
+            &path,
+            |lines| {
+                let mut conv = Conversation::default();
+                for line in lines {
+                    conv.apply(line);
+                }
+                conv
+            },
+            |conv| conv.log.has_message(),
+        )?;
         self.tail = Some(tail);
-        for line in &lines {
-            self.conv.apply(line);
-        }
+        self.conv = conv;
         let all = self.conv.log.len();
         let entries = self.conv.log.recent();
         Ok(self.mark_reset(entries, cut || all > INITIAL_ENTRIES))
@@ -289,6 +297,10 @@ impl ChatSource for ClaudeSource {
 
     fn status(&self) -> Option<Agent> {
         self.status.clone()
+    }
+
+    fn has_record(&self) -> bool {
+        self.tail.is_some()
     }
 
     /// While Claude Code waits, the call it waits on is the last line of its

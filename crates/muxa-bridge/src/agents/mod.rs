@@ -51,6 +51,9 @@ pub trait ChatSource: Send {
     fn entries(&self) -> Vec<ChatEntry>;
     /// The agent's state now; None when unknown.
     fn status(&self) -> Option<Agent>;
+    /// The agent's record of this conversation was found. Without one, no
+    /// entries can mean a new conversation or a record this did not find.
+    fn has_record(&self) -> bool;
     /// What the agent waits on now, when the adapter knows that menu.
     fn prompt(&self) -> Option<ChatPrompt> {
         None
@@ -394,6 +397,9 @@ mod tests {
             }
             fn status(&self) -> Option<Agent> {
                 None
+            }
+            fn has_record(&self) -> bool {
+                false
             }
         }
         struct FixtureAdapter(&'static str, &'static str);

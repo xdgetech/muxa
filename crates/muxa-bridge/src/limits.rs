@@ -5,10 +5,12 @@
 use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::agents::codex::rollouts;
 use crate::records::lock::Lock;
 use crate::records::subscriptions;
 use crate::routines::store::{StateError, read_json, write_json};
@@ -180,34 +182,15 @@ const FRESH_LOG: u64 = 15 * 60;
 /// The end of a log that holds its last `token_count` event.
 const LOG_TAIL: u64 = 512 * 1024;
 
-/// Blocking. The newest Codex log under `<home>/sessions/YYYY/MM/DD/`, when
-/// it changed in the last [`FRESH_LOG`], and its time.
+/// Blocking. The Codex log under `home` written last, whichever day it
+/// started, when it changed in the last [`FRESH_LOG`], and its time.
 fn newest_codex_log(home: &Path, now: u64) -> Option<(PathBuf, u64)> {
-    let mut dir = home.join("sessions");
-    for _ in 0..3 {
-        let newest = std::fs::read_dir(&dir)
-            .ok()?
-            .filter_map(Result::ok)
-            .filter(|e| e.path().is_dir())
-            .map(|e| e.file_name())
-            .max()?;
-        dir = dir.join(newest);
-    }
-    let (path, at) = std::fs::read_dir(&dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .filter(|e| {
-            let name = e.file_name();
-            let name = name.to_string_lossy();
-            name.starts_with("rollout-") && name.ends_with(".jsonl")
-        })
-        .filter_map(|e| {
-            let at = e.metadata().ok()?.modified().ok()?;
-            let at = at.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
-            Some((e.path(), at))
-        })
-        .max_by_key(|(_, at)| *at)?;
-    (at + FRESH_LOG >= now).then_some((path, at))
+    let since = UNIX_EPOCH + Duration::from_secs(now.saturating_sub(FRESH_LOG));
+    let found = rollouts::written_since(home, since)
+        .inspect_err(|e| tracing::info!(error = %e, "codex logs not read"))
+        .ok()?;
+    let (at, path) = found.into_iter().max_by_key(|(at, _)| *at)?;
+    Some((path, at.duration_since(UNIX_EPOCH).ok()?.as_secs()))
 }
 
 /// Blocking. The `rate_limits` of the last `token_count` event in the end of

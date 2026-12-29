@@ -10,6 +10,8 @@ use super::Error;
 
 /// Where reading starts on open: at most this much before the end.
 pub const INITIAL_TAIL: u64 = 1 << 20;
+/// How far back opening goes on for a part with a message in it.
+const MAX_TAIL: u64 = 16 << 20;
 /// A longer line (a huge tool result, an image) is skipped, not buffered.
 pub const MAX_LINE: usize = 8 << 20;
 /// The most read in one poll, so one poll never stalls on a burst.
@@ -45,11 +47,34 @@ impl JsonlTail {
             // Starting mid-file: the first line is probably cut, so drop it.
             skipping: start > 0,
         };
-        let lines = match t.poll()? {
-            Poll::Lines(lines) => lines,
-            Poll::Replaced => Vec::new(),
-        };
+        let mut lines = Vec::new();
+        // One poll reads at most `MAX_READ`.
+        while t.offset < meta.len() {
+            match t.poll()? {
+                Poll::Lines(more) => lines.extend(more),
+                Poll::Replaced => break,
+            }
+        }
         Ok((t, lines, start > 0))
+    }
+
+    /// Opens `path` at its last `INITIAL_TAIL` bytes, and further back, up to
+    /// `MAX_TAIL`, until `enough` accepts what `read` makes of the lines. Long
+    /// tool output can fill the last part and hide every message.
+    pub fn open_far_enough<T>(
+        path: &Path,
+        read: impl Fn(&[Vec<u8>]) -> T,
+        enough: impl Fn(&T) -> bool,
+    ) -> Result<(Self, T, bool), Error> {
+        let mut tail = INITIAL_TAIL;
+        loop {
+            let (t, lines, truncated) = Self::open(path, tail)?;
+            let got = read(&lines);
+            if !truncated || tail >= MAX_TAIL || enough(&got) {
+                return Ok((t, got, truncated));
+            }
+            tail *= 4;
+        }
     }
 
     /// The complete lines added since the last call.

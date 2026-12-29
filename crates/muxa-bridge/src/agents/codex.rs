@@ -2,25 +2,27 @@
 //! `<dir>/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl`, whose first line
 //! (`session_meta`) names its cwd. Codex records no process id, so a folder's
 //! agent is a `codex` process whose cwd is the folder, and its conversation is
-//! the newest rollout for that folder written since the process started.
+//! the rollout for that folder written last, since the process started.
 //! Rollouts of Codex's own subagents (an approval reviewer, a spawned thread)
 //! share the folder and are skipped.
 //! The format is private to Codex; anything unexpected is skipped, never guessed.
 
 use std::collections::HashMap;
-use std::fs::File;
-use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatPrompt, ChatTool, PromptKind};
 use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
 use super::question;
-use super::tail::{INITIAL_TAIL, JsonlTail, MAX_LINE, Poll};
+use super::tail::{JsonlTail, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, CwdsFn, Error, Processes};
+
+pub mod rollouts;
+
+use rollouts::Rollouts;
 
 pub const ID: &str = "codex";
 /// Moves Codex's state, and with it the rollouts (ADR 0016).
@@ -29,12 +31,6 @@ pub const DIR_ENV: &str = "CODEX_HOME";
 pub const PROCESS: &str = "codex";
 /// How often, in polls, the source checks the process and looks for a newer rollout.
 const CHECK_EVERY: u32 = 8;
-const DAY: Duration = Duration::from_secs(86_400);
-/// The newest day directories searched. A Codex that runs longer than this
-/// on one conversation has no Chat.
-const MAX_DAYS: usize = 7;
-/// The newest rollouts whose first line is read, across every Codex home.
-const MAX_FILES: usize = 64;
 /// The tool Codex asks the user a question with.
 const ASK: &str = "request_user_input";
 
@@ -42,8 +38,7 @@ type ListProcesses = Box<dyn Fn() -> Result<Processes, Error> + Send>;
 type Cwds = Arc<CwdsFn>;
 
 pub struct CodexAdapter {
-    /// Codex homes, searched together: one per account (ADR 0016).
-    dirs: Vec<PathBuf>,
+    rollouts: Arc<Rollouts>,
     /// What a source lists to check that Codex still runs.
     list: fn() -> Result<Processes, Error>,
     cwds: Cwds,
@@ -52,7 +47,7 @@ pub struct CodexAdapter {
 impl CodexAdapter {
     pub fn new(dirs: Vec<PathBuf>) -> Self {
         Self {
-            dirs,
+            rollouts: Arc::new(Rollouts::new(dirs)),
             list: Processes::list,
             cwds: Arc::new(super::process_cwds),
         }
@@ -74,9 +69,9 @@ impl AgentAdapter for CodexAdapter {
             return Ok(None);
         };
         // None until Codex writes the rollout with the first prompt.
-        let rollout = find_rollout(&self.dirs, &dir, started)?;
+        let rollout = self.rollouts.find(&dir, started)?;
         Ok(Some(Box::new(CodexSource::new(
-            self.dirs.clone(),
+            Arc::clone(&self.rollouts),
             dir,
             started,
             rollout,
@@ -102,114 +97,6 @@ fn started_in(dir: &Path, procs: &Processes, cwds: &CwdsFn) -> Result<Option<Sys
         .min())
 }
 
-/// The newest rollout for `cwd` written since `started`, in any of `dirs`.
-/// Day directories are searched back to the day before `started`, which
-/// covers time zones, and at most the newest `MAX_DAYS` of them.
-fn find_rollout(
-    dirs: &[PathBuf],
-    cwd: &Path,
-    started: SystemTime,
-) -> Result<Option<PathBuf>, Error> {
-    // `ps` ages are whole seconds.
-    let since = started
-        .checked_sub(Duration::from_secs(1))
-        .unwrap_or(UNIX_EPOCH);
-    let first_day = day_key(since.checked_sub(DAY).unwrap_or(UNIX_EPOCH));
-    let mut found: Vec<(SystemTime, PathBuf)> = Vec::new();
-    for dir in dirs {
-        let mut days = day_dirs(&dir.join("sessions"), &first_day)?;
-        days.sort_unstable_by(|a, b| b.cmp(a));
-        for day in days.into_iter().take(MAX_DAYS) {
-            found.extend(rollouts_since(&day, since));
-        }
-    }
-    found.sort_unstable_by_key(|(mtime, _)| std::cmp::Reverse(*mtime));
-    Ok(found
-        .into_iter()
-        .take(MAX_FILES)
-        .map(|(_, path)| path)
-        .find(|path| main_cwd(path).is_some_and(|c| canonical(Path::new(&c)) == cwd)))
-}
-
-/// The `.jsonl` files in `day` changed since `since`, with their mtime. A day
-/// that cannot be read is skipped: Codex may be writing it.
-fn rollouts_since(day: &Path, since: SystemTime) -> Vec<(SystemTime, PathBuf)> {
-    let Ok(files) = std::fs::read_dir(day) else {
-        return Vec::new();
-    };
-    files
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|path| path.extension().is_some_and(|x| x == "jsonl"))
-        .filter_map(|path| {
-            let mtime = std::fs::metadata(&path).ok()?.modified().ok()?;
-            (mtime >= since).then_some((mtime, path))
-        })
-        .collect()
-}
-
-/// `sessions/YYYY/MM/DD` directories whose date is `first` ("YYYY/MM/DD") or later.
-fn day_dirs(sessions: &Path, first: &str) -> Result<Vec<PathBuf>, Error> {
-    let mut days = Vec::new();
-    for year in numbered(sessions)? {
-        for month in numbered(&sessions.join(&year))? {
-            for day in numbered(&sessions.join(&year).join(&month))? {
-                if format!("{year}/{month}/{day}").as_str() >= first {
-                    days.push(sessions.join(&year).join(&month).join(&day));
-                }
-            }
-        }
-    }
-    Ok(days)
-}
-
-/// The all-digit names in `dir`; none when it does not exist.
-fn numbered(dir: &Path) -> Result<Vec<String>, Error> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => {
-            return Err(Error::Io {
-                path: dir.to_owned(),
-                source,
-            });
-        }
-    };
-    Ok(entries
-        .filter_map(Result::ok)
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-        .collect())
-}
-
-/// "YYYY/MM/DD" of `t` in UTC, as Codex names its day directories.
-fn day_key(t: SystemTime) -> String {
-    let secs = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let (year, month, day) = crate::utc::date(secs);
-    format!("{year:04}/{month:02}/{day:02}")
-}
-
-/// The cwd in a rollout's first line (`session_meta`); None for a subagent's
-/// rollout, which names its parent thread.
-fn main_cwd(path: &Path) -> Option<String> {
-    let file = File::open(path).ok()?;
-    let mut line = Vec::new();
-    BufReader::new(file.take(MAX_LINE as u64))
-        .read_until(b'\n', &mut line)
-        .ok()?;
-    let v: Value = serde_json::from_slice(&line).ok()?;
-    if v.get("type")?.as_str()? != "session_meta" {
-        return None;
-    }
-    let p = &v["payload"];
-    let subagent = p.get("parent_thread_id").is_some_and(|t| !t.is_null())
-        || p["source"].get("subagent").is_some();
-    if subagent {
-        return None;
-    }
-    Some(p.get("cwd")?.as_str()?.to_owned())
-}
-
 /// Codex records when a turn starts and ends; it records no approval wait.
 fn turn_event(v: &Value) -> Option<Agent> {
     if v.get("type")?.as_str()? != "event_msg" {
@@ -229,7 +116,7 @@ fn turn_event(v: &Value) -> Option<Agent> {
 }
 
 pub struct CodexSource {
-    dirs: Vec<PathBuf>,
+    rollouts: Arc<Rollouts>,
     /// The folder, canonical.
     dir: PathBuf,
     started: SystemTime,
@@ -246,7 +133,7 @@ pub struct CodexSource {
 
 impl CodexSource {
     fn new(
-        dirs: Vec<PathBuf>,
+        rollouts: Arc<Rollouts>,
         dir: PathBuf,
         started: SystemTime,
         path: Option<PathBuf>,
@@ -254,7 +141,7 @@ impl CodexSource {
         cwds: Cwds,
     ) -> Self {
         Self {
-            dirs,
+            rollouts,
             dir,
             started,
             path,
@@ -275,7 +162,7 @@ impl CodexSource {
         if started_in(&self.dir, &procs, self.cwds.as_ref())?.is_none() {
             return Err(Error::Gone("Codex exited".into()));
         }
-        let newest = find_rollout(&self.dirs, &self.dir, self.started)?;
+        let newest = self.rollouts.find(&self.dir, self.started)?;
         if newest.is_some() && newest != self.path {
             self.path = newest;
             self.tail = None;
@@ -288,11 +175,19 @@ impl CodexSource {
         let Some(path) = self.path.clone() else {
             return Ok(self.mark_reset(Vec::new(), false));
         };
-        let (tail, lines, cut) = JsonlTail::open(&path, INITIAL_TAIL)?;
+        let (tail, conv, cut) = JsonlTail::open_far_enough(
+            &path,
+            |lines| {
+                let mut conv = Conversation::default();
+                for line in lines {
+                    conv.apply(line);
+                }
+                conv
+            },
+            |conv| conv.log.has_message(),
+        )?;
         self.tail = Some(tail);
-        for line in &lines {
-            self.conv.apply(line);
-        }
+        self.conv = conv;
         let all = self.conv.log.len();
         Ok(self.mark_reset(self.conv.log.recent(), cut || all > INITIAL_ENTRIES))
     }
@@ -339,6 +234,10 @@ impl ChatSource for CodexSource {
 
     fn status(&self) -> Option<Agent> {
         self.status.clone()
+    }
+
+    fn has_record(&self) -> bool {
+        self.tail.is_some()
     }
 
     /// A question Codex asked and got no answer to yet. Its menu's keys are

@@ -5,18 +5,17 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use muxa_protocol::v2::{TaskTokens, TokenUsage, Tokens, WorkspaceTokens};
 use serde_json::Value;
 
+use crate::agents::codex::rollouts;
+
 /// A line longer than this is no usage line; it is skipped unread.
 const MAX_LINE: usize = 1 << 20;
-/// Codex files its rollouts by the day they started: a session that runs
-/// into `day` started at most this many days before.
-const CODEX_DAYS_BEFORE: i64 = 2;
 
 /// Tokens as both agents can tell them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -125,20 +124,16 @@ fn claude_files(dir: &Path, day: &Day) -> Vec<PathBuf> {
     out
 }
 
-/// `sessions/YYYY/MM/DD/*.jsonl` of `day` and the days before it, changed
-/// since the day began.
+/// Every rollout changed since the day began, whichever day it started.
 fn codex_files(dir: &Path, day: &Day) -> Vec<PathBuf> {
-    (0..=CODEX_DAYS_BEFORE)
-        .filter_map(|n| day.date.checked_sub(jiff::Span::new().days(n)).ok())
-        .flat_map(|d| {
-            let folder = dir
-                .join("sessions")
-                .join(format!("{:04}", d.year()))
-                .join(format!("{:02}", d.month()))
-                .join(format!("{:02}", d.day()));
-            jsonl_since(&folder, day)
-        })
-        .collect()
+    let since = UNIX_EPOCH + Duration::from_secs(day.start.max(0).unsigned_abs());
+    match rollouts::written_since(dir, since) {
+        Ok(found) => found.into_iter().map(|(_, path)| path).collect(),
+        Err(e) => {
+            tracing::warn!(error = %e, "Codex rollouts not read for the tokens of a day");
+            Vec::new()
+        }
+    }
 }
 
 fn subdirs(dir: &Path) -> Vec<PathBuf> {

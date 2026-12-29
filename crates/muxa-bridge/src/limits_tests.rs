@@ -125,6 +125,11 @@ fn a_codex_login_s_newest_fresh_log_gives_its_limits() {
         (r.windows[0].minutes, r.windows[0].used_percent),
         (300, 12.5)
     );
+    // A conversation from an older day that is used now is the newest log.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(old_day.join("rollout-a.jsonl"), event(42.0) + "\n").unwrap();
+    let (newest, _) = newest_codex_log(&home, crate::records::now()).unwrap();
+    assert_eq!(newest, old_day.join("rollout-a.jsonl"));
     // A log not touched for a while has nothing new.
     let later = crate::records::now() + 3600;
     assert!(newest_codex_log(&home, later).is_none());

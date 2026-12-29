@@ -1,5 +1,7 @@
 use std::io::Write;
+use std::time::Duration;
 
+use super::rollouts::Rollouts;
 use super::*;
 
 const SAMPLE: &str = concat!(
@@ -42,7 +44,7 @@ fn cwds_in(cwd: &'static str) -> Cwds {
 
 fn adapter(dirs: Vec<PathBuf>, cwd: &'static str) -> CodexAdapter {
     CodexAdapter {
-        dirs,
+        rollouts: Arc::new(Rollouts::new(dirs)),
         list: || Ok(procs()),
         cwds: cwds_in(cwd),
     }
@@ -54,7 +56,15 @@ fn started() -> SystemTime {
         .unwrap()
 }
 
-/// A Codex data directory with rollouts in today's day directory.
+fn find_rollout(
+    dirs: &[PathBuf],
+    cwd: &Path,
+    started: SystemTime,
+) -> Result<Option<PathBuf>, Error> {
+    Rollouts::new(dirs.to_vec()).find(cwd, started)
+}
+
+/// A Codex data directory with its rollouts.
 struct Fixture {
     dir: PathBuf,
 }
@@ -67,9 +77,9 @@ impl Fixture {
         Self { dir }
     }
 
-    /// The sample with its cwd set to `cwd`, at `sessions/<today>/<name>`.
+    /// The sample with its cwd set to `cwd`, at `sessions/2026/12/30/<name>`.
     fn rollout(&self, name: &str, cwd: &str) -> PathBuf {
-        self.rollout_at(&day_key(SystemTime::now()), name, cwd)
+        self.rollout_at("2026/12/30", name, cwd)
     }
 
     /// The same at `sessions/<day>/<name>`, `day` as "YYYY/MM/DD".
@@ -90,7 +100,7 @@ impl Fixture {
         let path =
             find_rollout(std::slice::from_ref(&self.dir), Path::new(FOLDER), started).unwrap();
         CodexSource::new(
-            vec![self.dir.clone()],
+            Arc::new(Rollouts::new(vec![self.dir.clone()])),
             PathBuf::from(FOLDER),
             started,
             path,
@@ -246,40 +256,6 @@ fn a_running_codex_has_a_chat_before_its_first_rollout() {
 }
 
 #[test]
-fn only_the_newest_days_and_files_are_read() {
-    let f = Fixture::new("bounded");
-    // An old day, past the newest `MAX_DAYS` directories.
-    f.rollout_at("2000/01/01", "rollout-old.jsonl", FOLDER);
-    for i in 0..MAX_DAYS {
-        std::fs::create_dir_all(f.dir.join(format!("sessions/2999/01/{:02}", i + 1))).unwrap();
-    }
-    assert_eq!(
-        find_rollout(std::slice::from_ref(&f.dir), Path::new(FOLDER), UNIX_EPOCH).unwrap(),
-        None,
-        "the old day is not searched"
-    );
-
-    // More recent rollouts than `MAX_FILES` for other folders hide an older one.
-    let g = Fixture::new("bounded-files");
-    let own = g.rollout("rollout-own.jsonl", FOLDER);
-    let since = std::fs::metadata(&own).unwrap().modified().unwrap();
-    std::thread::sleep(Duration::from_millis(20));
-    for i in 1..MAX_FILES {
-        g.rollout(&format!("rollout-{i}.jsonl"), "/elsewhere");
-    }
-    assert_eq!(
-        find_rollout(std::slice::from_ref(&g.dir), Path::new(FOLDER), since).unwrap(),
-        Some(own)
-    );
-    std::thread::sleep(Duration::from_millis(20));
-    g.rollout("rollout-last.jsonl", "/elsewhere");
-    assert_eq!(
-        find_rollout(std::slice::from_ref(&g.dir), Path::new(FOLDER), since).unwrap(),
-        None
-    );
-}
-
-#[test]
 fn every_codex_home_is_searched_and_the_newest_wins() {
     let default = Fixture::new("homes-default");
     let company = Fixture::new("homes-company");
@@ -302,19 +278,6 @@ fn every_codex_home_is_searched_and_the_newest_wins() {
         .unwrap();
     source.poll().unwrap();
     assert!(source.status().is_some());
-}
-
-#[test]
-fn day_keys_are_civil_dates() {
-    assert_eq!(day_key(UNIX_EPOCH), "1970/01/01");
-    assert_eq!(
-        day_key(UNIX_EPOCH + Duration::from_secs(1_792_135_818)),
-        "2026/10/16"
-    );
-    assert_eq!(
-        day_key(UNIX_EPOCH + Duration::from_secs(951_782_400)),
-        "2000/02/29"
-    );
 }
 
 #[test]
@@ -508,4 +471,93 @@ fn a_question_waits_in_the_terminal_until_answered() {
     .unwrap();
     source.poll().unwrap();
     assert_eq!(source.prompt(), None);
+}
+
+#[test]
+fn a_conversation_started_weeks_ago_and_used_today_is_found() {
+    let f = Fixture::new("long");
+    let own = f.rollout_at("2026/01/05", "rollout-own.jsonl", FOLDER);
+    let since = std::fs::metadata(&own).unwrap().modified().unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    // Newer days, and more newer rollouts of other folders than one could read.
+    for day in 1..=20 {
+        for i in 0..5 {
+            f.rollout_at(
+                &format!("2026/02/{day:02}"),
+                &format!("rollout-{i}.jsonl"),
+                "/elsewhere",
+            );
+        }
+    }
+    assert_eq!(
+        find_rollout(std::slice::from_ref(&f.dir), Path::new(FOLDER), since).unwrap(),
+        Some(own)
+    );
+}
+
+#[test]
+fn a_first_line_still_being_written_is_read_again() {
+    let f = Fixture::new("half-line");
+    let path = f.rollout("rollout-a.jsonl", FOLDER);
+    let whole = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, &whole[..40]).unwrap();
+    let rollouts = Rollouts::new(vec![f.dir.clone()]);
+    let find = || rollouts.find(Path::new(FOLDER), started()).unwrap();
+    assert_eq!(find(), None);
+    std::fs::write(&path, &whole).unwrap();
+    assert_eq!(find(), Some(path));
+}
+
+#[test]
+fn a_new_conversation_takes_over_from_a_long_one() {
+    let f = Fixture::new("new");
+    f.rollout_at("2026/01/05", "rollout-old.jsonl", FOLDER);
+    let mut source = f.source(|| Ok(procs()));
+    source.poll().unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    let new = f.rollout_at("2026/02/01", "rollout-new.jsonl", FOLDER);
+    let text = std::fs::read_to_string(&new).unwrap();
+    let first = text.split_once('\n').unwrap().0;
+    std::fs::write(
+        &new,
+        format!(
+            "{first}\n{}\n",
+            r#"{"type":"response_item","payload":{"type":"message","id":"n1","role":"user","content":[{"type":"input_text","text":"Start over."}]}}"#
+        ),
+    )
+    .unwrap();
+    let events: Vec<ChatEvent> = (0..CHECK_EVERY)
+        .flat_map(|_| source.poll().unwrap())
+        .collect();
+    let [ChatEvent::Reset { entries, .. }] = events.as_slice() else {
+        panic!("expected a reset, got {events:?}")
+    };
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].text, "Start over.");
+}
+
+#[test]
+fn messages_before_a_lot_of_tool_output_are_shown() {
+    let f = Fixture::new("tool-output");
+    let path = f.rollout("rollout-a.jsonl", FOLDER);
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
+    // 6 MiB: more than the first part read, and than one poll reads.
+    for i in 0..6 {
+        let call = serde_json::json!({"type": "response_item", "payload": {
+            "type": "function_call", "call_id": format!("big{i}"), "name": "shell", "arguments": "{}"}});
+        let output = serde_json::json!({"type": "response_item", "payload": {
+            "type": "function_call_output", "call_id": format!("big{i}"), "output": "x".repeat(1 << 20)}});
+        writeln!(file, "{call}\n{output}").unwrap();
+    }
+    let mut source = f.source(|| Ok(procs()));
+    let events = source.poll().unwrap();
+    let [ChatEvent::Reset { entries, .. }] = events.as_slice() else {
+        panic!("expected one reset, got {events:?}")
+    };
+    assert!(entries.iter().any(|e| e.kind == ChatKind::User));
+    assert_eq!(entries.last().unwrap().id, "t:big5");
+    assert!(source.poll().unwrap().is_empty(), "nothing is left to read");
 }

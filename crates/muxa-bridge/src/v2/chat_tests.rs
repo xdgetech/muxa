@@ -206,3 +206,41 @@ async fn a_chat_opened_after_a_compaction_ends_with_the_reply() {
             .all(|e| e.kind != ChatKind::User || !e.text.contains("Summary"))
     );
 }
+
+#[tokio::test]
+async fn an_empty_chat_says_why_until_the_first_message() {
+    let f = Fixture::new("empty", "idle", "");
+    let transcript = f.transcript();
+    std::fs::remove_file(&transcript).unwrap();
+    let chats = f.chats();
+    let (handle, first) = chats.open(&f.task).await.unwrap();
+    let shown = |u: &ChatUpdate| -> Vec<(ChatKind, String)> {
+        u.entries.iter().map(|e| (e.kind, e.text.clone())).collect()
+    };
+    assert_eq!(shown(&first), [(ChatKind::Notice, NO_RECORD.to_owned())]);
+    assert_eq!(chats.poll(handle).await.unwrap(), None, "said once");
+    std::fs::write(&transcript, "").unwrap();
+
+    let (handle, first) = chats.open(&f.task).await.unwrap();
+    assert_eq!(shown(&first), [(ChatKind::Notice, NO_MESSAGES.to_owned())]);
+
+    std::fs::write(
+        &transcript,
+        "{\"type\":\"user\",\"uuid\":\"u1\",\"message\":{\"content\":\"Ship it\"}}\n",
+    )
+    .unwrap();
+    let next = chats.poll(handle).await.unwrap().unwrap();
+    assert!(next.reset, "the notice goes away");
+    assert_eq!(shown(&next), [(ChatKind::User, "Ship it".to_owned())]);
+
+    let mut file = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&transcript)
+        .unwrap();
+    writeln!(
+        file,
+        r#"{{"type":"user","uuid":"u2","message":{{"content":"And test it"}}}}"#
+    )
+    .unwrap();
+    assert!(!chats.poll(handle).await.unwrap().unwrap().reset);
+}

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use muxa_protocol::v2::{ChatOption, ChatPrompt, ChatUpdate};
+use muxa_protocol::{ChatEntry, ChatKind};
 use muxa_server::TaskError;
 
 use crate::agents::{ChatEvent, ChatSource, Error, Registry};
@@ -20,7 +21,17 @@ struct Slot {
     source: Option<Box<dyn ChatSource>>,
     /// The prompt last sent, so an unchanged one is not sent again.
     prompt: Option<ChatPrompt>,
+    /// The client shows the notice of an empty conversation.
+    empty: bool,
 }
+
+/// The id of the notice that stands in for an empty conversation.
+const EMPTY_ID: &str = "muxa:empty";
+/// The record exists and holds no message.
+const NO_MESSAGES: &str = "No messages yet.";
+/// No record, or none of it readable: a new conversation, or one not found.
+const NO_RECORD: &str = "No messages found. If you already talked with this agent, \
+     muxa did not find its record of the conversation. The terminal shows it.";
 
 pub struct Chats {
     registry: Arc<Registry>,
@@ -47,7 +58,7 @@ impl Chats {
 
     pub async fn open(&self, dir: &Path) -> Result<(u64, ChatUpdate), TaskError> {
         let (registry, dir) = (Arc::clone(&self.registry), dir.to_path_buf());
-        let (source, update) = tokio::task::spawn_blocking(move || {
+        let (source, update, empty) = tokio::task::spawn_blocking(move || {
             let (agent, mut source) =
                 registry.open_folder(&dir).map_err(failed)?.ok_or_else(|| {
                     TaskError::Invalid(
@@ -64,8 +75,11 @@ impl Chats {
                     ..update
                 };
             }
-            tracing::info!(dir = %dir.display(), agent, "v2 chat opened");
-            Ok::<_, TaskError>((source, update))
+            let empty = say_empty(&mut update, source.as_ref(), false);
+            tracing::info!(
+                dir = %dir.display(), agent, record = source.has_record(), "v2 chat opened"
+            );
+            Ok::<_, TaskError>((source, update, empty))
         })
         .await
         .map_err(|e| TaskError::Failed(format!("the chat stopped: {e}")))??;
@@ -73,6 +87,7 @@ impl Chats {
         let slot = Slot {
             source: Some(source),
             prompt: update.prompt.clone(),
+            empty,
         };
         self.lock().insert(handle, slot);
         Ok((handle, update))
@@ -80,20 +95,24 @@ impl Chats {
 
     /// What changed; None when nothing did. An error ends the chat.
     pub async fn poll(&self, handle: u64) -> Result<Option<ChatUpdate>, TaskError> {
-        let mut source = {
+        let (mut source, was_empty) = {
             let mut open = self.lock();
             let slot = open
                 .get_mut(&handle)
                 .ok_or_else(|| TaskError::Invalid(format!("no chat {handle}")))?;
             match slot.source.take() {
-                Some(s) => s,
+                Some(s) => (s, slot.empty),
                 // A poll still runs.
                 None => return Ok(None),
             }
         };
         let (source, polled) = tokio::task::spawn_blocking(move || {
             let polled = source.poll();
-            let update = polled.map(|events| update_of(events, source.as_ref()));
+            let update = polled.map(|events| {
+                let mut update = update_of(events, source.as_ref());
+                let empty = say_empty(&mut update, source.as_ref(), was_empty);
+                (update, empty)
+            });
             (source, update)
         })
         .await
@@ -104,11 +123,12 @@ impl Chats {
         };
         slot.source = Some(source);
         match polled {
-            Ok(update) => {
+            Ok((update, now_empty)) => {
+                slot.empty = now_empty;
                 let prompt_changed = update.prompt != slot.prompt;
                 slot.prompt = update.prompt.clone();
-                let empty = !update.reset && update.entries.is_empty();
-                Ok((!empty || prompt_changed).then_some(update))
+                let nothing = !update.reset && update.entries.is_empty();
+                Ok((!nothing || prompt_changed).then_some(update))
             }
             Err(Error::Gone(why)) => Err(TaskError::Failed(why)),
             Err(e) => {
@@ -160,6 +180,30 @@ fn update_of(events: Vec<ChatEvent>, source: &dyn ChatSource) -> ChatUpdate {
         }
     }
     update
+}
+
+/// Puts a notice in a reset without entries, and takes it away with the first
+/// entry. Returns whether the client shows the notice after `update`.
+fn say_empty(update: &mut ChatUpdate, source: &dyn ChatSource, was_empty: bool) -> bool {
+    if update.reset && update.entries.is_empty() {
+        let text = if source.has_record() && !update.truncated {
+            NO_MESSAGES
+        } else {
+            NO_RECORD
+        };
+        update.entries.push(ChatEntry {
+            id: EMPTY_ID.to_owned(),
+            kind: ChatKind::Notice,
+            text: text.to_owned(),
+            tool: None,
+        });
+        return true;
+    }
+    if was_empty && !update.entries.is_empty() {
+        // Entries are only added or replaced, so a reset removes the notice.
+        update.reset = true;
+    }
+    was_empty && !update.reset
 }
 
 /// The prompt with each option's keys as terminal input. A key this does

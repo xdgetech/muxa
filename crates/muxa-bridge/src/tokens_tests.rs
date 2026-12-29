@@ -208,14 +208,9 @@ fn the_dirs_are_searched_for_files_of_the_day() {
         let p = claude_dir.0.join(path);
         std::fs::write(&p, fix(&std::fs::read_to_string(&p).unwrap())).unwrap();
     }
-    let d = today.date;
     let rollout = codex_dir.0.join("sessions/2026/11/25/rollout-c.jsonl");
-    let moved = codex_dir.0.join(format!(
-        "sessions/{:04}/{:02}/{:02}/rollout-c.jsonl",
-        d.year(),
-        d.month(),
-        d.day()
-    ));
+    // The session started weeks before the day it is used on.
+    let moved = codex_dir.0.join("sessions/2026/01/05/rollout-c.jsonl");
     let text = fix(&std::fs::read_to_string(&rollout).unwrap());
     std::fs::remove_file(&rollout).unwrap();
     std::fs::create_dir_all(moved.parent().unwrap()).unwrap();

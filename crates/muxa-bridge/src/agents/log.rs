@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use muxa_protocol::ChatEntry;
+use muxa_protocol::{ChatEntry, ChatKind};
 
 /// Entries sent on a reset.
 pub const INITIAL_ENTRIES: usize = 200;
@@ -29,6 +29,13 @@ impl EntryLog {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// The user or the agent said something, beside tool calls and notices.
+    pub fn has_message(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|e| matches!(e.kind, ChatKind::User | ChatKind::Assistant))
     }
 
     /// The newest `INITIAL_ENTRIES`, for a reset or a resync.
