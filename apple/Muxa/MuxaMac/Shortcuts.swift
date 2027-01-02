@@ -82,6 +82,8 @@ struct Shortcut: Identifiable {
     static let inboxPanel = Shortcut("inbox-panel", .panes, "Inbox panel", KeyChord("i", [.command, .shift]))
     static let readerPanel = Shortcut("reader-panel", .panes, "Reader panel", KeyChord("r", [.command, .shift]))
     static let chatPanel = Shortcut("chat-panel", .panes, "Chat panel", KeyChord("c", [.command, .shift]))
+    // ⌘↓ and ⌘⇧↓ belong to the message field.
+    static let latestMessage = Shortcut("latest-message", .go, "Latest message in Chat", KeyChord(.down, [.command, .control]))
     // The Reader's Save button holds the key while a file shows (ADR 0100).
     static let readerSave = Shortcut("reader-save", .panes, "Save the Reader's file", fixed: "⌘S")
     // The Bots page's own keys; Home's ⌘R and the Pane menu's ⌘1–4 are not shown there.
@@ -91,7 +93,7 @@ struct Shortcut: Identifiable {
     static let applyProposal = Shortcut("apply-proposal", .bots, "Apply a talk's proposal in Focus", fixed: "⌘⏎")
 
     static let all: [Shortcut] = [
-        home, work, bots, focus, goToTask, nextNeedsYou, previousNeedsYou, nextTask, previousTask, sidebar, routines,
+        home, work, bots, focus, goToTask, nextNeedsYou, previousNeedsYou, nextTask, previousTask, sidebar, routines, latestMessage,
         capture, captureAnywhere, newTask, settings, shortcuts,
         open, later, done, retry, move,
         split, nextPane, previousPane, closePane, closeOtherPanes, pauseTask, closeTask, pane, inboxPanel, readerPanel, chatPanel, readerSave,

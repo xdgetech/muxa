@@ -90,6 +90,8 @@ struct GoMenuItems: View {
             .shortcut(.readerPanel)
         Button(nav.showChat ? "Hide Chat Panel" : "Show Chat Panel") { when(nav.focus) { nav.showChat.toggle() } }
             .shortcut(.chatPanel)
+        Button("Latest Message in Chat") { nav.latestMessage += 1 }
+            .shortcut(.latestMessage)
         Button("Toggle Sidebar") { when(nav.focus) { nav.toggleSidebar() } }
             .shortcut(.sidebar)
         Divider()

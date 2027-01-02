@@ -18,6 +18,8 @@ final class NextNavigation {
     var workProject: ProjectPlace?
     /// The Thread open in Projects, by its qualified id.
     var workThread: String?
+    /// Bumped to show the end of the Chat in the key window.
+    var latestMessage = 0
     /// Bumped to move the keyboard to the message field of the list.
     private(set) var writeRequest = 0
     /// The message field has not taken the keyboard yet.

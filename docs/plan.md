@@ -46,7 +46,7 @@ What works today:
 9. Done: images and files of any type go with a message to a Task's agent, by paste, button or drop (ADR 0133, 0136), and to the Workspace Bot, which picks the ones each Task gets (ADR 0134). Not checked with a real agent through muxa.
 10. Done: a Task and its Thread pick their agent, Claude Code or Codex, in Start Task, through the Workspace Bot and with `muxa-cli start-task --agent` (ADR 0137). Not checked with a real agent through muxa.
 11. Done: the lists show where a message to the Bot stands, on the Project or Thread it was written in, and a Thread that waits for the user also says how many of its Tasks work. A Project's Chat shows only its own actions (ADR 0141). Not checked with a real agent yet. By hand: messages from two Projects in a row, to a Bot on Claude Code and to one on Codex.
-12. Done: Chat shows the images that a reply names and those Codex generates (ADR 0151). Not checked with a real agent through muxa.
+12. Done: Chat shows the images that a reply names and those Codex generates (ADR 0151), and a button goes to the latest message (ADR 0152). Not checked with a real agent through muxa.
 13. Next: a Project collects the outputs of its Threads (ADR 0128, part B).
 14. After ADR 0124 to 0126 are checked with a real agent: a Project has its own conversation (ADR 0128, part C).
 
@@ -267,6 +267,7 @@ The decisions and their reasons are in `docs/adr/`; the herdr-core facts they re
 | An output beside Chat on the Mac (ADR 0148) | `MacNextTests+OutputBesideChat`, `MacNextTests+Arrows` and `MacNextTests+WindowSheet` against the in-app demo server; by hand: an agent makes an open output again |
 | A Chat's text selects and copies (ADR 0150) | `make test-apple` (`MessageBlocksTests`); `MacNextTests+ChatSelect` and `+BotChat` against the in-app demo server, with the clipboard; `ChatSelectTest` on Android and `NextTests+ChatSelect` on iOS (`-demo-text`); `ChatCheck` in a debug Mac app for the times. Not yet run on a real iPhone, iPad or Android tablet |
 | Images in a Chat (ADR 0151) | `make check` (`v2/chat_images_tests.rs`: `..`, links, absolute paths, sizes and types; a made-up Codex record with generated and opened images); `make test-apple` (`MessageBlocksTests`), `make test-android` (`MessageImagesTest`); `MacNextTests+ReplyImages`, `NextTests+ReplyImages` and `ChatImagesTest` against the in-app demo server (`-demo-images`) |
+| The button to the latest message (ADR 0152) | `MacNextTests+LatestMessage`, `NextTests+LatestMessage` and `LatestMessageTest` against the in-app demo server (`-demo-images`): a long Chat with images, and a reply that grows |
 | Codex's Chat by last write, and an empty Chat's notice (ADR 0149) | `make check` (a conversation started weeks ago, `/new`, a half-written first line, 6 MiB of tool output, the notice until the first message; limits and tokens of an old rollout); by hand: Chat on a Codex Task older than a week |
 | The store listings | `make lint-store` (in `make check`); no screenshot target for the v2 apps yet |
 | Android release build (full R8, ADR 0030) | `make test-android-release`: the minified app connects over SSH to a throwaway host running the v2 server on the fake backend and shows a terminal, on an emulator |

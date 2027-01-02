@@ -3,6 +3,7 @@ package tech.xdge.muxa.app.next
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -50,6 +54,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import tech.xdge.muxa.app.ui.LinkButton
 import tech.xdge.muxa.app.ui.Palette
@@ -129,25 +135,56 @@ private fun Conversation(link: ChatLink, entries: List<ChatEntry>, modifier: Mod
     var viewing by remember { mutableStateOf<OpenedChatImage?>(null) }
     val list = rememberLazyListState()
     // Follows the end until the user scrolls away from it, and again once they come
-    // back. Rows grow after their first layout (Markdown), so one scroll on open is
-    // not enough: each time more content appears below, it scrolls again.
+    // back. Its own scrolls are requests, which never count as the user's.
     var follow by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress }.collect { scrolling ->
+        snapshotFlow { list.isScrollInProgress }.drop(1).collect { scrolling ->
             if (!scrolling) follow = !list.canScrollForward
         }
     }
     LaunchedEffect(list) {
-        snapshotFlow { list.canScrollForward to list.layoutInfo.totalItemsCount }.collect { (more, count) ->
-            if (more && follow && count > 0 && !list.isScrollInProgress) list.scrollToItem(count - 1, END_OFFSET)
+        // Each new layout: rows grow after their first one, so one scroll may not reach the end.
+        snapshotFlow { list.layoutInfo to (follow && list.canScrollForward && !list.isScrollInProgress) }.collect { (layout, behind) ->
+            if (behind && layout.totalItemsCount > 0) list.requestScrollToItem(layout.totalItemsCount - 1, END_OFFSET)
         }
     }
-    LazyColumn(modifier.testTag("chat.list"), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(entries, key = { it.id }) { e ->
-            ChatRow(e, remember(link, e.id) { ChatImageSource("${link.terminal}/${e.id}", link::image) { viewing = it } })
+    // The last entry the user had at the end.
+    var read by remember { mutableStateOf(entries.lastOrNull()) }
+    val last = entries.lastOrNull()
+    LaunchedEffect(follow, last) { if (follow) read = last }
+    Column(modifier) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("chat.list"), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(entries, key = { it.id }) { e ->
+                ChatRow(e, remember(link, e.id) { ChatImageSource("${link.terminal}/${e.id}", link::image) { viewing = it } })
+            }
         }
+        if (!follow) LatestMessageRow(news = last != read) { follow = true }
     }
     viewing?.let { ChatImageViewer(it) { viewing = null } }
+}
+
+/**
+ * The way back to the end of a Chat, while the user reads further up. It has a row of its own, so it
+ * covers no text, and neither the Needs-you bar nor the field. [news]: something came meanwhile.
+ */
+@Composable
+private fun LatestMessageRow(news: Boolean, jump: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        HorizontalDivider(color = Palette.divider)
+        Box(
+            Modifier.heightIn(min = 48.dp).clip(shape).clickable(role = Role.Button, onClick = jump).testTag("chat.latest")
+                .semantics { contentDescription = if (news) "Go to the new messages" else "Go to the latest message" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (news) "↓  New messages" else "↓  Latest message",
+                Modifier.background(if (news) Palette.accent else Palette.raised, shape).border(1.dp, if (news) Palette.accent else Palette.borderStrong, shape)
+                    .padding(horizontal = 14.dp, vertical = 5.dp),
+                fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = if (news) MaterialTheme.colorScheme.onPrimary else Palette.text,
+            )
+        }
+    }
 }
 
 /**

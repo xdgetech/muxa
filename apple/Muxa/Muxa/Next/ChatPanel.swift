@@ -79,7 +79,13 @@ struct ChatView: View {
     @State private var selecting: SelectableNote?
     /// The last entry is on screen. A reader of older entries keeps their place
     /// when the conversation grows.
-    @State private var atEnd = true
+    @State private var end = ListEnd()
+    /// Something came while the user read further up.
+    @State private var news = false
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var windowState
+    @Environment(NextNavigation.self) private var nav: NextNavigation?
+    #endif
     @State private var viewing: OpenedChatImage?
 
     var body: some View {
@@ -103,8 +109,8 @@ struct ChatView: View {
     }
 
     private func conversation(_ entries: [ChatEntry], prompt: ChatPrompt?) -> some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
                 List {
                     ForEach(entries) { entry in
                         ChatRow(entry: entry, actions: MessageActions(
@@ -119,30 +125,37 @@ struct ChatView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                     }
-                    Color.clear.frame(height: 1).id("end").listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .onAppear { atEnd = true }
-                        .onDisappear { atEnd = false }
+                    Color.clear.frame(height: 1).id(ListEnd.id).listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 #if os(macOS)
                 .keepsListPlace()
                 #endif
+                .reports(to: end)
                 .accessibilityIdentifier("chat.list")
                 .sheet(item: $selecting) { SelectTextSheet(title: $0.title, text: $0.text) }
-                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                .onAppear { end.jump(proxy) }
                 // The last entry also changes in place: a reply grows, a tool gets its result.
-                .onChange(of: entries.last) { if atEnd { proxy.scrollTo("end", anchor: .bottom) } }
-            }
-            if let prompt {
-                PromptCard(prompt: prompt, pick: send, openTerminal: openTerminal)
-            } else if model.needsYou.contains(where: { $0.id == terminal.id }) {
-                PromptCard(prompt: nil, pick: send, openTerminal: openTerminal)
-            }
-            composer
-                .sheet(item: $viewing) { ChatImageViewer(opened: $0) }
-            if let error = model.requestError {
-                Text(error).font(.caption).foregroundStyle(Palette.late).padding(.bottom, 4)
+                .onChange(of: entries.last) {
+                    news = end.away
+                    end.grew(proxy)
+                }
+                .onChange(of: end.away) { news = false }
+                #if os(macOS)
+                .onChange(of: nav?.latestMessage) { if windowState == .key, end.away { end.jump(proxy) } }
+                #endif
+                if end.away { LatestMessageRow(news: news) { end.jump(proxy) } }
+                if let prompt {
+                    PromptCard(prompt: prompt, pick: send, openTerminal: openTerminal)
+                } else if model.needsYou.contains(where: { $0.id == terminal.id }) {
+                    PromptCard(prompt: nil, pick: send, openTerminal: openTerminal)
+                }
+                composer
+                    .sheet(item: $viewing) { ChatImageViewer(opened: $0) }
+                if let error = model.requestError {
+                    Text(error).font(.caption).foregroundStyle(Palette.late).padding(.bottom, 4)
+                }
             }
         }
     }
@@ -206,7 +219,7 @@ struct ChatView: View {
         fieldFocused = false
         draft.committed = (text, .now)
         draft.text = ""
-        atEnd = true
+        end.follow()
         Task { @MainActor in
             draft.text = ""
             fieldFocused = true
@@ -219,7 +232,7 @@ struct ChatView: View {
     /// time and can fail. The host sends it, so the text and paths are one message.
     private func sendImages() {
         fieldFocused = false
-        atEnd = true
+        end.follow()
         let text = draft.line
         Task { @MainActor in
             let went = await draft.send {
