@@ -80,6 +80,7 @@ struct ChatView: View {
     /// The last entry is on screen. A reader of older entries keeps their place
     /// when the conversation grows.
     @State private var atEnd = true
+    @State private var viewing: OpenedChatImage?
 
     var body: some View {
         Group {
@@ -110,7 +111,9 @@ struct ChatView: View {
                             copyMessage: { Clipboard.copy(entry.copyText) },
                             selectText: { selecting = SelectableNote(title: "Message", text: entry.copyText) },
                             // Read when it copies: rows are compared by their entry alone.
-                            copyChat: { Clipboard.copy(ChatEntry.transcript(chat.flatMap { model.chats[$0] } ?? [])) }
+                            copyChat: { Clipboard.copy(ChatEntry.transcript(chat.flatMap { model.chats[$0] } ?? [])) },
+                            images: ChatImageSource(key: "\(terminal.id)/\(entry.id)", read: { await model.chatImage(chat, path: $0) },
+                                                    open: { viewing = $0 })
                         ))
                             .equatable()
                             .listRowBackground(Color.clear)
@@ -137,6 +140,7 @@ struct ChatView: View {
                 PromptCard(prompt: nil, pick: send, openTerminal: openTerminal)
             }
             composer
+                .sheet(item: $viewing) { ChatImageViewer(opened: $0) }
             if let error = model.requestError {
                 Text(error).font(.caption).foregroundStyle(Palette.late).padding(.bottom, 4)
             }

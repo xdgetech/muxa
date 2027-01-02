@@ -355,10 +355,31 @@ class DemoTest {
     }
 
     @Test
+    fun aChatNamesItsImagesAndTheHostGivesThem() = runBlocking {
+        withTimeout(10_000) {
+            val c = V2Client.open(DemoChannel(DemoContent.CHAT_IMAGES), "test")
+            val opened = c.chatOpen("t1")
+            assertEquals(true, opened.images)
+            val tools = opened.update.entries.mapNotNull { it.tool?.images }
+            assertEquals(listOf(1, 2), tools.map { it.size })
+            for (path in listOf(tools[0][0].path!!, "./Output/board.png")) {
+                assertEquals("PNG", c.chatImage(opened.chat, path).bytes!!.decodeToString(1, 4))
+            }
+            try {
+                c.chatImage(opened.chat, "Output/draft.png")
+                fail("the draft is gone")
+            } catch (e: V2Error.Refused) {
+                assertEquals("bad-request", e.code)
+            }
+            c.close()
+        }
+    }
+
+    @Test
     fun aTasksChatShowsItsConversationAndPrompt() = runBlocking {
         withTimeout(10_000) {
             val c = open()
-            val (_, update) = c.chatOpen("t2")
+            val update = c.chatOpen("t2").update
             assertEquals(true, update.reset)
             assertEquals(listOf("user", "assistant", "tool"), update.entries.map { it.kind })
             assertEquals(listOf("Allow", "Deny"), update.prompt?.options?.map { it.label })

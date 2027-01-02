@@ -6,11 +6,12 @@ struct MessageActions {
     var copyMessage: () -> Void
     var selectText: () -> Void
     var copyChat: () -> Void
+    let images: ChatImageSource
 }
 
 /// A message, all of it in one text view: a selection runs through its
 /// paragraphs, lists, code and, on the Mac, tables. Web links open in the
-/// browser; other links and images do nothing.
+/// browser; other links do nothing. An image on the host shows where it is written (ADR 0151).
 struct MessageText: View {
     enum Content: Hashable {
         case markdown(String)

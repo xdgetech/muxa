@@ -955,6 +955,14 @@ pub enum ClientMsg {
         id: u64,
         chat: u32,
     },
+    /// An image that an entry of a followed conversation names (ADR 0151).
+    ChatImage {
+        id: u64,
+        chat: u32,
+        /// As the entry names it: the destination of a Markdown image, or a
+        /// tool image's `path`.
+        path: String,
+    },
     /// The Workspaces of `workspaces.toml`, for starting a Task. Nothing secret.
     Workspaces {
         id: u64,
@@ -2113,6 +2121,9 @@ pub enum Reply {
     Chat {
         chat: u32,
         update: ChatUpdate,
+        /// The server answers `chat-image`; one before ADR 0151 leaves it out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        images: bool,
     },
     Workspaces {
         workspaces: Vec<Workspace>,

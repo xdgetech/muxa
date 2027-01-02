@@ -501,11 +501,7 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         val (c, raw) = connections.route(terminal) ?: return null
         var opened: Int? = null
         request(c) { _, client ->
-            val (n, update) = client.chatOpen(raw)
-            val h = c.chatOpened(n)
-            c.chats = c.chats + (h to update.appliedTo(emptyList()))
-            update.prompt?.let { p -> c.chatPrompts = c.chatPrompts + (h to p) }
-            opened = h
+            opened = c.chatOpened(client.chatOpen(raw))
         }
         return opened
     }
@@ -519,17 +515,25 @@ class NextModel(val scope: CoroutineScope, val connections: HostConnections) {
         repeat(seconds - 1) {
             val client = c.client ?: return openChat(terminal)
             try {
-                val (n, update) = client.chatOpen(raw)
-                val h = c.chatOpened(n)
-                c.chats = c.chats + (h to update.appliedTo(emptyList()))
-                update.prompt?.let { p -> c.chatPrompts = c.chatPrompts + (h to p) }
-                return h
+                return c.chatOpened(client.chatOpen(raw))
             } catch (e: V2Error.Refused) {
                 if (NOT_STARTED !in e.message.orEmpty()) return openChat(terminal)
                 delay(1.seconds)
             }
         }
         return openChat(terminal)
+    }
+
+    /** An image that the conversation names (ADR 0151). The failure is the image's, not the page's. */
+    suspend fun chatImage(handle: Int?, path: String): Result<ReaderContent> = try {
+        val c = handle?.let(connections.handles::owner) ?: error("Not connected.")
+        Result.success(c.chatImage(handle, path))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // The image shows the host's own reason, without its code.
+        val why = describe(e).let { if (e is V2Error.Refused) it.removeSuffix(" (${e.code})") else it }
+        Result.failure(IllegalStateException(why, e))
     }
 
     fun closeChat(handle: Int) {

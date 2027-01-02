@@ -76,6 +76,7 @@ private struct ToolCard<Copy: View>: View {
                     MessageText(content: .console(result, size: size(.caption2), lines: 4),
                                 color: tool?.error == true ? Palette.late : Palette.textTertiary, actions: actions, identifier: "chat.tool.result")
                 }
+                if let images = tool?.images, !images.isEmpty { ToolImages(images: images, source: actions.images) }
             }
             copyButton
         }

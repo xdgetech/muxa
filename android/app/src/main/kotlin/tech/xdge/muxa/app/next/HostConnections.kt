@@ -100,18 +100,19 @@ class HostConnections(
      * Try the Demo: the in-app server as one host, or as two with [second], in place of the hosts; their
      * flags stay. [twice] reaches the first demo host a second way, for the UI tests; [empty] makes it a
      * host just set up, for Get started (ADR 0111); [asking] has agents waiting on questions; [text] has a
-     * Chat with every kind of text. Each start begins afresh.
+     * Chat with every kind of text, [images] a long one with images. Each start begins afresh.
      */
     fun startDemo(
         second: Boolean = false, twice: Boolean = false, empty: Boolean = false, asking: Boolean = false, old: Boolean = false, slowBot: Boolean = false,
-        text: Boolean = false,
+        text: Boolean = false, images: Boolean = false,
     ) {
         list.forEach(::remove)
         val first = when {
             empty -> DemoContent.EMPTY_HOST
             asking -> DemoContent.ASKING
-            old -> DemoContent.STANDARD.copy(botTakes = BotTakes.NOTHING)
+            old -> DemoContent.STANDARD.copy(botTakes = BotTakes.NOTHING, chatImages = null)
             text -> DemoContent.CHAT_TEXT
+            images -> DemoContent.CHAT_IMAGES
             slowBot -> DemoContent.STANDARD.copy(botThinks = 4.seconds)
             else -> DemoContent.STANDARD
         }

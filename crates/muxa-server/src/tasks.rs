@@ -530,6 +530,16 @@ pub trait Host: Send + Sync {
         async { Err(TaskError::Invalid("this host has no Chat".into())) }
     }
 
+    /// An image that the conversation names (ADR 0151). The host decides
+    /// which files it may give.
+    fn chat_image(
+        &self,
+        _handle: u64,
+        _path: &str,
+    ) -> impl Future<Output = Result<ReaderContent, TaskError>> + Send {
+        async { Err(TaskError::Invalid("this host has no Chat".into())) }
+    }
+
     fn chat_close(&self, _handle: u64) -> impl Future<Output = ()> + Send {
         async {}
     }

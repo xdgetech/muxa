@@ -101,6 +101,10 @@ data class DemoContent(
      * Zero: it answers at once and starts or changes a Task.
      */
     val botThinks: Duration = Duration.ZERO,
+    /** The images a Chat names, in base64, by path without `./`; null is a host before ADR 0151. */
+    val chatImages: Map<String, String>? = emptyMap(),
+    /** A Task's agent writes its answer line by line, one each time this passes. Zero: at once. */
+    val writesSlowly: Duration = Duration.ZERO,
 ) {
     companion object {
         /**
@@ -131,6 +135,12 @@ data class DemoContent(
 
         /** [STANDARD] whose fix-login (`t1`) has a Chat with every kind of text: lists, code, a table and Japanese. */
         val CHAT_TEXT: DemoContent = chatTextContent()
+
+        /**
+         * [STANDARD] whose fix-login (`t1`) has a long Chat with images: in replies, generated, only opened, and
+         * gone. Its agent answers a message line by line.
+         */
+        val CHAT_IMAGES: DemoContent = chatImagesContent()
     }
 }
 
@@ -194,6 +204,8 @@ private class DemoServer(
     private val routines = content.routines.toMutableList()
     private val fixedWorkspaces = content.workspaces
     private val botTakes = content.botTakes
+    private val chatImages = content.chatImages
+    private val writesSlowly = content.writesSlowly
     private var hostCheck = content.hostCheck
     private val files = content.files
     private var nextReader = 1
@@ -476,7 +488,16 @@ private class DemoServer(
                 }
                 val update = chats[terminal] ?: ChatUpdate(reset = true, entries = emptyList())
                 chatOf[nextChat] = terminal
-                reply(id, "chat" to JsonPrimitive(nextChat++), "update" to enc(update))
+                val n = "chat" to JsonPrimitive(nextChat++)
+                if (chatImages == null) reply(id, n, "update" to enc(update))
+                else reply(id, n, "update" to enc(update), "images" to JsonPrimitive(true))
+            }
+            "chat-image" -> {
+                val path = m.str("path").orEmpty()
+                val plain = path.removePrefix("./")
+                val data = chatImages?.get(plain) ?: files[ReaderKind.IMAGES]?.firstOrNull { it.entry.path == plain }?.content?.data
+                    ?: return send(error(id, "bad-request", "The image is not on the host."))
+                reply(id, "content" to enc(ReaderContent(path, data = data)))
             }
             "chat-close" -> {
                 m.long("chat")?.let { chatOf.remove(it.toInt()) }
@@ -836,8 +857,19 @@ private class DemoServer(
     }
 
     /** Adds [entries] to the terminal's conversation, also where it is open. */
+    /** One reply that grows, with an image in it. */
+    private fun writeSlowly(terminal: String, entry: String, lines: List<String> = emptyList()) {
+        val n = lines.size + 1
+        if (n > SLOW_LINES) return
+        later(writesSlowly) {
+            val now = lines + if (n == 5) "![Layout A with your change](Output/board.png)" else "Step $n of $SLOW_LINES is done."
+            say(terminal, listOf(ChatEntry(entry, "assistant", now.joinToString("\n\n"))))
+            writeSlowly(terminal, entry, now)
+        }
+    }
+
     private fun say(terminal: String, entries: List<ChatEntry>) {
-        chats[terminal] = ChatUpdate(reset = true, entries = chats[terminal]?.entries.orEmpty() + entries)
+        chats[terminal] = ChatUpdate(reset = true, entries = ChatUpdate(entries = entries).appliedTo(chats[terminal]?.entries.orEmpty()))
         for ((n, _) in chatOf.filterValues { it == terminal }) {
             send(buildJsonObject { put("type", "chat"); put("chat", JsonPrimitive(n)); put("update", enc(ChatUpdate(entries = entries))) })
         }
@@ -1105,7 +1137,9 @@ private class DemoServer(
         show(agent.id, "$text\r\n".toByteArray(Charsets.UTF_8))
         threads.said(agent.id, "reply", text)
         val n = chats[agent.id]?.entries.orEmpty().size
-        say(agent.id, listOf(ChatEntry("m$n", "user", text), ChatEntry("m${n + 1}", "assistant", "I'm on it.")))
+        say(agent.id, listOf(ChatEntry("m$n", "user", text)))
+        if (writesSlowly > Duration.ZERO) writeSlowly(agent.id, "m${n + 1}")
+        else say(agent.id, listOf(ChatEntry("m${n + 1}", "assistant", "I'm on it.")))
         reply(id, "terminal" to enc(agent))
         val (reviews, rest) = inbox.items.partition { it.kind == ItemKind.REVIEW && it.terminal == agent.id }
         if (reviews.isNotEmpty()) {

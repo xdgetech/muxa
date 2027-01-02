@@ -16,9 +16,9 @@ use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatPrompt, ChatTool
 use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
-use super::question;
 use super::tail::{JsonlTail, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, CwdsFn, Error, Processes};
+use super::{images, question};
 
 pub mod rollouts;
 
@@ -33,6 +33,10 @@ pub const PROCESS: &str = "codex";
 const CHECK_EVERY: u32 = 8;
 /// The tool Codex asks the user a question with.
 const ASK: &str = "request_user_input";
+/// The tool Codex opens an image with, also from a script of `exec`.
+const VIEW: &str = "view_image";
+/// Where Codex keeps the images it generates, by conversation.
+const MADE: &str = "generated_images";
 
 type ListProcesses = Box<dyn Fn() -> Result<Processes, Error> + Send>;
 type Cwds = Arc<CwdsFn>;
@@ -178,7 +182,7 @@ impl CodexSource {
         let (tail, conv, cut) = JsonlTail::open_far_enough(
             &path,
             |lines| {
-                let mut conv = Conversation::default();
+                let mut conv = Conversation::of(&path);
                 for line in lines {
                     conv.apply(line);
                 }
@@ -240,6 +244,10 @@ impl ChatSource for CodexSource {
         self.tail.is_some()
     }
 
+    fn made_images(&self) -> Option<PathBuf> {
+        self.conv.made.clone()
+    }
+
     /// A question Codex asked and got no answer to yet. Its menu's keys are
     /// not checked, so it has no options: it is answered in the terminal.
     fn prompt(&self) -> Option<ChatPrompt> {
@@ -258,14 +266,29 @@ impl ChatSource for CodexSource {
 #[derive(Default)]
 struct Conversation {
     log: EntryLog,
-    /// call_id -> entry id
-    calls: HashMap<String, String>,
+    /// By call_id.
+    calls: HashMap<String, Call>,
+    /// Codex's folder for the images this conversation generated.
+    made: Option<PathBuf>,
     turn: Option<Agent>,
     /// The open `request_user_input` call: its entry id and the questions.
     asking: Option<(String, String)>,
 }
 
+struct Call {
+    entry: String,
+    /// The files its `view_image` calls open.
+    opened: Vec<String>,
+}
+
 impl Conversation {
+    fn of(rollout: &Path) -> Self {
+        Self {
+            made: made_images(rollout),
+            ..Self::default()
+        }
+    }
+
     /// Applies one rollout line and returns the entries it added or changed.
     fn apply(&mut self, line: &[u8]) -> Vec<ChatEntry> {
         let Ok(v) = serde_json::from_slice::<Value>(line) else {
@@ -327,7 +350,11 @@ impl Conversation {
             .and_then(Value::as_str)
             .unwrap_or("");
         let id = format!("t:{call_id}");
-        self.calls.insert(call_id.to_owned(), id.clone());
+        let call = Call {
+            entry: id.clone(),
+            opened: opened(name, input),
+        };
+        self.calls.insert(call_id.to_owned(), call);
         let args = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
         let asked = (name == ASK).then(|| question::text(&args)).flatten();
         let summary = match &asked {
@@ -346,6 +373,7 @@ impl Conversation {
                 summary,
                 result: None,
                 error: false,
+                images: Vec::new(),
             }),
         }))
     }
@@ -353,12 +381,21 @@ impl Conversation {
     fn output(&mut self, p: &Value) -> Option<ChatEntry> {
         let call_id = p.get("call_id")?.as_str()?;
         // An output whose call was before the initial cut has nothing to attach to.
-        let entry_id = self.calls.get(call_id)?.clone();
-        if self.asking.as_ref().is_some_and(|(id, _)| *id == entry_id) {
+        let call = self.calls.get(call_id)?;
+        let entry_id = &call.entry;
+        if self.asking.as_ref().is_some_and(|(id, _)| id == entry_id) {
             self.asking = None;
         }
-        let mut entry = self.log.get(&entry_id)?.clone();
-        entry.tool.as_mut()?.result = Some(cap(&output_text(p.get("output")), MAX_RESULT));
+        let mut entry = self.log.get(entry_id)?.clone();
+        let text = output_text(p.get("output"));
+        let tool = entry.tool.as_mut()?;
+        let shown = images::count(p.get("output"), "input_image");
+        let made = match &self.made {
+            Some(dir) if shown > 0 => made_in(&text, dir),
+            _ => Vec::new(),
+        };
+        tool.images = images::list(shown, made, &call.opened);
+        tool.result = Some(cap(&text, MAX_RESULT));
         Some(self.upsert(entry))
     }
 
@@ -366,7 +403,7 @@ impl Conversation {
         let (entry, trimmed) = self.log.upsert(entry);
         if trimmed {
             let log = &self.log;
-            self.calls.retain(|_, id| log.contains(id));
+            self.calls.retain(|_, call| log.contains(&call.entry));
         }
         entry
     }
@@ -418,7 +455,68 @@ fn summary(input: &str) -> String {
     cap(first, MAX_SUMMARY)
 }
 
-/// An output is a string or a list of text items.
+/// `<CODEX_HOME>/generated_images/<conversation id>`; the id ends the
+/// rollout's name.
+fn made_images(rollout: &Path) -> Option<PathBuf> {
+    const ID_LEN: usize = 36;
+    let stem = rollout.file_stem()?.to_str()?;
+    let id = stem.get(stem.len().checked_sub(ID_LEN)?..)?;
+    let is_id = id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    let home = rollout
+        .ancestors()
+        .find(|p| p.file_name().is_some_and(|n| n == "sessions"))?
+        .parent()?;
+    is_id.then(|| home.join(MADE).join(id))
+}
+
+/// The images under `dir` that an output says Codex saved, each once.
+fn made_in(text: &str, dir: &Path) -> Vec<String> {
+    let Some(id) = dir.file_name().and_then(|n| n.to_str()) else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    // By its end: Codex may spell its home another way, through a symlink.
+    for rest in text.split(&format!("{MADE}/{id}/")).skip(1) {
+        let in_name = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+        let name = rest.split(|c| !in_name(c)).next().unwrap_or("");
+        let path = dir.join(name.trim_end_matches('.')).display().to_string();
+        if crate::docs::images::is_image(&path) && !found.contains(&path) {
+            found.push(path);
+        }
+    }
+    found
+}
+
+/// The files that `view_image` calls name. `exec`'s input is a script, so only
+/// a path written as a plain string is known.
+fn opened(name: &str, input: &str) -> Vec<String> {
+    if name == VIEW {
+        let args = serde_json::from_str::<Value>(input).unwrap_or(Value::Null);
+        return args["path"]
+            .as_str()
+            .map(str::to_owned)
+            .into_iter()
+            .collect();
+    }
+    input
+        .split(VIEW)
+        .skip(1)
+        .filter_map(|rest| {
+            let rest = after(after(rest, "(")?, "{")?;
+            let rest = after(rest.trim_start().trim_start_matches(['"', '\'']), "path")?;
+            let rest = after(rest.trim_start_matches(['"', '\'']), ":")?.trim_start();
+            let quote = rest.chars().next().filter(|c| "\"'`".contains(*c))?;
+            let path = rest[1..].split(quote).next()?;
+            (!path.contains(['\\', '$', '\n'])).then(|| path.to_owned())
+        })
+        .collect()
+}
+
+fn after<'a>(text: &'a str, token: &str) -> Option<&'a str> {
+    text.trim_start().strip_prefix(token)
+}
+
+/// An output is a string or a list of text items; `images` counts the rest.
 fn output_text(output: Option<&Value>) -> String {
     match output {
         Some(Value::String(s)) => s.clone(),

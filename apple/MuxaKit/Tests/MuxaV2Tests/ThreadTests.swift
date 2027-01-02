@@ -110,7 +110,7 @@ struct ThreadTests {
         #expect(actions.map(\.kind) == ["start-task", "reply"])
         #expect(actions[1].terminal == started.terminal)
         #expect(try await c.thread(thread).log.map(\.kind) == ["task", "message", "message", "bot-reply"])
-        let (_, chat) = try await c.chatOpen(bot.id)
+        let chat = try await c.chatOpen(bot.id).update
         #expect(chat.entries.map(\.kind) == ["user", "assistant", "user", "assistant"])
         await #expect(throws: V2Error.self) {
             _ = try await c.startTask(workspace: "app", title: "Talk", bot: WorkspaceBot.name)
@@ -203,7 +203,7 @@ struct ThreadTests {
         let image = try await c.messageImage(Data([1]), name: "login.png")
         #expect(image.hasPrefix("login-") && image.hasSuffix(".png"))
         let bot = try await c.workspaceMessage("It is cut off.", to: "app", images: [image])
-        let (_, chat) = try await c.chatOpen(bot.id)
+        let chat = try await c.chatOpen(bot.id).update
         #expect(chat.entries.first?.text == "It is cut off.\n\nImage: .muxa/uploads/\(image)")
 
         let asks = try await c.fileMessage("Tidy up somewhere", images: [image])
@@ -247,7 +247,7 @@ struct ThreadTests {
         let (task, _) = try await c.startTask(workspace: "app", title: "One", goal: "Fix it")
         let id = try #require(try await c.threads().first?.id)
         #expect(try await c.taskMessage("Add a test", to: task.id).id == task.id)
-        #expect(try await c.chatOpen(task.id).1.entries.first?.text == "Add a test")
+        #expect(try await c.chatOpen(task.id).update.entries.first?.text == "Add a test")
         _ = try await c.pauseTask(task.id)
         let again = try await c.taskMessage("Go on", to: task.id)
         #expect(again.id != task.id && again.live)

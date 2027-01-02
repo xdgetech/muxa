@@ -297,9 +297,15 @@ public actor V2Client {
 
     /// Follows the conversation of a Task's agent: `chat` and `chatEnded`
     /// events follow until `chatClose`; a resume ends it.
-    public func chatOpen(_ terminal: String) async throws -> (chat: UInt32, update: ChatUpdate) {
+    public func chatOpen(_ terminal: String) async throws -> OpenedChat {
         let reply = try await request(.chatOpen(terminal: terminal))
-        return (try field("chat", of: reply), try field("update", of: reply))
+        return OpenedChat(chat: try field("chat", of: reply), update: try field("update", of: reply),
+                          images: try optionalField("images", of: reply) ?? false)
+    }
+
+    /// An image that an entry names: the destination of a Markdown image, or a tool image's `path` (ADR 0151).
+    public func chatImage(_ chat: UInt32, path: String) async throws -> ReaderContent {
+        try field("content", of: await request(.chatImage(chat: chat, path: path)))
     }
 
     public func chatClose(_ chat: UInt32) async throws {

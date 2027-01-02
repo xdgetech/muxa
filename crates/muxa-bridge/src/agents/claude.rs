@@ -11,9 +11,9 @@ use muxa_protocol::{Agent, AgentState, ChatEntry, ChatKind, ChatPrompt, ChatTool
 use serde_json::Value;
 
 use super::log::{EntryLog, INITIAL_ENTRIES, MAX_RESULT, MAX_SUMMARY, MAX_TEXT, cap};
-use super::question;
 use super::tail::{JsonlTail, Poll};
 use super::{AgentAdapter, ChatEvent, ChatSource, Error, Processes};
+use super::{images, question};
 
 pub(crate) mod prompt;
 
@@ -321,10 +321,16 @@ impl ChatSource for ClaudeSource {
 #[derive(Default)]
 struct Conversation {
     log: EntryLog,
-    /// tool_use id -> entry id
-    tools: HashMap<String, String>,
+    /// By tool_use id.
+    tools: HashMap<String, ToolUse>,
     /// Calls of the current turn that have no result yet, in order.
     open: Vec<OpenCall>,
+}
+
+struct ToolUse {
+    entry: String,
+    /// The file a `Read` opens.
+    file: Option<String>,
 }
 
 struct OpenCall {
@@ -417,14 +423,16 @@ impl Conversation {
         let use_id = block.get("tool_use_id")?.as_str()?;
         self.open.retain(|c| c.use_id != use_id);
         // A result whose call was before the initial cut has nothing to attach to.
-        let entry_id = self.tools.get(use_id)?.clone();
-        let mut entry = self.log.get(&entry_id)?.clone();
+        let used = self.tools.get(use_id)?;
+        let mut entry = self.log.get(&used.entry)?.clone();
         let tool = entry.tool.as_mut()?;
         tool.result = Some(cap(&result_text(block.get("content")), MAX_RESULT));
         tool.error = block
             .get("is_error")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let shown = images::count(block.get("content"), "image");
+        tool.images = images::list(shown, Vec::new(), used.file.as_slice());
         Some(self.upsert(entry))
     }
 
@@ -455,7 +463,16 @@ impl Conversation {
                     let name = block.get("name").and_then(Value::as_str).unwrap_or("tool");
                     let id = format!("t:{use_id}");
                     let input = block.get("input").unwrap_or(&Value::Null);
-                    self.tools.insert(use_id.to_owned(), id.clone());
+                    let file = (name == "Read")
+                        .then(|| input.get("file_path").and_then(Value::as_str))
+                        .flatten();
+                    self.tools.insert(
+                        use_id.to_owned(),
+                        ToolUse {
+                            entry: id.clone(),
+                            file: file.map(str::to_owned),
+                        },
+                    );
                     if !self.open.iter().any(|c| c.use_id == use_id) {
                         self.open.push(OpenCall {
                             use_id: use_id.to_owned(),
@@ -471,6 +488,7 @@ impl Conversation {
                             summary: summary(name, input),
                             result: None,
                             error: false,
+                            images: Vec::new(),
                         }),
                     }));
                 }
@@ -485,7 +503,7 @@ impl Conversation {
         let (entry, trimmed) = self.log.upsert(entry);
         if trimmed {
             let log = &self.log;
-            self.tools.retain(|_, id| log.contains(id));
+            self.tools.retain(|_, used| log.contains(&used.entry));
         }
         entry
     }
@@ -513,7 +531,7 @@ fn summary(name: &str, input: &Value) -> String {
     cap(text.lines().next().unwrap_or(""), MAX_SUMMARY)
 }
 
-/// A tool result is a string or a list of text blocks; images are left out.
+/// A tool result is a string or a list of text blocks; `images` counts the rest.
 fn result_text(content: Option<&Value>) -> String {
     match content {
         Some(Value::String(s)) => s.clone(),

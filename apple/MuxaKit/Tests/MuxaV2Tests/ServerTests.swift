@@ -132,7 +132,11 @@ struct ServerTests {
         let server = try Server()
         let c = try await server.connect()
         let (agent, _) = try await c.startTask(workspace: "w", title: "chat")
-        let (chat, update) = try await c.chatOpen(agent.id)
+        let opened = try await c.chatOpen(agent.id)
+        let (chat, update) = (opened.chat, opened.update)
+        #expect(opened.images)
+        #expect(try await c.chatImage(chat, path: "shot.png").bytes == Data([0x89, 0x50, 0x4E, 0x47]))
+        await #expect(throws: V2Error.self) { try await c.chatImage(chat, path: "gone.png") }
         #expect(update.entries.map(\.text) == ["Clean the build folder", "Removing it."])
         #expect(update.prompt?.options == [ChatOption(label: "Allow", input: "1"),
                                            ChatOption(label: "Deny", input: "\u{1b}", cancel: true)])

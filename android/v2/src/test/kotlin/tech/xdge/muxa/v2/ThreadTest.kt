@@ -118,7 +118,7 @@ class ThreadTest {
             assertEquals(listOf("start-task", "reply"), actions.map { it.kind })
             assertEquals(started.terminal, actions[1].terminal)
             assertEquals(listOf("task", "message", "message", "bot-reply"), c.thread(started.thread!!).log.map { it.kind })
-            assertEquals(listOf("user", "assistant", "user", "assistant"), c.chatOpen(bot.id).second.entries.map { it.kind })
+            assertEquals(listOf("user", "assistant", "user", "assistant"), c.chatOpen(bot.id).update.entries.map { it.kind })
             c.close()
         }
     }
@@ -132,7 +132,7 @@ class ThreadTest {
             val image = c.messageImage(byteArrayOf(1), "login.png")
             assertTrue(image.startsWith("login-") && image.endsWith(".png"))
             val bot = c.workspaceMessage("It is cut off.", "app", images = listOf(image))
-            assertEquals("It is cut off.\n\nImage: .muxa/uploads/$image", c.chatOpen(bot.id).second.entries.first().text)
+            assertEquals("It is cut off.\n\nImage: .muxa/uploads/$image", c.chatOpen(bot.id).update.entries.first().text)
 
             val asks = c.fileMessage("Tidy up somewhere", listOf(image))
             assertEquals("choose" to listOf(image), asks.state to asks.images)
@@ -271,7 +271,7 @@ class ThreadTest {
             val (task, _) = c.startTask("app", "One", goal = "Fix it")
             val id = c.threads(5.seconds)!!.first().id
             assertEquals(task.id, c.taskMessage("Add a test", task.id).id)
-            assertEquals("Add a test", c.chatOpen(task.id).second.entries.first().text)
+            assertEquals("Add a test", c.chatOpen(task.id).update.entries.first().text)
             c.pauseTask(task.id)
             val again = c.taskMessage("Go on", task.id)
             assertTrue(again.id != task.id && again.live)

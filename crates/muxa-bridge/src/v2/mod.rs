@@ -10,6 +10,7 @@ mod bot_run;
 mod build_dirs;
 mod build_paths;
 pub mod chat;
+mod chat_images;
 mod close;
 mod disk;
 pub mod feed;

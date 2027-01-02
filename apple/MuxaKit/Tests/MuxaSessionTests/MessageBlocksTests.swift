@@ -19,6 +19,7 @@ struct MessageBlocksTests {
             case .code(let code): "code \(code)"
             case .table(let rows, _, _): "table " + rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: "/")
             case .rule: "rule"
+            case .image(let image): "image \(image.alt)|\(image.path)"
             }
             return "\(block.quoted ? ">" : "")\(block.depth)\(mark) \(text)"
         }
@@ -51,6 +52,24 @@ struct MessageBlocksTests {
         #expect(spans.filter(\.isLink).map(\.text) == ["a", "b", "https://c.d"])
         #expect(spans.compactMap(\.url?.absoluteString) == ["https://a.b", "https://c.d"])
         #expect(plain(spans).hasSuffix(" pic"), "an image is its text")
+    }
+
+    @Test func anImageOnTheHostIsABlockWhereItIsWritten() {
+        #expect(outline("See ![A](./Output/a.png) and\n![](b.png)") == ["0- p See", "0- image A|./Output/a.png", "0- p and", "0- image |b.png"])
+        #expect(outline("![比較](出力/板.png)") == ["0- image 比較|%E5%87%BA%E5%8A%9B/%E6%9D%BF.png"])
+        #expect(outline("- one ![A](a.png)\n- ![B](b.png)\n- three") == ["1* p one", "1- image A|a.png", "1* image B|b.png", "1* p three"])
+    }
+
+    @Test func theImagesOfATableComeAfterIt() {
+        #expect(outline("| A | B |\n|---|---|\n| ![one](1.png) | ![two](2.png) |\n\nEnd") == [
+            "0- table A|B/one|two", "0- image one|1.png", "0- image two|2.png", "0- p End",
+        ])
+        #expect(outline("# Head ![A](a.png)") == ["0- h1 Head A", "0- image A|a.png"])
+    }
+
+    @Test func anImageOnTheWebOrInTheTextIsOnlyItsText() {
+        #expect(outline("![web](https://e.f/g.png) ![data](data:image/png;base64,AAAA) ![app](muxa://x)") == ["0- p web data app"])
+        #expect(outline("`![a](b.png)`\n\n```\n![a](b.png)\n```") == ["0- p ![a](b.png)", "0- code ![a](b.png)"])
     }
 
     @Test func htmlStaysAsItsSource() {

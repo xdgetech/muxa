@@ -1508,6 +1508,17 @@ impl Host for BridgeHost {
         }
     }
 
+    async fn chat_image(
+        &self,
+        handle: u64,
+        path: &str,
+    ) -> Result<muxa_protocol::v2::ReaderContent, TaskError> {
+        match &self.chats {
+            Some(c) => c.image(handle, path).await,
+            None => Err(TaskError::Invalid("this host has no Chat".into())),
+        }
+    }
+
     async fn chat_close(&self, handle: u64) {
         if let Some(c) = &self.chats {
             c.close(handle);

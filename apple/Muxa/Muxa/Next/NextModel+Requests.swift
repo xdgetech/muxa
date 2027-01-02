@@ -403,10 +403,7 @@ extension NextModel {
     func openChat(_ terminal: String) async -> UInt32? {
         var opened: UInt32?
         await run(on: terminal) { c, client, raw in
-            let (n, update) = try await client.chatOpen(raw)
-            c.chats[n] = update.applied(to: [])
-            c.chatPrompts[n] = update.prompt
-            opened = self.chatHandles.make(c.key, n)
+            opened = self.show(try await client.chatOpen(raw), c)
         }
         return opened
     }
@@ -418,10 +415,7 @@ extension NextModel {
         for _ in 1..<max(seconds, 1) {
             guard let (c, raw) = resolve(terminal), let client = c.client else { break }
             do {
-                let (n, update) = try await client.chatOpen(raw)
-                c.chats[n] = update.applied(to: [])
-                c.chatPrompts[n] = update.prompt
-                return chatHandles.make(c.key, n)
+                return show(try await client.chatOpen(raw), c)
             } catch V2Error.refused(_, let message) where message.contains("no Claude Code or Codex runs") {
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return nil }
@@ -434,12 +428,36 @@ extension NextModel {
         return await openChat(terminal)
     }
 
+    private func show(_ opened: OpenedChat, _ c: HostConnection) -> UInt32 {
+        let n = opened.chat
+        c.chats[n] = opened.update.applied(to: [])
+        c.chatPrompts[n] = opened.update.prompt
+        if opened.images { c.chatsWithImages.insert(n) }
+        return chatHandles.make(c.key, n)
+    }
+
+    /// An image that the conversation names (ADR 0151). The error is the image's, not the page's.
+    func chatImage(_ handle: UInt32?, path: String) async -> Result<ReaderContent, ReaderFolderError> {
+        guard let (key, n) = handle.flatMap({ chatHandles.raw($0) }), let c = connections[key], let client = c.client else {
+            return .failure(ReaderFolderError(message: "Not connected."))
+        }
+        guard c.chatsWithImages.contains(n) else {
+            return .failure(ReaderFolderError(message: "Update muxa on the host to see images in Chat."))
+        }
+        do {
+            return .success(try await client.chatImage(n, path: path))
+        } catch {
+            return .failure(ReaderFolderError(message: Self.describe(error)))
+        }
+    }
+
     func closeChat(_ handle: UInt32) async {
         guard let (key, n) = chatHandles.raw(handle), let c = connections[key] else { return }
         chatHandles.remove(handle)
         let open = c.chats.removeValue(forKey: n) != nil
         c.chatPrompts[n] = nil
         c.chatEnded[n] = nil
+        c.chatsWithImages.remove(n)
         if open { try? await c.client?.chatClose(n) }
     }
 

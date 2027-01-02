@@ -47,6 +47,19 @@ final class MessageLayoutManager: NSLayoutManager {
         return boxes
     }
 
+    /// The room of the images, in the container.
+    func imageBoxes() -> [(room: MessageImage, box: CGRect)] {
+        guard let storage = textStorage, let container = textContainers.first else { return [] }
+        var boxes: [(MessageImage, CGRect)] = []
+        storage.enumerateAttribute(.messageImage, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let room = value as? MessageImage else { return }
+            let line = lines(of: range)
+            boxes.append((room, CGRect(x: room.indent, y: line.maxY - ChatImageCard.height,
+                                       width: max(container.size.width - room.indent, 0), height: ChatImageCard.height)))
+        }
+        return boxes
+    }
+
     private func box(of code: MessageCode, at character: Int, in container: NSTextContainer) -> CGRect {
         guard let storage = textStorage else { return .zero }
         let lines = lines(of: storage.wholeRange(of: .messageCode, at: character))

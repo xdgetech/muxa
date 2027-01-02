@@ -21,6 +21,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import tech.xdge.muxa.transport.ByteChannel
@@ -402,10 +403,13 @@ class V2Client private constructor(private val channel: ByteChannel, initial: St
     // Chat
 
     /** Follows the conversation of a Task's agent: [V2Event.Chat] and [V2Event.ChatEnded] follow until [chatClose]. */
-    suspend fun chatOpen(terminal: String): Pair<Int, ChatUpdate> {
+    suspend fun chatOpen(terminal: String): OpenedChat {
         val reply = request(V2Request.ChatOpen(terminal))
-        return field<Int>("chat", reply) to field<ChatUpdate>("update", reply)
+        return OpenedChat(field("chat", reply), field("update", reply), images = (reply["images"] as? JsonPrimitive)?.booleanOrNull == true)
     }
+
+    /** An image that an entry names: the destination of a Markdown image, or a tool image's path (ADR 0151). */
+    suspend fun chatImage(chat: Int, path: String): ReaderContent = field("content", request(V2Request.ChatImage(chat, path)))
 
     suspend fun chatClose(chat: Int) {
         request(V2Request.ChatClose(chat))

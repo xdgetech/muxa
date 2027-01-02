@@ -26,6 +26,8 @@ enum HostRef: Hashable, Sendable {
     static let slowBotDemo = 8
     /// The standard demo with a Chat of every kind of text.
     static let textDemo = 9
+    /// The standard demo with a long Chat with images.
+    static let imagesDemo = 10
 
     var stable: String {
         switch self {
@@ -61,6 +63,8 @@ final class HostConnection {
     var chats: [UInt32: [ChatEntry]] = [:]
     var chatPrompts: [UInt32: ChatPrompt] = [:]
     var chatEnded: [UInt32: String] = [:]
+    /// The chats whose host gives their images (ADR 0151).
+    var chatsWithImages: Set<UInt32> = []
     var loops: [String: LoopInfo] = [:]
     var paused: [Paused] = []
     /// The host's Threads (ADR 0123), the newest first; empty on an older host.
@@ -227,6 +231,7 @@ final class HostConnection {
             // The server closes chats and Reader files with the connection.
             for n in chats.keys { chatEnded[n] = "The connection was lost. Open the chat again." }
             chats = [:]
+            chatsWithImages = []
             chatPrompts = [:]
             for n in readerContents.keys { readerEnded[n] = "The connection was lost. Open the file again." }
             readerContents = [:]

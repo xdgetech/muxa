@@ -781,13 +781,36 @@ public struct ChatTool: Codable, Equatable, Sendable {
     public var summary: String
     public var result: String?
     public var error: Bool?
+    /// The images its result held, in order; nil for none, and on a host before ADR 0151.
+    public var images: [ChatImage]?
 
-    public init(name: String, summary: String, result: String? = nil, error: Bool? = nil) {
+    public init(name: String, summary: String, result: String? = nil, error: Bool? = nil, images: [ChatImage]? = nil) {
         self.name = name
         self.summary = summary
         self.result = result
         self.error = error
+        self.images = images
     }
+}
+
+public struct ChatImage: Codable, Equatable, Sendable {
+    /// What `chatImage` takes; nil when the host cannot tell which file it is.
+    public var path: String?
+    /// The agent generated it, rather than opened it to look at.
+    public var made: Bool?
+
+    public init(path: String? = nil, made: Bool? = nil) {
+        self.path = path
+        self.made = made
+    }
+}
+
+/// A followed conversation as `chat-open` answers it.
+public struct OpenedChat: Equatable, Sendable {
+    public var chat: UInt32
+    public var update: ChatUpdate
+    /// The host answers `chatImage`; one before ADR 0151 does not.
+    public var images: Bool
 }
 
 /// What the agent waits on, with the input that picks each option.

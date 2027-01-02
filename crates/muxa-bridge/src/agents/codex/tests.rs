@@ -561,3 +561,91 @@ fn messages_before_a_lot_of_tool_output_are_shown() {
     assert_eq!(entries.last().unwrap().id, "t:big5");
     assert!(source.poll().unwrap().is_empty(), "nothing is left to read");
 }
+
+const CONVERSATION: &str = "01a00000-0000-7000-8000-000000000001";
+
+/// A call of `exec` with the script `input`, then its output.
+fn exec(call: &str, input: &str, output: Value) -> String {
+    let call_line = serde_json::json!({"type": "response_item", "payload": {
+        "type": "custom_tool_call", "call_id": call, "name": "exec", "input": input}});
+    let output_line = serde_json::json!({"type": "response_item", "payload": {
+        "type": "custom_tool_call_output", "call_id": call, "output": output}});
+    format!("{call_line}\n{output_line}\n")
+}
+
+fn text(text: &str) -> Value {
+    serde_json::json!({"type": "input_text", "text": text})
+}
+
+fn image() -> Value {
+    serde_json::json!({"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgo="})
+}
+
+fn images_of(conv: &Conversation, call: &str) -> Vec<(Option<String>, bool)> {
+    let tool = conv.log.get(&format!("t:{call}")).unwrap().tool.clone();
+    let images = tool.unwrap().images;
+    images.into_iter().map(|i| (i.path, i.made)).collect()
+}
+
+fn with_images(lines: &str) -> Conversation {
+    let rollout = format!("/home/u/.codex/sessions/2026/12/30/rollout-x-{CONVERSATION}.jsonl");
+    let mut conv = Conversation::of(Path::new(&rollout));
+    for line in lines.lines() {
+        conv.apply(line.as_bytes());
+    }
+    conv
+}
+
+#[test]
+fn a_generated_image_is_named_by_its_file_and_its_bytes_stay_in_the_rollout() {
+    let dir = format!("/home/u/.codex/generated_images/{CONVERSATION}");
+    let saved = format!("Generated images are saved to {dir} as {dir}/exec-1.png by default.");
+    let output = serde_json::json!([text("Script completed"), image(), text(&saved)]);
+    let conv = with_images(&exec("c1", "await tools.image_gen__imagegen({})", output));
+    assert_eq!(
+        images_of(&conv, "c1"),
+        [(Some(format!("{dir}/exec-1.png")), true)]
+    );
+    let sent = serde_json::to_string(&conv.log.recent()).unwrap();
+    assert!(!sent.contains("base64"), "{sent}");
+
+    // A list of the folder holds no image.
+    let listed = serde_json::json!([text(&format!("{dir}/exec-1.png"))]);
+    let conv = with_images(&exec("c2", "ls", listed));
+    assert_eq!(images_of(&conv, "c2"), []);
+}
+
+#[test]
+fn an_opened_image_has_a_path_only_when_the_call_names_it() {
+    let one = r#"const r=await tools.view_image({path:"Output/a.png",detail:"original"});"#;
+    let two = r"for (const p of ['a.png','b.png']) await tools.view_image({path:p})";
+    let built = "await tools.view_image({path:`${base}/a.png`})";
+    let output = |n: usize| Value::Array(vec![image(); n]);
+    let lines = [
+        exec("one", one, output(1)),
+        exec("more", one, output(2)),
+        exec("two", two, output(2)),
+        exec("built", built, output(1)),
+    ]
+    .concat();
+    let conv = with_images(&lines);
+    assert_eq!(
+        images_of(&conv, "one"),
+        [(Some("Output/a.png".to_owned()), false)]
+    );
+    let unknown = (None, false);
+    assert_eq!(images_of(&conv, "more"), [unknown.clone(), unknown.clone()]);
+    assert_eq!(images_of(&conv, "two"), [unknown.clone(), unknown.clone()]);
+    assert_eq!(images_of(&conv, "built"), [unknown]);
+}
+
+#[test]
+fn a_source_knows_the_folder_of_its_own_generated_images() {
+    let f = Fixture::new("made-images");
+    f.rollout(&format!("rollout-x-{CONVERSATION}.jsonl"), FOLDER);
+    let mut source = f.source(|| Ok(procs()));
+    source.poll().unwrap();
+    let own = f.dir.join("generated_images").join(CONVERSATION);
+    assert_eq!(source.made_images(), Some(own));
+    assert_eq!(made_images(Path::new("/c/sessions/rollout-a.jsonl")), None);
+}

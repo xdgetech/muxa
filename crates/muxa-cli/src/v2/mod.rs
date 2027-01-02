@@ -88,6 +88,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
        muxa-cli v2 [--bridge CMD] migrate-v1 [--dry-run] [--json]
        muxa-cli v2 [--bridge CMD] attach TERMINAL [--seconds N]
        muxa-cli v2 [--bridge CMD] chat TERMINAL [--seconds N] [--json]
+       muxa-cli v2 [--bridge CMD] chat-image TERMINAL PATH
        muxa-cli v2 [--bridge CMD] loops [--json]
        muxa-cli v2 [--bridge CMD] loop-start TERMINAL [--check CMD] [--max-attempts N]
                 [--timeout SECONDS] [--reset]
@@ -170,6 +171,7 @@ const USAGE: &str = "usage: muxa-cli v2 [--bridge CMD] terminals [--json]
                  or stdin: a JSON list, or {\"revision\",\"ops\"}. Without a revision
                  it uses the current one, which overwrites a hand edit made since
   chat           the conversation of a Task's agent, from its own records
+  chat-image     the size of an image that the conversation names
   reader         the files of a Task's or a Routine run's folder; read prints
                  one (an image as its bytes), and with --seconds each change;
                  --commits: a change's diff over the branch's commits
@@ -272,6 +274,10 @@ enum Cmd {
     Opened {
         terminal: String,
     },
+    ChatImage {
+        terminal: String,
+        path: String,
+    },
     Chat {
         terminal: String,
         seconds: Option<u64>,
@@ -325,7 +331,8 @@ pub fn main(args: Vec<OsString>) -> Result<Option<()>, String> {
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
-    let result = runtime.block_on(run(&bridge, cmd));
+    // On the heap: in a debug build the commands' states overflow the stack.
+    let result = runtime.block_on(Box::pin(run(&bridge, cmd)));
     // tokio's stdin reads on a blocking thread; do not wait for it.
     runtime.shutdown_background();
     result.map(Some)
@@ -512,6 +519,10 @@ fn parse(args: Vec<OsString>) -> Result<Option<(String, Cmd)>, lexopt::Error> {
             json,
         },
         ["loops"] => Cmd::Loops { json },
+        ["chat-image", t, path] => Cmd::ChatImage {
+            terminal: (*t).to_owned(),
+            path: (*path).to_owned(),
+        },
         ["chat", t] => Cmd::Chat {
             terminal: (*t).to_owned(),
             seconds,
@@ -804,6 +815,7 @@ async fn run(bridge: &str, cmd: Cmd) -> Result<(), String> {
             }
             Ok(())
         }
+        Cmd::ChatImage { terminal, path } => chat::image(bridge, &terminal, &path).await,
         Cmd::Chat {
             terminal,
             seconds,

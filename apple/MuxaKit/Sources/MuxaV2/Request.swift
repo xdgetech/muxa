@@ -97,6 +97,7 @@ public enum V2Request: Sendable {
     case loopStop(terminal: String)
     case chatOpen(terminal: String)
     case chatClose(chat: UInt32)
+    case chatImage(chat: UInt32, path: String)
     case workspaces
     /// Each subscription and its agents' last report of the plan limits (ADR 0103).
     case subscriptions
@@ -211,6 +212,7 @@ public enum V2Request: Sendable {
         case let .loopStop(terminal): set("loop-stop", ["terminal": terminal])
         case let .chatOpen(terminal): set("chat-open", ["terminal": terminal])
         case let .chatClose(chat): set("chat-close", ["chat": chat])
+        case let .chatImage(chat, path): set("chat-image", ["chat": chat, "path": path])
         case .workspaces: set("workspaces", [:])
         case .subscriptions: set("subscriptions", [:])
         case let .loginStart(subscription): set("login-start", ["subscription": subscription])

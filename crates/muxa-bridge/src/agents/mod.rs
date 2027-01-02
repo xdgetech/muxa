@@ -5,6 +5,7 @@
 
 pub mod claude;
 pub mod codex;
+mod images;
 pub mod log;
 mod question;
 pub mod tail;
@@ -56,6 +57,11 @@ pub trait ChatSource: Send {
     fn has_record(&self) -> bool;
     /// What the agent waits on now, when the adapter knows that menu.
     fn prompt(&self) -> Option<ChatPrompt> {
+        None
+    }
+    /// The folder of the images the agent generated in this conversation,
+    /// and in no other one.
+    fn made_images(&self) -> Option<PathBuf> {
         None
     }
 }

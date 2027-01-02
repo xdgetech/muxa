@@ -39,7 +39,8 @@ class MainActivity : ComponentActivity() {
         // Debug builds only, for the UI tests: `adb shell am start ... --ez demo true`, `demo2` for two
         // hosts, `demo_twice` for one host reached two ways, `demo-empty` for a host just set up,
         // `demo-asking` for agents waiting on questions, `demo-old` for a host before images for the Bot,
-        // `demo-slow-bot` for a Bot that takes 4 s to answer, or `demo-text` for a Chat with every kind of text.
+        // `demo-slow-bot` for a Bot that takes 4 s to answer, `demo-text` for a Chat with every kind of text,
+        // or `demo-images` for a long one with images.
         val demo2 = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO2, false)
         val twice = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TWICE, false)
         val empty = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_EMPTY, false)
@@ -47,8 +48,9 @@ class MainActivity : ComponentActivity() {
         val old = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_OLD, false)
         val slowBot = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_SLOW_BOT, false)
         val text = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_TEXT, false)
-        if (demo2 || slowBot || twice || empty || asking || old || text || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
-            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking, old = old, slowBot = slowBot, text = text)
+        val images = BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_IMAGES, false)
+        if (demo2 || slowBot || twice || empty || asking || old || text || images || (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO, false))) {
+            app.connections.startDemo(second = demo2, twice = twice, empty = empty, asking = asking, old = old, slowBot = slowBot, text = text, images = images)
         } else {
             // The app's start or a new window: every host with its flag (ADR 0109).
             app.connections.connectAll()
@@ -123,5 +125,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_DEMO_OLD = "demo-old"
         const val EXTRA_DEMO_SLOW_BOT = "demo-slow-bot"
         const val EXTRA_DEMO_TEXT = "demo-text"
+        const val EXTRA_DEMO_IMAGES = "demo-images"
     }
 }

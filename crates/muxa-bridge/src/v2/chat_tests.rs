@@ -244,3 +244,15 @@ async fn an_empty_chat_says_why_until_the_first_message() {
     .unwrap();
     assert!(!chats.poll(handle).await.unwrap().unwrap().reset);
 }
+
+#[tokio::test]
+async fn an_open_chat_gives_the_images_of_its_folder_until_it_closes() {
+    let f = Fixture::new("images", "idle", &sample("transcript.jsonl"));
+    std::fs::write(f.task.join("a.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    let chats = f.chats();
+    let (handle, _) = chats.open(&f.task).await.unwrap();
+    let content = chats.image(handle, "./a.png").await.unwrap();
+    assert_eq!(content.data.as_deref(), Some("iVBORw0KGgo="));
+    chats.close(handle);
+    assert!(chats.image(handle, "./a.png").await.is_err());
+}

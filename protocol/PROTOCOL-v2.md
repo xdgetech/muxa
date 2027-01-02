@@ -131,7 +131,8 @@ A client that lost its connection sends `hello` with `resume`: its token and, pe
 | `{"type":"reader-open","terminal","kind","path","html"?,"scope"?}` | `{"reader","content":ReaderContent}`. `reader` and `reader-ended` notifications follow |
 | `{"type":"reader-close","reader"}` | `{}`. `not-found` after `reader-ended` |
 | `{"type":"reader-folder","terminal","folder"}` | `{"zip"}`: the listed files under `folder`, zipped, in base64. See Reader |
-| `{"type":"chat-open","terminal"}` | `{"chat","update":ChatUpdate}`: the conversation of a Task's agent. `chat` and `chat-ended` notifications follow |
+| `{"type":"chat-open","terminal"}` | `{"chat","update":ChatUpdate,"images"?}`: the conversation of a Task's agent. `chat` and `chat-ended` notifications follow |
+| `{"type":"chat-image","chat","path"}` | `{"content":ReaderContent}`: an image that an entry of the open chat names. See Chat |
 | `{"type":"chat-close","chat"}` | `{}`. `not-found` after `chat-ended` |
 | `{"type":"loops"}` | `{"loops":[Loop...]}`: the Task Loops of the live Task agents |
 | `{"type":"loop-start","terminal","loop":LoopSpec,"reset"?}` | `{"loop":Loop}`. Starts or restarts the loop of a Task's agent |
@@ -394,8 +395,14 @@ Plan F4. The conversation of a Task's agent, read from the agent's own records t
 
 `ChatUpdate`: `{"reset"?,"entries":[ChatEntry...],"truncated"?,"prompt"?}`.
 - With `reset`, `entries` replace everything the client has; `truncated` says older entries exist. Without it, each entry replaces the one with its `id`, or is added at the end. `chat-open`'s update always has `reset`. For an empty conversation the server sends one `notice` that says why (ADR 0149); a `reset` replaces it with the first entries.
-- `ChatEntry`: `{"id","kind","text"?,"tool"?}`, as in protocol v1: `kind` is `user`, `assistant`, `tool` or `notice`; `tool` is `{"name","summary","result"?,"error"?}`.
+- `ChatEntry`: `{"id","kind","text"?,"tool"?}`, as in protocol v1: `kind` is `user`, `assistant`, `tool` or `notice`; `tool` is `{"name","summary","result"?,"error"?,"images"?}`.
+- `images` of a tool: the images its result held, in order, `{"path"?,"made"?}`. `made`: the agent generated it; else it only opened it. Without `path` the agent's record does not say which file it is. An entry never holds an image's bytes.
 - `prompt`: what the agent waits on now, `{"entry","kind","question"?,"options":[{"label","input","cancel"?}]}`; `kind` is `permission`, `question` or `plan`. Every update carries the current one; absent means none is known. A client picks an option by sending its `input` as the terminal's input. The server offers only keys the adapter checked against that agent's menu; muxa never answers a menu by itself (ADR 0009). `options` is empty when the agent waits on a question whose keys no adapter checked (several questions, several answers, or Codex's `request_user_input`): `question` then holds every question and its choices as Markdown, and the client sends the user to the terminal to answer.
+
+`chat-image` (ADR 0151) gives one image as `data`. `path` is a tool image's `path`, or the destination of a Markdown image in an entry's `text`, as written: relative to the agent's `muxa.dir`, absolute, or a `file:` URL, percent-encoded or not.
+- The host reads only files inside the agent's `muxa.dir`, and images Codex generated in this conversation, after it resolves links. The file must be a PNG, JPEG, GIF, WebP or HEIC image of at most 11 MiB. Else it is `bad-request`, with a message for the user.
+- `images: true` in `chat-open`'s reply says that the server knows `chat-image`. A server from before does not send it, and a client then does not ask.
+- A client never fetches an image from a web address by itself.
 
 Conversation text never reaches the server's log.
 

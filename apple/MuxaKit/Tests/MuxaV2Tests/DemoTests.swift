@@ -340,9 +340,24 @@ struct DemoTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aChatNamesItsImagesAndTheHostGivesThem() async throws {
+        let c = try await V2Client.open(DemoChannel(content: .chatWithImages), name: "test")
+        let opened = try await c.chatOpen("t1")
+        #expect(opened.images)
+        let tools = opened.update.entries.compactMap { $0.tool?.images }
+        #expect(tools.map(\.count) == [1, 2])
+        for path in [try #require(tools[0][0].path), "./Output/board.png"] {
+            #expect(try await c.chatImage(opened.chat, path: path).bytes?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true)
+        }
+        await #expect(throws: V2Error.refused(code: "bad-request", message: "The image is not on the host.")) {
+            try await c.chatImage(opened.chat, path: "Output/draft.png")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func aTasksChatShowsItsConversationAndPrompt() async throws {
         let c = try await open()
-        let (_, update) = try await c.chatOpen("t2")
+        let update = try await c.chatOpen("t2").update
         #expect(update.reset == true)
         #expect(update.entries.map(\.kind) == ["user", "assistant", "tool"])
         #expect(update.prompt?.options.map(\.label) == ["Allow", "Deny"])

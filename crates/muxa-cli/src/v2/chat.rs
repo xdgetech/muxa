@@ -39,6 +39,18 @@ pub async fn run(
     }
 }
 
+pub async fn image(bridge: &str, terminal: &str, path: &str) -> Result<(), String> {
+    let (mut c, _child) = super::open(bridge, State::default()).await?;
+    let opened = c
+        .request(json!({"type": "chat-open", "terminal": terminal}))
+        .await?;
+    let msg = json!({"type": "chat-image", "chat": opened["chat"], "path": path});
+    let reply = c.request(msg).await?;
+    let data = reply["content"]["data"].as_str().unwrap_or_default();
+    println!("{path}: {} bytes in base64", data.len());
+    Ok(())
+}
+
 fn print(update: &Value, json_out: bool) {
     if json_out {
         println!("{update}");

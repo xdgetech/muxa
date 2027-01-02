@@ -33,6 +33,7 @@ import tech.xdge.muxa.v2.HostReport
 import tech.xdge.muxa.v2.Inbox
 import tech.xdge.muxa.v2.InboxItem
 import tech.xdge.muxa.v2.LoopInfo
+import tech.xdge.muxa.v2.OpenedChat
 import tech.xdge.muxa.v2.Paused
 import tech.xdge.muxa.v2.ReaderContent
 import tech.xdge.muxa.v2.Routine
@@ -139,6 +140,9 @@ class HostConnection internal constructor(
         internal set
     var chatPrompts by mutableStateOf(emptyMap<Int, ChatPrompt>())
         internal set
+
+    /** The chats whose host gives their images (ADR 0151). */
+    private val withImages = mutableSetOf<Int>()
 
     /** Why a chat ended, until it is closed. */
     var chatEnded by mutableStateOf(emptyMap<Int, String>())
@@ -659,9 +663,21 @@ class HostConnection internal constructor(
         scope.launch { runCatching { client?.resize(raw, cols, rows) } }
     }
 
-    internal fun chatOpened(raw: Int): Int = handles.take(this).also {
-        chatHandle[raw] = it
-        rawChat[it] = raw
+    internal fun chatOpened(opened: OpenedChat): Int = handles.take(this).also {
+        chatHandle[opened.chat] = it
+        rawChat[it] = opened.chat
+        if (opened.images) withImages += it
+        chats = chats + (it to opened.update.appliedTo(emptyList()))
+        opened.update.prompt?.let { p -> chatPrompts = chatPrompts + (it to p) }
+    }
+
+    /** An image that the conversation names (ADR 0151); a failure says why. */
+    suspend fun chatImage(handle: Int, path: String): ReaderContent {
+        val raw = rawChat[handle]
+        val c = client
+        if (raw == null || c == null) error("Not connected.")
+        check(handle in withImages) { "Update muxa on the host to see images in Chat." }
+        return c.chatImage(raw, path)
     }
 
     fun closeChat(handle: Int) {
@@ -669,6 +685,7 @@ class HostConnection internal constructor(
         chats = chats - handle
         chatPrompts = chatPrompts - handle
         chatEnded = chatEnded - handle
+        withImages -= handle
         handles.release(handle)
         val raw = rawChat.remove(handle) ?: return
         chatHandle.remove(raw)

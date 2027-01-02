@@ -29,6 +29,7 @@ final class MessageNSTextView: NSTextView {
     var actions: MessageActions?
     private var shown: MessageText.Shown?
     private var copyButtons: [CodeCopyButton] = []
+    private var pictures: [(room: MessageImage, view: NSView)] = []
 
     init() {
         message = MessageLayout()
@@ -60,13 +61,20 @@ final class MessageNSTextView: NSTextView {
         setSelectedRange(selected)
         dropCopyButtons()
         invalidateIntrinsicContentSize()
+        needsLayout = true
         needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        placePictures()
     }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
         message.use(width: size.width)
         if !copyButtons.isEmpty { placeCopyButtons() }
+        needsLayout = true
     }
 
     // MARK: Selection
@@ -85,7 +93,7 @@ final class MessageNSTextView: NSTextView {
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
     override func isAccessibilityEnabled() -> Bool { true }
     override func accessibilityFrame() -> NSRect { window?.convertToScreen(convert(bounds, to: nil)) ?? .zero }
-    override func accessibilityChildren() -> [Any]? { (super.accessibilityChildren() ?? []) + NSAccessibility.unignoredChildren(from: copyButtons) }
+    override func accessibilityChildren() -> [Any]? { (super.accessibilityChildren() ?? []) + NSAccessibility.unignoredChildren(from: copyButtons + pictures.map(\.view)) }
 
     // MARK: Copy
 
@@ -135,6 +143,26 @@ final class MessageNSTextView: NSTextView {
         NSWorkspace.shared.open(url)
     }
 
+    // MARK: Images
+
+    private func placePictures() {
+        guard let source = actions?.images else { return }
+        let boxes = message.manager.imageBoxes()
+        // A reply that grows keeps the images it has.
+        let same = zip(pictures, boxes).prefix { $0.room == $1.room }.count
+        pictures[same...].forEach { $0.view.removeFromSuperview() }
+        pictures.removeSubrange(same...)
+        for (room, _) in boxes[same...] {
+            let view = PictureView(rootView: ChatImageCard(image: room.image, source: source))
+            view.sizingOptions = []
+            addSubview(view)
+            pictures.append((room, view))
+        }
+        for (picture, place) in zip(pictures, boxes) {
+            picture.view.frame = place.box.offsetBy(dx: 0, dy: textContainerOrigin.y)
+        }
+    }
+
     // MARK: Code
 
     override func updateTrackingAreas() {
@@ -170,6 +198,11 @@ final class MessageNSTextView: NSTextView {
         copyButtons.forEach { $0.removeFromSuperview() }
         copyButtons = []
     }
+}
+
+/// The text's own pointer, a beam, would show over an image.
+private final class PictureView: NSHostingView<ChatImageCard> {
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
 }
 
 /// Copies one code block. It shows while the pointer is over the message.

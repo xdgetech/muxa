@@ -30,6 +30,7 @@ final class MessageUITextView: UITextView, UITextViewDelegate {
     var actions: MessageActions?
     private var shown: MessageText.Shown?
     private var copyButtons: [UIButton] = []
+    private var pictures: [(room: MessageImage, view: UIView)] = []
 
     init() {
         message = MessageLayout()
@@ -72,6 +73,7 @@ final class MessageUITextView: UITextView, UITextViewDelegate {
         super.layoutSubviews()
         message.use(width: bounds.width)
         placeCopyButtons()
+        placePictures()
     }
 
     // MARK: Copy
@@ -91,6 +93,26 @@ final class MessageUITextView: UITextView, UITextViewDelegate {
     /// A touch and hold on a link shows its menu without a preview, which would load the page.
     func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
         UITextItem.MenuConfiguration(preview: nil, menu: defaultMenu)
+    }
+
+    // MARK: Images
+
+    private func placePictures() {
+        guard let source = actions?.images else { return }
+        let boxes = message.manager.imageBoxes()
+        // A reply that grows keeps the images it has.
+        let same = zip(pictures, boxes).prefix { $0.room == $1.room }.count
+        pictures[same...].forEach { $0.view.removeFromSuperview() }
+        pictures.removeSubrange(same...)
+        for (room, _) in boxes[same...] {
+            let view = UIHostingConfiguration { ChatImageCard(image: room.image, source: source) }.margins(.all, 0).makeContentView()
+            view.backgroundColor = .clear
+            addSubview(view)
+            pictures.append((room, view))
+        }
+        for (picture, place) in zip(pictures, boxes) {
+            picture.view.frame = place.box.offsetBy(dx: 0, dy: message.inset)
+        }
     }
 
     // MARK: Code

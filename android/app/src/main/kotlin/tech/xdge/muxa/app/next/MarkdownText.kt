@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
 import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
+import com.mikepenz.markdown.compose.elements.MarkdownParagraph
+import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownColor
@@ -48,8 +50,9 @@ import tech.xdge.muxa.app.ui.Palette
 
 /**
  * An agent's or the user's Markdown (an Inbox item's note, a Chat reply) in the
- * app's palette. Web links open in the browser; other links do nothing, and
- * images are never loaded. HTML shows as its source. [lineBreaks] shows a
+ * app's palette. Web links open in the browser; other links do nothing. An
+ * image on the host shows where it is written when [images] can read it (ADR 0151); any other is never
+ * loaded. HTML shows as its source. [lineBreaks] shows a
  * single line break as written; Markdown joins the lines. [copiesCode] puts
  * a copy button on each code block.
  */
@@ -61,6 +64,7 @@ fun MarkdownText(
     color: Color = Palette.text,
     lineBreaks: Boolean = false,
     copiesCode: Boolean = false,
+    images: ChatImageSource? = null,
 ) {
     val context = LocalContext.current
     val webOnly = remember(context) {
@@ -105,6 +109,8 @@ fun MarkdownText(
                             MarkdownTokenTypes.HTML_TAG -> append(child.getTextInNode(content).toString())
                             // The renderer puts spaces around it, which a selection copies.
                             MarkdownElementTypes.CODE_SPAN -> withStyle(inlineCode) { append(codeSpanText(child.getTextInNode(content).toString())) }
+                            // Its place in a line is only its text; the image is a card of its own.
+                            MarkdownElementTypes.IMAGE -> if (images != null) append(imageOf(content, child).alt) else return@markdownAnnotator false
                             else -> return@markdownAnnotator false
                         }
                         true
@@ -119,6 +125,14 @@ fun MarkdownText(
                     codeBlock = {
                         if (copiesCode) MarkdownCodeBlock(it.content, it.node, it.typography.code) { code, _, style -> CopiedCode(code, style) }
                         else MarkdownCodeBlock(it.content, it.node, it.typography.code)
+                    },
+                    paragraph = {
+                        if (images == null) MarkdownParagraph(it.content, it.node, style = it.typography.paragraph)
+                        else ImageParagraph(it.content, it.node, it.typography.paragraph, images)
+                    },
+                    table = {
+                        MarkdownTable(it.content, it.node, it.typography.table)
+                        if (images != null) ImagesAfter(it.content, it.node, images)
                     },
                     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
                     custom = { type, model ->

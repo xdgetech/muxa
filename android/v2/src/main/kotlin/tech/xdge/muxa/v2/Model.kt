@@ -467,7 +467,30 @@ data class ChatEntry(
 }
 
 @Serializable
-data class ChatTool(val name: String, val summary: String, val result: String? = null, val error: Boolean = false)
+data class ChatTool(
+    val name: String,
+    val summary: String,
+    val result: String? = null,
+    val error: Boolean = false,
+    /** The images its result held, in order; empty on a host before ADR 0151. */
+    val images: List<ChatImage> = emptyList(),
+)
+
+@Serializable
+data class ChatImage(
+    /** What [V2Client.chatImage] takes; null when the host cannot tell which file it is. */
+    val path: String? = null,
+    /** The agent generated it, rather than opened it to look at. */
+    val made: Boolean = false,
+)
+
+/** A followed conversation as `chat-open` answers it. */
+data class OpenedChat(
+    val chat: Int,
+    val update: ChatUpdate,
+    /** The host answers [V2Client.chatImage]; one before ADR 0151 does not. */
+    val images: Boolean,
+)
 
 /** What the agent waits on, with the input that picks each option. */
 @Serializable

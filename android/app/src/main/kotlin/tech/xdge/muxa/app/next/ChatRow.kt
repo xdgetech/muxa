@@ -38,7 +38,7 @@ import tech.xdge.muxa.v2.ChatEntry
 
 /** One entry of a Chat. Touch and hold selects a part of its text; its button copies all of it. */
 @Composable
-internal fun ChatRow(e: ChatEntry) {
+internal fun ChatRow(e: ChatEntry, images: ChatImageSource) {
     val pad = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
     when (e.kind) {
         "user" -> Column(pad, horizontalAlignment = Alignment.End) {
@@ -69,12 +69,13 @@ internal fun ChatRow(e: ChatEntry) {
                             color = if (e.tool?.error == true) Theme.failure else Palette.textSecondary)
                     }
                 }
+                e.tool?.images?.takeIf { it.isNotEmpty() }?.let { ToolImages(it, images) }
             }
             CopyButton("Copy message", "chat.copy", { e.copyText })
         }
         "notice" -> SelectionContainer { Text(e.text.orEmpty(), pad, fontSize = 12.sp, color = Palette.textTertiary) }
         else -> Column(pad) {
-            MarkdownText(e.text.orEmpty(), Modifier.testTag("chat.assistant"), copiesCode = true)
+            MarkdownText(e.text.orEmpty(), Modifier.testTag("chat.assistant"), copiesCode = true, images = images)
             // Its icon lines up with the text.
             CopyButton("Copy message", "chat.copy", { e.copyText }, Modifier.offset(x = (-10).dp))
         }

@@ -172,6 +172,7 @@ sealed interface V2Request {
     data class LoopStop(val terminal: String) : V2Request
     data class ChatOpen(val terminal: String) : V2Request
     data class ChatClose(val chat: Int) : V2Request
+    data class ChatImage(val chat: Int, val path: String) : V2Request
     data object GetSettings : V2Request
 
     /** Applies [ops] in order, all or none; refused with `conflict` unless [revision] is the current one. */
@@ -281,6 +282,7 @@ sealed interface V2Request {
             is LoopStop -> { type("loop-stop"); put("terminal", r.terminal) }
             is ChatOpen -> { type("chat-open"); put("terminal", r.terminal) }
             is ChatClose -> { type("chat-close"); put("chat", r.chat) }
+            is ChatImage -> { type("chat-image"); put("chat", r.chat); put("path", r.path) }
             GetSettings -> type("settings")
             is SettingsUpdate -> {
                 type("settings-update"); put("revision", r.revision)

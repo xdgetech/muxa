@@ -40,8 +40,30 @@ extension NSAttributedString.Key {
     static let messageCode = NSAttributedString.Key("muxa.message.code")
     /// The color of the bar beside a quote.
     static let messageQuote = NSAttributedString.Key("muxa.message.quote")
+    static let messageImage = NSAttributedString.Key("muxa.message.image")
     /// The color of a line across the message.
     static let messageRule = NSAttributedString.Key("muxa.message.rule")
+}
+
+/// The room an image has in a message. The text view puts the image itself over it.
+final class MessageImage: NSObject {
+    let image: MessageBlock.Image
+    let indent: CGFloat
+    /// Tells the same image twice in a row apart.
+    private let at: Int
+
+    init(_ image: MessageBlock.Image, indent: CGFloat, at: Int) {
+        self.image = image
+        self.indent = indent
+        self.at = at
+    }
+
+    override var hash: Int { image.hashValue ^ at }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        guard let other = object as? MessageImage else { return false }
+        return image == other.image && indent == other.indent && at == other.at
+    }
 }
 
 /// A code block of a message. Equal boxes are the same block of a reply that grew.
@@ -130,6 +152,7 @@ struct MessageWriter {
             apply(style, from: start)
         case .code(let code): add(code: code, block, breaks: breaks, space: space)
         case .table(let rows, let columns, _): add(table: rows, columns, breaks: breaks)
+        case .image(let image): add(image: image, block, breaks: breaks, space: space)
         case .rule:
             out.append(NSAttributedString(string: "\u{2014}", attributes: [
                 .font: PlatformFont.systemFont(ofSize: ink.size), .foregroundColor: PlatformColor.clear, .messageCopy: "---",
@@ -214,14 +237,31 @@ struct MessageWriter {
         #endif
     }
 
+    private func add(image: MessageBlock.Image, _ block: MessageBlock, breaks: Int, space: CGFloat) {
+        markAlone(block, space: space)
+        let start = out.length
+        let room = MessageImage(image, indent: indent(block), at: start)
+        out.append(NSAttributedString(string: "\u{00A0}", attributes: [
+            .font: PlatformFont.systemFont(ofSize: ink.size), .messageImage: room, .messageCopy: image.alt.isEmpty ? image.path : image.alt,
+        ]))
+        end(breaks)
+        let style = paragraph(block, space: max(space, Self.blockSpace))
+        style.minimumLineHeight = ChatImageCard.height
+        style.maximumLineHeight = ChatImageCard.height
+        apply(style, from: start)
+    }
+
+    /// An item that starts with code or an image: its bullet has a line of its own.
+    private func markAlone(_ block: MessageBlock, space: CGFloat) {
+        guard block.marker != nil else { return }
+        let start = out.length
+        _ = mark(block, [], ink.text)
+        end(1)
+        apply(paragraph(block, space: space), from: start)
+    }
+
     private func add(code: String, _ block: MessageBlock, breaks: Int, space: CGFloat) {
-        if block.marker != nil {
-            // An item that starts with code: its bullet has a line of its own.
-            let start = out.length
-            _ = mark(block, [], ink.text)
-            end(1)
-            apply(paragraph(block, space: space), from: start)
-        }
+        markAlone(block, space: space)
         let start = out.length
         let font = PlatformFont.monospacedSystemFont(ofSize: ink.size * 0.85, weight: .regular)
         let left = indent(block)

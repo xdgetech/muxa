@@ -308,6 +308,17 @@ impl Host for FakeTasks {
         Some(PAUSED.with(MemoryPaused::changes))
     }
 
+    async fn chat_image(&self, _handle: u64, path: &str) -> Result<ReaderContent, TaskError> {
+        match path {
+            "shot.png" => Ok(ReaderContent {
+                path: path.to_owned(),
+                data: Some("iVBORw==".into()),
+                ..ReaderContent::default()
+            }),
+            _ => Err(TaskError::Invalid("The image is not on the host.".into())),
+        }
+    }
+
     /// One user entry and a permission prompt; the agent in `/work/gone` has exited.
     async fn chat_open(&self, dir: &Path) -> Result<(u64, ChatUpdate), TaskError> {
         let handle = if dir.ends_with("gone") { 2 } else { 1 };
@@ -2032,6 +2043,36 @@ async fn a_task_starts_with_its_loop_and_watchers_see_loop_changes() {
 }
 
 #[tokio::test]
+async fn a_chats_image_is_asked_of_the_open_chat() {
+    let backend = FakeBackend::new();
+    let mut client = Client::start(&backend, 2).await;
+    client.welcome().await;
+    let fix = json!({"type": "start-task", "id": 1, "workspace": "w", "title": "fix"});
+    let fix = request(&mut client, fix).await;
+    let ask =
+        |id: u64, path: &str| json!({"type": "chat-image", "id": id, "chat": 1, "path": path});
+    let early = request(&mut client, ask(2, "shot.png")).await;
+    assert_eq!(early["code"], "not-found", "no chat is open");
+    let open = json!({"type": "chat-open", "id": 3, "terminal": fix["terminal"]["id"]});
+    request(&mut client, open).await;
+    let shot = request(&mut client, ask(4, "shot.png")).await;
+    assert_eq!(
+        shot["content"],
+        json!({"path": "shot.png", "data": "iVBORw=="})
+    );
+    let gone = request(&mut client, ask(5, "gone.png")).await;
+    assert_eq!(gone["code"], "bad-request");
+    assert_eq!(gone["message"], "The image is not on the host.");
+    request(
+        &mut client,
+        json!({"type": "chat-close", "id": 6, "chat": 1}),
+    )
+    .await;
+    let closed = request(&mut client, ask(7, "shot.png")).await;
+    assert_eq!(closed["code"], "not-found");
+}
+
+#[tokio::test]
 async fn a_chat_opens_with_the_conversation_and_ends_with_the_agent() {
     let backend = FakeBackend::new();
     let mut client = Client::start(&backend, 2).await;
@@ -2049,6 +2090,7 @@ async fn a_chat_opens_with_the_conversation_and_ends_with_the_agent() {
     assert_eq!(opened["chat"], 1);
     assert_eq!(opened["update"]["reset"], true);
     assert_eq!(opened["update"]["entries"][0]["text"], "Clean the build");
+    assert_eq!(opened["images"], true);
     assert_eq!(
         opened["update"]["prompt"]["options"][0],
         json!({"label": "Allow", "input": "1"})

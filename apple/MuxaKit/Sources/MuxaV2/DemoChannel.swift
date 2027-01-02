@@ -59,6 +59,10 @@ public struct DemoContent: Sendable {
     /// How long the Workspace Bot works on a message, which it then answers in
     /// words only. Zero: it answers at once and starts or changes a Task.
     public var botThinks: Duration = .zero
+    /// The images a Chat names, in base64, by path without `./`; nil is a host before ADR 0151.
+    public var chatImages: [String: String]? = [:]
+    /// A Task's agent writes its answer line by line, one each time this passes.
+    public var writesSlowly: Duration?
     /// Each Bot's count for today; the server dates them.
     public var botCounts: [BotCount] = [BotCount(workspace: "app", bot: "pr-watch", done: 4, deleted: 1, added: 2)]
 
@@ -463,7 +467,17 @@ actor DemoServer {
             let n = nextChat
             nextChat += 1
             chatOf[n] = terminal
-            reply(id, ["chat": n, "update": json(update)])
+            var opened: [String: Any] = ["chat": n, "update": json(update)]
+            if content.chatImages != nil { opened["images"] = true }
+            reply(id, opened)
+        case "chat-image":
+            let path = m["path"] as? String ?? ""
+            let plain = path.hasPrefix("./") ? String(path.dropFirst(2)) : path
+            let listed = content.files[.images]?.first { $0.entry.path == plain }?.content.data
+            guard let data = content.chatImages?[plain] ?? listed else {
+                return send(["type": "error", "id": id, "code": "bad-request", "message": "The image is not on the host."])
+            }
+            reply(id, ["content": json(ReaderContent(path: path, data: data))])
         case "chat-close":
             if let n = (m["chat"] as? NSNumber)?.uint32Value { chatOf[n] = nil }
             reply(id, [:])
@@ -939,8 +953,12 @@ actor DemoServer {
         type(agent.id, Array((text + "\r\n").utf8))
         threads.said(agent.id, "reply", text)
         let n = content.chats[agent.id]?.entries.count ?? 0
-        say(agent.id, [ChatEntry(id: "m\(n)", kind: "user", text: text),
-                       ChatEntry(id: "m\(n + 1)", kind: "assistant", text: "I'm on it.")])
+        say(agent.id, [ChatEntry(id: "m\(n)", kind: "user", text: text)])
+        if let pause = content.writesSlowly {
+            Task { await writeSlowly(agent.id, "m\(n + 1)", pause) }
+        } else {
+            say(agent.id, [ChatEntry(id: "m\(n + 1)", kind: "assistant", text: "I'm on it.")])
+        }
         reply(id, ["terminal": json(agent)])
         let reviews = inbox.items.filter { $0.kind == .review && $0.terminal == agent.id }
         if !reviews.isEmpty {
@@ -1463,9 +1481,19 @@ actor DemoServer {
     }
 
     /// Adds `entries` to the terminal's conversation, also where it is open.
+    /// One reply that grows, with an image in it.
+    private func writeSlowly(_ terminal: String, _ entry: String, _ pause: Duration) async {
+        var lines: [String] = []
+        for n in 1...DemoContent.slowLines {
+            try? await Task.sleep(for: pause)
+            lines.append(n == 5 ? "![Layout A with your change](Output/board.png)" : "Step \(n) of \(DemoContent.slowLines) is done.")
+            say(terminal, [ChatEntry(id: entry, kind: "assistant", text: lines.joined(separator: "\n\n"))])
+        }
+    }
+
     private func say(_ terminal: String, _ entries: [ChatEntry]) {
         let before = content.chats[terminal]?.entries ?? []
-        content.chats[terminal] = ChatUpdate(reset: true, entries: before + entries)
+        content.chats[terminal] = ChatUpdate(reset: true, entries: ChatUpdate(entries: entries).applied(to: before))
         for (n, t) in chatOf where t == terminal {
             send(["type": "chat", "chat": n, "update": json(ChatUpdate(entries: entries))])
         }

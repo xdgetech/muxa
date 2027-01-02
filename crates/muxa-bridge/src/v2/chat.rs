@@ -6,14 +6,15 @@
 //! never reaches the log.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use muxa_protocol::v2::{ChatOption, ChatPrompt, ChatUpdate};
+use muxa_protocol::v2::{ChatOption, ChatPrompt, ChatUpdate, ReaderContent};
 use muxa_protocol::{ChatEntry, ChatKind};
 use muxa_server::TaskError;
 
+use super::chat_images;
 use crate::agents::{ChatEvent, ChatSource, Error, Registry};
 
 /// One open chat. The source is out of the map while a poll runs.
@@ -23,6 +24,10 @@ struct Slot {
     prompt: Option<ChatPrompt>,
     /// The client shows the notice of an empty conversation.
     empty: bool,
+    /// The Task's folder.
+    dir: PathBuf,
+    /// Where the agent keeps the images it generated in this conversation.
+    made: Option<PathBuf>,
 }
 
 /// The id of the notice that stands in for an empty conversation.
@@ -57,7 +62,8 @@ impl Chats {
     }
 
     pub async fn open(&self, dir: &Path) -> Result<(u64, ChatUpdate), TaskError> {
-        let (registry, dir) = (Arc::clone(&self.registry), dir.to_path_buf());
+        let folder = dir.to_path_buf();
+        let (registry, dir) = (Arc::clone(&self.registry), folder.clone());
         let (source, update, empty) = tokio::task::spawn_blocking(move || {
             let (agent, mut source) =
                 registry.open_folder(&dir).map_err(failed)?.ok_or_else(|| {
@@ -85,6 +91,8 @@ impl Chats {
         .map_err(|e| TaskError::Failed(format!("the chat stopped: {e}")))??;
         let handle = self.next.fetch_add(1, Ordering::Relaxed);
         let slot = Slot {
+            dir: folder,
+            made: source.made_images(),
             source: Some(source),
             prompt: update.prompt.clone(),
             empty,
@@ -121,6 +129,7 @@ impl Chats {
         let Some(slot) = open.get_mut(&handle) else {
             return Ok(None);
         };
+        slot.made = source.made_images();
         slot.source = Some(source);
         match polled {
             Ok((update, now_empty)) => {
@@ -136,6 +145,18 @@ impl Chats {
                 Ok(None)
             }
         }
+    }
+
+    /// An image that the conversation names (ADR 0151).
+    pub async fn image(&self, handle: u64, path: &str) -> Result<ReaderContent, TaskError> {
+        let (dir, made) = {
+            let open = self.lock();
+            let slot = open
+                .get(&handle)
+                .ok_or_else(|| TaskError::Invalid(format!("no chat {handle}")))?;
+            (slot.dir.clone(), slot.made.clone())
+        };
+        chat_images::read(dir, made, path.to_owned()).await
     }
 
     pub fn close(&self, handle: u64) {

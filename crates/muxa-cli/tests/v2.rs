@@ -197,6 +197,17 @@ impl Host for WorkTasks {
         Ok(())
     }
 
+    async fn chat_image(&self, _handle: u64, path: &str) -> Result<ReaderContent, TaskError> {
+        match path {
+            "shot.png" => Ok(ReaderContent {
+                path: path.to_owned(),
+                data: Some("iVBORw==".into()),
+                ..ReaderContent::default()
+            }),
+            _ => Err(TaskError::Invalid("The image is not on the host.".into())),
+        }
+    }
+
     async fn chat_open(&self, _dir: &Path) -> Result<(u64, ChatUpdate), TaskError> {
         let entry = |id: &str, kind, text: &str| muxa_protocol::ChatEntry {
             id: id.into(),
@@ -567,6 +578,8 @@ async fn chat_prints_a_tasks_conversation() {
     let agent = started["terminal"]["id"].as_str().unwrap();
     let out = stdout(&host.cli(&["chat", agent]).await);
     assert_eq!(out, "user: Clean it\nassistant: Done.\n");
+    let out = stdout(&host.cli(&["chat-image", agent, "shot.png"]).await);
+    assert_eq!(out, "shot.png: 8 bytes in base64\n");
 }
 
 #[tokio::test(flavor = "multi_thread")]

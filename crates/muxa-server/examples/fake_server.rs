@@ -434,6 +434,17 @@ impl Host for FakeHost {
         Ok(fake_loop(terminal, "stopped", Some("user")))
     }
 
+    async fn chat_image(&self, _handle: u64, path: &str) -> Result<ReaderContent, TaskError> {
+        match path {
+            "shot.png" => Ok(ReaderContent {
+                path: path.to_owned(),
+                data: Some("iVBORw==".into()),
+                ..ReaderContent::default()
+            }),
+            _ => Err(TaskError::Invalid("The image is not on the host.".into())),
+        }
+    }
+
     async fn chat_open(&self, _dir: &Path) -> Result<(u64, ChatUpdate), TaskError> {
         let entry = |id: &str, kind, text: &str| muxa_protocol::ChatEntry {
             id: id.into(),

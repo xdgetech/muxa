@@ -648,6 +648,16 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 }
                 None => self.error(Some(id), ErrorCode::NotFound, format!("no chat {chat}")),
             },
+            ClientMsg::ChatImage { id, chat, path } => {
+                let Some(&handle) = self.chats.get(&chat) else {
+                    let why = format!("no chat {chat}");
+                    return self.error(Some(id), ErrorCode::NotFound, why);
+                };
+                match self.host.chat_image(handle, &path).await {
+                    Ok(content) => self.reply(id, Reply::Output { content }),
+                    Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
+                }
+            }
             ClientMsg::LoopStop { id, terminal } => match self.host.loop_stop(&terminal).await {
                 Ok(info) => self.reply(id, Reply::Loop { info }),
                 Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
@@ -1079,7 +1089,15 @@ impl<B: SessionBackend, H: Host> Session<'_, B, H> {
                 let chat = self.next_chat;
                 self.next_chat += 1;
                 self.chats.insert(chat, handle);
-                self.reply(id, Reply::Chat { chat, update });
+                let images = true;
+                self.reply(
+                    id,
+                    Reply::Chat {
+                        chat,
+                        update,
+                        images,
+                    },
+                );
             }
             Err(e) => self.error(Some(id), task_code(&e), e.to_string()),
         }

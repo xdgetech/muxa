@@ -160,7 +160,9 @@ class ServerTest {
         withTimeout(10_000) {
             val c = connect()
             val (agent, _) = c.startTask("w", "chat")
-            val (chat, update) = c.chatOpen(agent.id)
+            val (chat, update, images) = c.chatOpen(agent.id)
+            assertEquals(true, images)
+            assertEquals("PNG", c.chatImage(chat, "shot.png").bytes!!.decodeToString(1, 4))
             assertEquals(listOf("Clean the build folder", "Removing it."), update.entries.map { it.text })
             assertEquals(listOf(ChatOption("Allow", "1"), ChatOption("Deny", "\u001b", cancel = true)), update.prompt?.options)
             c.chatClose(chat)

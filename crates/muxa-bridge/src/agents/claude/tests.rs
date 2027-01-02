@@ -517,3 +517,28 @@ fn a_compaction_while_away_keeps_the_reply_last_live_and_on_reopen() {
     assert!(entries.iter().all(|e| !e.text.contains("continued from")));
     assert_eq!(entries[entries.len() - 2].kind, ChatKind::Assistant);
 }
+
+#[test]
+fn an_image_a_call_read_is_named_and_another_is_only_counted() {
+    let call = |id: &str, name: &str| {
+        serde_json::json!({"type": "assistant", "uuid": id, "message": {"id": id, "content": [
+            {"type": "tool_use", "id": id, "name": name, "input": {"file_path": "shots/a.png"}}]}})
+    };
+    let result = |id: &str| {
+        serde_json::json!({"type": "user", "uuid": format!("r{id}"), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": id, "content": [
+                {"type": "image", "source": {"type": "base64", "data": "iVBORw0KGgo="}}]}]}})
+    };
+    let mut conv = Conversation::default();
+    let mut images = |id: &str, name: &str| {
+        conv.apply(call(id, name).to_string().as_bytes());
+        let changed = conv.apply(result(id).to_string().as_bytes());
+        changed[0].tool.clone().unwrap().images
+    };
+    let read = images("t1", "Read");
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].path.as_deref(), Some("shots/a.png"));
+    assert!(!read[0].made);
+    let screenshot = images("t2", "mcp__browser__screenshot");
+    assert_eq!((screenshot.len(), &screenshot[0].path), (1, &None));
+}

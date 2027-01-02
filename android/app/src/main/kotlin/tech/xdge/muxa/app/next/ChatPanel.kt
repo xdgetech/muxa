@@ -68,6 +68,7 @@ import tech.xdge.muxa.app.ui.Tone
 import tech.xdge.muxa.v2.ChatEntry
 import tech.xdge.muxa.v2.ChatOption
 import tech.xdge.muxa.v2.ChatPrompt
+import tech.xdge.muxa.v2.ReaderContent
 import tech.xdge.muxa.v2.Terminal
 
 /**
@@ -75,13 +76,15 @@ import tech.xdge.muxa.v2.Terminal
  * while Focus shows the Task: Chat shows it, and the Needs-you bar shows the
  * choice it waits on in every view.
  */
-class ChatLink(private val model: NextModel) {
+class ChatLink(private val model: NextModel, val terminal: String) {
     var number by mutableStateOf<Int?>(null)
     var attempt by mutableIntStateOf(0)
         private set
     val ended: String? get() = number?.let { model.chatEnded[it] }
     val entries: List<ChatEntry>? get() = number?.let { model.chats[it] }
     val prompt: ChatPrompt? get() = number?.let { model.chatPrompts[it] }
+
+    suspend fun image(path: String): Result<ReaderContent> = model.chatImage(number, path)
 
     fun reopen() {
         number?.let(model::closeChat)
@@ -93,7 +96,7 @@ class ChatLink(private val model: NextModel) {
 /** Follows [terminal]'s conversation while shown; null for a terminal without one. */
 @Composable
 fun rememberChat(model: NextModel, terminal: Terminal): ChatLink? {
-    val link = remember(terminal.id) { ChatLink(model) }
+    val link = remember(terminal.id) { ChatLink(model, terminal.id) }
     val follows = terminal.isTaskAgent
     LaunchedEffect(terminal.id, link.attempt, follows) { if (follows) link.number = model.openChatWhenReady(terminal.id) }
     DisposableEffect(terminal.id) { onDispose { link.number?.let(model::closeChat) } }
@@ -115,14 +118,15 @@ fun ChatView(link: ChatLink, modifier: Modifier) {
                 Text(ended, color = Palette.textSecondary)
                 LinkButton("Open again", link::reopen)
             }
-            entries != null -> Conversation(entries, Modifier.fillMaxSize())
+            entries != null -> Conversation(link, entries, Modifier.fillMaxSize())
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
     }
 }
 
 @Composable
-private fun Conversation(entries: List<ChatEntry>, modifier: Modifier) {
+private fun Conversation(link: ChatLink, entries: List<ChatEntry>, modifier: Modifier) {
+    var viewing by remember { mutableStateOf<OpenedChatImage?>(null) }
     val list = rememberLazyListState()
     // Follows the end until the user scrolls away from it, and again once they come
     // back. Rows grow after their first layout (Markdown), so one scroll on open is
@@ -139,8 +143,11 @@ private fun Conversation(entries: List<ChatEntry>, modifier: Modifier) {
         }
     }
     LazyColumn(modifier.testTag("chat.list"), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
-        items(entries, key = { it.id }) { ChatRow(it) }
+        items(entries, key = { it.id }) { e ->
+            ChatRow(e, remember(link, e.id) { ChatImageSource("${link.terminal}/${e.id}", link::image) { viewing = it } })
+        }
     }
+    viewing?.let { ChatImageViewer(it) { viewing = null } }
 }
 
 /**
